@@ -5,19 +5,26 @@ extends Resource
 
 @export_group("Speed")
 ## m/s. Flat-out speed without boost. The HUD shows this x 7.92.
-@export var top_speed := 150.0
+@export var fast_speed := 150.0
 ## m/s. Flat-out speed while boosting.
-@export var boost_top_speed := 215.0
+@export var balance_speed := 215.0
+## Air resistance: m/s² lost per (m/s)². Twice the speed means four times the
+## drag. The engine is matched to it, so more drag also means a stronger engine.
+@export var air_drag := 0.00008
+## m/s². How hard slopes pull: climbs cost speed and drops give it back.
+@export var gravity := 15.0
+## m/s². Extra push in a turn banked to 90°, where the road carries the ship round.
+@export var bank_push := 5.0
 ## m/s². Acceleration from a standstill. It fades with speed.
 @export var thrust := 130.0
-## Share of top speed up to which the ship launches hard.
+## Share of fast_speed up to which the ship launches hard.
 @export_range(0.0, 0.9) var punch_until := 0.6
-## m/s². Push just past that point, where the slower climb begins.
-@export var climb_thrust := 25.0
-## m/s². Push left when almost at top speed.
-@export var final_thrust := 4.0
-## Share of the air drag left when off the throttle. Lower glides further.
-@export_range(0.0, 1.0) var coast_drag := 0.04
+## Fraction of speed lost per second off the throttle, on top of air resistance.
+@export var coast_drag := 0.0227
+## m/s². Extra push from boosting, up to fast_speed. Above that it soon weakens.
+@export var boost_thrust := 130.0
+## 1/s. How quickly the speed gained by a boost is lost again once it stops.
+@export var boost_fade := 0.9
 ## m/s². How hard the brake slows the ship.
 @export var brake_force := 120.0
 
@@ -26,6 +33,9 @@ extends Resource
 @export var steer_rate := 1.05
 ## 1/s. How quickly steering reacts. Higher is snappier, lower is heavier.
 @export var steer_response := 28.0
+## s. How long the ship takes to swing from full turn one way to full turn the
+## other. Turning in from straight ahead stays at once.
+@export var swing_time := 0.2
 ## 1/s. How quickly a slide is pulled straight. Higher sticks, lower drifts.
 @export var grip := 11.0
 ## m/s. Sideways speed from holding one airbrake. The nose stays put.
@@ -69,8 +79,21 @@ extends Resource
 @export var perfect_angle := 4.0
 ## Degrees. From here on a landing costs all of landing_loss.
 @export var worst_angle := 45.0
+## Share of the gap a jump that was too slow still gets, before the ship drops.
+## Under 70% of the speed it needed, it drops sooner.
+@export_range(0.0, 1.0) var short_fall := 0.45
 ## Share of speed lost in the worst landing.
 @export_range(0.0, 1.0) var landing_loss := 0.35
+
+@export_group("Nose on the road")
+## Degrees. How far the stick tips the nose up or down while driving.
+@export var trim_angle := 6.0
+## m/s². At fast_speed, the push won with the nose down and lost with it up.
+@export var trim_push := 1.5
+## Share. How much tighter the ship turns with the nose up, and wider with it down.
+@export_range(0.0, 1.0) var trim_turn := 0.12
+## 1/s. How quickly the nose follows the stick.
+@export var trim_response := 10.0
 
 @export_group("Edges")
 ## Seconds past the edge of a road without walls before it's too late.
@@ -110,7 +133,7 @@ extends Resource
 
 @export_group("Hover")
 ## m. Resting height above the road.
-@export var hover_height := 1.6
+@export var hover_height := 1.1
 ## 1/s². Stiffness of the hover. Higher is firmer.
 @export var hover_spring := 220.0
 ## 1/s. How fast bouncing dies away. Higher is less floaty.

@@ -11,7 +11,7 @@ const ROAD_BEHIND := 60.0
 const ROAD_AHEAD := 560.0
 const ROAD_STEP := 4.0
 const WALL_HEIGHT := 9.0
-## The ship is 11 m long, so normal gravity would look like slow motion.
+## At these speeds normal gravity would look like slow motion.
 const GRAVITY_SCALE := 3.0
 const ROAD_LAYER := 1
 const PIECE_LAYER := 2
@@ -23,6 +23,9 @@ const PATTERNS: Array[String] = ["burst", "snap", "cartwheel", "barrel_roll", "t
 
 ## The patterns still to come. Each is used once before any repeats.
 static var _bag: Array[String] = []
+## The graphics card forgets how to draw a kind of material when the last one
+## goes, and stalls when the next comes along. These are never let go.
+static var _kept: Array[Material] = [_glow(Color.WHITE), _hot_metal()]
 
 var pattern := ""
 var _layout: TrackLayout
@@ -49,8 +52,8 @@ func explode(body: MeshInstance3D, parts: Array[Dictionary], layout: TrackLayout
 	_layout = layout
 	_start_s = s
 	_speed = speed
-	_ship = body.global_transform
-	_middle = body.mesh.get_aabb().get_center()
+	_ship = body.global_transform.orthonormalized()
+	_middle = body.mesh.get_aabb().get_center() * Ship.SIZE
 	_material = body.get_active_material(0)
 	_side = 1.0 if randf() < 0.5 else -1.0
 	for part in parts:
@@ -157,7 +160,7 @@ func _sky_high() -> void:
 	_blast(_ship * _middle, 1.35)
 	for chunk in _start(_singles(_all())):
 		var kick := _kick(chunk)
-		var out: Vector3 = (chunk.centre - _middle) * Vector3(2.5, 0.0, 0.0)
+		var out: Vector3 = (chunk.centre - _middle) / Ship.SIZE * Vector3(2.5, 0.0, 0.0)
 		_push(chunk, Vector3(out.x, 22.0 + kick * 1.1, 0.0), Vector3(kick * 0.3, 0.0, -out.x * 0.8))
 		_burn(chunk)
 
@@ -192,7 +195,7 @@ func _eject() -> void:
 			_push(chunk, Vector3(0.0, 18.0 if closed_in else 44.0, 6.0), Vector3(1.5, 0.0, 0.0))
 			_burn(chunk)
 			continue
-		var from_middle: Vector3 = chunk.centre - _middle
+		var from_middle: Vector3 = (chunk.centre - _middle) / Ship.SIZE
 		_push(chunk, Vector3(from_middle.x * 9.0 + _side * from_middle.z * 1.5, 2.5, -from_middle.z * 6.0), Vector3(0.0, _side * 7.0, 0.0))
 		_sparks(chunk)
 
@@ -277,7 +280,7 @@ func _fling(chunk: Dictionary, power: float) -> void:
 
 ## Small parts are light, so they fly further.
 static func _kick(chunk: Dictionary) -> float:
-	return clampf(26.0 - chunk.parts[0].size.length() * 2.0, 9.0, 24.0)
+	return clampf(26.0 - chunk.parts[0].size.length() / Ship.SIZE * 2.0, 9.0, 24.0)
 
 
 ## Which way the road runs where the wreck has got to by now.
@@ -286,11 +289,11 @@ func _road_here() -> Basis:
 
 
 func _burn(chunk: Dictionary) -> void:
-	chunk.body.add_child(_particles(Color(1.0, 0.45, 0.1), 40, 0.5, 0.5, 1.0, 4.0, false))
+	chunk.body.add_child(_particles(Color(1.0, 0.45, 0.1), 40, 0.5, 0.35, 0.8, 3.0, false))
 
 
 func _sparks(chunk: Dictionary) -> void:
-	chunk.body.add_child(_particles(Color(1.0, 0.8, 0.4), 40, 0.35, 0.2, 5.0, 18.0, false))
+	chunk.body.add_child(_particles(Color(1.0, 0.8, 0.4), 40, 0.35, 0.15, 4.0, 14.0, false))
 
 
 func _blast(at: Vector3, size: float) -> void:
@@ -306,7 +309,7 @@ func _make_chunk(parts: Array, ship: Transform3D) -> Dictionary:
 		centre += part.centre / parts.size()
 	var body := RigidBody3D.new()
 	body.collision_layer = PIECE_LAYER
-	body.collision_mask = ROAD_LAYER
+	body.collision_mask = ROAD_LAYER | Scenery.LAYER
 	body.continuous_cd = true
 	body.gravity_scale = GRAVITY_SCALE
 	body.linear_damp = 0.35
@@ -401,7 +404,7 @@ func _build_road(layout: TrackLayout, s: float) -> void:
 
 
 func _fireball(at: Vector3, drift: Vector3, size: float) -> void:
-	for layer in [[Color(1.0, 0.95, 0.7), 5.0, 0.25], [Color(1.0, 0.5, 0.12), 9.0, 0.5]]:
+	for layer in [[Color(1.0, 0.95, 0.7), 3.8, 0.25], [Color(1.0, 0.5, 0.12), 6.8, 0.5]]:
 		var ball := SphereMesh.new()
 		ball.radial_segments = 10
 		ball.rings = 5
@@ -424,7 +427,7 @@ func _fireball(at: Vector3, drift: Vector3, size: float) -> void:
 	add_child(light)
 	light.global_position = at
 	light.create_tween().tween_property(light, "light_energy", 0.0, 0.7)
-	for burst in [_particles(Color(1.0, 0.75, 0.3), int(140 * size), 1.1, 0.35, 25.0, 75.0, true), _particles(Color(0.12, 0.1, 0.12), int(50 * size), 1.8, 2.2, 6.0, 26.0, true)]:
+	for burst in [_particles(Color(1.0, 0.75, 0.3), int(140 * size), 1.1, 0.28, 25.0, 75.0, true), _particles(Color(0.12, 0.1, 0.12), int(50 * size), 1.8, 1.6, 5.0, 21.0, true)]:
 		add_child(burst)
 		burst.global_position = at
 

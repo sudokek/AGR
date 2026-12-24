@@ -31,6 +31,18 @@ static func split(mesh: Mesh, wing_line: float, break_lines: Array[float]) -> Ar
 	return parts.filter(func(part: Dictionary) -> bool: return part.points.size() >= 12)
 
 
+## The same parts for a ship of another size.
+static func resized(parts: Array[Dictionary], by: float) -> Array[Dictionary]:
+	var grow := Transform3D(Basis.from_scale(Vector3.ONE * by), Vector3.ZERO)
+	for part in parts:
+		part.centre *= by
+		part.size *= by
+		part.points = grow * part.points
+		for surface in part.surfaces:
+			surface.points = grow * surface.points
+	return parts
+
+
 ## Groups triangles that touch. The first group is the hull with all small bits.
 static func _separate(arrays: Array) -> Array:
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]

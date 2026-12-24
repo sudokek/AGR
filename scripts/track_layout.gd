@@ -11,7 +11,8 @@ extends RefCounted
 ##   auto      the game works out this straight's length so the track closes (needs two);
 ##             tracks from the editor have none, as it keeps every length right itself
 ##   turn      degrees, right is positive
-##   bank      degrees of lean into the turn
+##   bank      degrees of lean into the turn. At 90 the road stands on its edge and
+##             carries the ship round without steering
 ##   hill      metres up (or down, if negative) and back again
 ##   rise      metres of lasting height change; these should add up to 0
 ##   drift     metres a loop moves sideways, so its exit misses its entry
@@ -47,6 +48,8 @@ static var current_path := DEFAULT_PATH
 ## True while test-driving from the track editor.
 static var from_editor := false
 static var _shapes := {}
+## The loader works out maps in the background.
+static var _shapes_lock := Mutex.new()
 
 var track_name := ""
 ## One of Weather.KINDS.
@@ -418,6 +421,7 @@ static func jump_shape(seg: Dictionary) -> Dictionary:
 	var up := deg_to_rad(clampf(seg.get("launch", size.launch), 3.0, 45.0))
 	var down := deg_to_rad(clampf(seg.get("land", size.land), 3.0, 45.0))
 	var key := [size.name, up, down]
+	_shapes_lock.lock()
 	if not _shapes.has(key):
 		var climb := -sin(down) * LANDING
 		for i in 60:
@@ -431,7 +435,9 @@ static func jump_shape(seg: Dictionary) -> Dictionary:
 		shape["level"] = shape.touch + LANDING + maxf(climb, 0.0) / sin(down)
 		shape["length"] = shape.level + size.out
 		_shapes[key] = shape
-	return _shapes[key]
+	var found: Dictionary = _shapes[key]
+	_shapes_lock.unlock()
+	return found
 
 
 ## The flight is a thrown ball's curve, from the ramp's angle to the landing's.
@@ -486,6 +492,8 @@ func _integrate() -> Vector3:
 				var lean: float = deg_to_rad(seg.get("bank", 0.0)) * signf(turn)
 				lean *= smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.7, 1.0, t))
 				_basis[k] = start.basis * tilted * Basis(Vector3.FORWARD, lean)
+				# A road standing on its edge goes up from where it was, not into the ground.
+				_pos[k].y += Track.ROAD_HALF_WIDTH * absf(sin(lean)) * smoothstep(60.0, 90.0, seg.get("bank", 0.0))
 			else:
 				at += (-tilted.z + heading.x * side) * _ds
 	return _pos[-1] if parent else at
@@ -601,21 +609,6 @@ func gap_of(index: int) -> Vector2:
 ## m/s. How fast a ship has to leave the ramp of the jump at s to get across.
 func jump_speed(s: float) -> float:
 	return JUMPS[pieces[piece_index(s)].get("size", "small")].speed
-
-
-## The gap that a ship at s is over, or will come to within so many metres, or
-## zero. On the last stretch of a lap it may lie past the end.
-func gap_ahead(s: float, within: float) -> Vector2:
-	var first := piece_index(s)
-	for k in pieces.size():
-		var i := (first + k) % pieces.size()
-		var lap := length if i < first else 0.0
-		if piece_start[i] + lap > s + within:
-			break
-		var gap := gap_of(i)
-		if gap != Vector2.ZERO and gap.y + lap > s and gap.x + lap < s + within:
-			return gap + Vector2(lap, lap)
-	return Vector2.ZERO
 
 
 ## The gap a spot is over, or zero where there is road.

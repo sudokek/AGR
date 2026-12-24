@@ -138,6 +138,12 @@ static func _light(color: Color, strength: float) -> StandardMaterial3D:
 	return material
 
 
+## Makes what stands near a place, and along the way something flies, solid.
+func make_solid(place: Vector3, speed: Vector3) -> void:
+	if _scenery:
+		_scenery.make_solid(place, speed)
+
+
 ## How high the ground is below a place.
 func ground_at(place: Vector3) -> float:
 	return _scenery.ground_at(place.x, place.z) if _scenery else -INF

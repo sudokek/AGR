@@ -11,10 +11,10 @@ signal died(speed: Vector3)
 signal took_off
 ## miss: degrees between the nose and the road. lost: share of the speed it cost.
 signal landed(miss: float, lost: float)
-## Left a ramp without the speed to get across.
-signal fell_short
 ## Past the edge of a road without walls, with a moment left to get back.
 signal went_over_edge
+## Past saving, and falling from here on.
+signal started_falling(clear: bool)
 ## It is now going by another path of a split. Says how far its place across the
 ## road and its heading changed with that; its place in the world did not.
 signal changed_road(aside: float, turned: float)
@@ -22,30 +22,42 @@ signal changed_road(aside: float, turned: float)
 ## Every driving number lives here. See docs/STATS.md.
 @export var stats: ShipStats = preload("res://data/apollo_01.tres")
 
-const HALF_WIDTH := 3.1
+## The models are built this much larger than the ships are.
+const SIZE := 0.6
+const HALF_WIDTH := 3.1 * SIZE
+const LENGTH := 11.0 * SIZE
 ## Everything drawn on the ship also sits on this layer, so the 1st person view
 ## can leave it out.
 const LAYER := 1 << 9
 ## Seconds of burning and spinning between the fatal hit and the explosion.
 const SPIN_TIME := 0.55
-const WALL_X := Track.ROAD_HALF_WIDTH - HALF_WIDTH
+## How far a wingtip may dip into a wall before that counts as a hit.
+const WING_GRACE := 0.25
+const WALL_X := Track.ROAD_HALF_WIDTH - HALF_WIDTH + WING_GRACE
 ## A landing this far past the edge of the road still counts.
 const LANDING_SLACK := 1.0
 ## Nobody makes it back from this far out over a gap.
 const TOO_FAR_OUT := 90.0
+## Off the ramp with this share of the speed it needed, a ship still gets as far as
+## short_fall says. Slower ones drop sooner.
+const FAR_ENOUGH := 0.7
+## Share of the gap by which it is clear whether a jump gets across.
+const KNOWN_BY := 0.3
 ## Seconds a fall can last, if there is no ground to hit before then.
 const LONGEST_FALL := 2.5
 
 var layout: TrackLayout
 var s := 0.0
 var x := 0.0
-var h := 1.6
+var h := 1.1
 ## Angle between the nose and the track's direction, positive to the right.
 var heading := 0.0
 ## Speed along (x) and across (y) the track.
 var velocity := Vector2.ZERO
 var energy := 100.0
 var boosting := false
+## How much of the speed is owed to boosting, in m/s.
+var _boosted := 0.0
 ## Boost is locked until the first lap is done.
 var boost_ready := false
 var recharging := false
@@ -62,6 +74,18 @@ var airborne := false
 var nose := 0.0
 ## How far the nose points above or below where the ship is going.
 var nose_tilt := 0.0
+## What the ship touches things with while it falls, a little smaller than it looks.
+var _hull_box := BoxShape3D.new()
+## Whether it is on its way from a turn one way to one the other way.
+var _swinging := false
+## Where a jump that was too slow gives out, or INF if this one gets across.
+var _drop_at := INF
+## The ship keeps at least this speed until it lands or drops.
+var _jump_speed := 0.0
+## Which way its weight is thrown and how far, -1 to 1.
+var _weight := 0.0
+## On the road: how far the stick holds the nose up (1) or down (-1).
+var _trim := 0.0
 var _nose_speed := 0.0
 ## Falling, or lying in pieces after it.
 var fell := false
@@ -105,6 +129,8 @@ var _flame_size := 0.0
 func _ready() -> void:
 	var choice := ShipBuild.load_choice()
 	_model = ShipBuild.model(choice)
+	_model.scale = Vector3.ONE * SIZE
+	_hull_box.size = Vector3(HALF_WIDTH * 2.0 - 0.6, 1.0, LENGTH - 1.0)
 	add_child(_model)
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -126,16 +152,16 @@ func _ready() -> void:
 		_model.add_child(flame)
 		_flames.append(flame)
 		_flame_starts.append(spot.place.z)
-	_smoke = ShipWreck._particles(Color(0.2, 0.17, 0.2, 0.85), 70, 0.6, 1.0, 2.0, 7.0, false)
-	_smoke.position = Vector3(0.0, 0.6, 1.5)
+	_smoke = ShipWreck._particles(Color(0.2, 0.17, 0.2, 0.85), 70, 0.6, 0.65, 1.5, 5.0, false)
+	_smoke.position = Vector3(0.0, 0.4, 0.9)
 	_smoke.emitting = false
 	add_child(_smoke)
-	_fire = ShipWreck._particles(Color(1.0, 0.5, 0.12, 0.9), 90, 0.4, 0.9, 4.0, 14.0, false)
+	_fire = ShipWreck._particles(Color(1.0, 0.5, 0.12, 0.9), 90, 0.4, 0.6, 3.0, 10.0, false)
 	_fire.emitting = false
 	add_child(_fire)
 	for part: VisualInstance3D in find_children("*", "VisualInstance3D", true, false):
 		part.layers = LAYER
-	parts = ShipBuild.wreck_parts(choice, stats)
+	parts = ShipParts.resized(ShipBuild.wreck_parts(choice, stats), SIZE)
 
 
 func reset(start_s: float) -> void:
@@ -148,6 +174,7 @@ func reset(start_s: float) -> void:
 	velocity = Vector2.ZERO
 	energy = stats.max_energy
 	boosting = false
+	_boosted = 0.0
 	boost_ready = false
 	alive = true
 	critical = false
@@ -165,6 +192,9 @@ func reset(start_s: float) -> void:
 	_climb = 0.0
 	airborne = false
 	nose_tilt = 0.0
+	_trim = 0.0
+	_weight = 0.0
+	_swinging = false
 	_nose_speed = 0.0
 	fell = false
 	_fall_left = 0.0
@@ -208,13 +238,15 @@ func _physics_process(delta: float) -> void:
 		wants_boost = Input.is_action_pressed("boost")
 		wants_drift = Input.is_action_pressed("drift")
 		tilt = Input.get_axis("nose_down", "nose_up")
-	turn_input = clampf(steer, -1.0, 1.0)
+	steer = _swing(clampf(steer, -1.0, 1.0), delta)
+	turn_input = steer
 	boosting = wants_boost and boost_ready and energy > 1.0
 	_drift = lerpf(_drift, float(wants_drift), 1.0 - exp(-stats.drift_response * delta))
 	if airborne:
 		# Nothing to brake against.
 		brake = 0.0
 		_both_held = 0.0
+	_trim = lerpf(_trim, 0.0 if airborne else tilt, 1.0 - exp(-stats.trim_response * delta))
 	_steer(steer, delta)
 	_slide(right - left, delta)
 	_push(throttle, brake, left, right, delta)
@@ -231,8 +263,24 @@ func _physics_process(delta: float) -> void:
 	_smoke.emitting = critical
 
 
+## The ship has some weight to throw across, so a turn has to run out before the
+## opposite one builds up, even if the stick is let go for a moment in between.
+func _swing(wanted: float, delta: float) -> float:
+	var step := 2.0 * delta / stats.swing_time
+	if wanted * _weight < 0.0:
+		_swinging = true
+		_weight = move_toward(_weight, wanted, step)
+		return _weight if wanted * _weight > 0.0 else move_toward(turn_input, 0.0, step)
+	if absf(wanted) <= absf(_weight):
+		_swinging = false
+		_weight = move_toward(_weight, wanted, step)
+		return wanted
+	_weight = move_toward(_weight, wanted, step) if _swinging else wanted
+	return _weight
+
+
 func _steer(steer: float, delta: float) -> void:
-	var target := steer * lerpf(stats.steer_rate, stats.drift_steer_rate, _drift)
+	var target := steer * lerpf(stats.steer_rate, stats.drift_steer_rate, _drift) * (1.0 + _trim * stats.trim_turn)
 	# Less bite when nearly stopped, so it doesn't spin on the spot.
 	target *= clampf(speed() / 30.0, 0.15, 1.0)
 	_yaw_rate = lerpf(_yaw_rate, target, 1.0 - exp(-stats.steer_response * delta))
@@ -252,13 +300,12 @@ func _slide(input: float, delta: float) -> void:
 	_strafe = signf(_strafe_build) * smoothstep(0.0, 1.0, absf(_strafe_build)) * stats.strafe_speed
 
 
-## Speed gained per second at full throttle. Strong off the line, then much
-## weaker past `punch_until`, so the last part of top speed has to be earned.
+## Speed gained per second at full throttle, before air resistance. Strong off the
+## line. Past `punch_until` the engine runs at full power, which pushes less the
+## faster it goes, and is worn down by the air until the two balance out.
 func _engine_push(pace: float) -> float:
-	if pace > 1.0:
-		return stats.thrust * (1.0 - pace)
-	var climb := remap(pace, stats.punch_until, 1.0, stats.climb_thrust, stats.final_thrust)
-	return lerpf(stats.thrust * (1.0 - pace), climb, smoothstep(stats.punch_until, stats.punch_until + 0.05, pace))
+	var full_power := stats.air_drag * pow(stats.balance_speed, 3.0) / maxf(pace * stats.fast_speed, 1.0)
+	return lerpf(stats.thrust * (1.0 - pace), full_power, smoothstep(stats.punch_until, stats.punch_until + 0.05, pace))
 
 
 ## One airbrake slows the ship a little. Both together brake hard, hardest at
@@ -270,16 +317,26 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 	var both_drag := stats.airbrake_both_drag if _both_held > stats.both_brake_delay else stats.airbrake_drag
 	# In the ship's own directions: x forward, y to its right.
 	var own := velocity.rotated(-heading)
-	var pace := own.x / stats.top_speed
+	var pace := own.x / stats.fast_speed
+	var road := layout.frame_at(s).basis
+	var push := _engine_push(pace) * throttle - stats.coast_drag * own.x * (1.0 - throttle)
+	push -= stats.air_drag * own.x * own.x
+	push -= _trim * stats.trim_push * pace * pace
+	# Forward is -Z, so this is how steeply the road climbs.
+	push -= stats.gravity * -road.z.y
+	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.y)) * throttle
+	own.x += push * delta
 	if boosting:
-		var most := stats.boost_top_speed / stats.top_speed
-		own.x += stats.thrust * (most * most - pace * pace) * delta
+		var kick := stats.boost_thrust * minf(pow(maxf(pace, 0.1), -8.0), 1.0) * delta
+		own.x += kick
+		_boosted += kick
 	else:
-		own.x += (_engine_push(pace) * throttle - stats.thrust * stats.coast_drag * pace * (1.0 - throttle)) * delta
-	if own.x > stats.top_speed and not boosting:
-		own.x = lerpf(own.x, stats.top_speed, 1.0 - exp(-0.8 * delta))
+		var faded := _boosted * (1.0 - exp(-stats.boost_fade * delta))
+		own.x -= faded
+		_boosted -= faded
 	own.x -= own.x * (absf(turn_input) * (stats.turn_drag + _drift * stats.drift_drag) + one * stats.airbrake_drag + both * both_drag) * delta
 	own.x = maxf(own.x - brake * stats.brake_force * delta, 0.0)
+	_boosted = clampf(_boosted, 0.0, maxf(own.x - stats.fast_speed * stats.punch_until, 0.0))
 	# Grip swings the slide round to where the nose points, keeping most of the speed.
 	var before := own.length()
 	own.y *= exp(-lerpf(stats.grip, stats.drift_grip, _drift) * delta)
@@ -361,8 +418,8 @@ func _change_road() -> void:
 	velocity = velocity.rotated(turned)
 
 
-## Leaving a ramp too slowly means dropping short. With enough speed, the ship
-## follows its line of flight over the gap by itself. The nose stays where
+## The ship follows its line of flight over the gap by itself. If it left the ramp
+## too slowly, that only lasts for part of the way. The nose stays where
 ## the ramp left it until it is tilted, and how well it matches the road on the
 ## way down decides how much speed the landing costs.
 func _fly(tilt: float, delta: float) -> void:
@@ -371,19 +428,26 @@ func _fly(tilt: float, delta: float) -> void:
 		var path := layout.climb_at(s)
 		var needed := layout.jump_speed(s)
 		if not airborne:
-			if velocity.x < needed:
-				fell_short.emit()
-				_fall()
-				return
 			airborne = true
-			nose = path
+			var gap := layout.gap_at(s)
+			_jump_speed = needed
+			_drop_at = INF
+			if velocity.x < needed:
+				var share := stats.short_fall * minf(pow(velocity.x / needed / FAR_ENOUGH, 2.0), 1.0)
+				_drop_at = lerpf(gap.x, gap.y, share)
+				_jump_speed = maxf(velocity.x, 5.0)
+			nose = path + _trim * deg_to_rad(stats.trim_angle)
 			_nose_speed = 0.0
 			took_off.emit()
 		_nose_speed = lerpf(_nose_speed, tilt * stats.nose_rate, 1.0 - exp(-stats.nose_response * delta))
 		nose = clampf(nose + _nose_speed * delta, -1.2, 1.2)
 		nose_tilt = nose - path
-		# Letting off the throttle on the way over doesn't undo the jump.
-		velocity.x = maxf(velocity.x, needed)
+		if s >= _drop_at:
+			var gap := layout.gap_at(s)
+			_fall(inverse_lerp(gap.x, gap.y, s) > KNOWN_BY)
+			return
+		# Letting off the throttle on the way over doesn't change the jump.
+		velocity.x = maxf(velocity.x, _jump_speed)
 	elif airborne:
 		airborne = false
 		if absf(x) > Track.ROAD_HALF_WIDTH + LANDING_SLACK:
@@ -413,7 +477,8 @@ func _lost(delta: float) -> bool:
 	return _off_edge > stats.edge_grace or not layout.open_at(s) and absf(x) > _wall
 
 
-func _fall() -> void:
+## Not `clear` if it dropped before anyone could tell that it would.
+func _fall(clear := true) -> void:
 	alive = false
 	fell = true
 	boosting = false
@@ -424,6 +489,7 @@ func _fall() -> void:
 	_fall_left = LONGEST_FALL
 	var frame := layout.frame_at(s)
 	fall_velocity = frame.basis.x * (velocity.y + _strafe) - frame.basis.z * velocity.x
+	started_falling.emit(clear)
 
 
 ## Out of track space and into the world, where there is gravity after all.
@@ -433,9 +499,27 @@ func _fall_on(delta: float) -> void:
 	position += fall_velocity * delta
 	rotate(fall_velocity.normalized(), signf(x) * 1.6 * delta)
 	rotate(basis.x.normalized(), -0.9 * delta)
-	if _fall_left <= 0.0 or ground.is_valid() and position.y < ground.call(position) + 1.5:
+	if _hit_scenery() or _fall_left <= 0.0 or ground.is_valid() and position.y < ground.call(position) + 1.5:
 		_fall_left = 0.0
 		_explode()
+
+
+## Whether the falling ship has flown into something beside the track. It is moved
+## back out, and what is left of its speed goes off the way it bounced.
+func _hit_scenery() -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _hull_box
+	query.transform = Transform3D(global_basis.orthonormalized(), position)
+	query.collision_mask = Scenery.LAYER
+	var hit := get_world_3d().direct_space_state.get_rest_info(query)
+	if hit.is_empty():
+		return false
+	position -= fall_velocity.normalized() * LENGTH * 0.5
+	var out: Vector3 = hit.normal
+	if out.dot(fall_velocity) > 0.0:
+		out = -out
+	fall_velocity = fall_velocity.bounce(out)
+	return true
 
 
 ## Damage from a wall, or later another ship, by how hard the hit was in m/s.
@@ -505,6 +589,12 @@ func _follow_wreck(delta: float) -> void:
 	_place(delta)
 
 
+## Burning and smoking, whatever state it is in. For getting it ready out of sight.
+func show_fire() -> void:
+	_smoke.emitting = true
+	_fire.emitting = true
+
+
 func body() -> MeshInstance3D:
 	return _model.find_children("*", "MeshInstance3D", true, false)[0]
 
@@ -537,7 +627,7 @@ func _place(delta: float) -> void:
 	var frame := layout.frame_at(s)
 	transform = frame * Transform3D(Basis(Vector3.UP, -heading), Vector3(x, h, 0.0))
 	_lean = lerpf(_lean, turn_input, 1.0 - exp(-16.0 * delta))
-	_model.rotation = Vector3(clampf(_climb * 0.015, -0.15, 0.15) + nose_tilt, -_lean * (0.12 + _drift * 0.3), -_lean * (0.5 + _drift * 0.15) - _strafe / stats.strafe_speed * 0.35
+	_model.rotation = Vector3(clampf(_climb * 0.015, -0.15, 0.15) + nose_tilt + _trim * deg_to_rad(stats.trim_angle), -_lean * (0.12 + _drift * 0.3), -_lean * (0.5 + _drift * 0.15) - _strafe / stats.strafe_speed * 0.35
 			- signf(x) * 0.6 * minf(_off_edge / stats.edge_grace, 1.0))
 
 

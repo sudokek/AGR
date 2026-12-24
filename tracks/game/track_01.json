@@ -29,9 +29,9 @@
 		},
 		{
 			"type": "turn",
-			"length": 460.0,
+			"length": 900.0,
 			"turn": 180.0,
-			"bank": 35.0
+			"bank": 90.0
 		},
 		{
 			"type": "straight",

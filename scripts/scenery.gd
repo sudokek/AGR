@@ -32,6 +32,12 @@ const KINDS := {
 }
 ## Models that live in another kind's file.
 const BORROWED := {"ruins": ["forest"]}
+## The physics layer that the scenery is solid on.
+const LAYER := 4
+## Things become solid this close to where something flies, for this many seconds of
+## flight.
+const SOLID_REACH := 120.0
+const SOLID_TIME := 3.0
 const SHADER := preload("res://shaders/scenery.gdshader")
 const BUILDING_SHADER := preload("res://shaders/building.gdshader")
 const CITY_GROUND := -110.0
@@ -66,6 +72,9 @@ var _shares: Array[PackedFloat32Array] = []
 var _first := Vector2i.ZERO
 var _has_sea := false
 var _placed := PackedVector3Array()
+## Everything that can be hit, by model: {faces, spots, reach}. A spot leaves the
+## list once it is solid.
+var _solids: Array[Dictionary] = []
 
 
 ## The kinds a track asks for that exist. A city if it asks for none.
@@ -304,7 +313,8 @@ func _add_things(id: String) -> void:
 	for thing: Array in KINDS[id].things:
 		var mesh: Mesh = models[thing[0]]
 		var reach := 0.0
-		for point in mesh.get_faces():
+		var faces := mesh.get_faces()
+		for point in faces:
 			reach = maxf(reach, Vector2(point.x, point.z).length())
 		var spots: Array[Transform3D] = []
 		for i in roundi(thing[1] * layout.length / 1000.0):
@@ -333,6 +343,35 @@ func _add_things(id: String) -> void:
 				break
 		if not spots.is_empty():
 			scatter(self, mesh, spots, material)
+			_solids.append({faces = faces, spots = spots, reach = reach})
+
+
+## The race never touches the scenery until a ship comes off the track, so only what
+## is near one becomes solid, and only then.
+func make_solid(place: Vector3, speed: Vector3) -> void:
+	var from := Vector2(place.x, place.z)
+	var to := from + Vector2(speed.x, speed.z) * SOLID_TIME
+	for solid in _solids:
+		for i in range(solid.spots.size() - 1, -1, -1):
+			var spot: Transform3D = solid.spots[i]
+			var at := Vector2(spot.origin.x, spot.origin.z)
+			var room: float = SOLID_REACH + solid.reach * spot.basis.get_scale().x
+			if at.distance_squared_to(Geometry2D.get_closest_point_to_segment(at, from, to)) > room * room:
+				continue
+			solid.spots.remove_at(i)
+			if not solid.has("shape"):
+				solid.shape = ConcavePolygonShape3D.new()
+				solid.shape.backface_collision = true
+				solid.shape.set_faces(solid.faces)
+			var shape := CollisionShape3D.new()
+			shape.shape = solid.shape
+			var body := StaticBody3D.new()
+			body.collision_layer = LAYER
+			body.collision_mask = 0
+			body.add_child(shape)
+			body.transform = Transform3D(Basis(), spot.origin)
+			shape.transform = Transform3D(spot.basis, Vector3.ZERO)
+			add_child(body)
 
 
 func _taken(at: Vector2, around: float) -> bool:
@@ -363,6 +402,7 @@ func _add_city() -> void:
 			spots.append(Transform3D(Basis.from_scale(size), Vector3(at.x, size.y * 0.5 + CITY_GROUND, at.y)))
 			_placed.append(Vector3(at.x, at.y, maxf(size.x, size.z) * 0.5))
 	scatter(self, box, spots)
+	_solids.append({faces = box.get_faces(), spots = spots, reach = 0.71})
 
 
 func _add_plain() -> void:

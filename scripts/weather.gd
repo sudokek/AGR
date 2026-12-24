@@ -43,6 +43,8 @@ const STRIKES := Vector2(4.0, 11.0)
 ## Faster than this is a jump back to the start, not flying.
 const JUMP := 600.0
 
+## Without sound, for getting it ready out of sight.
+var silent := false
 var kind := {}
 var _camera: Camera3D
 var _ship: Ship
@@ -71,6 +73,10 @@ func start(id: String, world: WorldEnvironment, sun: DirectionalLight3D, camera:
 	_camera = camera
 	_ship = ship
 	set_process(id != "clear")
+	# Set even when clear: the road may have been in other weather before.
+	for state in ["wet", "snow", "heat"]:
+		for material in outside:
+			material.set_shader_parameter(state, kind.get(state, 0.0))
 	if id == "clear":
 		return
 	# A copy, as every other scene shares the original.
@@ -92,9 +98,6 @@ func start(id: String, world: WorldEnvironment, sun: DirectionalLight3D, camera:
 		# Behind the clouds: it still lights the scene, softly.
 		sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 		sun.light_specular = 0.0
-	for state in ["wet", "snow", "heat"]:
-		for material in outside:
-			material.set_shader_parameter(state, kind.get(state, 0.0))
 	if kind.has("fall"):
 		_add_fall(kind.fall)
 	if kind.has("heat"):
@@ -104,7 +107,8 @@ func start(id: String, world: WorldEnvironment, sun: DirectionalLight3D, camera:
 		var rain: AudioStreamWAV = _rain_sound.stream
 		rain.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		rain.loop_end = int(rain.get_length() * rain.mix_rate)
-		_rain_sound.play()
+		if not silent:
+			_rain_sound.play()
 	if kind.has("lightning"):
 		_thunder = _sound("res://assets/audio/thunder.wav")
 		_thunder.max_polyphony = 2
@@ -199,7 +203,8 @@ func _storm(delta: float) -> void:
 		_thunder_in -= delta
 		if _thunder_in <= 0.0:
 			_thunder.pitch_scale = randf_range(0.85, 1.15)
-			_thunder.play()
+			if not silent:
+				_thunder.play()
 	var bright := _flash * Settings.share("flash")
 	_sky.background_energy_multiplier = 1.0 + bright * 9.0
 	_sky.fog_light_energy = 1.0 + bright * 4.0

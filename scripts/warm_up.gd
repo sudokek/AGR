@@ -1,0 +1,177 @@
+class_name WarmUp
+extends SubViewport
+## Draws a little of everything a race can show, in a tiny picture nobody sees.
+## A graphics card stalls the first time it draws a new kind of thing, and this
+## way that happens behind the menu instead of in a race. What it drew stays here
+## for as long as the game runs, as the preparations go when the last user does.
+
+const SHIP_AT := 40.0
+## Frames each map and each effect is drawn for.
+const FRAMES := 4
+## Seconds without anything new to prepare before it draws. That splits the wait on
+## the very first launch into a few short ones.
+const QUIET := 0.35
+const LONGEST_WAIT := 6.0
+const PREPARED: Array[RenderingServer.RenderingInfo] = [
+	RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,
+	RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
+	RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]
+
+var _ship: Ship
+var _camera := Camera3D.new()
+var _sun := DirectionalLight3D.new()
+var _world := WorldEnvironment.new()
+var _weather: Weather
+var _wreck: ShipWreck
+var _map: Track
+var _map_path := ""
+var _done := {}
+var _running := false
+
+
+func _init() -> void:
+	size = Vector2i(320, 180)
+	own_world_3d = true
+	render_target_update_mode = SubViewport.UPDATE_DISABLED
+	process_mode = Node.PROCESS_MODE_DISABLED
+	audio_listener_enable_3d = false
+
+
+## Works through the maps as they get finished, while a menu shows.
+func resume() -> void:
+	if _running:
+		return
+	_running = true
+	while _running and is_inside_tree():
+		var next := ""
+		for file in DirAccess.get_files_at(Loader.MAPS):
+			var path: String = Loader.MAPS.path_join(file)
+			if not _done.has(path) and Loader.map_ready(path):
+				next = path
+				break
+		if next:
+			await _show(next)
+		else:
+			await get_tree().create_timer(0.1).timeout
+
+
+## How many maps it is done with.
+func drawn() -> int:
+	return _done.size()
+
+
+## Stops at once and hands back the map it is on.
+func pause() -> void:
+	_running = false
+	_clear()
+
+
+func _show(path: String) -> void:
+	_match_window()
+	if _ship == null:
+		_set_up()
+		# With nothing to see yet, this only settles how the picture is put together.
+		if not await _draw(FRAMES):
+			return
+	_map_path = path
+	_map = Loader.lend(path)
+	add_child(_map)
+	var layout := _map.layout
+	_ship.layout = layout
+	_ship.reset(SHIP_AT)
+	_camera.look_at_from_position(layout.point(SHIP_AT - 12.0, 0.0, 5.0), layout.point(SHIP_AT + 12.0, 0.0, 1.0))
+	_world.environment = Settings.world
+	_weather = Weather.new()
+	_weather.silent = true
+	add_child(_weather)
+	_weather.start(Weather.of(layout), _world, _sun, _camera, _ship, _map.outside)
+	if not await _settle():
+		return
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if not await _draw(FRAMES):
+		return
+	if _wreck == null:
+		_wreck = ShipWreck.new()
+		add_child(_wreck)
+		_wreck.explode(_ship.body(), _ship.parts, layout, SHIP_AT, Vector3.ZERO, "chain")
+		if not await _draw(FRAMES * 10):
+			return
+		_wreck.process_mode = Node.PROCESS_MODE_DISABLED
+		_wreck.hide()
+	if _weather.kind.has("lightning"):
+		_weather.strike()
+		if not await _draw(FRAMES):
+			return
+	_done[path] = true
+	_clear()
+
+
+## Waits, without drawing, for the preparations that adding something has started.
+## False if it was told to stop meanwhile.
+func _settle() -> bool:
+	render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var known := -1
+	var since := Time.get_ticks_msec()
+	var began := since
+	while Time.get_ticks_msec() - since < QUIET * 1000.0 and Time.get_ticks_msec() - began < LONGEST_WAIT * 1000.0:
+		await get_tree().process_frame
+		if not _running:
+			return false
+		var now := 0
+		for kind in PREPARED:
+			now += RenderingServer.get_rendering_info(kind)
+		if now != known:
+			known = now
+			since = Time.get_ticks_msec()
+	return true
+
+
+## Draws some frames. False if it was told to stop meanwhile.
+func _draw(frames: int) -> bool:
+	render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	for i in frames:
+		await get_tree().process_frame
+		if not _running:
+			return false
+	return true
+
+
+func _clear() -> void:
+	process_mode = Node.PROCESS_MODE_DISABLED
+	render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if _map == null:
+		return
+	# The weather stays, asleep, for the kinds of thing only it uses.
+	_weather.hide()
+	_weather.set_process(false)
+	Loader.give_back(_map_path, _map)
+	_map = null
+
+
+func _set_up() -> void:
+	add_child(_world)
+	_sun.rotation_degrees = Vector3(-38, 140, 0)
+	_sun.shadow_enabled = Settings.of("shadows") > 0
+	_sun.directional_shadow_max_distance = 250.0
+	add_child(_sun)
+	_camera.far = 5000.0
+	add_child(_camera)
+	_camera.make_current()
+	_ship = Ship.new()
+	_ship.controls_enabled = false
+	add_child(_ship)
+	_ship.set_physics_process(false)
+	_ship.show_fire()
+
+
+## What is prepared depends on how the picture is put together, so this one has to
+## be put together like the real one.
+func _match_window() -> void:
+	var window := get_window()
+	msaa_3d = window.msaa_3d
+	screen_space_aa = window.screen_space_aa
+	scaling_3d_mode = window.scaling_3d_mode
+	scaling_3d_scale = window.scaling_3d_scale
+	use_hdr_2d = window.use_hdr_2d
+	use_debanding = window.use_debanding
+	positional_shadow_atlas_size = window.positional_shadow_atlas_size

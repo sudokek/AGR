@@ -10,19 +10,23 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 
 | Stat | Default | Unit | What it changes |
 |---|---|---|---|
-| `top_speed` | 150 | m/s | Flat-out speed without boost (HUD: 1188) |
-| `boost_top_speed` | 215 | m/s | Flat-out speed while boosting (HUD: 1703) |
-| `thrust` | 130 | m/s² | Push from a standstill, fading with speed. Also sets boost's push |
-| `punch_until` | 0.6 | share | How far up to top speed the hard launch lasts |
-| `climb_thrust` | 25 | m/s² | Push just past that point. Lower makes 60 to 90% slower |
-| `final_thrust` | 4 | m/s² | Push left almost at top speed. Lower makes the last bit slower |
-| `coast_drag` | 0.04 | share | Air drag left when off the throttle. Lower glides further |
+| `fast_speed` | 150 | m/s | What a good run reaches (HUD: 1188). Not a limit: the launch, camera and sound are measured against it |
+| `balance_speed` | 215 | m/s | Where the air would hold the engine back completely on a flat road (HUD: 1703). Set high, so normal laps never get there |
+| `air_drag` | 0.00008 | per m | Air resistance: speed lost per second is this x speed². The engine is matched to it, so raising it makes everything past the launch quicker, not slower |
+| `gravity` | 15 | m/s² | How hard slopes pull. Climbs cost speed, drops give it back. Speed only: it never affects steering |
+| `bank_push` | 5 | m/s² | Extra push in a turn banked to 90°. Starts at 60° |
+| `thrust` | 130 | m/s² | Push from a standstill, fading with speed |
+| `punch_until` | 0.6 | share | How far up to `fast_speed` the hard launch lasts |
+| `coast_drag` | 0.0227 | per s | Share of speed lost per second off the throttle, on top of air resistance |
+| `boost_thrust` | 130 | m/s² | Extra push from boosting. Past `fast_speed` it soon weakens |
+| `boost_fade` | 0.9 | per s | How quickly the speed a boost gave you is lost once it stops |
 | `brake_force` | 120 | m/s² | Strength of the normal brake |
 | `steer_rate` | 1.05 | rad/s | Turning speed from steering alone (60° a second) |
 | `strafe_speed` | 35 | m/s | Sideways speed from one airbrake |
 | `strafe_build_time` | 0.3 | s | How long a strafe takes to reach full speed. It starts gently, then surges, so a tap is a nudge |
 | `strafe_stop_time` | 0.12 | s | How long a full strafe takes to stop after letting go |
 | `steer_response` | 28 | 1/s | How quickly steering reacts. Higher is snappier |
+| `swing_time` | 0.2 | s | How long it takes to swing from full turn one way to full turn the other. Turning in from straight ahead is instant |
 | `grip` | 11 | 1/s | How quickly a slide is pulled straight. Higher sticks, lower drifts |
 | `turn_drag` | 0.04 | per s | Slowdown from turning: 4% of speed per second at full steering, less for gentle turns. Keep it below `airbrake_drag` |
 | `turn_speed_kept` | 0.97 | share | How much of the speed lost to sliding in a turn comes back. 1 means only `turn_drag` costs speed |
@@ -33,12 +37,16 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `airbrake_drag` | 0.05 | per s | Slowdown from strafing: 5% of speed per second, less at full throttle because the engine wins some back |
 | `both_brake_delay` | 1 | s | How long both must be held before they brake hard. Until then they cost the same as strafing |
 | `airbrake_both_drag` | 1.8 | per s | Slowdown from both once that time is up: 150 to about 53 m/s in a second at full throttle |
-| `nose_rate` | 1.75 | rad/s | How fast the nose tilts in the air (100° a second) |
-| `nose_response` | 14 | 1/s | How quickly the nose reacts in the air |
+| `trim_angle` | 6 | degrees | How far the stick tips the nose up or down on the road |
+| `trim_push` | 1.5 | m/s² | Push won with the nose down and lost with it up, at `fast_speed` |
+| `trim_turn` | 0.12 | share | Turns this much tighter with the nose up, and this much wider with it down |
+| `trim_response` | 10 | 1/s | How quickly the nose follows the stick on the road |
+| `nose_rate` | 1.2 | rad/s | How fast the nose tilts in the air (69° a second) |
+| `nose_response` | 30 | 1/s | How quickly the nose reacts in the air |
 | `perfect_angle` | 4 | degrees | Land with the nose this close to the road's slope and it costs no speed |
 | `worst_angle` | 45 | degrees | From here on, a landing costs all of `landing_loss` |
 | `landing_loss` | 0.35 | share | Speed lost in the worst landing |
-| `least_flight_speed` | 60 | m/s | The slowest a ship flies, so it always gets across |
+| `short_fall` | 0.45 | share | How much of the gap a jump that was too slow still gets. Under 70% of the speed it needed, it drops sooner |
 | `edge_grace` | 0.55 | s | How long you have to steer back after going over an open edge |
 | `fall_gravity` | 70 | m/s² | How fast a ship drops once it falls |
 | `max_energy` | 100 | energy | Boost fuel and health in one bar |
@@ -51,13 +59,21 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `wall_bounce` | 0.35 | share | How much sideways speed throws you back off the wall |
 | `wall_speed_loss` | 0.005 | share per m/s | Forward speed lost in a hit: a hard one (40 m/s sideways) costs a fifth. Half at most |
 | `scrape_drag` | 0.25 | per s | Share of speed lost each second rubbing along a wall |
-| `wing_line` | 1.55 | m | How far from the middle the side wings snap off in a wreck |
-| `break_lines` | -6.9, -5.6, -1.2, 1.4 | m | Where the hull snaps, front to back |
-| `hover_height` | 1.6 | m | Resting height above the road |
+| `wing_line` | 1.55 | m | How far from the middle the side wings snap off in a wreck. Measured on the model, before it is shrunk |
+| `break_lines` | -6.9, -5.6, -1.2, 1.4 | m | Where the hull snaps, front to back. Measured on the model too |
+| `hover_height` | 1.1 | m | Resting height above the road |
 | `hover_spring` | 220 | 1/s² | Stiffness of the hover |
 | `hover_damping` | 26 | 1/s | How fast bouncing dies away |
 
-**No gravity:** hills and loops never speed the ship up or slow it down.
+**There is no top speed.** The launch to 90 m/s takes about a second. From there the engine keeps pushing and the air pushes back harder the faster you go, so each bit takes longer than the last:
+
+| On a flat, clean run | HUD | Time |
+|---|---|---|
+| 60% to 100% of `fast_speed` | 713 to 1188 km/h | about 11 s |
+| On to 170 m/s | 1346 km/h | 7 s more |
+| On to 190 m/s | 1505 km/h | 11 s more |
+
+Turning, strafing, climbing and hitting walls pull it back down. A drop, a boost or a banked 180 gets you past what a flat road allows.
 
 **Drift:** hold Square (X on Xbox, Space on a keyboard) while steering. The ship turns much sharper, slides, and loses more speed than in a normal turn. Letting go grips again.
 
@@ -67,7 +83,13 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 
 **Airbrakes:** the left one strafes left, the right one strafes right. They never turn the ship. Holding both cancels the strafe, and after 1 second it brakes hard, harder than the normal brake above about 67 m/s and softer below that. If you strafe into a wall, that side stops until you let go.
 
-**Jumps:** the road ends and the ship flies along a set curve to the other side, at any speed, so nobody can fall short. Left stick back lifts the nose and forward drops it (R and F on a keyboard). The dial shows the ship from the side over a green wedge, which is the slope it will land on. Turn the ship into the wedge before the white ring runs out.
+**Size:** ships are about 6.5 m long and 3.7 m wide, a bit bigger than an F1 car. The models are built larger and shrunk by `SIZE` (0.6) at the top of `scripts/ship.gd`. The road is 37 m wide.
+
+**Nose:** on the road, left stick forward (F on a keyboard) dips the nose: a little faster, but wider turns. Back (R) lifts it: tighter turns, but a little slower. The tilt carries into a jump.
+
+**Jumps** need speed. Leave the ramp too slowly and it looks like any other jump, until the ship drops partway over and the run is over. The screen only flashes red once it drops. Bigger jumps need more speed: see the table under Track segments. All of them can be made from a standstill at the foot of the ramp with full throttle.
+
+**Landing:** in the air, left stick back lifts the nose and forward drops it (R and F on a keyboard). Match the slope you are coming down on. Nothing on screen helps, so it is done by eye.
 
 | Nose off by | Speed lost |
 |---|---|
@@ -80,13 +102,13 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 
 A bad landing never damages the ship.
 
-**Falling:** there are no walls in the air, and none where a track leaves them off. Fly off the side and you have a split second to steer back. After that the ship falls, explodes and the run is over. The same goes for coming down beside the road after a jump.
+**Falling:** there are no walls in the air, and none where a track leaves them off. Fly off the side and you have a split second to steer back. The screen only flashes red once it is too late. Then the ship falls and explodes on the first thing it hits: a building, a rock, a tree or the ground. The same goes for coming down beside the road after a jump.
 
 **Splits:** where the road parts, pick a side before the lit arrows. The paths meet again further on.
 
 **Rule for computer racers, once there are any:** they don't always land perfectly. They fly through the same landing code as the player, so each one gets an aiming error in degrees, smaller for better racers.
 
-**Crashing** is any contact with a wall, down to a light bump. It bounces you back and costs speed and energy.
+**Crashing** is any contact with a wall, down to a light bump. It bounces you back and costs speed and energy. A wingtip may dip 25 cm into a wall before it counts (`WING_GRACE` in `scripts/ship.gd`).
 
 **Dying** takes several crashes:
 
@@ -117,17 +139,17 @@ Clicking the right stick (C on a keyboard) switches between 1st person, 3rd and 
 
 | Stat | Default | Unit | What it changes |
 |---|---|---|---|
-| `distance` | 11.5 | m | How far back the 3rd view sits |
-| `height` | 3.7 | m | How high above the road the 3rd view sits |
-| `far_distance` | 18 | m | How far back the 3rd far view sits |
-| `far_height` | 5.4 | m | How high the 3rd far view sits |
-| `first_height` | 0.9 | m | How far above the ship's middle the 1st person view sits |
-| `first_ahead` | 1 | m | How far ahead of the ship's middle the 1st person view sits |
+| `distance` | 8 | m | How far back the 3rd view sits |
+| `height` | 2.7 | m | How high above the road the 3rd view sits |
+| `far_distance` | 13 | m | How far back the 3rd far view sits |
+| `far_height` | 4 | m | How high the 3rd far view sits |
+| `first_height` | 0.55 | m | How far above the ship's middle the 1st person view sits |
+| `first_ahead` | 0.6 | m | How far ahead of the ship's middle the 1st person view sits |
 | `look_side` | 150 | degrees | How far the right stick turns the view each way |
 | `look_tilt` | 35 | degrees | How far the right stick tilts the view up and down |
 | `look_response` | 12 | 1/s | How quickly the view follows the stick and swings back |
 | `slow_fov` | 64 | degrees | Field of view at a standstill |
-| `fast_fov` | 106 | degrees | Field of view at top speed. It widens evenly from `slow_fov` as speed builds |
+| `fast_fov` | 106 | degrees | Field of view at `fast_speed`. It widens evenly from `slow_fov` as speed builds, and goes on towards `boost_fov` past it |
 | `boost_fov` | 124 | degrees | Field of view while boosting |
 
 The player's Settings go on top of these: **Field of view** adds or takes off up to 15 degrees, and **Widening with speed** and **Screen shake** scale those effects from 0 to 100%.
@@ -141,6 +163,7 @@ Set in the track editor and stored in `tracks/`. A track is a list of these, dri
 Open **Track editor** and pick how to start:
 
 - **Draw it:** hold the left mouse button, draw one loop, let go. It becomes a track.
+- **Build it:** lay the road piece by piece from the start line. Click pieces to add them, or pull the yellow arrow at the end. The blue road shows how the game would finish the lap: **Finish the lap** builds it, **Another way** shows a different ending.
 - **Surprise me:** a whole new track, different every time.
 - **A shape:** oval, bean, triangle, twisty or figure 8.
 
@@ -162,13 +185,13 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | Undo, redo, delete a piece | Ctrl+Z, Ctrl+Y, Delete |
 | Look around | Drag empty space to turn, right-drag to move, wheel to zoom |
 
-**You can't break it.** The lap always stays joined: the pieces around a change stretch and bend by as little as possible. If there is no room, nothing changes. Where two roads cross, one gets a bridge by itself, and loses it when it's no longer needed. Every change is saved. The light above **Drive it** is green when the track can be raced, and **Fix it for me** shows up when it can't. The start line never moves.
+**You can't break it.** Once it's a lap, it always stays joined: the pieces around a change stretch and bend by as little as possible. If there is no room, nothing changes. Where two roads cross, one gets a bridge by itself, and loses it when it's no longer needed. Every change is saved. The light above **Drive it** is green when the track can be raced, and **Fix it for me** shows up when it can't. The start line never moves.
 
 | Setting | Unit | What it does |
 |---|---|---|
-| Length | m | Length along the centre line. At top speed, 150 m takes 1 s |
+| Length | m | Length along the centre line. At 1188 km/h, 150 m takes 1 s |
 | Turn | degrees | Right is positive, left is negative. The whole track must add up to 360 (or -360, or 0 for a figure of eight) |
-| Bank | degrees | Lean into the turn. Looks only: it doesn't add grip yet |
+| Bank | degrees | Lean into the turn, 0 to 90. The steeper it is, the less you have to steer, because the road carries you round |
 | Hill | m | Rises this much and comes back down. Negative makes a dip |
 | Rise | m | Lasting height change. These should add up to 0 over the lap; any leftover is spread along the track |
 | Sideways drift | m | Loops only: how far the exit sits to the right of the entry. Keep it at 52 or more either way, or the road hits itself |
@@ -178,18 +201,20 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | No walls | on/off | Leaves the walls off, so ships can fall over the edge. Red lights mark it. Tunnels always have walls |
 | Energy strip | none/left/right | Green recharge strip on that side of the road |
 
-**How tight is a turn?** Length ÷ turn is the guide. About 4 m per degree is comfortable at top speed; around 2.5 is past what steering alone can hold, so expect to drift or slow down.
+**How tight is a turn?** Length ÷ turn is the guide. About 4 m per degree is comfortable at 1188 km/h; around 2.5 is past what steering alone can hold, so expect to drift or slow down.
 
 The road is 36.8 m wide, and the ship is stopped 3.1 m from each wall.
 
+**Banked 180s** (**180 left** and **180 right** in the editor) stand the road on its edge. They are 900 m long, take about 6 seconds, and you gain some 260 km/h through one instead of losing speed. You only steer on the way in and out. Any turn can be banked that far. Track 01, Thunderhead, Whiteout and Scorch have one each. Downpour and Ghost Line have flatter turns only.
+
 **Jumps** come in four sizes. Their length follows from the two angles, so it can't be set by hand. They end level with where they started.
 
-| Jump | Gap | Whole piece | Launch | Landing | In the air at top speed |
-|---|---|---|---|---|---|
-| Small | 55 m | 202 m | 9° | 5° | 0.4 s |
-| Medium | 130 m | 397 m | 13° | 17° | 0.9 s |
-| Large | 270 m | 623 m | 20° | 14° | 1.8 s |
-| Massive | 560 m | 1146 m | 26° | 32° | 3.7 s |
+| Jump | Gap | Whole piece | Launch | Landing | In the air at 1188 km/h | Speed it needs |
+|---|---|---|---|---|---|---|
+| Small | 150 m | 354 m | 9° | 5° | 1 s | 45 m/s (356 km/h) |
+| Medium | 285 m | 598 m | 13° | 17° | 1.9 s | 60 m/s (475 km/h) |
+| Large | 450 m | 866 m | 20° | 14° | 3 s | 75 m/s (594 km/h) |
+| Massive | 780 m | 1433 m | 26° | 32° | 5.2 s | 90 m/s (713 km/h) |
 
 The ground drops 45 m deeper under a gap. The sizes are in `JUMPS` at the top of `scripts/track_layout.gd`.
 
@@ -267,3 +292,7 @@ Everything here is saved in `settings.cfg` in the player's own folder. The list 
 | Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times |
 
 If a key or button is already used, the two actions swap, so nothing is left without one. **Quality** sets render scale, anti-aliasing, shadows, glow and wet road reflections together, and shows Custom once you change one of them.
+
+## Builds
+
+Double-click `Export AGR.bat` to make a build for a friend. It goes in `Builds` under the next free number (0.3, 0.4 and so on) and never overwrites an older one. You get a folder to play from and a .zip of it to send. The .zip has to be extracted first, and `AGR.exe` has to stay in its folder with the rest of the files. The track editor isn't in these builds.

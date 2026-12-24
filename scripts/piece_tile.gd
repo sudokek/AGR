@@ -62,6 +62,9 @@ static func _line(name: String, at: Vector2) -> PackedVector2Array:
 		match name:
 			"Left", "Right":
 				p = Vector2(16 - 28 * cos(t * PI / 2), 18 - 34 * sin(t * PI / 2)) * Vector2(1 if name == "Right" else -1, 1)
+			"180 left", "180 right":
+				var round := PI * clampf((t - 0.2) / 0.8, 0.0, 1.0)
+				p = Vector2(15 * cos(round), 20 - 80 * minf(t, 0.2) - 23 * sin(round)) * Vector2(1 if name == "180 left" else -1, 1)
 			"Bulge left", "Bulge right":
 				p.x = 15.0 * sin(t * PI) ** 2 * (1 if name == "Bulge right" else -1)
 			"Hill":

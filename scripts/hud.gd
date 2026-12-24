@@ -19,7 +19,6 @@ var _lines := ColorRect.new()
 var _edges := ColorRect.new()
 var _energy_label := _label(20, HORIZONTAL_ALIGNMENT_RIGHT)
 var _flash := 0.0
-var _gauge := LandingGauge.new()
 
 
 func _ready() -> void:
@@ -30,12 +29,10 @@ func _ready() -> void:
 	_place(_message, Control.PRESET_CENTER, Rect2(-500, -170, 1000, 80))
 	_place(_speed, Control.PRESET_BOTTOM_RIGHT, Rect2(-460, -176, 430, 80))
 	_place(_energy, Control.PRESET_BOTTOM_RIGHT, Rect2(-470, -58, 440, 32))
-	add_child(_gauge)
-	_gauge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hints.visible = Settings.of("hints")
 	_hints.hints = [["accelerate", "Accelerate"], ["brake", "Brake"], ["steer", "Steer"], ["drift", "Drift"],
 			["airbrakes", "Strafe, hold both to brake"], ["boost", "Boost (from lap 2, uses energy)"],
-			["nose", "Tilt nose in the air"], ["look", "Look"], ["view", "Change view"], ["pause", "Pause"]]
+			["nose", "Tilt nose"], ["look", "Look"], ["view", "Change view"], ["pause", "Pause"]]
 	# Up from the bottom edge for as many lines as it takes, clear of the energy bar.
 	_place(_hints, Control.PRESET_BOTTOM_WIDE, Rect2(28, -20, -528, 0))
 	_hints.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -78,7 +75,8 @@ func _place(control: Control, preset: Control.LayoutPreset, rect: Rect2) -> void
 
 
 func show_ship(ship: Ship) -> void:
-	_speed.text = speed_text(ship.speed())
+	var units: String = Settings.of("units")
+	_speed.text = "%d %s" % [roundi(ship.speed() * SPEED_SHOWN * (MILES if units == "mph" else 1.0)), units]
 	_energy.max_value = ship.stats.max_energy
 	_energy.value = ship.energy
 	if ship.recharging:
@@ -87,15 +85,9 @@ func show_ship(ship: Ship) -> void:
 		_energy_fill.bg_color = Color(1.0, 0.25, 0.2)
 	else:
 		_energy_fill.bg_color = Color(0.25, 0.75, 1.0)
-	_gauge.show_ship(ship)
 	_show_danger(ship)
-	var rush := clampf((ship.speed() - ship.stats.top_speed * 0.4) / (ship.stats.top_speed * 0.7), 0.0, 1.0)
+	var rush := clampf((ship.speed() - ship.stats.fast_speed * 0.4) / (ship.stats.fast_speed * 0.7), 0.0, 1.0)
 	(_lines.material as ShaderMaterial).set_shader_parameter("strength", rush * 0.9 * Settings.share("lines"))
-
-
-static func speed_text(speed: float) -> String:
-	var units: String = Settings.of("units")
-	return "%d %s" % [roundi(speed * SPEED_SHOWN * (MILES if units == "mph" else 1.0)), units]
 
 
 func _show_danger(ship: Ship) -> void:

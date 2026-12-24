@@ -7,13 +7,13 @@ const WALLED := Track.ROAD_HALF_WIDTH - 0.3
 
 enum View { FIRST, THIRD, FAR }
 
-@export var distance := 11.5
-@export var height := 3.7
-@export var far_distance := 18.0
-@export var far_height := 5.4
+@export var distance := 8.0
+@export var height := 2.7
+@export var far_distance := 13.0
+@export var far_height := 4.0
 ## Where the 1st person view sits on the ship: up, and ahead of its middle.
-@export var first_height := 0.9
-@export var first_ahead := 1.0
+@export var first_height := 0.55
+@export var first_ahead := 0.6
 @export var slow_fov := 64.0
 @export var fast_fov := 106.0
 @export var boost_fov := 124.0
@@ -68,8 +68,10 @@ func _physics_process(delta: float) -> void:
 		_watch_fall(delta)
 		return
 	_was_falling = false
-	var pace := clampf(ship.speed() / ship.stats.top_speed, 0.0, 1.0)
-	var target_fov := boost_fov if ship.boosting else lerpf(slow_fov, fast_fov, pace)
+	var pace := clampf(ship.speed() / ship.stats.fast_speed, 0.0, 1.0)
+	# Keeps widening past the usual speeds, up to where a boost takes it.
+	var beyond := clampf(inverse_lerp(ship.stats.fast_speed, ship.stats.balance_speed, ship.speed()), 0.0, 1.0)
+	var target_fov := boost_fov if ship.boosting else lerpf(lerpf(slow_fov, fast_fov, pace), boost_fov, beyond)
 	fov = lerpf(fov, _fov(target_fov), 1.0 - exp(-4.0 * delta))
 	_pull_back = lerpf(_pull_back, 2.5 if ship.boosting else 0.0, 1.0 - exp(-5.0 * delta))
 	_x = lerpf(_x, ship.x, 1.0 - exp(-20.0 * delta))
@@ -98,7 +100,7 @@ func _physics_process(delta: float) -> void:
 		target = eye + ahead * 18.0
 	else:
 		eye = _orbit(yaw, tilt)
-		target = ship.global_position + ahead * 18.0 + up * 1.4
+		target = ship.global_position + ahead * 18.0 + up * 1.0
 	var rattle := _shake * 0.9 + (pace * pace * 0.08 + (0.1 if ship.boosting else 0.0)) * Settings.share("shake")
 	if first:
 		rattle *= 0.4

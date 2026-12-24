@@ -28,6 +28,8 @@ static var TEMPLATES := {
 	"Left": {"type": "turn", "length": 200.0, "turn": -45.0, "bank": 20.0},
 	"Right": {"type": "turn", "length": 200.0, "turn": 45.0, "bank": 20.0},
 	"Hill": {"type": "hill", "length": 400.0, "hill": 25.0},
+	"180 left": {"type": "turn", "length": 900.0, "turn": -180.0, "bank": 90.0},
+	"180 right": {"type": "turn", "length": 900.0, "turn": 180.0, "bank": 90.0},
 	"Loop": {"type": "loop", "length": 480.0, "drift": 60.0},
 	"Split": TrackShaper.split(),
 	"Shortcut": TrackShaper.shortcut(),
@@ -42,7 +44,7 @@ const LOOP_LENGTHS := [260.0, 1500.0]
 const NUMBERS := {
 	"length": ["Length (m)", 40, 3000, 1],
 	"turn": ["Turn (°, right +)", -270, 270, 1],
-	"bank": ["Bank (°)", 0, 60, 1],
+	"bank": ["Bank (°)", 0, 90, 1],
 	"hill": ["Hill (m)", -120, 120, 1],
 	"rise": ["Rise (m)", -150, 150, 1],
 	"drift": ["Sideways drift (m)", -150, 150, 1],
@@ -232,7 +234,7 @@ func _build_panel() -> void:
 	for kind in TEMPLATES:
 		var tile := PieceTile.new(kind, TEMPLATES[kind])
 		tile.pressed.connect(_add_segment.bind(kind))
-		if row.get_child_count() == 4 or kind == "Small jump":
+		if kind in ["180 left", "Small jump"]:
 			row = _row(box)
 		row.add_child(tile)
 	row = _row(box)
@@ -754,11 +756,14 @@ func _with_change(base: Array, on: Vector2i, change: Callable, grow := true) -> 
 
 
 ## Makes a change to the road being worked on, or says there is no room.
-func _do(change: Callable, now_selected: int) -> void:
+func _do(change: Callable, now_selected: int, has_to_fit := false) -> void:
 	_preview.mesh = null
 	var pieces := _with_change(layout.segments, Vector2i(inside, way), change)
 	if not pieces.is_empty() and not _loose:
 		pieces = TrackSketch.settle(pieces)
+		# A new piece mustn't leave a sound track running into itself.
+		if has_to_fit and TrackSketch.crossing(layout.segments).is_empty() and not TrackSketch.crossing(pieces).is_empty():
+			pieces = []
 	if pieces.is_empty():
 		_message = NO_ROOM
 		_rebuild()
@@ -899,7 +904,7 @@ func _after_selected() -> Vector3i:
 
 func _insert(piece: Dictionary, at: Vector3i, split_at: float) -> void:
 	_take_up(Vector3i(at.x, at.y, 0))
-	_do(func(shaper: TrackShaper) -> bool: return shaper.insert(at.z, piece, split_at), at.z)
+	_do(func(shaper: TrackShaper) -> bool: return shaper.insert(at.z, piece, split_at), at.z, true)
 	if _loose:
 		view.keep_in_view()
 
@@ -1138,7 +1143,7 @@ func _reform(list: Array, by: Vector3) -> void:
 				_put(seg, "drift", roundf(clampf(seg.get("drift", 0.0) + by.x, -150.0, 150.0)))
 				view.note = "Exit %d m %s" % [absi(roundi(seg.get("drift", 0.0))), "right" if seg.get("drift", 0.0) >= 0.0 else "left"]
 			else:
-				_put(seg, "bank", roundf(clampf(seg.get("bank", 0.0) + by.x * signf(seg.get("turn", 0.0)), 0.0, 60.0)))
+				_put(seg, "bank", roundf(clampf(seg.get("bank", 0.0) + by.x * signf(seg.get("turn", 0.0)), 0.0, 90.0)))
 				view.note = "Bank %d°" % roundi(seg.get("bank", 0.0))
 
 

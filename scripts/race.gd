@@ -34,16 +34,24 @@ var timing := false
 var _was_boosting := false
 var _message_left := 0.0
 var _over_left := 0.0
+## Whether the screen has flashed for the fall the ship is in.
+var _warned := false
 
 
 func _ready() -> void:
-	var layout := TrackLayout.load_file(TrackLayout.current_path)
+	var ready_made: Track = Loader.take(TrackLayout.current_path)
+	var layout := ready_made.layout if ready_made else TrackLayout.load_file(TrackLayout.current_path)
 	if not layout.errors.is_empty():
 		push_error("Track can't be raced: " + layout.errors[0])
 		leave.call_deferred()
 		return
 	$Sun.shadow_enabled = Settings.of("shadows") > 0
-	track.build(layout)
+	if ready_made:
+		track.free()
+		track = ready_made
+		add_child(track)
+	else:
+		track.build(layout)
 	ship.layout = layout
 	add_child(weather)
 	weather.start(Weather.of(layout), $WorldEnvironment, $Sun, camera, ship, track.outside)
@@ -53,8 +61,8 @@ func _ready() -> void:
 	ship.died.connect(_on_died)
 	ship.took_off.connect(Prompts.rumble.bind(0.2, 0.1, 0.15))
 	ship.landed.connect(_on_landed)
-	ship.fell_short.connect(_on_fell_short)
-	ship.went_over_edge.connect(_on_over_edge)
+	ship.went_over_edge.connect(Prompts.rumble.bind(0.8, 0.6, 0.3))
+	ship.started_falling.connect(_on_started_falling)
 	ship.ground = track.ground_at
 	ship.changed_road.connect(camera.change_road)
 	add_child(pause_menu)
@@ -104,6 +112,7 @@ func say(text: String, seconds := 0.0) -> void:
 
 
 func leave() -> void:
+	Loader.give_back(TrackLayout.current_path, track)
 	if TrackLayout.from_editor and ResourceLoader.exists(EDITOR_SCENE):
 		get_tree().change_scene_to_file(EDITOR_SCENE)
 	else:
@@ -143,7 +152,7 @@ func _process(delta: float) -> void:
 
 
 func _update_sound(delta: float) -> void:
-	var pace := ship.speed() / ship.stats.top_speed
+	var pace := ship.speed() / ship.stats.fast_speed
 	var pitch := 0.6 + pace * 0.9 + (0.25 if ship.boosting else 0.0)
 	engine_sound.pitch_scale = lerpf(engine_sound.pitch_scale, pitch, 1.0 - exp(-6.0 * delta))
 	engine_sound.volume_db = linear_to_db(0.25 + 0.3 * minf(pace, 1.0)) if ship.alive else -60.0
@@ -212,19 +221,20 @@ func _on_landed(miss: float, lost: float) -> void:
 	Prompts.rumble(0.4, 0.2 + rough * 0.8, 0.2)
 
 
-func _on_fell_short() -> void:
-	say("TOO SLOW", 1.5)
-	_on_over_edge()
-
-
-func _on_over_edge() -> void:
-	hud.flash(1.0)
+func _on_started_falling(clear: bool) -> void:
+	track.make_solid(ship.position, ship.fall_velocity)
+	_warned = clear
+	if clear:
+		hud.flash(1.0)
 	Prompts.rumble(0.8, 0.6, 0.3)
 
 
 func _on_died(speed: Vector3) -> void:
+	if ship.fell and not _warned:
+		hud.flash(1.0)
 	_wreck = ShipWreck.new()
 	_wreck.blast.connect(_on_blast)
+	track.make_solid(ship.position, speed)
 	add_child(_wreck)
 	_wreck.explode(ship.body(), ship.parts, ship.layout, ship.s, speed)
 	_over_left = WRECK_PAUSE

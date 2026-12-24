@@ -8,17 +8,17 @@
 	"segments": [
 		{
 			"type": "straight",
-			"length": 1085.928
+			"length": 1085.568
 		},
 		{
 			"type": "turn",
-			"length": 509.296,
-			"turn": 150.2302,
+			"length": 507.917,
+			"turn": 151.0704,
 			"bank": 35.0
 		},
 		{
 			"type": "straight",
-			"length": 114.355,
+			"length": 113.606,
 			"recharge": "left",
 			"open": true
 		},
@@ -32,7 +32,7 @@
 		},
 		{
 			"type": "straight",
-			"length": 114.358,
+			"length": 113.609,
 			"recharge": "left",
 			"open": true
 		},
@@ -43,29 +43,29 @@
 		},
 		{
 			"type": "straight",
-			"length": 121.465
+			"length": 117.734
 		},
 		{
 			"type": "turn",
-			"length": 396.115,
-			"turn": 117.7605,
+			"length": 408.24,
+			"turn": 111.4823,
 			"bank": 30.0
 		},
 		{
 			"type": "turn",
-			"length": 301.899,
-			"turn": -114.5692,
+			"length": 326.602,
+			"turn": -131.9648,
 			"bank": 30.0
 		},
 		{
 			"type": "straight",
-			"length": 238.501
+			"length": 169.428
 		},
 		{
 			"type": "turn",
-			"length": 254.299,
-			"turn": 144.5511,
-			"bank": 35.0
+			"length": 900.0,
+			"turn": 180.0,
+			"bank": 90.0
 		},
 		{
 			"type": "split",
@@ -131,14 +131,14 @@
 		},
 		{
 			"type": "turn",
-			"length": 255.183,
-			"turn": 62.0275,
+			"length": 266.012,
+			"turn": 49.4121,
 			"bank": 35.0,
 			"open": true
 		},
 		{
 			"type": "straight",
-			"length": 114.956,
+			"length": 107.765,
 			"open": true
 		},
 		{
@@ -151,7 +151,7 @@
 		},
 		{
 			"type": "straight",
-			"length": 161.427
+			"length": 160.144
 		}
 	]
 }
