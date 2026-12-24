@@ -401,7 +401,7 @@ Everything here is saved in `settings.cfg` in the player's own folder. The list 
 
 | Page | Options |
 |---|---|
-| Display | Window, window size, monitor (with two or more), V-Sync, frame rate limit, brightness, menu and HUD size, show frame rate |
+| Display | Window, window size, monitor (with two or more), V-Sync, frame rate limit (starts at the monitor's refresh rate), brightness, menu and HUD size, show frame rate |
 | Graphics | Quality (Low, Medium, High, Ultra), render scale, anti-aliasing, shadows, glow, distance haze, weather effects, wet road reflections |
 | Sound | Everything, engine, wind, effects, low energy alarm, rain and thunder, mute when in another window |
 | Camera | Starting view, field of view, widening with speed, screen shake, speed lines, screen flashes, flip look |

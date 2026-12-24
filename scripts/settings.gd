@@ -17,7 +17,7 @@ const PAGES := {
 		["size", "Window size", Vector2i(1600, 900), [[Vector2i(1280, 720), "1280 x 720"], [Vector2i(1600, 900), "1600 x 900"], [Vector2i(1920, 1080), "1920 x 1080"], [Vector2i(2560, 1440), "2560 x 1440"], [Vector2i(3440, 1440), "3440 x 1440"], [Vector2i(3840, 2160), "3840 x 2160"]]],
 		["monitor", "Monitor", -1, []],
 		["vsync", "V-Sync", 1, [[0, "Off"], [1, "On"], [2, "Adaptive"]]],
-		["max_fps", "Frame rate limit", 0, [[0, "None"], [30, "30"], [60, "60"], [75, "75"], [90, "90"], [120, "120"], [144, "144"], [165, "165"], [240, "240"], [360, "360"]]],
+		["max_fps", "Frame rate limit", -1, [[-1, "Same as monitor"], [0, "None"], [30, "30"], [60, "60"], [75, "75"], [90, "90"], [120, "120"], [144, "144"], [165, "165"], [240, "240"], [360, "360"]]],
 		["brightness", "Brightness", 100, {from = 50, to = 150, step = 5, unit = "%"}],
 		["ui_size", "Menu and HUD size", 100, {from = 70, to = 130, step = 5, unit = "%"}],
 		["show_fps", "Show frame rate", false, ON_OFF],
@@ -85,6 +85,8 @@ var _values := {}
 var _default_controls := {}
 var _fps := Label.new()
 var _fps_wait := 0.0
+## The monitor the frame rate limit was last taken from.
+var _screen := -1
 
 
 func _init() -> void:
@@ -145,6 +147,9 @@ func choices(id: String) -> Array:
 			found.append([i, str(i + 1)])
 		return found
 	var kinds = _options[id][3]
+	if id == "max_fps":
+		var rate := _refresh_rate()
+		return [[-1, "Same as monitor (%d)" % rate if rate > 0 else "Same as monitor"]] + kinds.slice(1)
 	if kinds is Array:
 		return kinds
 	return range(kinds.from, kinds.to + 1, kinds.step).map(func(n: int) -> Array: return [n, "%s%d%s" % ["+" if n > 0 and kinds.from < 0 else "", n, kinds.unit]])
@@ -199,7 +204,8 @@ func _apply(id: String) -> void:
 		"vsync":
 			DisplayServer.window_set_vsync_mode(value)
 		"max_fps":
-			Engine.max_fps = value
+			_screen = window.current_screen
+			Engine.max_fps = _refresh_rate() if value < 0 else value
 		"brightness":
 			world.adjustment_enabled = value != 100
 			world.adjustment_brightness = share(id)
@@ -229,9 +235,21 @@ func _apply(id: String) -> void:
 
 func _process(delta: float) -> void:
 	_fps_wait -= delta
-	if _fps.visible and _fps_wait <= 0.0:
-		_fps_wait = 0.25
+	if _fps_wait > 0.0:
+		return
+	_fps_wait = 0.25
+	if _fps.visible:
 		_fps.text = "%d fps" % roundi(Engine.get_frames_per_second())
+	# The limit goes along when the window moves to another monitor.
+	if of("max_fps") < 0 and get_window().current_screen != _screen:
+		_apply("max_fps")
+		changed.emit("max_fps")
+
+
+## How many pictures a second the monitor the game is on shows, or 0 if it won't say.
+func _refresh_rate() -> int:
+	var rate := DisplayServer.screen_get_refresh_rate(get_window().current_screen)
+	return roundi(rate) if rate > 0.0 else 0
 
 
 func _notification(what: int) -> void:
