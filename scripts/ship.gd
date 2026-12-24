@@ -432,7 +432,7 @@ func _move(delta: float) -> void:
 				heading = lerpf(_along(), heading, 0.6)
 			# Below this it is only leaning on the wall, which counts as scraping.
 			if impact > 2.0:
-				velocity.x *= 1.0 - minf(impact * stats.wall_speed_loss, 0.5)
+				velocity.x *= 1.0 - minf(impact * stats.wall_speed_loss, stats.most_wall_loss)
 				hit_wall.emit(impact)
 				take_hit(impact)
 				if not alive:

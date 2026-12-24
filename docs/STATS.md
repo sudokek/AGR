@@ -12,13 +12,13 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 |---|---|---|---|
 | `fast_speed` | 150 | m/s | What a good run reaches (HUD: 1188). Not a limit: the launch, camera and sound are measured against it |
 | `balance_speed` | 215 | m/s | Where the air would hold the engine back completely on a flat road (HUD: 1703). Set high, so normal laps never get there |
-| `air_drag` | 0.00008 | per m | Air resistance: speed lost per second is this x speed². The engine is matched to it, so raising it makes everything past the launch quicker, not slower |
+| `air_drag` | 0.000064 | per m | Air resistance: speed lost per second is this x speed². The engine is matched to it, so raising it makes everything past the launch quicker, not slower |
 | `gravity` | 15 | m/s² | How hard slopes pull. Climbs cost speed, drops give it back. Speed only: it never affects steering |
-| `bank_push` | 5 | m/s² | Extra push in a turn banked to 90°. Starts at 60° |
-| `thrust` | 130 | m/s² | Push from a standstill, fading with speed |
+| `bank_push` | 4 | m/s² | Extra push in a turn banked to 90°. Starts at 60° |
+| `thrust` | 104 | m/s² | Push from a standstill, fading with speed |
 | `punch_until` | 0.6 | share | How far up to `fast_speed` the hard launch lasts |
-| `coast_drag` | 0.0227 | per s | Share of speed lost per second off the throttle, on top of air resistance |
-| `boost_thrust` | 130 | m/s² | Extra push from boosting. Past `fast_speed` it soon weakens |
+| `coast_drag` | 0.0246 | per s | Share of speed lost per second off the throttle, on top of air resistance |
+| `boost_thrust` | 104 | m/s² | Extra push from boosting. Past `fast_speed` it soon weakens |
 | `boost_fade` | 0.9 | per s | How quickly the speed a boost gave you is lost once it stops |
 | `brake_force` | 120 | m/s² | Strength of the normal brake |
 | `steer_rate` | 1.05 | rad/s | Turning speed from steering alone (60° a second) |
@@ -40,7 +40,7 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `both_brake_delay` | 1 | s | How long both must be held before they brake hard. Until then they cost the same as strafing |
 | `airbrake_both_drag` | 1.8 | per s | Slowdown from both once that time is up: 150 to about 53 m/s in a second at full throttle |
 | `trim_angle` | 6 | degrees | How far the stick tips the nose up or down on the road |
-| `trim_push` | 1.5 | m/s² | Push won with the nose down and lost with it up, at `fast_speed` |
+| `trim_push` | 1.2 | m/s² | Push won with the nose down and lost with it up, at `fast_speed` |
 | `trim_turn` | 0.12 | share | Turns this much tighter with the nose up, and this much wider with it down |
 | `trim_response` | 10 | 1/s | How quickly the nose follows the stick on the road |
 | `air_lift` | 45 | m/s² | In the air at `fast_speed`: how hard the air pushes the ship up with the nose 45° up, or down with it 45° down |
@@ -68,7 +68,8 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `hit_grace` | 1 | s | After a crash, how long before another does damage |
 | `scrape_damage` | 3 | energy/s | Cost of rubbing along a wall. Can't kill you by itself |
 | `wall_bounce` | 0.35 | share | How much sideways speed throws you back off the wall |
-| `wall_speed_loss` | 0.005 | share per m/s | Forward speed lost in a hit: a hard one (40 m/s sideways) costs a fifth. Half at most |
+| `wall_speed_loss` | 0.00625 | share per m/s | Forward speed lost in a hit: a hard one (40 m/s sideways) costs a quarter |
+| `most_wall_loss` | 0.625 | share | The most forward speed one hit can take |
 | `scrape_drag` | 0.25 | per s | Share of speed lost each second rubbing along a wall |
 | `wing_line` | 1.55 | m | How far from the middle the side wings snap off in a wreck. Measured on the model, before it is shrunk |
 | `break_shares` | 0.08, 0.2, 0.59, 0.83 | share | Where the hull snaps, as shares of the ship's length from its front. A ship made of parts snaps where its nose meets the body, and at two places in the body |
@@ -76,13 +77,13 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `hover_spring` | 220 | 1/s² | Stiffness of the hover |
 | `hover_damping` | 26 | 1/s | How fast bouncing dies away |
 
-**There is no top speed.** The launch to 90 m/s takes about a second. From there the engine keeps pushing and the air pushes back harder the faster you go, so each bit takes longer than the last:
+**There is no top speed.** The launch to 90 m/s takes about 1.3 seconds. From there the engine keeps pushing and the air pushes back harder the faster you go, so each bit takes longer than the last:
 
 | On a flat, clean run | HUD | Time |
 |---|---|---|
-| 60% to 100% of `fast_speed` | 713 to 1188 km/h | about 11 s |
-| On to 170 m/s | 1346 km/h | 7 s more |
-| On to 190 m/s | 1505 km/h | 11 s more |
+| 60% to 100% of `fast_speed` | 713 to 1188 km/h | about 14 s |
+| On to 170 m/s | 1346 km/h | 9 s more |
+| On to 190 m/s | 1505 km/h | 14 s more |
 
 Turning, strafing, climbing and hitting walls pull it back down. A drop, a boost or a banked 180 gets you past what a flat road allows.
 
@@ -114,7 +115,7 @@ Turning, strafing, climbing and hitting walls pull it back down. A drop, a boost
 | Holding the nose up when only just fast enough | Can cost it the jump the same way. Pushing the nose down in time wins the speed back |
 | Over 1386 km/h, or too high at the end | Overshoots. Past 80 m beyond the gap it is a "LONG LANDING": 1% of speed or more, up to 15% |
 
-On Scorch's massive jump at full throttle, going in at 160 m/s: diving early and landing straight comes out at 189 m/s, holding the nose up all the way at 137 before a rough landing.
+On Scorch's massive jump at full throttle, going in at 160 m/s: diving early and landing straight comes out at 187 m/s, holding the nose up all the way at 134 before a rough landing.
 
 **Landing:** in the air, left stick back lifts the nose and forward drops it (R and F on a keyboard). Match the slope you are coming down on. Nothing on screen helps, so it is done by eye.
 

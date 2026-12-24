@@ -10,19 +10,19 @@ extends Resource
 @export var balance_speed := 215.0
 ## Air resistance: m/s² lost per (m/s)². Twice the speed means four times the
 ## drag. The engine is matched to it, so more drag also means a stronger engine.
-@export var air_drag := 0.00008
+@export var air_drag := 0.000064
 ## m/s². How hard slopes pull: climbs cost speed and drops give it back.
 @export var gravity := 15.0
 ## m/s². Extra push in a turn banked to 90°, where the road carries the ship round.
-@export var bank_push := 5.0
+@export var bank_push := 4.0
 ## m/s². Acceleration from a standstill. It fades with speed.
-@export var thrust := 130.0
+@export var thrust := 104.0
 ## Share of fast_speed up to which the ship launches hard.
 @export_range(0.0, 0.9) var punch_until := 0.6
 ## Fraction of speed lost per second off the throttle, on top of air resistance.
-@export var coast_drag := 0.0227
+@export var coast_drag := 0.0246
 ## m/s². Extra push from boosting, up to fast_speed. Above that it soon weakens.
-@export var boost_thrust := 130.0
+@export var boost_thrust := 104.0
 ## 1/s. How quickly the speed gained by a boost is lost again once it stops.
 @export var boost_fade := 0.9
 ## m/s². How hard the brake slows the ship.
@@ -111,7 +111,7 @@ extends Resource
 ## Degrees. How far the stick tips the nose up or down while driving.
 @export var trim_angle := 6.0
 ## m/s². At fast_speed, the push won with the nose down and lost with it up.
-@export var trim_push := 1.5
+@export var trim_push := 1.2
 ## Share. How much tighter the ship turns with the nose up, and wider with it down.
 @export_range(0.0, 1.0) var trim_turn := 0.12
 ## 1/s. How quickly the nose follows the stick.
@@ -142,8 +142,10 @@ extends Resource
 @export_group("Walls")
 ## Share of sideways speed that bounces the ship back off a wall.
 @export_range(0.0, 1.0) var wall_bounce := 0.35
-## Share of forward speed lost per m/s of sideways speed in a hit (half at most).
-@export var wall_speed_loss := 0.005
+## Share of forward speed lost per m/s of sideways speed in a hit.
+@export var wall_speed_loss := 0.00625
+## The most forward speed one hit can take.
+@export_range(0.0, 1.0) var most_wall_loss := 0.625
 ## Fraction of speed lost per second while rubbing along a wall.
 @export var scrape_drag := 0.25
 

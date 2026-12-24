@@ -98,6 +98,7 @@ static func plan_of(layout: TrackLayout) -> Dictionary:
 
 func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, camera: Camera3D, ship: Ship, outside: Array[ShaderMaterial]) -> void:
 	plan = laps
+	now = plan[1]
 	_camera = camera
 	_ship = ship
 	_sun = sun
