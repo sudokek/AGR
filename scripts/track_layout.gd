@@ -29,10 +29,10 @@ const JOIN_GAP := 3.0
 ## Jumps, by size: how steep the ramp and the landing are (degrees), and the
 ## length of the ramp's curve, the gap and the landing's curve (metres).
 const JUMPS := {
-	"small": {"name": "Small jump", "launch": 9.0, "land": 5.0, "ramp": 50.0, "gap": 55.0, "out": 60.0},
-	"medium": {"name": "Medium jump", "launch": 13.0, "land": 17.0, "ramp": 80.0, "gap": 130.0, "out": 90.0},
-	"large": {"name": "Large jump", "launch": 20.0, "land": 14.0, "ramp": 130.0, "gap": 270.0, "out": 140.0},
-	"massive": {"name": "Massive jump", "launch": 26.0, "land": 32.0, "ramp": 200.0, "gap": 560.0, "out": 220.0},
+	"small": {"name": "Small jump", "launch": 9.0, "land": 5.0, "ramp": 60.0, "gap": 150.0, "out": 60.0, "speed": 45.0},
+	"medium": {"name": "Medium jump", "launch": 13.0, "land": 17.0, "ramp": 90.0, "gap": 285.0, "out": 100.0, "speed": 60.0},
+	"large": {"name": "Large jump", "launch": 20.0, "land": 14.0, "ramp": 140.0, "gap": 450.0, "out": 150.0, "speed": 75.0},
+	"massive": {"name": "Massive jump", "launch": 26.0, "land": 32.0, "ramp": 210.0, "gap": 780.0, "out": 240.0, "speed": 90.0},
 }
 ## How far to the side a neighbouring path is once it no longer matters.
 const FAR := 99.0
@@ -596,6 +596,26 @@ func gap_of(index: int) -> Vector2:
 	var shape := jump_shape(pieces[index])
 	var scale: float = piece_length[index] / shape.length
 	return Vector2(piece_start[index] + shape.lip * scale, piece_start[index] + shape.touch * scale)
+
+
+## m/s. How fast a ship has to leave the ramp of the jump at s to get across.
+func jump_speed(s: float) -> float:
+	return JUMPS[pieces[piece_index(s)].get("size", "small")].speed
+
+
+## The gap that a ship at s is over, or will come to within so many metres, or
+## zero. On the last stretch of a lap it may lie past the end.
+func gap_ahead(s: float, within: float) -> Vector2:
+	var first := piece_index(s)
+	for k in pieces.size():
+		var i := (first + k) % pieces.size()
+		var lap := length if i < first else 0.0
+		if piece_start[i] + lap > s + within:
+			break
+		var gap := gap_of(i)
+		if gap != Vector2.ZERO and gap.y + lap > s and gap.x + lap < s + within:
+			return gap + Vector2(lap, lap)
+	return Vector2.ZERO
 
 
 ## The gap a spot is over, or zero where there is road.

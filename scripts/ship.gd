@@ -11,6 +11,8 @@ signal died(speed: Vector3)
 signal took_off
 ## miss: degrees between the nose and the road. lost: share of the speed it cost.
 signal landed(miss: float, lost: float)
+## Left a ramp without the speed to get across.
+signal fell_short
 ## Past the edge of a road without walls, with a moment left to get back.
 signal went_over_edge
 ## It is now going by another path of a split. Says how far its place across the
@@ -220,6 +222,7 @@ func _physics_process(delta: float) -> void:
 	_fly(tilt, delta)
 	if alive and _lost(delta):
 		_fall()
+	if fell:
 		return
 	_update_energy(delta)
 	_hover(delta)
@@ -358,14 +361,20 @@ func _change_road() -> void:
 	velocity = velocity.rotated(turned)
 
 
-## Over a gap the ship follows its line of flight by itself. The nose stays where
+## Leaving a ramp too slowly means dropping short. With enough speed, the ship
+## follows its line of flight over the gap by itself. The nose stays where
 ## the ramp left it until it is tilted, and how well it matches the road on the
 ## way down decides how much speed the landing costs.
 func _fly(tilt: float, delta: float) -> void:
 	var flying := layout.gap_at(s) != Vector2.ZERO
 	if flying:
 		var path := layout.climb_at(s)
+		var needed := layout.jump_speed(s)
 		if not airborne:
+			if velocity.x < needed:
+				fell_short.emit()
+				_fall()
+				return
 			airborne = true
 			nose = path
 			_nose_speed = 0.0
@@ -373,7 +382,8 @@ func _fly(tilt: float, delta: float) -> void:
 		_nose_speed = lerpf(_nose_speed, tilt * stats.nose_rate, 1.0 - exp(-stats.nose_response * delta))
 		nose = clampf(nose + _nose_speed * delta, -1.2, 1.2)
 		nose_tilt = nose - path
-		velocity.x = maxf(velocity.x, stats.least_flight_speed)
+		# Letting off the throttle on the way over doesn't undo the jump.
+		velocity.x = maxf(velocity.x, needed)
 	elif airborne:
 		airborne = false
 		if absf(x) > Track.ROAD_HALF_WIDTH + LANDING_SLACK:

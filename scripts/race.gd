@@ -53,6 +53,7 @@ func _ready() -> void:
 	ship.died.connect(_on_died)
 	ship.took_off.connect(Prompts.rumble.bind(0.2, 0.1, 0.15))
 	ship.landed.connect(_on_landed)
+	ship.fell_short.connect(_on_fell_short)
 	ship.went_over_edge.connect(_on_over_edge)
 	ship.ground = track.ground_at
 	ship.changed_road.connect(camera.change_road)
@@ -209,6 +210,11 @@ func _on_landed(miss: float, lost: float) -> void:
 	hit_sound.play()
 	camera.add_shake(0.15 + rough * 0.6)
 	Prompts.rumble(0.4, 0.2 + rough * 0.8, 0.2)
+
+
+func _on_fell_short() -> void:
+	say("TOO SLOW", 1.5)
+	_on_over_edge()
 
 
 func _on_over_edge() -> void:

@@ -62,17 +62,15 @@ extends Resource
 
 @export_group("Jumps")
 ## radians/s. How fast the nose tilts in the air with the stick all the way over.
-@export var nose_rate := 1.75
+@export var nose_rate := 1.2
 ## 1/s. How quickly the nose reacts.
-@export var nose_response := 14.0
+@export var nose_response := 30.0
 ## Degrees. Landing with the nose this close to the road's slope costs no speed.
 @export var perfect_angle := 4.0
 ## Degrees. From here on a landing costs all of landing_loss.
 @export var worst_angle := 45.0
 ## Share of speed lost in the worst landing.
 @export_range(0.0, 1.0) var landing_loss := 0.35
-## m/s. The slowest a ship flies, so it always gets across.
-@export var least_flight_speed := 60.0
 
 @export_group("Edges")
 ## Seconds past the edge of a road without walls before it's too late.

@@ -501,8 +501,24 @@ func _open(path: String) -> void:
 	draft_path = path
 	_show_current_file()
 	layout = TrackLayout.load_file(path)
+	_stretch_jumps()
 	_fresh = false
 	_after_load()
+
+
+## Jumps in older tracks may be shorter than that size is now.
+func _stretch_jumps() -> void:
+	var shaper := TrackShaper.new(layout.segments, Vector3.INF, layout.loose)
+	var old := false
+	for seg: Dictionary in shaper.segments:
+		for piece: Dictionary in seg.paths[0] if seg.has("paths") else [seg]:
+			if piece.get("type", "") == "jump" and absf(piece.length - TrackLayout.jump_shape(piece).length) > 1.0:
+				old = true
+		if seg.get("type", "") == "jump":
+			seg["length"] = roundf(TrackLayout.jump_shape(seg).length)
+	if old and shaper.join():
+		layout.segments = shaper.segments if layout.loose else TrackSketch.settle(shaper.segments)
+		layout.rebuild()
 
 
 ## A plain lap, for when there is nothing else to show.

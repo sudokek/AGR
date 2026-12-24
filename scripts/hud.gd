@@ -30,7 +30,8 @@ func _ready() -> void:
 	_place(_message, Control.PRESET_CENTER, Rect2(-500, -170, 1000, 80))
 	_place(_speed, Control.PRESET_BOTTOM_RIGHT, Rect2(-460, -176, 430, 80))
 	_place(_energy, Control.PRESET_BOTTOM_RIGHT, Rect2(-470, -58, 440, 32))
-	_place(_gauge, Control.PRESET_CENTER_BOTTOM, Rect2(-LandingGauge.RADIUS, -262, LandingGauge.RADIUS * 2.0, LandingGauge.RADIUS * 2.0))
+	add_child(_gauge)
+	_gauge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hints.visible = Settings.of("hints")
 	_hints.hints = [["accelerate", "Accelerate"], ["brake", "Brake"], ["steer", "Steer"], ["drift", "Drift"],
 			["airbrakes", "Strafe, hold both to brake"], ["boost", "Boost (from lap 2, uses energy)"],
@@ -77,8 +78,7 @@ func _place(control: Control, preset: Control.LayoutPreset, rect: Rect2) -> void
 
 
 func show_ship(ship: Ship) -> void:
-	var units: String = Settings.of("units")
-	_speed.text = "%d %s" % [roundi(ship.speed() * SPEED_SHOWN * (MILES if units == "mph" else 1.0)), units]
+	_speed.text = speed_text(ship.speed())
 	_energy.max_value = ship.stats.max_energy
 	_energy.value = ship.energy
 	if ship.recharging:
@@ -91,6 +91,11 @@ func show_ship(ship: Ship) -> void:
 	_show_danger(ship)
 	var rush := clampf((ship.speed() - ship.stats.top_speed * 0.4) / (ship.stats.top_speed * 0.7), 0.0, 1.0)
 	(_lines.material as ShaderMaterial).set_shader_parameter("strength", rush * 0.9 * Settings.share("lines"))
+
+
+static func speed_text(speed: float) -> String:
+	var units: String = Settings.of("units")
+	return "%d %s" % [roundi(speed * SPEED_SHOWN * (MILES if units == "mph" else 1.0)), units]
 
 
 func _show_danger(ship: Ship) -> void:
