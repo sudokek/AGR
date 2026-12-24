@@ -6,7 +6,7 @@ Engines are made 6 m long (z -3 to 3) with a radius of 1.6, and the game scales 
 import bpy, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
-from make_ships import Ship, palette, BODY, SHADE, DARK, ACCENT
+from make_ships import Ship, palette, BODY, SHADE, DARK, ACCENT, GLASS, METAL, LIGHT
 
 UP = (1, 0)
 out = sys.argv[sys.argv.index("--") + 1]
@@ -17,15 +17,175 @@ def new(name):
     return Ship(name, palette("9aa3b5", "6d7588", "ff8a1f", glass="35d0f0", glow="ffd27a"))
 
 
-s = new("body")
-s.hull([(-5.6, .2, .4, .26, -.3, -.42, -.56, .03), (-4.0, .5, .8, .56, .0, -.38, -.78, .07), (-1.0, .66, 1.05, .72, .32, -.34, -.92, .11), (1.8, .62, 1.0, .68, .36, -.32, -.92, .12), (3.2, .44, .72, .48, .16, -.32, -.76, .1)],
-       lambda i, j: DARK if j == 2 else SHADE if j > 2 else BODY)
-s.tail()
-s.canopy(-3.4, .2, .54, .12, .66, .64, BODY)
-s.vents(0, .4, .7, .6, .9, 5)
-s.finish(out, 900)
+def skin(bands=(), strip=DARK):
+    return lambda i, j: strip if j == 2 else SHADE if j > 2 else ACCENT if i in bands else BODY
 
-for kind in ("barrel", "spike", "cluster", "ring", "rotor", "radial", "slab", "cage"):
+
+# Every nose ends in this ring and every body starts with it, so that any two fit.
+SEAM = (-3.0, .553, .883, .613, .107, -.367, -.827, .083)
+
+
+def dart(s):
+    s.hull([(-5.6, .2, .4, .26, -.3, -.42, -.56, .03), (-4.0, .5, .8, .56, .0, -.38, -.78, .07), SEAM], skin())
+
+
+def needle(s):
+    s.hull([(-7.6, .05, .09, .06, -.42, -.48, -.54, .02), (-6.5, .18, .3, .2, -.28, -.45, -.62, .04), (-6.1, .22, .37, .25, -.24, -.44, -.65, .05), (-4.5, .4, .64, .44, -.05, -.4, -.75, .07), SEAM], skin((0,)))
+    s.plate([(.3, -.44, -5.3, -4.3, .05), (1.1, -.5, -4.5, -4.0, .03)], ACCENT, SHADE)
+
+
+def hammerhead(s):
+    s.hull([(-5.3, .3, .46, .34, -.2, -.42, -.64, .06), (-4.2, .42, .68, .46, -.04, -.4, -.75, .07), SEAM], skin())
+    h = s.hull([(-6.2, .84, 1.02, .86, -.3, -.42, -.56, .03), (-5.8, 1.0, 1.18, 1.02, -.16, -.42, -.68, .06), (-5.3, 1.0, 1.18, 1.02, -.16, -.42, -.68, .06), (-4.9, .8, 1.0, .84, -.26, -.42, -.6, .04)], skin((0,)))
+    s.panel(h(1, 0), DARK, .1)
+    s.box(.86, -.42, -6.2, .24, .1, .1, LIGHT)
+
+
+def shovel(s):
+    h = s.hull([(-5.4, 1.0, 1.18, 1.1, -.56, -.64, -.78, .03), (-4.9, 1.0, 1.2, 1.06, -.2, -.54, -.88, .07), (-3.9, .8, 1.08, .86, .02, -.42, -.86, .08), SEAM], skin((0,)))
+    s.panel(h(1, 0), DARK, .14)
+    for x in (.3, .85):
+        s.plate([(x - .2, -.7, -5.5, -5.0, .05), (x, -.72, -6.0, -5.0, .06), (x + .2, -.7, -5.5, -5.0, .05)], METAL)
+
+
+def fork(s):
+    s.hull([(-4.3, .86, 1.12, .92, -.06, -.4, -.78, .07), SEAM], skin())
+    for m in (1, -1):
+        s.hull([(-6.7, .05, .09, .06, -.44, -.5, -.56, .02), (-5.9, .17, .28, .2, -.24, -.46, -.68, .05), (-5.6, .19, .31, .22, -.2, -.45, -.7, .05), (-4.2, .27, .38, .3, -.07, -.42, -.77, .07)], skin((0,)), .74 * m)
+    s.box(0, -.42, -4.32, .5, .3, .12, METAL, mirror=False)
+
+
+def open_intake(s):
+    s.hull([(-5.1, .6, .84, .64, .1, -.36, -.84, .1), (-4.8, .66, .92, .7, .16, -.36, -.92, .11), (-4.5, .66, .92, .7, .16, -.36, -.92, .11), SEAM], skin((1,)))
+    front = min((f for f in s.bm.faces if len(f.verts) > 4), key=lambda f: -f.calc_center_median().y)
+    s.panel([front], DARK, .1, -.7)
+    s.lathe(0, -.36, -5.1, [(-.42, .03), (.1, .2), (.62, .34)], [ACCENT, METAL], sides=8, mirror=False)
+
+
+def beak(s):
+    s.hull([(-6.4, .05, .09, .06, -1.0, -1.06, -1.12, .02), (-5.8, .2, .32, .24, -.68, -.84, -1.02, .04), (-5.4, .28, .46, .33, -.46, -.7, -.96, .05), (-4.2, .48, .76, .53, -.02, -.42, -.82, .07), SEAM], skin((0, 1)))
+    s.plate([(0, -.3, -5.2, -3.3, .06, UP), (0, .34, -4.1, -3.3, .03, UP)], ACCENT, SHADE, mirror=False)
+
+
+def bullet(s):
+    s.hull([(-5.1, .1, .16, .12, -.24, -.36, -.48, .04), (-4.95, .3, .46, .34, -.08, -.36, -.62, .07), (-4.5, .46, .72, .5, .05, -.36, -.76, .08), (-3.9, .53, .84, .58, .1, -.36, -.82, .09), (-3.7, .54, .86, .6, .11, -.365, -.825, .09), SEAM], skin((3,)))
+
+
+def slim(s):
+    s.hull([SEAM, (-1.0, .66, 1.05, .72, .32, -.34, -.92, .11), (1.8, .62, 1.0, .68, .36, -.32, -.92, .12), (3.2, .44, .72, .48, .16, -.32, -.76, .1)], skin())
+    s.tail()
+    s.vents(0, .4, .7, .6, .9, 5)
+
+
+def barrel(s):
+    s.hull([SEAM, (-2.0, .78, 1.24, .84, .3, -.32, -1.06, .15), (-.6, .86, 1.4, .92, .36, -.3, -1.16, .18), (-.3, .86, 1.4, .92, .36, -.3, -1.16, .18), (1.3, .84, 1.36, .9, .36, -.3, -1.14, .18), (1.6, .82, 1.32, .88, .35, -.3, -1.12, .18), (3.2, .5, .82, .55, .16, -.32, -.82, .12)], skin((2, 4)))
+    s.tail()
+    s.vents(0, .4, .2, .7, .8, 4)
+
+
+def wide_deck(s):
+    h = s.hull([SEAM, (-2.1, .96, 1.36, 1.0, .18, -.4, -.86, .08), (.6, 1.16, 1.65, 1.2, .26, -.38, -.9, .1), (2.6, 1.08, 1.5, 1.12, .24, -.38, -.86, .1), (3.2, .9, 1.24, .94, .12, -.38, -.72, .08)], skin())
+    s.panel(h(1, 1), ACCENT, .2)
+    s.tail()
+    s.vents(.72, .28, 1.0, .5, 1.1, 5)
+
+
+def wasp_waist(s):
+    h = s.hull([SEAM, (-2.0, .82, 1.3, .88, .24, -.36, -.98, .12), (-1.2, .8, 1.26, .86, .3, -.36, -.98, .13), (.3, .5, .84, .56, .3, -.34, -.82, .1), (1.8, .8, 1.24, .86, .34, -.34, -.96, .13), (3.2, .52, .84, .56, .16, -.34, -.78, .1)], skin())
+    s.panel(h(2, 1), DARK, .12)
+    s.panel(h(1, 1), ACCENT, .12)
+    s.tail()
+    s.vents(0, .37, 1.4, .8, .8, 4)
+
+
+def hunchback(s):
+    h = s.hull([SEAM, (-1.2, .6, 1.02, .72, .26, -.34, -.92, .11), (-.1, .46, 1.06, .74, .5, -.32, -.94, .12), (.7, .44, 1.06, .74, .92, -.32, -.94, .12), (2.2, .4, 1.0, .7, .92, -.32, -.92, .12), (3.3, .26, .7, .48, .4, -.34, -.76, .1)], skin())
+    s.panel(h(2, 0), DARK, .1, -.12)
+    s.panel(h(3, 1), ACCENT, .18)
+    s.tail()
+
+
+def side_pods(s):
+    slim(s)
+    for m in (1, -1):
+        s.hull([(-1.9, .28, .44, .32, -.04, -.4, -.8, .1), (-.2, .36, .54, .4, .1, -.38, -.9, .13), (.1, .36, .54, .4, .1, -.38, -.9, .13), (2.7, .24, .38, .28, -.1, -.4, -.76, .09)], skin((1,)), 1.32 * m)
+        s.box(1.32 * m, -.42, -1.92, .5, .5, .1, METAL, mirror=False)
+
+
+def twin_hull(s):
+    s.hull([SEAM, (-2.0, .5, .8, .55, .12, -.4, -.82, .08), (.9, .4, .6, .45, .02, -.42, -.72, .07)], skin())
+    for m in (1, -1):
+        s.hull([(-2.9, .1, .16, .12, -.16, -.36, -.6, .05), (-1.7, .3, .46, .34, .22, -.34, -.88, .1), (-1.4, .32, .5, .36, .26, -.34, -.9, .1), (1.6, .34, .52, .38, .34, -.32, -.92, .12), (3.3, .22, .36, .26, .14, -.32, -.74, .09)], skin((1,)), .78 * m)
+        s.tail(METAL, .07)
+    s.plate([(0, .24, 1.7, 3.0, .1), (.8, .2, 1.7, 3.0, .1)], SHADE)
+    s.box(0, -.4, 1.1, .8, .24, .5, METAL, mirror=False)
+
+
+def stripped_frame(s):
+    s.hull([SEAM, (-2.4, .5, .8, .55, .12, -.38, -.8, .08), (-2.0, .36, .56, .42, .06, -.38, -.72, .08), (1.3, .34, .52, .4, .06, -.38, -.72, .08), (1.6, .44, .7, .5, .32, -.36, -.78, .1), (3.1, .4, .62, .44, .28, -.36, -.74, .1)], skin())
+    s.tail()
+    for y in (.02, -.66):
+        s.box(.9, y, .2, .14, .14, 5.0, ACCENT)
+    for z in (-1.9, -.5, .9, 2.4):
+        s.box(.92, -.32, z, .12, .6, .14, DARK)
+        s.box(.66, -.32, z, .5, .12, .12, DARK)
+    s.lathe(.72, -.32, -1.5, [(0, .06), (.12, .22), (1.0, .22), (1.12, .06)], [METAL, METAL, METAL], sides=8)
+    s.lathe(.72, -.32, .1, [(0, .06), (.12, .22), (.7, .22), (.82, .06)], [METAL, BODY, METAL], sides=8)
+
+
+# Cockpits stand on the body's seat, their own middle.
+def bubble(s):
+    s.canopy(-1.8, 1.8, .54, 0, .66, .64, BODY)
+
+
+def visor(s):
+    s.cab([(-1.5, .44, .7, .0, -.1), (-1.0, .56, .84, .36, .06), (.1, .6, .82, .46, .06), (1.7, .28, .5, .14, .02)], [GLASS, SHADE, BODY], -.3)
+    s.box(0, .5, -.4, .3, .08, .9, ACCENT, .8, mirror=False)
+
+
+def greenhouse(s):
+    s.cab([(-1.7, .3, .58, .04, -.08), (-1.1, .46, .72, .48, .0), (-.4, .5, .74, .64, .02), (.3, .48, .72, .62, .04), (1.0, .38, .62, .46, .04), (1.7, .22, .4, .16, .02)], [GLASS, GLASS, GLASS, GLASS, SHADE], -.3)
+
+
+def dome(s):
+    s.lathe(0, -.3, -.4, [(0, .76), (.34, .8), (.4, .72), (.62, .68), (.86, .5), (1.0, .16)], [DARK, ACCENT, GLASS, GLASS, GLASS], axis="y", sides=10, mirror=False)
+    s.cab([(.1, .34, .6, .42, .0), (1.0, .28, .5, .3, .0), (1.7, .16, .34, .1, .0)], [BODY, SHADE], -.3)
+
+
+def tandem(s):
+    s.canopy(-1.9, .2, .44, -.04, .5, .62, SHADE)
+    s.canopy(-.35, 1.7, .48, .1, .54, .55, BODY)
+
+
+def twin_bubbles(s):
+    for x in (.4, -.4):
+        s.canopy(-1.6, 1.4, .36, .0, .52, .6, SHADE, x)
+
+
+def armoured(s):
+    s.cab([(-1.6, .42, .74, .04, -.08), (-1.0, .54, .8, .46, .02), (.7, .54, .78, .5, .04), (1.6, .34, .54, .18, .02)], [BODY, SHADE, BODY], -.3)
+    s.box(0, .3, -1.26, .84, .1, .24, GLASS, mirror=False)
+    s.box(.7, .3, -.5, .14, .1, .5, GLASS)
+    s.box(.7, .3, .2, .14, .1, .4, GLASS)
+    s.lathe(0, .44, .1, [(0, .2), (.12, .2), (.16, .12)], [ACCENT, METAL], axis="y", sides=8, mirror=False)
+
+
+def wedge(s):
+    s.cab([(-1.9, .05, .3, -.04, -.1), (-.3, .4, .7, .6, .02), (.3, .44, .72, .6, .04), (1.7, .16, .36, .12, .02)], [GLASS, ACCENT, BODY], -.3)
+
+
+def make(folder_name, budget, *makers):
+    for maker in makers:
+        s = new(f"{folder_name}_{maker.__name__}")
+        maker(s)
+        s.finish(out, budget, False)
+
+
+make("nose", 260, dart, needle, hammerhead, shovel, fork, open_intake, beak, bullet)
+make("body", 520, slim, barrel, wide_deck, wasp_waist, hunchback, side_pods, twin_hull, stripped_frame)
+make("cockpit", 180, bubble, visor, greenhouse, dome, tandem, twin_bubbles, armoured, wedge)
+
+for kind in ("barrel", "spike", "cluster", "ring", "rotor", "radial", "slab", "cage", "fan", "scoop", "claws", "coil", "hot_rod", "disc"):
     s = new("engine_" + kind)
     s.engine(0, 0, -3.0, 3.0, 1.6, ACCENT, mirror=False, kind=kind, band=SHADE)
     s.finish(out, 560, False)

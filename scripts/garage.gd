@@ -1,23 +1,30 @@
 extends Node3D
-## Where the player makes, saves and picks ships. The one shown is the one raced.
+## Where the player picks the ship to race and gives it colors, and makes ships
+## of their own from parts. The one shown is the one raced.
 
 const MENU_SCENE := "res://scenes/menu.tscn"
-const SLOTS := {"engine": "Engine", "mount": "Engine position", "wings": "Wings"}
-const NEW := "new"
+const PARTS := {"body": "Body", "nose": "Nose", "cockpit": "Cockpit", "engine": "Engine", "mount": "Engine position", "wings": "Wings"}
+const COLORS := {"main": "Main color", "accent": "Accent color", "flame": "Engine flame"}
 const TURN_SPEED := 0.5
+const FLAME_LENGTH := 1.6
 
-## Which ship is shown: "apollo_01", a saved ship's id, or "new".
+## The id of the ship shown. While making a new one it is "".
 var shown := ShipBuild.flying()
-## The shown ship with the player's changes. Empty for Apollo 01.
+## The ship shown, as ShipBuild takes it, with the player's changes.
 var ship := {}
+## Whether its parts are being changed. Then nothing is kept until it is saved.
+var building := false
 var changed := false
+var _title := Hud._label(56, HORIZONTAL_ALIGNMENT_LEFT)
 var _picker := PickRow.new("Ship", 170)
 var _rows := {}
 var _name := LineEdit.new()
 var _name_row := HBoxContainer.new()
 var _note := Hud._label(18, HORIZONTAL_ALIGNMENT_LEFT)
-var _save: Button
+var _create: Button
+var _edit: Button
 var _delete: Button
+var _save: Button
 
 @onready var stand: Node3D = $Stand
 
@@ -25,15 +32,13 @@ var _delete: Button
 func _ready() -> void:
 	$Sun.shadow_enabled = Settings.of("shadows") > 0
 	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 10)
+	list.add_theme_constant_override("separation", 8)
 	$Ui.add_child(list)
 	list.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	list.offset_left = 60
 	list.offset_right = 580
 	list.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var title := Hud._label(56, HORIZONTAL_ALIGNMENT_LEFT)
-	title.text = "GARAGE"
-	list.add_child(title)
+	list.add_child(_title)
 	_picker.stepped.connect(_on_ship_stepped)
 	list.add_child(_picker)
 	list.add_child(_name_row)
@@ -46,89 +51,98 @@ func _ready() -> void:
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name.text_changed.connect(_on_name_changed)
 	_name_row.add_child(_name)
-	for slot: String in SLOTS:
-		var row := PickRow.new(SLOTS[slot], 170)
+	for slot: String in PARTS.merged(COLORS):
+		var row := PickRow.new(PARTS.get(slot, COLORS.get(slot)), 170)
 		row.stepped.connect(change.bind(slot))
 		list.add_child(row)
 		_rows[slot] = row
 	list.add_child(_note)
-	_save = MenuKit.button(list, "Save ship", save)
+	_create = MenuKit.button(list, "Create a ship", create)
+	_edit = MenuKit.button(list, "Change its parts", edit)
 	_delete = MenuKit.button(list, "Delete ship", _ask_delete)
-	MenuKit.button(list, "Back", leave)
+	_save = MenuKit.button(list, "Save ship", save)
+	MenuKit.button(list, "Back", back)
 	var hints := ButtonHints.new()
 	hints.hints = [["change", "Change"], ["select", "Select"], ["back", "Back"]]
 	list.add_child(hints)
 	show_ship(shown)
+
+
+## Shows a ship, which is also the one to race from now on.
+func show_ship(id: String) -> void:
+	shown = id
+	building = false
+	changed = false
+	ship = ShipBuild.choice_of(id)
+	ShipBuild.fly(id)
+	_refresh()
 	_picker.value.grab_focus()
 
 
-## Shows a ship. Unless it is a new one, it is also the one to race from now on.
-func show_ship(id: String) -> void:
-	var saved := ShipBuild.ships()
-	shown = id
-	changed = false
-	ship = saved.get(id, {})
-	if id == NEW:
-		ship = ShipBuild.START.duplicate()
-		ship.name = _free_name(saved)
-	else:
-		ShipBuild.fly(id)
-	_name.text = ship.get("name", "")
+## Starts a new ship of the player's own.
+func create() -> void:
+	shown = ""
+	ship = ShipBuild.START.merged({"ship": "custom"})
+	ship.name = _free_name()
+	edit()
+
+
+## Opens the ship shown for changing its parts.
+func edit() -> void:
+	building = true
+	_name.text = ship.name
 	_refresh()
+	_rows.body.value.grab_focus()
 
 
-static func _free_name(saved: Dictionary) -> String:
-	var taken := saved.values().map(func(other: Dictionary) -> String: return other.name)
+static func _free_name() -> String:
+	var taken := ShipBuild.ships().values().map(func(other: Dictionary) -> String: return other.name)
 	var n := 1
 	while "Ship %d" % n in taken:
 		n += 1
 	return "Ship %d" % n
 
 
+## Steps a part or a color. A color outside the parts page is kept right away.
 func change(by: int, slot: String) -> void:
-	var ids := ShipBuild.options(slot).keys()
+	var ids: Array = (ShipBuild.SLOTS[slot] if PARTS.has(slot) else ShipPaint.SLOTS[slot]).keys()
 	ship[slot] = ids[posmod(ids.find(ship[slot]) + by, ids.size())]
-	changed = true
+	if building:
+		changed = true
+	else:
+		ShipBuild.paint(shown, ship)
 	_refresh()
 
 
 func save() -> void:
 	if ship.name.strip_edges() == "":
-		ship.name = _free_name(ShipBuild.ships())
-	show_ship(ShipBuild.save_ship(ship, "" if shown == NEW else shown))
-	# The Save button is gone now, so the highlight needs a new place.
-	_picker.value.grab_focus()
+		ship.name = _free_name()
+	var kept := ship.duplicate()
+	kept.erase("ship")
+	show_ship(ShipBuild.save_ship(kept, shown))
 
 
-func leave() -> void:
-	_leaving(func() -> void: get_tree().change_scene_to_file(MENU_SCENE))
-
-
-## Asks about unsaved changes first, then goes on.
-func _leaving(next: Callable) -> void:
-	if not changed:
-		next.call()
-		return
-	AskBox.ask(self, "Save %s first?" % ship.name, [
-		["Save", func() -> void:
-			save()
-			next.call()],
-		["Don't save", func() -> void:
-			changed = false
-			next.call()],
-		["Keep editing", func() -> void: pass]])
+## Out of the parts page, or else to the menu.
+func back() -> void:
+	if not building:
+		get_tree().change_scene_to_file(MENU_SCENE)
+	elif not changed:
+		show_ship(ShipBuild.flying())
+	else:
+		AskBox.ask(self, "Save %s first?" % ship.name, [
+			["Save", save],
+			["Don't save", func() -> void: show_ship(ShipBuild.flying())],
+			["Keep editing", func() -> void: pass]])
 
 
 func _on_ship_stepped(by: int) -> void:
-	var ids := [ShipBuild.APOLLO_ID] + ShipBuild.ships().keys() + [NEW]
-	var next: String = ids[posmod(ids.find(shown) + by, ids.size())]
-	_leaving(show_ship.bind(next))
+	var ids := ShipBuild.everything()
+	show_ship(ids[posmod(ids.find(shown) + by, ids.size())])
 
 
 func _on_name_changed(text: String) -> void:
 	ship.name = text
 	changed = true
-	_refresh(false)
 
 
 func _ask_delete() -> void:
@@ -137,27 +151,45 @@ func _ask_delete() -> void:
 
 func _delete_shown() -> void:
 	ShipBuild.delete_ship(shown)
-	show_ship(ShipBuild.APOLLO_ID)
-	_picker.value.grab_focus()
+	show_ship(ShipBuild.flying())
 
 
-func _refresh(rebuild := true) -> void:
-	var custom := not ship.is_empty()
-	_picker.value.text = "+ New ship" if shown == NEW else ship.name if custom else "Apollo 01"
-	_name_row.visible = custom
-	for slot: String in _rows:
-		_rows[slot].visible = custom
-		if custom:
-			_rows[slot].value.text = ShipBuild.option_name(slot, ship[slot])
-	_save.visible = shown == NEW or changed
-	_delete.visible = custom and shown != NEW
-	_note.text = "Save it to race it." if shown == NEW else "You have unsaved changes." if changed else "You race this ship."
-	if not rebuild:
-		return
+func _refresh() -> void:
+	var own: bool = ship.ship == "custom"
+	_title.text = "GARAGE" if not building else "NEW SHIP" if shown == "" else "CHANGE SHIP"
+	_picker.visible = not building
+	_picker.value.text = ship.name
+	_name_row.visible = building
+	for slot: String in PARTS:
+		_rows[slot].visible = building
+		if building:
+			_rows[slot].value.text = ShipBuild.SLOTS[slot][ship[slot]].name
+	for slot: String in COLORS:
+		var picked: Array = ShipPaint.SLOTS[slot][ship[slot]]
+		_rows[slot].value.text = picked[0]
+		_rows[slot].swatch(picked[1], ship[slot] != ShipPaint.OWN)
+	var ids := ShipBuild.everything()
+	_note.visible = not building
+	_note.text = "Ship %d of %d. You race the one shown." % [ids.find(shown) + 1, ids.size()]
+	_create.visible = not building
+	_edit.visible = own and not building
+	_delete.visible = own and not building
+	_save.visible = building
+	_show_model()
+
+
+func _show_model() -> void:
 	for old in stand.get_children():
 		stand.remove_child(old)
 		old.queue_free()
-	stand.add_child(ShipBuild.model(ShipBuild.choice_of(ship)))
+	var model := ShipBuild.model(ship)
+	for flame in ShipBuild.flames(ship):
+		flame.scale.y = FLAME_LENGTH
+		flame.position.z += FLAME_LENGTH * 0.5
+		model.add_child(flame)
+	# It turns around its own middle.
+	model.position.z = -model.get_child(0).mesh.get_aabb().get_center().z
+	stand.add_child(model)
 
 
 func _process(delta: float) -> void:
@@ -166,8 +198,8 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		leave()
+		back()
 
 
 func _input(event: InputEvent) -> void:
-	MenuKit.rescue(event, self, _picker.value)
+	MenuKit.rescue(event, self, _rows.body.value if building else _picker.value)

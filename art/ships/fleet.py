@@ -71,6 +71,7 @@ def demeter():
     """A fat barrel with stubby wings and one huge engine."""
     s = Ship("demeter_01", palette("8cc63f", "567f1f", "fff6d6", glass="ffc04d", glow="ffe07a"))
     s.lathe(0, -.12, 0, [(-4.6, .35), (-4.3, .72), (-3.4, 1.08), (-1.6, 1.32), (.6, 1.38), (.8, 1.38), (1.9, 1.3), (2.5, 1.05), (2.8, 1.18), (3.7, .98), (3.5, .7)], [DARK, BODY, BODY, ACCENT, SHADE, BODY, DARK, METAL, METAL, GLOW], sides=14, squash=.8)
+    s.fire(0, -.12, 3.6, .75, .6)
     s.lathe(0, -.12, 0, [(-5.4, .05), (-5.0, .2), (-4.55, .3)], [ACCENT, ACCENT], sides=8)
     s.cab([(-3.6, .3, .7, .74, .5), (-2.6, .42, .86, 1.3, .66), (-1.2, .42, .86, 1.38, .8), (.4, .2, .5, 1.0, .85)], [GLASS, GLASS, BODY], sill=-.5)
     for z in (-2.4, .5):
@@ -146,7 +147,7 @@ def selene():
 
 def eos():
     """A box wing: two pairs of wings joined at the tips."""
-    s = Ship("eos_01", palette("ff6f91", "b83a5c", "fff1e0", glass="7af0e0", glow="ffc2a8"))
+    s = Ship("eos_01", palette("ff6f91", "b83a5c", "ffe08a", glass="7af0e0", glow="ffc2a8"))
     h = s.hull([(-7.2, .1, .2, .14, -.34, -.44, -.54, .03), (-5.4, .4, .64, .46, -.02, -.4, -.76, .07), (-2.0, .56, .9, .64, .28, -.36, -.92, .1), (1.4, .6, .96, .68, .4, -.32, -.94, .13), (3.2, .44, .72, .5, .2, -.32, -.76, .1)], paint((0,)))
     s.tail()
     s.panel(h(1, 1), ACCENT, .14)
@@ -164,6 +165,7 @@ def pan():
     """One colossal radial engine out in front, with a capsule bolted on behind."""
     s = Ship("pan_01", palette("a0673a", "6b3f1e", "3fe0c5", glass="ffd98a", glow="66ffe0"))
     s.engine(0, .12, -6.4, -1.9, 1.25, BODY, mirror=False, kind="radial")
+    s.fires.clear()  # this one feeds the hull and burns nothing outside
     s.lathe(0, .12, -6.4, [(-.5, .06), (-.1, .3), (.2, .5)], [ACCENT, METAL], sides=8)
     s.hull([(-2.6, .5, .8, .5, .1, -.3, -.7, .1), (-1.6, .72, 1.15, .78, .42, -.3, -.92, .13), (1.2, .78, 1.25, .84, .5, -.3, -.98, .15), (2.8, .5, .85, .56, .2, -.3, -.78, .11)], paint((0,)))
     s.tail()
@@ -308,7 +310,7 @@ def aeolus():
 
 def icarus():
     """Feathered wings, three blades a side."""
-    s = Ship("icarus_01", palette("f7f3e8", "c9b98f", "d9372a", glass="ffb400", glow="ff8f5a"))
+    s = Ship("icarus_01", palette("ffc29b", "d98f63", "c8281e", glass="ffb400", glow="ff5a3c"))
     h = s.hull([(-6.8, .1, .22, .14, -.3, -.42, -.54, .03), (-5.2, .42, .68, .46, .0, -.38, -.74, .06), (-1.8, .6, .94, .66, .32, -.34, -.9, .1), (1.0, .56, .9, .62, .4, -.32, -.88, .12), (2.8, .34, .56, .38, .16, -.32, -.68, .08)], paint((0, 1)))
     s.tail()
     s.canopy(-4.0, -.2, .52, .16, .62, .66, BODY)
@@ -323,10 +325,11 @@ def icarus():
 
 def medusa():
     """A bundle of long pipes, like snakes."""
-    s = Ship("medusa_01", palette("3d8b4f", "245a31", "d7ff3e", glass="ff5b5b", glow="eaff7a"))
+    s = Ship("medusa_01", palette("24502f", "16321c", "d7ff3e", glass="ff5b5b", glow="eaff7a"))
     for x, y, a, b, rad in ((0, -.62, -6.8, 3.4, .42), (.86, -.42, -6.0, 3.8, .40), (1.62, -.58, -4.8, 3.3, .38), (2.34, -.5, -3.4, 3.7, .36), (.46, .14, -4.4, 3.5, .38)):
         l = b - a
         s.lathe(x, y, 0, [(a, rad * .3), (a + .25, rad * .75), (a + .8, rad), (a + 1.05, rad), (a + l * .45, rad), (a + l * .5, rad * 1.12), (a + l * .56, rad), (b - .7, rad), (b - .55, rad * .84), (b, rad * .98), (b - .1, rad * .7)], [ACCENT, BODY, ACCENT, BODY, SHADE, SHADE, BODY, DARK, METAL, GLOW], sides=8)
+        s.fire(x, y, b - .08, rad * .7, rad * .7)
     for z in (-2.2, 1.6):
         s.plate([(0, -.25, z - .35, z + .35, .5), (1.4, -.4, z - .35, z + .35, .42), (2.7, -.5, z - .3, z + .3, .3)], DARK)
     s.canopy(-3.4, .4, .62, .36, .62, .56)
@@ -337,7 +340,7 @@ def medusa():
 
 def orion():
     """A formula racer: needle body, wide front and rear wings, four skids."""
-    s = Ship("orion_01", palette("d61f3c", "8f0f25", "ffffff", glass="28303c", glow="ff7a5a"))
+    s = Ship("orion_01", palette("9ad4ee", "5f9ab8", "ff6a13", glass="28303c", glow="ff8a3a"))
     h = s.hull([(-7.4, .16, .24, .18, -.5, -.6, -.7, .03), (-5.0, .3, .42, .34, -.18, -.5, -.82, .07), (-2.4, .44, .62, .5, .1, -.44, -.94, .1), (-.4, .6, .8, .7, .24, -.42, -.98, .12), (1.6, .5, .7, .6, .5, -.36, -.96, .12), (3.2, .26, .42, .32, .24, -.34, -.76, .09)], paint((0,)))
     s.tail()
     s.canopy(-2.2, .3, .4, .1, .54, .5)

@@ -4,8 +4,10 @@ A fast, low-poly anti-gravity racer made in Godot 4.9-dev1. Work in progress, an
 
 ![Jumps](art/pictures/jumps.jpg)
 
+![Creating a ship](art/pictures/garage.jpg)
+
 - Time trials on six tracks, with rain, storms, snow, fog and extreme heat
-- Ships built from parts in the garage
+- 32 ships to pick from, or build your own from parts in the garage, in your own colors
 - A track editor
 - All handling numbers explained in [docs/STATS.md](docs/STATS.md)
 
@@ -13,7 +15,7 @@ A fast, low-poly anti-gravity racer made in Godot 4.9-dev1. Work in progress, an
 
 Some files come from packs that may be used in a game but not handed out as files, so a fresh copy of this repository will not run as it is:
 
-- `assets/ships/apollo_01*` and `assets/track/*`: Lowpoly Sci-Fi Racer by Dark Palette Games
+- `assets/ships/pack/*` and `assets/track/*`: Lowpoly Sci-Fi Racer by Dark Palette Games
 - `assets/audio/`: `engine.wav`, `wind.wav`, `boost.wav`, `hit.wav`, `rain.wav` and `thunder.wav`
 
 ## Licence

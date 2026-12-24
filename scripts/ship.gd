@@ -132,26 +132,10 @@ func _ready() -> void:
 	_model.scale = Vector3.ONE * SIZE
 	_hull_box.size = Vector3(HALF_WIDTH * 2.0 - 0.6, 1.0, LENGTH - 1.0)
 	add_child(_model)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	material.albedo_color = Color(0.3, 0.75, 1.0)
-	for spot in ShipBuild.flames(choice):
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.0
-		cone.bottom_radius = 1.0
-		cone.height = 1.0
-		cone.material = material
-		var flame := MeshInstance3D.new()
-		flame.mesh = cone
-		flame.rotation.x = PI / 2.0
-		flame.position = spot.place
-		# The cone lies on its side, so its own z is the flame's height.
-		flame.scale = Vector3(spot.size.x, 1.0, spot.size.y)
-		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for flame in ShipBuild.flames(choice):
 		_model.add_child(flame)
 		_flames.append(flame)
-		_flame_starts.append(spot.place.z)
+		_flame_starts.append(flame.position.z)
 	_smoke = ShipWreck._particles(Color(0.2, 0.17, 0.2, 0.85), 70, 0.6, 0.65, 1.5, 5.0, false)
 	_smoke.position = Vector3(0.0, 0.4, 0.9)
 	_smoke.emitting = false

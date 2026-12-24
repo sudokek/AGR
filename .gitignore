@@ -6,7 +6,7 @@ AGR backup*/
 *.blend1
 
 # From packs that may be used in the game but not handed out as files (see README)
-assets/ships/apollo_01*
+assets/ships/pack/*
 assets/track/*
 assets/audio/engine.wav
 assets/audio/wind.wav

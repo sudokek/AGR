@@ -7,12 +7,12 @@ class_name ShipParts
 const SMALL_BIT := 100
 
 
-## ShipBuild adds a kind of its own, "engine".
+## ShipBuild adds a kind of its own, "engine". `arrays` are the model's, as a mesh
+## has them, and `break_lines` are places in z, front to back.
 ## Returns one {kind, centre, points, surfaces} per part. kind is "extra", "wing"
 ## or "hull", and hull parts come front to back. surfaces[0] is the painted
 ## skin and surfaces[1] the cut faces, each {points, normals, uvs}.
-static func split(mesh: Mesh, wing_line: float, break_lines: Array[float]) -> Array[Dictionary]:
-	var arrays := mesh.surface_get_arrays(0)
+static func split(arrays: Array, wing_line: float, break_lines: Array[float]) -> Array[Dictionary]:
 	var bodies := _separate(arrays)
 	var parts: Array[Dictionary] = []
 	for i in range(1, bodies.size()):

@@ -128,8 +128,8 @@ extends Resource
 @export_group("Wreck")
 ## m. How far from the middle the side wings snap off.
 @export var wing_line := 1.55
-## m. Where the hull snaps, from front to back. The front is negative.
-@export var break_lines: Array[float] = [-6.9, -5.6, -1.2, 1.4]
+## Where the hull snaps, as shares of the ship's length from its front.
+@export var break_shares: Array[float] = [0.08, 0.2, 0.59, 0.83]
 
 @export_group("Hover")
 ## m. Resting height above the road.

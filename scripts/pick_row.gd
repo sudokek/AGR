@@ -35,6 +35,15 @@ func _init(title: String, title_width := 300.0) -> void:
 			add_child(value)
 
 
+## Shows a color next to the value, or none.
+func swatch(color: Color, shown := true) -> void:
+	value.icon = null
+	if shown:
+		var square := Image.create(22, 22, false, Image.FORMAT_RGB8)
+		square.fill(color)
+		value.icon = ImageTexture.create_from_image(square)
+
+
 func _process(delta: float) -> void:
 	if not value.has_focus():
 		_held = 0

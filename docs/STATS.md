@@ -60,7 +60,7 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `wall_speed_loss` | 0.005 | share per m/s | Forward speed lost in a hit: a hard one (40 m/s sideways) costs a fifth. Half at most |
 | `scrape_drag` | 0.25 | per s | Share of speed lost each second rubbing along a wall |
 | `wing_line` | 1.55 | m | How far from the middle the side wings snap off in a wreck. Measured on the model, before it is shrunk |
-| `break_lines` | -6.9, -5.6, -1.2, 1.4 | m | Where the hull snaps, front to back. Measured on the model too |
+| `break_shares` | 0.08, 0.2, 0.59, 0.83 | share | Where the hull snaps, as shares of the ship's length from its front. A ship made of parts snaps where its nose meets the body, and at two places in the body |
 | `hover_height` | 1.1 | m | Resting height above the road |
 | `hover_spring` | 220 | 1/s² | Stiffness of the hover |
 | `hover_damping` | 26 | 1/s | How fast bouncing dies away |
@@ -259,24 +259,40 @@ What stands in each, how many per km, and their sizes are in `KINDS` at the top 
 
 ## Garage
 
-Pick **Garage** in the main menu. **Ship** goes through Apollo 01, every ship you have saved, and **+ New ship**. The one showing is the one you race. A ship has a name and three slots, and you can save as many as you like.
+Pick **Garage** in the main menu.
 
-**Parts only change the look for now.** A custom ship drives exactly like Apollo 01, so best times stay fair.
+**Picking a ship:** **Ship** goes through the 32 ready-made ships and then the ones you made. The one showing is the one you race.
 
-| Engine | Engine position | Wings |
-|---|---|---|
-| Barrel | Side by side | Drooping |
-| Spike | Straight arms | Upturned |
-| Rocket cluster | Swept arms | Swept back |
-| Ring | Wingtips (follows the wings you pick) | Swept forward |
-| Rotor | On its back | Double |
-| Radial | Stacked (four engines) | Box |
-| Slab | Out front | Stub fins |
-| Glowing core | One big one | Tall tails |
+**Creating a ship:** **Create a ship** opens a page with a name, six parts and three colors. Save as many as you like. **Change its parts** opens one of yours again.
 
-Every engine fits every position and all wings: 512 ships. In a wreck the engines, wings, cockpit and hull come off as separate pieces.
+**Ships and parts only change the look for now.** Every ship drives exactly the same, so best times stay fair.
 
-**Adding a part:** model it in `art/ships/make_parts.py`, run that, then add a line to the lists at the top of `scripts/ship_build.gd`. Those lists also hold where each engine sits, its size, and the size of its flame.
+| Body | Nose | Cockpit | Engine | Engine position | Wings |
+|---|---|---|---|---|---|
+| Slim | Dart | Bubble | Barrel | Side by side | Drooping |
+| Barrel | Needle | Visor | Spike | Straight arms | Upturned |
+| Wide deck | Hammerhead | Greenhouse | Rocket cluster | Swept arms | Swept back |
+| Wasp waist | Shovel | Dome | Ring | Wingtips (follows the wings you pick) | Swept forward |
+| Hunchback | Fork | Tandem | Rotor | On its back | Double |
+| Side pods | Open intake | Twin bubbles | Radial | Stacked (four engines) | Box |
+| Twin hull | Beak | Armored | Slab | Out front | Stub fins |
+| Stripped frame | Bullet | Wedge | Glowing core | One big one | Tall tails |
+| | | | Big fan | | |
+| | | | Ram scoop | | |
+| | | | Claws | | |
+| | | | Coil stack | | |
+| | | | Hot rod | | |
+| | | | Disc | | |
+
+Every part fits every other: 458,752 ships before colors. In a wreck the nose, body, cockpit, engines and wings come off as separate pieces.
+
+**Colors:** every ship, ready-made or your own, has a main color and an accent color (24 each) and an engine flame (13). **Standard** is the ship's own paint, and each of the 32 has a set of three no other ship has. They are kept per ship. The lists are at the top of `scripts/ship_paint.gd`.
+
+**Saved in** `garage.cfg` in the player's own folder: the ships you made, the colors of every ship, and which one you race. Ships saved before there were noses, bodies, cockpits and colors keep their old look.
+
+**Adding a part:** model it in `art/ships/make_parts.py`, run that, then add a line to the lists at the top of `scripts/ship_build.gd`. Those lists also hold where each engine and cockpit sits, how big it is, and the size of its flame.
+
+**Adding a ready-made ship:** model it in `art/ships/fleet.py` and run `make_ships.py` into `assets/ships`. That also writes `fleet.json`, with its colors and flames, and the garage lists it by itself.
 
 ## Settings
 

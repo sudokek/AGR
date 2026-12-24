@@ -1,12 +1,15 @@
 """Builds AGR's own ships. Run in the background, no window:
   blender -b --factory-startup -P make_ships.py -- <folder for the .glb files> <folder for pictures>
+It also writes fleet.json there, with every ship's colours and flames for the game.
 Coordinates are the game's: x right, y up, z back (the nose points to -z), in metres.
 """
-import bpy, bmesh, math, os, sys
+import bpy, bmesh, json, math, os, sys
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 BODY, SHADE, DARK, ACCENT, GLASS, GLOW, METAL, LIGHT = range(8)
+# How wide and high each kind of engine burns, as shares of its radius.
+FIRE = {"turbine": (.7, .7), "barrel": (.7, .7), "spike": (.65, .65), "cluster": (.85, .85), "ring": (.8, .8), "rotor": (.3, .3), "radial": (.65, .65), "slab": (1.1, .35), "cage": (.8, .8)}
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.modules.setdefault("make_ships", sys.modules[__name__])
 
@@ -19,6 +22,7 @@ class Ship:
         self.marks = []
         self.skin = []  # faces that finish() may still give panel lines and hatches
         self.tails, self.tail_of = sum(map(ord, name)), {}
+        self.fires = []  # where fire comes out: x, y, z, half width, half height
 
     def vert(self, p):
         return self.bm.verts.new((p[0], -p[2], p[1]))
@@ -134,7 +138,10 @@ class Ship:
 
     def engine(self, x, y, z0, z1, r, tone=DARK, sides=10, squash=1.0, intake=True, mirror=True, band=ACCENT, kind="turbine"):
         """Any engine, on the same mount: centre x, y, from z0 back to z1, radius r.
-        kinds: turbine, barrel, spike, cluster, ring, rotor, radial, slab, cage."""
+        kinds: turbine, barrel, spike, cluster, ring, rotor, radial, slab, cage, fan,
+        scoop, claws, coil, hot_rod, disc."""
+        if kind in FIRE:
+            self.fire(x, y, z0 + (z1 - z0) * .96, r * FIRE[kind][0], r * FIRE[kind][1] * squash, mirror)
         if kind != "turbine":
             for m in ((1, -1) if mirror else (1,)):
                 getattr(self, "_" + kind)(m * x, y, z0, z1 - z0, r, tone, band)
@@ -149,6 +156,10 @@ class Ship:
             self.loft(rings, lambda i, j: look.get(i, DARK), (DARK, GLOW))
             if intake and r >= .4:
                 self.lathe(m * x, y, z0 + l * .13, [(-l * .1, r * .06), (0, r * .3)], [METAL], sides=6, squash=squash, mirror=False)
+
+    def fire(self, x, y, z, w, h, mirror=True):
+        for m in ((1, -1) if mirror and x else (1,)):
+            self.fires.append([round(v, 2) for v in (m * x, y, z, w, h)])
 
     def spoke(self, x, y, angle, r0, r1, z0, z1, thick, tone, lean=0.0, tip=1.0):
         """A bar pointing out from an engine's middle. lean pushes its tip back."""
@@ -226,6 +237,81 @@ class Ship:
         self._spin(x, y, z, l, r, [(.66, .5), (.7, .96), (.78, .96), (.84, .7), (1.0, .9), (.94, .66)], [DARK, tone, DARK, METAL, GLOW], 8)
         for i in range(6):
             self.spoke(x, y, 60 * i, r * .8, r * .94, z + l * .2, z + l * .72, r * .07, METAL)
+
+    def _fan(self, x, y, z, l, r, tone, band):
+        """One huge fan in a short duct, and a slim core behind it."""
+        rings, n = [], 14
+        for a, b in ((.03, 1.1), (.0, 1.2), (.1, 1.3), (.2, 1.3), (.26, 1.3), (.42, 1.14), (.4, 1.04), (.03, 1.1)):
+            rings.append([(x + r * b * math.cos(math.tau * (q + .5) / n), y + r * b * math.sin(math.tau * (q + .5) / n), z + a * l) for q in range(n)])
+        look = [METAL, tone, tone, band, tone, DARK, DARK]
+        self.loft(rings, lambda i, j: look[i], (None, None))
+        self._spin(x, y, z, l, r, [(-.04, .04), (.06, .3), (.2, .4), (.44, .62), (.5, .62), (.74, .54), (.82, .4), (.86, .5), (1.0, .64), (.95, .46)], [band, METAL, DARK, tone, band, tone, DARK, METAL, GLOW], 10)
+        for i in range(10):
+            self.spoke(x, y, 36 * i, r * .28, r * 1.08, z + l * .1, z + l * .15, r * .11, METAL, l * .05, 1.3)
+
+    def _scoop(self, x, y, z, l, r, tone, band):
+        """A tall square mouth that rams the air in."""
+        def ring(top, low, w, a, b):
+            return [(x + p * w * r, y + (a if q > 0 else b) * r, z + (top if q > 0 else low) * l) for p, q in ((-.8, 1), (.8, 1), (1, .6), (1, -.6), (.8, -1), (-.8, -1), (-1, -.6), (-1, .6))]
+        look = [tone, band, tone, tone, DARK]
+        faces = self.loft([ring(-.06, .14, 1.12, 1.1, -1.0), ring(.02, .2, 1.18, 1.16, -1.06), ring(.14, .28, 1.16, 1.12, -1.04), ring(.2, .32, 1.14, 1.08, -1.0), ring(.6, .6, .9, .8, -.8), ring(.66, .66, .7, .6, -.6)], lambda i, j: look[i])
+        self.panel([faces["front"]], DARK, r * .14, -r * .7)
+        for d in (-.4, 0, .4):
+            self.box(x + d * r, y + r * .05, z + l * .13, r * .08, r * 1.7, l * .05, METAL, mirror=False)
+        self._spin(x, y, z, l, r, [(.62, .5), (.68, .82), (.78, .84), (.84, .7), (1.0, .88), (.94, .66)], [DARK, METAL, DARK, METAL, GLOW], 10)
+
+    def _claws(self, x, y, z, l, r, tone, band):
+        """Four talons closing round the fire."""
+        self._spin(x, y, z, l, r, [(.06, .3), (.0, .5), (.1, .8), (.3, .88), (.36, .88), (.5, .74), (.62, .56), (.6, .4)], [DARK, DARK, tone, band, tone, METAL, GLOW], 8)
+        self._spin(x, y, z, l, r, [(.56, .3), (.72, .22), (.92, .04)], [GLOW, GLOW], 6)
+        for i in range(4):
+            a = math.tau * i / 4 + math.pi / 4
+            ox, oy, sx, sy = math.sin(a), math.cos(a), math.cos(a), -math.sin(a)
+            rings = []
+            for at, rad, w, h in ((.16, .84, .26, .12), (.4, 1.12, .3, .16), (.66, 1.22, .24, .15), (.86, 1.0, .15, .11), (1.0, .66, .03, .03)):
+                rings.append([(x + r * (ox * (rad + q * h) + sx * p * w), y + r * (oy * (rad + q * h) + sy * p * w), z + at * l) for p, q in ((-1, -1), (-.6, 1), (.6, 1), (1, -1))])
+            self.loft(rings, lambda i, j: [tone, tone, band, METAL][i] if j < 3 else DARK, (DARK, METAL))
+
+    def _coil(self, x, y, z, l, r, tone, band):
+        """Rings of bare coil that glow between the windings."""
+        steps, tones = [(.0, .34), (.05, .66), (.1, .7)], [DARK, tone]
+        for i in range(5):
+            a = .13 + i * .125
+            steps += [(a, .66), (a + .01, .98 + .05 * (i % 2)), (a + .065, .98 + .05 * (i % 2)), (a + .075, .66)]
+            tones += [GLOW, METAL if i % 2 else band, METAL if i % 2 else tone, METAL if i % 2 else band]
+        steps += [(.78, .66), (.84, .78), (1.0, .92), (.94, .66)]
+        tones += [GLOW, DARK, METAL, GLOW]
+        self._spin(x, y, z, l, r, steps, tones, 8)
+        for i in range(3):
+            self.spoke(x, y, 120 * i + 60, r * .9, r * 1.14, z + l * .1, z + l * .82, r * .1, DARK)
+
+    def _hot_rod(self, x, y, z, l, r, tone, band):
+        """A V8 with a blower on top and open pipes down the sides."""
+        self.box(x, y - r * .3, z + l * .42, r * 1.1, r * .9, l * .72, DARK, mirror=False)
+        self.box(x, y + r * .42, z + l * .4, r * .8, r * .5, l * .44, tone, mirror=False)
+        self.box(x, y + r * .86, z + l * .34, r * .9, r * .42, l * .24, band, .8, mirror=False)
+        self.box(x, y + r * .9, z + l * .21, r * .7, r * .2, l * .04, DARK, mirror=False)
+        for m in (1, -1):
+            rings = [[(x + m * r * a, y + r * b, zz) for a, b in ((.34, .42), (.7, .66), (.98, .34), (.62, .02))] for zz in (z + l * .08, z + l * .72)]
+            self.loft(rings, lambda i, j: tone, (METAL, METAL))
+            for i in range(4):
+                zz = z + l * (.16 + .15 * i)
+                rings = [[(x + m * r * (a + p * .1), y + r * (b + q * .1), zz + l * c + d * l * .025) for p, q, d in ((-1, 1, -1), (1, 1, -1), (1, -1, 1), (-1, -1, 1))] for a, b, c in ((.7, .2, 0), (1.06, .0, .02), (1.18, -.2, .11))]
+                self.loft(rings, lambda i, j: METAL, (METAL, GLOW))
+        self._spin(x, y - r * .1, z, l, r, [(-.02, .1), (.0, .46), (.05, .46), (.06, .2)], [METAL, band, DARK], 10)
+        self._spin(x, y - r * .1, z, l, r, [(.74, .4), (.8, .62), (.86, .5), (1.0, .72), (.95, .5)], [DARK, METAL, METAL, GLOW], 10)
+
+    def _disc(self, x, y, z, l, r, tone, band):
+        """A turbine lying flat, with a wide slot of fire behind it."""
+        c, n, rings = z + l * .4, 14, []
+        for b, h in ((.36, -.3), (.9, -.42), (1.24, -.2), (1.26, 0), (1.24, .2), (.92, .42), (.6, .46), (.5, .34), (.2, .5)):
+            rings.append([(x + r * b * math.cos(math.tau * (q + .5) / n), y + h * r, c + l * .31 * b * math.sin(math.tau * (q + .5) / n)) for q in range(n)])
+        look = [DARK, tone, band, band, tone, tone, DARK, METAL]
+        self.loft(rings, lambda i, j: look[i], (DARK, METAL))
+        def ring(at, w, h):
+            return [(x + a * w * r, y + b * h * r, z + at * l) for a, b in ((-1, .5), (-.8, 1), (.8, 1), (1, .5), (1, -.5), (.8, -1), (-.8, -1), (-1, -.5))]
+        faces = self.loft([ring(.62, .9, .24), ring(.8, .94, .28), ring(.84, .8, .22), ring(1.0, 1.0, .32)], lambda i, j: [tone, DARK, METAL][i])
+        self.panel([faces["back"]], GLOW, r * .08, -r * .12)
 
     def box(self, x, y, z, sx, sy, sz, tone, taper=1.0, mirror=True):
         for m in ((1, -1) if mirror and x else (1,)):
@@ -364,7 +450,7 @@ class Ship:
 
     def finish(self, folder, budget=2050, paint=True):
         """Writes the .glb. budget is how many triangles panel lines may take it up
-        to. paint=False leaves the material out, for parts that borrow the body's."""
+        to. paint=False leaves the material out: the game paints ships itself."""
         self.detail(budget)
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
         self._paint_marks()
@@ -419,7 +505,7 @@ def palette(body, shade, accent, glass="35d0f0", glow="6fd8ff", light="ffffff"):
 
 def nike():
     """A needle with forward-swept wings."""
-    s = Ship("nike_01", palette("18a07a", "0f6f58", "f2e94e"))
+    s = Ship("nike_01", palette("18a07a", "0f6f58", "fff4c2", glow="6fffd0"))
     side = lambda i, j: DARK if j == 2 else SHADE if j >= 3 else ACCENT if i == 1 and j < 2 else BODY
     h = s.hull([(-7.9, .12, .30, .18, -.42, -.52, -.62, .03), (-6.6, .34, .62, .42, -.18, -.45, -.74, .06), (-6.1, .40, .70, .48, -.10, -.43, -.78, .07),
                 (-3.6, .62, 1.02, .70, .22, -.36, -.92, .10), (-1.2, .85, 1.30, .92, .46, -.30, -1.0, .13), (1.2, .92, 1.42, 1.0, .52, -.26, -1.0, .15),
@@ -445,7 +531,7 @@ def nike():
 
 def ares():
     """A wide brawler with a ram for a nose."""
-    s = Ship("ares_01", palette("e07818", "a8520c", "f4f1e6", glass="ffd23e", glow="ff9a3c"))
+    s = Ship("ares_01", palette("727c3e", "4f5729", "f4a11a", glass="ffd23e", glow="ff7a2a"))
     side = lambda i, j: DARK if j == 2 or (i == 1 and j < 2) else SHADE if j >= 3 else BODY
     h = s.hull([(-5.3, .95, 1.25, 1.0, -.30, -.52, -.86, .05), (-4.4, 1.25, 1.62, 1.3, .02, -.46, -1.0, .09), (-4.0, 1.28, 1.66, 1.32, .06, -.45, -1.02, .09),
                 (-1.6, 1.45, 1.95, 1.5, .46, -.36, -1.1, .14), (.8, 1.45, 2.0, 1.5, .62, -.32, -1.1, .17), (2.6, 1.25, 1.8, 1.3, .52, -.3, -1.0, .15), (3.3, 1.0, 1.5, 1.05, .3, -.3, -.8, .11)], side)
@@ -562,7 +648,14 @@ if __name__ == "__main__":
     import fleet
     makers = {f.__name__: f for f in (nike, ares, artemis, boreas)} | fleet.SHIPS
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    made = [makers[name]().finish(out) for name in (wanted or makers) if name in makers]
+    ships = [makers[name]() for name in (wanted or makers) if name in makers]
+    made = [ship.finish(out, paint=False) for ship in ships]
+    hexed = lambda c: "%02x%02x%02x" % tuple(round(v * 255) for v in c)
+    listing = os.path.join(out, "fleet.json")
+    known = json.load(open(listing, encoding="utf-8")) if os.path.exists(listing) else {}
+    known.update({ship.name: {"paint": [hexed(c) for c in ship.colours], "flames": ship.fires} for ship in ships})
+    with open(listing, "w", encoding="utf-8", newline="\n") as f:
+        f.write("{\n" + ",\n".join(f'"{name}": {json.dumps(known[name])}' for name in sorted(known)) + "\n}\n")
     if "save" in wanted or not wanted:
         for n, obj in enumerate(made):
             obj.location.x = n * 9.0

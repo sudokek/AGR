@@ -30,6 +30,10 @@ func _ready() -> void:
 		for file in ResourceLoader.list_directory(folder):
 			if not file.ends_with("/") and not file.ends_with(".txt"):
 				_to_load.append(folder.path_join(file))
+	# The bought ships have big pictures, so only the one to race loads ahead.
+	var ship := ShipBuild.flying()
+	if Fleet.PACK.has(ship):
+		_to_load.append(Fleet.all()[ship].file)
 	_warm_up = WarmUp.new()
 	add_child(_warm_up)
 

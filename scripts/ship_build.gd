@@ -1,15 +1,48 @@
 class_name ShipBuild
-## The garage's parts, and how a ship is put together from them. Any engine
-## fits any mount and any wings. The models come from art/ships/make_parts.py.
+## The player's ships: which one they race, the ones they made, and how a ship is
+## put together. A ready-made ship is one model (see Fleet). A ship of the
+## player's own is made of parts, where any part fits any other. The parts come
+## from art/ships/make_parts.py.
 
 const PATH := "user://garage.cfg"
 const DIR := "res://assets/parts/"
-const APOLLO := "res://assets/ships/apollo_01.glb"
 ## The engine models run from z -3 to 3 with a radius of 1.6.
 const MODEL_LENGTH := 6.0
 const MODEL_RADIUS := 1.6
 
-const APOLLO_ID := "apollo_01"
+## Noses end at z -3, where bodies begin.
+const NOSES := {
+	"dart": {name = "Dart"},
+	"needle": {name = "Needle"},
+	"hammerhead": {name = "Hammerhead"},
+	"shovel": {name = "Shovel"},
+	"fork": {name = "Fork"},
+	"open_intake": {name = "Open intake"},
+	"beak": {name = "Beak"},
+	"bullet": {name = "Bullet"},
+}
+## seat is the middle of the cockpit. side moves engines beside the body out, and
+## back lifts one on top.
+const BODIES := {
+	"slim": {name = "Slim", seat = Vector3(0.0, 0.12, -1.6), side = 0.0, back = 0.0},
+	"barrel": {name = "Barrel", seat = Vector3(0.0, 0.17, -1.6), side = 0.3, back = 0.0},
+	"wide_deck": {name = "Wide deck", seat = Vector3(0.0, 0.1, -1.5), side = 0.55, back = 0.0},
+	"wasp_waist": {name = "Wasp waist", seat = Vector3(0.0, 0.14, -1.6), side = 0.1, back = 0.0},
+	"hunchback": {name = "Hunchback", seat = Vector3(0.0, 0.12, -1.8), side = 0.0, back = 0.6},
+	"side_pods": {name = "Side pods", seat = Vector3(0.0, 0.12, -1.6), side = 0.75, back = 0.0},
+	"twin_hull": {name = "Twin hull", seat = Vector3(0.0, 0.1, -1.5), side = 0.25, back = 0.0},
+	"stripped_frame": {name = "Stripped frame", seat = Vector3(0.0, 0.02, -1.6), side = 0.0, back = -0.2},
+}
+const COCKPITS := {
+	"bubble": {name = "Bubble"},
+	"visor": {name = "Visor"},
+	"greenhouse": {name = "Greenhouse"},
+	"dome": {name = "Dome"},
+	"tandem": {name = "Tandem"},
+	"twin_bubbles": {name = "Twin bubbles"},
+	"armoured": {name = "Armored"},
+	"wedge": {name = "Wedge"},
+}
 ## flame is the size of its fire: width and height, as shares of the engine's radius.
 const ENGINES := {
 	"barrel": {name = "Barrel", flame = Vector2(0.7, 0.7)},
@@ -20,6 +53,12 @@ const ENGINES := {
 	"radial": {name = "Radial", flame = Vector2(0.65, 0.65)},
 	"slab": {name = "Slab", flame = Vector2(1.1, 0.35)},
 	"cage": {name = "Glowing core", flame = Vector2(0.8, 0.8)},
+	"fan": {name = "Big fan", flame = Vector2(0.5, 0.5)},
+	"scoop": {name = "Ram scoop", flame = Vector2(0.75, 0.75)},
+	"claws": {name = "Claws", flame = Vector2(0.5, 0.5)},
+	"coil": {name = "Coil stack", flame = Vector2(0.75, 0.75)},
+	"hot_rod": {name = "Hot rod", flame = Vector2(0.55, 0.55)},
+	"disc": {name = "Disc", flame = Vector2(0.8, 0.24)},
 }
 ## Each engine: middle x and y, front z, length, radius. An x other than 0 is
 ## mirrored. Wide engines reach 1.3 times the radius, and the ship may reach 3.1.
@@ -33,6 +72,8 @@ const MOUNTS := {
 	"out_front": {name = "Out front", engines = [[2.15, -0.35, -6.0, 3.6, 0.66]]},
 	"one_big_one": {name = "One big one", engines = [[0.0, 0.05, 0.9, 4.0, 1.05]]},
 }
+## Which mounts sit against the body, and so move with its sides.
+const BESIDE := ["side_by_side", "stacked"]
 ## tip is where the Wingtips mount puts an engine: middle x and y, front z.
 const WINGS := {
 	"drooping": {name = "Drooping", tip = Vector3(2.5, -0.2, 0.4)},
@@ -46,18 +87,23 @@ const WINGS := {
 }
 const TIP_LENGTH := 2.8
 const TIP_RADIUS := 0.44
+## Where the body of a ship made of parts breaks, in z.
+const BODY_BREAKS: Array[float] = [-1.2, 1.4]
 
-const SLOTS := ["engine", "mount", "wings"]
-## A new ship, before the player changes anything.
-const START := {"name": "", "engine": "ring", "mount": "out_front", "wings": "tall_tails"}
+const SLOTS := {"body": BODIES, "nose": NOSES, "cockpit": COCKPITS, "engine": ENGINES, "mount": MOUNTS, "wings": WINGS}
+## A new ship, before the player changes anything. Ships saved before there were
+## noses, bodies, cockpits and colors get theirs from here too.
+const START := {"name": "", "body": "slim", "nose": "dart", "cockpit": "bubble", "engine": "ring", "mount": "out_front", "wings": "tall_tails", "main": "", "accent": "", "flame": ""}
+
+## The model last used, so that it doesn't have to load again for the race.
+static var _last_model: PackedScene
 
 
-## The saved ships by id, each {name, engine, mount, wings}, in the order made.
+## The player's own ships by id, each {name, a part per slot, a color per slot},
+## in the order made.
 static func ships() -> Dictionary:
-	var config := ConfigFile.new()
-	config.load(PATH)
 	var found := {}
-	var kept: Dictionary = config.get_value("garage", "ships", {})
+	var kept: Dictionary = _read("ships", {})
 	for id in kept:
 		if not kept[id] is Dictionary:
 			continue
@@ -65,25 +111,30 @@ static func ships() -> Dictionary:
 		var ship := START.duplicate()
 		ship.name = str(kept[id].get("name", "Ship"))
 		for slot: String in SLOTS:
-			if options(slot).has(kept[id].get(slot, "")):
+			if SLOTS[slot].has(kept[id].get(slot, "")):
 				ship[slot] = kept[id][slot]
+		ship.merge(_colors(kept[id]), true)
 		found[str(id)] = ship
 	return found
 
 
-## The id of the ship the player races, "apollo_01" or a saved one.
+## Every ship there is to pick, by id.
+static func everything() -> Array:
+	return Fleet.all().keys() + ships().keys()
+
+
+## The id of the ship the player races.
 static func flying() -> String:
-	var config := ConfigFile.new()
-	config.load(PATH)
-	var id := str(config.get_value("garage", "flying", APOLLO_ID))
-	return id if ships().has(id) else APOLLO_ID
+	var id := str(_read("flying", Fleet.APOLLO))
+	return id if Fleet.has(id) or ships().has(id) else Fleet.APOLLO
 
 
 static func fly(id: String) -> void:
-	_write(ships(), id)
+	_write("flying", id)
 
 
-## Saves a ship and flies it. Without an id it is a new one. Returns its id.
+## Saves a ship of the player's own and flies it. Without an id it is a new one.
+## Returns its id.
 static func save_ship(ship: Dictionary, id := "") -> String:
 	var all := ships()
 	if id == "":
@@ -92,66 +143,80 @@ static func save_ship(ship: Dictionary, id := "") -> String:
 			n += 1
 		id = "ship_%d" % n
 	all[id] = ship.duplicate()
-	_write(all, id)
+	_write("ships", all)
+	_write("flying", id)
 	return id
 
 
 static func delete_ship(id: String) -> void:
 	var all := ships()
 	all.erase(id)
-	_write(all, APOLLO_ID)
+	_write("ships", all)
+	_write("flying", Fleet.APOLLO)
 
 
-static func _write(all: Dictionary, id: String) -> void:
+## Gives any ship its colors: main, accent and flame, as ShipPaint names them.
+static func paint(id: String, colors: Dictionary) -> void:
+	if not Fleet.has(id):
+		var ship: Dictionary = ships()[id]
+		ship.merge(_colors(colors), true)
+		save_ship(ship, id)
+		return
+	var all: Dictionary = _read("colors", {})
+	all[id] = _colors(colors)
+	_write("colors", all)
+
+
+static func _colors(from: Dictionary) -> Dictionary:
+	var colors := {}
+	for slot: String in ShipPaint.SLOTS:
+		var id := str(from.get(slot, ShipPaint.OWN))
+		colors[slot] = id if ShipPaint.SLOTS[slot].has(id) else ShipPaint.OWN
+	return colors
+
+
+static func _read(key: String, otherwise: Variant) -> Variant:
 	var config := ConfigFile.new()
-	config.set_value("garage", "ships", all)
-	config.set_value("garage", "flying", id)
+	config.load(PATH)
+	return config.get_value("garage", key, otherwise)
+
+
+static func _write(key: String, value: Variant) -> void:
+	var config := ConfigFile.new()
+	config.load(PATH)
+	config.set_value("garage", key, value)
 	config.save(PATH)
 
 
 ## The ship to race, as model(), flames() and wreck_parts() take it.
 static func load_choice() -> Dictionary:
-	return choice_of(ships().get(flying(), {}))
+	return choice_of(flying())
 
 
-## An empty ship is Apollo 01.
-static func choice_of(ship: Dictionary) -> Dictionary:
-	if ship.is_empty():
-		return {"ship": APOLLO_ID}
-	return ship.merged({"ship": "custom"})
-
-
-static func options(slot: String) -> Dictionary:
-	return {"engine": ENGINES, "mount": MOUNTS, "wings": WINGS}[slot]
-
-
-static func option_name(slot: String, id: String) -> String:
-	return options(slot)[id].name
+## A ready-made ship by its id with its colors, or everything about one of the
+## player's own.
+static func choice_of(id: String) -> Dictionary:
+	if Fleet.has(id):
+		var kept: Dictionary = _read("colors", {})
+		return {"ship": id, "name": Fleet.all()[id].name}.merged(_colors(kept.get(id, {})))
+	return ships()[id].merged({"ship": "custom"})
 
 
 ## The ship as one model, its mesh the first child.
 static func model(choice: Dictionary) -> Node3D:
-	if choice.ship == APOLLO_ID:
-		return load(APOLLO).instantiate()
-	var tris := []
-	for piece in _pieces(choice):
-		tris.append_array(piece.tris)
-	var points := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	for tri in tris:
-		for corner in tri:
-			points.append(corner[0])
-			normals.append(corner[1])
-			uvs.append(corner[2])
 	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = points
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var paint: Material
+	if Fleet.has(choice.ship):
+		var ship: Dictionary = Fleet.all()[choice.ship]
+		_last_model = load(ship.file)
+		arrays = _arrays(_last_model)
+		paint = ShipPaint.from_tones(ship.paint, choice) if ship.has("paint") else ShipPaint.from_picture(_material(_last_model), ship, choice)
+	else:
+		arrays = _joined(_pieces(choice))
+		paint = ShipPaint.from_tones(ShipPaint.PARTS_PAINT, choice)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, _mesh("body").surface_get_material(0))
+	mesh.surface_set_material(0, paint)
 	var body := MeshInstance3D.new()
 	body.mesh = mesh
 	var root := Node3D.new()
@@ -161,27 +226,58 @@ static func model(choice: Dictionary) -> Node3D:
 
 ## What it breaks into, in the form ShipWreck takes. See ShipParts.
 static func wreck_parts(choice: Dictionary, stats: ShipStats) -> Array[Dictionary]:
-	if choice.ship == APOLLO_ID:
-		var apollo := model(choice)
-		var mesh: Mesh = apollo.find_children("*", "MeshInstance3D", true, false)[0].mesh
-		apollo.free()
-		return ShipParts.split(mesh, stats.wing_line, stats.break_lines)
-	var parts := ShipParts.split(_mesh("body"), stats.wing_line, stats.break_lines)
+	if Fleet.has(choice.ship):
+		var arrays := _arrays(load(Fleet.all()[choice.ship].file))
+		var ahead := INF
+		var behind := -INF
+		for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+			ahead = minf(ahead, point.z)
+			behind = maxf(behind, point.z)
+		var breaks: Array[float] = []
+		for share in stats.break_shares:
+			breaks.append(lerpf(ahead, behind, share))
+		return ShipParts.split(arrays, stats.wing_line, breaks)
+	var parts: Array[Dictionary] = []
 	for piece in _pieces(choice):
-		if piece.kind != "body":
+		if piece.kind == "body":
+			parts.append_array(ShipParts.split(_arrays(load(DIR + "body_%s.glb" % choice.body)), stats.wing_line, BODY_BREAKS))
+		else:
 			parts.append(ShipParts._finish(piece.tris, piece.caps, piece.kind))
 	return parts
 
 
-## Where fire comes out: each {place, size}, size being width and height in m.
-static func flames(choice: Dictionary) -> Array[Dictionary]:
-	var found: Array[Dictionary] = []
-	if choice.ship == APOLLO_ID:
-		for side in [-1.0, 1.0]:
-			found.append({place = Vector3(side, 0.0, 3.2), size = Vector2(0.42, 0.42)})
-		return found
-	for engine in _engines(choice):
-		found.append({place = Vector3(engine[0], engine[1], engine[2] + engine[3] * 0.96), size = ENGINES[choice.engine].flame * engine[4]})
+## Its fire: a cone for each nozzle, pointing back. Their y scale is how long
+## they are.
+static func flames(choice: Dictionary) -> Array[MeshInstance3D]:
+	var spots := []
+	var own := ShipPaint.FLAME
+	if Fleet.has(choice.ship):
+		var ship: Dictionary = Fleet.all()[choice.ship]
+		spots = ship.flames
+		own = Color(ship.flame)
+	else:
+		for engine in _engines(choice):
+			var size: Vector2 = ENGINES[choice.engine].flame * engine[4]
+			spots.append([engine[0], engine[1], engine[2] + engine[3] * 0.96, size.x, size.y])
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	material.albedo_color = ShipPaint.color(choice, "flame", own)
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 1.0
+	cone.height = 1.0
+	cone.material = material
+	var found: Array[MeshInstance3D] = []
+	for spot: Array in spots:
+		var flame := MeshInstance3D.new()
+		flame.mesh = cone
+		flame.rotation.x = PI / 2.0
+		flame.position = Vector3(spot[0], spot[1], spot[2])
+		# The cone lies on its side, so its own z is the flame's height.
+		flame.scale = Vector3(spot[3], 1.0, spot[4])
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		found.append(flame)
 	return found
 
 
@@ -191,21 +287,34 @@ static func _engines(choice: Dictionary) -> Array:
 	if choice.mount == "wingtips":
 		var tip: Vector3 = WINGS[choice.wings].tip
 		half = [[tip.x, tip.y, tip.z, TIP_LENGTH, TIP_RADIUS]]
+	var body: Dictionary = BODIES[choice.body]
 	var all := []
 	for engine: Array in half:
-		all.append(engine)
-		if engine[0] != 0.0:
-			var other := engine.duplicate()
-			other[0] = -engine[0]
+		var one := engine.duplicate()
+		if choice.mount in BESIDE:
+			one[0] += body.side
+		elif choice.mount == "on_its_back":
+			one[1] += body.back
+		all.append(one)
+		if one[0] != 0.0:
+			var other := one.duplicate()
+			other[0] = -one[0]
 			all.append(other)
 	return all
 
 
-## The body, each engine with the arm that holds it, and each side's wings.
+## The nose, the body, the cockpit, each engine with the arm that holds it, and
+## each side's wings. Kinds are what ShipWreck knows them as.
 static func _pieces(choice: Dictionary) -> Array:
-	var pieces := [{kind = "body", tris = _tris("body"), caps = []}]
+	var body: Dictionary = BODIES[choice.body]
+	var pieces := [
+		{kind = "hull", tris = _tris("nose_" + str(choice.nose)), caps = []},
+		{kind = "body", tris = _tris("body_" + str(choice.body)), caps = []},
+		{kind = "extra", tris = _tris("cockpit_" + str(choice.cockpit), Transform3D(Basis.IDENTITY, body.seat)), caps = []}]
 	var strut := "mount_" + str(choice.mount)
-	var arms := {tris = _tris(strut) if ResourceLoader.exists(DIR + strut + ".glb") else [], caps = []}
+	var arms := {tris = [], caps = []}
+	if ResourceLoader.exists(DIR + strut + ".glb"):
+		arms.tris = _tris(strut, Transform3D(Basis.IDENTITY, Vector3(0.0, body.back if choice.mount == "on_its_back" else 0.0, 0.0)))
 	var sides := ShipParts._slice(arms, Plane(Vector3.RIGHT, 0.0))
 	for engine: Array in _engines(choice):
 		var radius: float = engine[4] / MODEL_RADIUS
@@ -218,23 +327,60 @@ static func _pieces(choice: Dictionary) -> Array:
 	return pieces
 
 
-static func _mesh(part: String) -> Mesh:
-	var scene: Node = load(DIR + part + ".glb").instantiate()
-	var mesh: Mesh = scene.find_children("*", "MeshInstance3D", true, false)[0].mesh
-	scene.free()
-	return mesh
+static func _joined(pieces: Array) -> Array:
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	for piece in pieces:
+		for tri in piece.tris:
+			for corner in tri:
+				points.append(corner[0])
+				normals.append(corner[1])
+				uvs.append(corner[2])
+	return _mesh_arrays(points, normals, uvs)
+
+
+static func _mesh_arrays(points: PackedVector3Array, normals: PackedVector3Array, uvs: PackedVector2Array) -> Array:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	return arrays
+
+
+## A model's points, normals, picture places and triangles. Every ship is drawn
+## from just these, so that they are all the same kind of thing to draw.
+static func _arrays(scene: PackedScene) -> Array:
+	var root := scene.instantiate()
+	var from: MeshInstance3D = root.find_children("*", "MeshInstance3D", true, false)[0]
+	var full := from.mesh.surface_get_arrays(0)
+	var place := from.transform
+	root.free()
+	var arrays := _mesh_arrays(place * full[Mesh.ARRAY_VERTEX], Transform3D(place.basis, Vector3.ZERO) * full[Mesh.ARRAY_NORMAL], full[Mesh.ARRAY_TEX_UV])
+	arrays[Mesh.ARRAY_INDEX] = full[Mesh.ARRAY_INDEX]
+	return arrays
+
+
+static func _material(scene: PackedScene) -> BaseMaterial3D:
+	var root := scene.instantiate()
+	var material: BaseMaterial3D = root.find_children("*", "MeshInstance3D", true, false)[0].mesh.surface_get_material(0)
+	root.free()
+	return material
 
 
 ## A part's triangles, each three [point, normal, uv], as ShipParts uses them.
 static func _tris(part: String, place := Transform3D.IDENTITY) -> Array:
-	var arrays := _mesh(part).surface_get_arrays(0)
+	var arrays := _arrays(load(DIR + part + ".glb"))
 	var turned := place.basis.inverse().transposed()
+	var points: PackedVector3Array = place * arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var corners := []
+	for i in points.size():
+		corners.append([points[i], (turned * normals[i]).normalized(), uvs[i]])
 	var tris := []
 	for i in range(0, indices.size(), 3):
-		var tri := []
-		for k in 3:
-			var n := indices[i + k]
-			tri.append([place * arrays[Mesh.ARRAY_VERTEX][n], (turned * arrays[Mesh.ARRAY_NORMAL][n]).normalized(), arrays[Mesh.ARRAY_TEX_UV][n]])
-		tris.append(tri)
+		tris.append([corners[indices[i]], corners[indices[i + 1]], corners[indices[i + 2]]])
 	return tris
