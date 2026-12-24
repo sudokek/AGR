@@ -22,6 +22,8 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `boost_fade` | 0.9 | per s | How quickly the speed a boost gave you is lost once it stops |
 | `brake_force` | 120 | m/s² | Strength of the normal brake |
 | `steer_rate` | 1.05 | rad/s | Turning speed from steering alone (60° a second) |
+| `pivot_rate` | 1.6 | rad/s | Turning speed when standing still, for turning right round (92° a second) |
+| `pivot_below` | 45 | m/s | Below this speed the ship starts turning quicker, up to `pivot_rate` |
 | `strafe_speed` | 35 | m/s | Sideways speed from one airbrake |
 | `strafe_build_time` | 0.3 | s | How long a strafe takes to reach full speed. It starts gently, then surges, so a tap is a nudge |
 | `strafe_stop_time` | 0.12 | s | How long a full strafe takes to stop after letting go |
@@ -41,11 +43,20 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `trim_push` | 1.5 | m/s² | Push won with the nose down and lost with it up, at `fast_speed` |
 | `trim_turn` | 0.12 | share | Turns this much tighter with the nose up, and this much wider with it down |
 | `trim_response` | 10 | 1/s | How quickly the nose follows the stick on the road |
+| `air_lift` | 45 | m/s² | In the air at `fast_speed`: how hard the air pushes the ship up with the nose 45° up, or down with it 45° down |
+| `air_push` | 12 | m/s² | Speed won in the air with the nose 45° down, and lost with it 45° up |
+| `air_coast` | 0.08 | per s | Share of speed lost per second in the air off the throttle |
+| `air_sink` | 12 | m/s² | How hard the ship sinks in the air off the throttle |
+| `overshoot_speed` | 175 | m/s | Faster than this over a gap (HUD: 1386), the ship flies further than the gap |
+| `air_fall` | 45 | m/s² | How hard the ship is pulled down to the road once it is past the gap |
 | `nose_rate` | 1.2 | rad/s | How fast the nose tilts in the air (69° a second) |
-| `nose_response` | 30 | 1/s | How quickly the nose reacts in the air |
+| `nose_response` | 9 | 1/s | How quickly the nose reacts in the air. Lower is heavier |
 | `perfect_angle` | 4 | degrees | Land with the nose this close to the road's slope and it costs no speed |
 | `worst_angle` | 45 | degrees | From here on, a landing costs all of `landing_loss` |
 | `landing_loss` | 0.35 | share | Speed lost in the worst landing |
+| `long_from` | 80 | m | Touching down further past the gap than this is overshooting |
+| `long_loss` | 0.15 | share | The most speed overshooting costs, on top of `landing_loss` |
+| `long_by` | 250 | m | How much further than `long_from` costs all of `long_loss` |
 | `short_fall` | 0.45 | share | How much of the gap a jump that was too slow still gets. Under 70% of the speed it needed, it drops sooner |
 | `edge_grace` | 0.55 | s | How long you have to steer back after going over an open edge |
 | `fall_gravity` | 70 | m/s² | How fast a ship drops once it falls |
@@ -83,17 +94,31 @@ Turning, strafing, climbing and hitting walls pull it back down. A drop, a boost
 
 **Airbrakes:** the left one strafes left, the right one strafes right. They never turn the ship. Holding both cancels the strafe, and after 1 second it brakes hard, harder than the normal brake above about 67 m/s and softer below that. If you strafe into a wall, that side stops until you let go.
 
-**Size:** ships are about 6.5 m long and 3.7 m wide, a bit bigger than an F1 car. The models are built larger and shrunk by `SIZE` (0.6) at the top of `scripts/ship.gd`. The road is 37 m wide.
+**Size:** ships are about 6.5 m long and 3.7 m wide, a bit bigger than an F1 car. The models are built larger and shrunk by `SIZE` (0.6) at the top of `scripts/ship.gd`. The road is 48 m wide (`ROAD_HALF_WIDTH` in `scripts/track.gd`).
 
 **Nose:** on the road, left stick forward (F on a keyboard) dips the nose: a little faster, but wider turns. Back (R) lifts it: tighter turns, but a little slower. The tilt carries into a jump.
 
+**Driving backwards** is allowed everywhere, over jumps and through splits too. Brake and steer: a U-turn takes about 2.3 seconds. Laps only count forwards, and every time you go back over the start line, that crossing has to be made up first.
+
 **Jumps** need speed. Leave the ramp too slowly and it looks like any other jump, until the ship drops partway over and the run is over. The screen only flashes red once it drops. Bigger jumps need more speed: see the table under Track segments. All of them can be made from a standstill at the foot of the ramp with full throttle.
+
+**Flying:** in the air the engine pushes where the nose points, and the air pushes on the hull.
+
+| In the air | What it does |
+|---|---|
+| Nose up | Climbs away from the line of the jump, up to 24 m, and loses speed |
+| Nose down | Dives under it, up to 10 m, and gains speed |
+| Off the throttle | Slows down and sinks. If that takes it below the speed the jump needs, it drops short |
+| Holding the nose up when only just fast enough | Can cost it the jump the same way. Pushing the nose down in time wins the speed back |
+| Over 1386 km/h, or too high at the end | Overshoots. Past 80 m beyond the gap it is a "LONG LANDING": 1% of speed or more, up to 15% |
+
+On Scorch's massive jump at full throttle, going in at 160 m/s: diving early and landing straight comes out at 189 m/s, holding the nose up all the way at 137 before a rough landing.
 
 **Landing:** in the air, left stick back lifts the nose and forward drops it (R and F on a keyboard). Match the slope you are coming down on. Nothing on screen helps, so it is done by eye.
 
 | Nose off by | Speed lost |
 |---|---|
-| 4° or less | None, "PERFECT LANDING" |
+| 4° or less | None, "PERFECT LANDING", unless it overshot |
 | 10° | 2% |
 | 15° | 6% |
 | 25° | 18% |
@@ -194,7 +219,7 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | Bank | degrees | Lean into the turn, 0 to 90. The steeper it is, the less you have to steer, because the road carries you round |
 | Hill | m | Rises this much and comes back down. Negative makes a dip |
 | Rise | m | Lasting height change. These should add up to 0 over the lap; any leftover is spread along the track |
-| Sideways drift | m | Loops only: how far the exit sits to the right of the entry. Keep it at 52 or more either way, or the road hits itself |
+| Sideways drift | m | Loops only: how far the exit sits to the right of the entry. Keep it at 63 or more either way, or the road hits itself |
 | Launch angle | degrees | Jumps only: how steep the ramp is, 3 to 45 |
 | Landing angle | degrees | Jumps only: how steep the landing is, 3 to 45. It doesn't have to match the launch |
 | Tunnel | on/off | Adds a roof |
@@ -203,13 +228,15 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 
 **How tight is a turn?** Length ÷ turn is the guide. About 4 m per degree is comfortable at 1188 km/h; around 2.5 is past what steering alone can hold, so expect to drift or slow down.
 
-The road is 36.8 m wide, and the ship is stopped 3.1 m from each wall.
+The road is 48 m wide, and the ship is stopped when a wingtip is 25 cm into a wall. Two stretches of road need 63 m between their middles.
+
+Everything beside the track is scaled by `BIGGER` (1.4) at the top of `scripts/scenery.gd`: buildings, rocks, trees, hills, how far away they stand and the drop below the road.
 
 **Banked 180s** (**180 left** and **180 right** in the editor) stand the road on its edge. They are 900 m long, take about 6 seconds, and you gain some 260 km/h through one instead of losing speed. You only steer on the way in and out. Any turn can be banked that far. Track 01, Thunderhead, Whiteout and Scorch have one each. Downpour and Ghost Line have flatter turns only.
 
 **Jumps** come in four sizes. Their length follows from the two angles, so it can't be set by hand. They end level with where they started.
 
-| Jump | Gap | Whole piece | Launch | Landing | In the air at 1188 km/h | Speed it needs |
+| Jump | Gap | Whole piece | Launch | Landing | In the air at 1188 km/h, following its line | Speed it needs |
 |---|---|---|---|---|---|---|
 | Small | 150 m | 354 m | 9° | 5° | 1 s | 45 m/s (356 km/h) |
 | Medium | 285 m | 598 m | 13° | 17° | 1.9 s | 60 m/s (475 km/h) |

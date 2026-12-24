@@ -5,6 +5,8 @@ extends Node3D
 const MENU_SCENE := "res://scenes/menu.tscn"
 const PARTS := {"body": "Body", "nose": "Nose", "cockpit": "Cockpit", "engine": "Engine", "mount": "Engine position", "wings": "Wings"}
 const COLORS := {"main": "Main color", "accent": "Accent color", "flame": "Engine flame"}
+## Under the colors, as there is no button for it.
+const SAVES := "Colors save as you pick them."
 const TURN_SPEED := 0.5
 const FLAME_LENGTH := 1.6
 
@@ -109,9 +111,12 @@ func change(by: int, slot: String) -> void:
 	ship[slot] = ids[posmod(ids.find(ship[slot]) + by, ids.size())]
 	if building:
 		changed = true
-	else:
-		ShipBuild.paint(shown, ship)
+		_refresh()
+		return
+	ShipBuild.paint(shown, ship)
 	_refresh()
+	_note.text = _note.text.replace(SAVES, "Colors saved.")
+	_note.modulate = Color(0.45, 1.0, 0.6)
 
 
 func save() -> void:
@@ -170,7 +175,8 @@ func _refresh() -> void:
 		_rows[slot].swatch(picked[1], ship[slot] != ShipPaint.OWN)
 	var ids := ShipBuild.everything()
 	_note.visible = not building
-	_note.text = "Ship %d of %d. You race the one shown." % [ids.find(shown) + 1, ids.size()]
+	_note.text = "Ship %d of %d. You race the one shown.\n%s" % [ids.find(shown) + 1, ids.size(), SAVES]
+	_note.modulate = Color.WHITE
 	_create.visible = not building
 	_edit.visible = own and not building
 	_delete.visible = own and not building
