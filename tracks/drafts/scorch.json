@@ -1,6 +1,7 @@
 {
 	"name": "Scorch",
 	"weather": "heat",
+	"weather_on_lap": {},
 	"scenery": [
 		"canyon",
 		"refinery"

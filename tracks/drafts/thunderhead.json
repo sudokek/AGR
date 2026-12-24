@@ -1,6 +1,7 @@
 {
 	"name": "Thunderhead",
 	"weather": "storm",
+	"weather_on_lap": {},
 	"scenery": [
 		"sea",
 		"crystal"
@@ -8,7 +9,7 @@
 	"segments": [
 		{
 			"type": "straight",
-			"length": 289.493
+			"length": 278.94
 		},
 		{
 			"type": "turn",
@@ -154,7 +155,7 @@
 		},
 		{
 			"type": "straight",
-			"length": 101.447
+			"length": 112.0
 		}
 	]
 }

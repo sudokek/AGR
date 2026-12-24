@@ -19,37 +19,261 @@
 	"nimble": "best in tight corners"
 },
 "ships": {
-	"apollo_01": {"driver": "", "driving": ["all-rounder", "fair"], "look": ["hero", "clean-cut"]},
-	"apollo_02": {"driver": "", "driving": ["showoff", "fast starter"], "look": ["superstar", "golden"]},
-	"ascelpius": {"driver": "", "driving": ["careful", "fair"], "look": ["medic", "kind"]},
-	"hephaestus": {"driver": "", "driving": ["ruthless", "consistent"], "look": ["blacksmith", "burn scars"]},
-	"hermes_01": {"driver": "", "driving": ["sneaky", "nimble"], "look": ["courier", "young"]},
-	"hermes_02": {"driver": "", "driving": ["gambler", "booster"], "look": ["smuggler", "flashy"]},
-	"iris": {"driver": "", "driving": ["nimble", "precise"], "look": ["prodigy", "rainbow hair"]},
-	"zeus_01": {"driver": "", "driving": ["blocker", "vengeful"], "look": ["king", "gray beard"]},
-	"zeus_02": {"driver": "", "driving": ["booster", "reckless"], "look": ["storm chaser", "wild hair"]},
-	"aeolus_01": {"driver": "", "driving": ["patient", "nimble"], "look": ["monk", "windswept"]},
-	"ares_01": {"driver": "", "driving": ["ruthless", "vengeful"], "look": ["old war hero", "grimy"]},
-	"artemis_01": {"driver": "", "driving": ["precise", "sneaky"], "look": ["hunter", "cold stare"]},
-	"athena_01": {"driver": "", "driving": ["patient", "precise"], "look": ["tactician", "armored"]},
-	"atlas_01": {"driver": "", "driving": ["blocker", "careful"], "look": ["giant", "trucker"]},
-	"boreas_01": {"driver": "", "driving": ["daredevil", "precise"], "look": ["winter", "masked"]},
-	"chronos_01": {"driver": "", "driving": ["consistent", "patient"], "look": ["old", "clockmaker"]},
-	"demeter_01": {"driver": "", "driving": ["fair", "consistent"], "look": ["farmer", "tough"]},
-	"dionysus_01": {"driver": "", "driving": ["gambler", "showoff"], "look": ["party animal", "messy"]},
-	"eos_01": {"driver": "", "driving": ["fast starter", "nimble"], "look": ["dreamer", "freckles"]},
-	"hades_01": {"driver": "", "driving": ["ruthless", "patient"], "look": ["undertaker", "pale"]},
-	"hecate_01": {"driver": "", "driving": ["sneaky", "gambler"], "look": ["witch", "hooded"]},
-	"helios_01": {"driver": "", "driving": ["showoff", "booster"], "look": ["loud", "sunburnt"]},
-	"icarus_01": {"driver": "", "driving": ["daredevil", "reckless"], "look": ["rookie", "overconfident"]},
-	"medusa_01": {"driver": "", "driving": ["blocker", "ruthless"], "look": ["snake tattoos", "icy"]},
-	"nemesis_01": {"driver": "", "driving": ["vengeful", "sneaky"], "look": ["silent", "masked"]},
-	"nike_01": {"driver": "", "driving": ["fast starter", "precise"], "look": ["champion", "medals"]},
-	"orion_01": {"driver": "", "driving": ["precise", "consistent"], "look": ["pro athlete", "sponsor patches"]},
-	"pan_01": {"driver": "", "driving": ["reckless", "nimble"], "look": ["punk", "junkyard"]},
-	"pegasus_01": {"driver": "", "driving": ["daredevil", "fair"], "look": ["stunt pilot", "cheerful"]},
-	"poseidon_01": {"driver": "", "driving": ["ruthless", "daredevil"], "look": ["sea captain", "tattooed"]},
-	"selene_01": {"driver": "", "driving": ["patient", "sneaky"], "look": ["elegant", "night owl"]},
-	"triton_01": {"driver": "", "driving": ["careful", "blocker"], "look": ["deep-sea diver", "quiet"]}
+	"apollo_01": {
+		"driver": "",
+		"driving": ["all-rounder", "fair"],
+		"look": ["hero", "clean-cut"],
+		"person": "Everyone's favorite, and quietly tired of it. Remembers every mechanic's birthday.",
+		"on_the_track": "Leaves room and waits for a clean pass. Too polite to shut the door, even on the last lap.",
+		"knows": {"apollo_02": "siblings"}
+	},
+	"apollo_02": {
+		"driver": "",
+		"driving": ["showoff", "fast starter"],
+		"look": ["superstar", "golden"],
+		"person": "Apollo 01's younger sibling, sick of being compared. Lives for the cameras.",
+		"on_the_track": "Huge first lap, boosts past the stands, then loses interest when nobody is looking.",
+		"knows": {"apollo_01": "siblings"}
+	},
+	"ascelpius": {
+		"driver": "",
+		"driving": ["careful", "fair"],
+		"look": ["medic", "kind"],
+		"person": "The track doctor, who started racing to be first at every crash.",
+		"on_the_track": "Gives damaged ships room and slows down near wrecks. Loses places by caring.",
+		"knows": {"hades_01": "one saves them, one buries them, and they have lunch together"}
+	},
+	"hephaestus": {
+		"driver": "",
+		"driving": ["ruthless", "consistent"],
+		"look": ["blacksmith", "burn scars"],
+		"person": "Built their ship out of scrap after a factory fire. Talks to it more than to people.",
+		"on_the_track": "Same line every lap, and moves for nobody. Uses the hull like a hammer.",
+		"knows": {"pan_01": "sells Pan parts, and wishes they'd stop breaking them"}
+	},
+	"hermes_01": {
+		"driver": "",
+		"driving": ["sneaky", "nimble"],
+		"look": ["courier", "young"],
+		"person": "Ran packages through city traffic as a kid. Never sits still, never stops talking.",
+		"on_the_track": "Tucks in behind you, then slips through a gap you didn't know was there.",
+		"knows": {"hermes_02": "old boss, and still owed wages"}
+	},
+	"hermes_02": {
+		"driver": "",
+		"driving": ["gambler", "booster"],
+		"look": ["smuggler", "flashy"],
+		"person": "Hermes 01's old boss. Charming, and owes money to half the grid.",
+		"on_the_track": "Spends all their energy on one big move. It wins the race or ruins it.",
+		"knows": {"hermes_01": "old boss, and still owed wages", "hecate_01": "reads the cards for them, and they always bet against it"}
+	},
+	"iris": {
+		"driver": "",
+		"driving": ["nimble", "precise"],
+		"look": ["prodigy", "rainbow hair"],
+		"person": "The youngest here. Learned it all in a simulator, so real crashes still scare them.",
+		"on_the_track": "Perfect in tight corners. After a hit they drive wide and nervous for a while.",
+		"knows": {"atlas_01": "looks out for the kid"}
+	},
+	"zeus_01": {
+		"driver": "",
+		"driving": ["blocker", "vengeful"],
+		"look": ["king", "gray beard"],
+		"person": "Nine-time champion who thinks the track is theirs and you are renting.",
+		"on_the_track": "Sits right in front of you. Get past and they come after you.",
+		"knows": {"zeus_02": "parent and kid, not on speaking terms", "nike_01": "the old champion against the new one"}
+	},
+	"zeus_02": {
+		"driver": "",
+		"driving": ["booster", "reckless"],
+		"look": ["storm chaser", "wild hair"],
+		"person": "Zeus 01's kid. Chases storms between races and doesn't want the crown.",
+		"on_the_track": "Faster and braver when the weather turns bad. Hits walls laughing.",
+		"knows": {"zeus_01": "parent and kid, not on speaking terms"}
+	},
+	"aeolus_01": {
+		"driver": "",
+		"driving": ["patient", "nimble"],
+		"look": ["monk", "windswept"],
+		"person": "Quit racing for ten silent years on a mountain. Came back to see if they still wanted to win.",
+		"on_the_track": "Never gets angry. Drifts around trouble and only attacks late.",
+		"knows": {"boreas_01": "comfortable saying nothing together"}
+	},
+	"ares_01": {
+		"driver": "",
+		"driving": ["ruthless", "vengeful"],
+		"look": ["old war hero", "grimy"],
+		"person": "An old soldier who misses the war more than they admit.",
+		"on_the_track": "Hits first. If you hit back, you've earned their respect and they leave you alone.",
+		"knows": {"athena_01": "plans against fists"}
+	},
+	"artemis_01": {
+		"driver": "",
+		"driving": ["precise", "sneaky"],
+		"look": ["hunter", "cold stare"],
+		"person": "Picks one racer before the start and hunts them. Won't say who.",
+		"on_the_track": "Sits on that one tail all race and strikes once, on the last lap.",
+		"knows": {"orion_01": "used to train together, don't ask"}
+	},
+	"athena_01": {
+		"driver": "",
+		"driving": ["patient", "precise"],
+		"look": ["tactician", "armored"],
+		"person": "A coach who got tired of being ignored. Has a notebook on everybody.",
+		"on_the_track": "Watches where you're weak for two laps, then passes you right there.",
+		"knows": {"ares_01": "plans against fists"}
+	},
+	"atlas_01": {
+		"driver": "",
+		"driving": ["blocker", "careful"],
+		"look": ["giant", "trucker"],
+		"person": "Long-haul trucker, and the gentlest person on the grid. Sings on the radio, badly.",
+		"on_the_track": "Very wide and very hard to pass, but never pushes anyone.",
+		"knows": {"iris": "looks out for the kid"}
+	},
+	"boreas_01": {
+		"driver": "",
+		"driving": ["daredevil", "precise"],
+		"look": ["winter", "masked"],
+		"person": "From the far north. Says about ten words a season.",
+		"on_the_track": "Ice-cold on the biggest jumps, and at their best in snow.",
+		"knows": {"aeolus_01": "comfortable saying nothing together"}
+	},
+	"chronos_01": {
+		"driver": "",
+		"driving": ["consistent", "patient"],
+		"look": ["old", "clockmaker"],
+		"person": "The oldest racer. Repairs clocks and knows every lap record by heart.",
+		"on_the_track": "Every lap within a tenth of the last. Wins when everyone else makes mistakes.",
+		"knows": {"eos_01": "the oldest and the biggest dreamer, up early together"}
+	},
+	"demeter_01": {
+		"driver": "",
+		"driving": ["fair", "consistent"],
+		"look": ["farmer", "tough"],
+		"person": "Races to keep the family farm. The prize money goes into seed and repairs.",
+		"on_the_track": "Takes no risks with a ship they can't replace. Bully them and they push right back.",
+		"knows": {"hades_01": "Hades wants to buy the farm"}
+	},
+	"dionysus_01": {
+		"driver": "",
+		"driving": ["gambler", "showoff"],
+		"look": ["party animal", "messy"],
+		"person": "Throws the party the night before the race, and the one after.",
+		"on_the_track": "Untouchable some days, half asleep on others. Drifts through everything.",
+		"knows": {"pan_01": "best friends"}
+	},
+	"eos_01": {
+		"driver": "",
+		"driving": ["fast starter", "nimble"],
+		"look": ["dreamer", "freckles"],
+		"person": "Up before sunrise, writes poems, and is sure every race is the big one.",
+		"on_the_track": "Flies off the line, then starts daydreaming and loses places.",
+		"knows": {"chronos_01": "the oldest and the biggest dreamer, up early together"}
+	},
+	"hades_01": {
+		"driver": "",
+		"driving": ["ruthless", "patient"],
+		"look": ["undertaker", "pale"],
+		"person": "Runs a funeral home. Very polite, and hands out business cards on the grid.",
+		"on_the_track": "Waits until you're low on energy, then finishes you off.",
+		"knows": {"ascelpius": "one saves them, one buries them, and they have lunch together", "demeter_01": "Hades wants to buy the farm"}
+	},
+	"hecate_01": {
+		"driver": "",
+		"driving": ["sneaky", "gambler"],
+		"look": ["witch", "hooded"],
+		"person": "Draws a card before every race and does whatever it says.",
+		"on_the_track": "Strange lines and sudden moves. Nobody can guess what comes next.",
+		"knows": {"hermes_02": "reads the cards for them, and they always bet against it"}
+	},
+	"helios_01": {
+		"driver": "",
+		"driving": ["showoff", "booster"],
+		"look": ["loud", "sunburnt"],
+		"person": "Shouts their own commentary over the radio. Has never once been quiet.",
+		"on_the_track": "Boosts to stay in front. Sulks and makes mistakes when stuck behind. Loves the heat.",
+		"knows": {"selene_01": "day and night, can't stand each other"}
+	},
+	"icarus_01": {
+		"driver": "",
+		"driving": ["daredevil", "reckless"],
+		"look": ["rookie", "overconfident"],
+		"person": "First season. Has been told to slow down their whole life.",
+		"on_the_track": "Takes every jump flat out. Sometimes the track is still there.",
+		"knows": {"pegasus_01": "teacher and student who won't listen"}
+	},
+	"medusa_01": {
+		"driver": "",
+		"driving": ["blocker", "ruthless"],
+		"look": ["snake tattoos", "icy"],
+		"person": "Runs a tattoo shop and is lovely there. On the grid, nobody holds eye contact.",
+		"on_the_track": "Waits for you to commit to the pass, then closes the gap.",
+		"knows": {"nemesis_01": "did the tattoo nobody else has seen"}
+	},
+	"nemesis_01": {
+		"driver": "",
+		"driving": ["vengeful", "sneaky"],
+		"look": ["silent", "masked"],
+		"person": "Nobody knows who is under the mask. Keeps a list.",
+		"on_the_track": "Ignores you completely until you hit them. After that, you're on the list.",
+		"knows": {"medusa_01": "did the tattoo nobody else has seen"}
+	},
+	"nike_01": {
+		"driver": "",
+		"driving": ["fast starter", "precise"],
+		"look": ["champion", "medals"],
+		"person": "The reigning champion. Wears every medal, and is terrified of second place.",
+		"on_the_track": "Leads early and drives perfectly. Falls apart a little once passed.",
+		"knows": {"zeus_01": "the old champion against the new one"}
+	},
+	"orion_01": {
+		"driver": "",
+		"driving": ["precise", "consistent"],
+		"look": ["pro athlete", "sponsor patches"],
+		"person": "Trains harder than anyone. Can't finish a sentence without thanking a sponsor.",
+		"on_the_track": "Textbook clean. Lost when the race gets messy.",
+		"knows": {"artemis_01": "used to train together, don't ask"}
+	},
+	"pan_01": {
+		"driver": "",
+		"driving": ["reckless", "nimble"],
+		"look": ["punk", "junkyard"],
+		"person": "Grew up in a junkyard. Hates sponsors, rules and Orion's haircut.",
+		"on_the_track": "Heads for the thick of the pack and bounces off everything in it.",
+		"knows": {"dionysus_01": "best friends", "hephaestus": "sells Pan parts, and wishes they'd stop breaking them"}
+	},
+	"pegasus_01": {
+		"driver": "",
+		"driving": ["daredevil", "fair"],
+		"look": ["stunt pilot", "cheerful"],
+		"person": "An air-show pilot who cheers for other people's jumps.",
+		"on_the_track": "Jumps the highest of all, and loses time making it pretty.",
+		"knows": {"icarus_01": "teacher and student who won't listen"}
+	},
+	"poseidon_01": {
+		"driver": "",
+		"driving": ["ruthless", "daredevil"],
+		"look": ["sea captain", "tattooed"],
+		"person": "A sea captain who lost one ship and won't lose another. Big laugh, bigger temper.",
+		"on_the_track": "Leans on you until you run out of road, most of all where there are no walls.",
+		"knows": {"triton_01": "once the same crew"}
+	},
+	"selene_01": {
+		"driver": "",
+		"driving": ["patient", "sneaky"],
+		"look": ["elegant", "night owl"],
+		"person": "A jewel thief. Retired, they say.",
+		"on_the_track": "You forget they're there for two laps. Then they're in front.",
+		"knows": {"helios_01": "day and night, can't stand each other"}
+	},
+	"triton_01": {
+		"driver": "",
+		"driving": ["careful", "blocker"],
+		"look": ["deep-sea diver", "quiet"],
+		"person": "Spent years alone on the sea floor. Crowds make them nervous.",
+		"on_the_track": "Only wants empty road, so they keep the whole pack behind them.",
+		"knows": {"poseidon_01": "once the same crew"}
+	}
 }
 }

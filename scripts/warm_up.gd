@@ -84,7 +84,7 @@ func _show(path: String) -> void:
 	_weather = Weather.new()
 	_weather.silent = true
 	add_child(_weather)
-	_weather.start(Weather.of(layout), _world, _sun, _camera, _ship, _map.outside)
+	_weather.start(Weather.plan_of(layout), _world, _sun, _camera, _ship, _map.outside)
 	if not await _settle():
 		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -98,10 +98,15 @@ func _show(path: String) -> void:
 			return
 		_wreck.process_mode = Node.PROCESS_MODE_DISABLED
 		_wreck.hide()
-	if _weather.kind.has("lightning"):
-		_weather.strike()
-		if not await _draw(FRAMES):
-			return
+	for id: String in _weather.plan.values():
+		if id != _weather.now:
+			_weather.turn_to(id, 0.0)
+			if not await _settle() or not await _draw(FRAMES):
+				return
+		if Weather.KINDS[id].has("lightning"):
+			_weather.strike()
+			if not await _draw(FRAMES):
+				return
 	_done[path] = true
 	_clear()
 

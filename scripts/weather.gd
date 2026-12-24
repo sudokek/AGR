@@ -1,7 +1,8 @@
 class_name Weather
 extends Node3D
 ## A track's weather: sky, haze, what falls, the state of the road, and sound.
-## Looks and sound only. It doesn't change how the ship drives.
+## Looks and sound only. It doesn't change how the ship drives. It can turn into
+## another kind on a later lap, by fading.
 
 ## fall: how many flakes, how they move (m/s), how wide they are, how long a
 ## streak (seconds of movement) and their colour. haze is how thick the air is.
@@ -43,14 +44,34 @@ const STRIKES := Vector2(4.0, 11.0)
 ## Faster than this is a jump back to the start, not flying.
 const JUMP := 600.0
 
+## Seconds it takes for one kind of weather to fade into another.
+const FADE := 15.0
+
 ## Without sound, for getting it ready out of sight.
 var silent := false
-var kind := {}
+## The kind there is, or that it is fading to.
+var now := ""
+## The kind of weather from each lap on: {1: "rain", 3: "storm"}.
+var plan := {}
 var _camera: Camera3D
 var _ship: Ship
+var _sun: DirectionalLight3D
 var _sky: Environment
-var _fall: ShaderMaterial
-var _drift := Vector3.ZERO
+var _outside: Array[ShaderMaterial] = []
+## How the sky, the air, the sun and the road look: with nothing falling, now, and
+## when the fade began.
+var _clear := {}
+var _look := {}
+var _from := {}
+var _fade := 1.0
+var _seconds := FADE
+## How much there is of each kind, 0 to 1.
+var _share := {}
+## What falls, and the shimmer, by kind.
+var _falls := {}
+var _drifts := {}
+var _shimmer: ShaderMaterial
+var _things := {}
 var _eye := Vector3.ZERO
 var _going := Vector3.ZERO
 var _amount := 1.0
@@ -63,56 +84,141 @@ var _rain_sound: AudioStreamPlayer
 var _thunder: AudioStreamPlayer
 
 
-## The weather a track is raced in, which the player can turn off.
-static func of(layout: TrackLayout) -> String:
-	return layout.weather if Settings.of("weather") and KINDS.has(layout.weather) else "clear"
+## The weather a track is raced in, from each lap on. The player can turn it off.
+static func plan_of(layout: TrackLayout) -> Dictionary:
+	var laps := {1: "clear"}
+	if Settings.of("weather"):
+		for lap: int in layout.weather_on_lap:
+			if KINDS.has(layout.weather_on_lap[lap]):
+				laps[lap] = layout.weather_on_lap[lap]
+		if KINDS.has(layout.weather):
+			laps[1] = layout.weather
+	return laps
 
 
-func start(id: String, world: WorldEnvironment, sun: DirectionalLight3D, camera: Camera3D, ship: Ship, outside: Array[ShaderMaterial]) -> void:
-	kind = KINDS[id]
+func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, camera: Camera3D, ship: Ship, outside: Array[ShaderMaterial]) -> void:
+	plan = laps
 	_camera = camera
 	_ship = ship
-	set_process(id != "clear")
-	# Set even when clear: the road may have been in other weather before.
-	for state in ["wet", "snow", "heat"]:
-		for material in outside:
-			material.set_shader_parameter(state, kind.get(state, 0.0))
-	if id == "clear":
+	_sun = sun
+	_outside = outside
+	var all_clear := plan.values().all(func(id: String) -> bool: return id == "clear")
+	set_process(not all_clear)
+	if all_clear:
+		# The road may have been in other weather before.
+		for state in ["wet", "snow", "heat"]:
+			for material in outside:
+				material.set_shader_parameter(state, 0.0)
 		return
 	# A copy, as every other scene shares the original.
 	_sky = world.environment.duplicate(true)
 	world.environment = _sky
-	var paint: ProceduralSkyMaterial = _sky.sky.sky_material
-	paint.sky_top_color = kind.sky[0]
-	paint.sky_horizon_color = kind.sky[1]
-	paint.ground_horizon_color = kind.sky[1].darkened(0.3)
-	paint.ground_bottom_color = kind.sky[0].darkened(0.5)
+	_clear = _read_look()
 	_sky.fog_enabled = true
-	_sky.fog_light_color = kind.haze[0]
-	_sky.fog_density = kind.haze[1]
-	_sky.fog_sky_affect = clampf(kind.haze[1] * 200.0, 0.0, 0.9)
-	_sky.ssr_enabled = kind.get("wet", 0.0) > 0.5 and Settings.of("reflections")
-	sun.light_color = kind.sun[0]
-	sun.light_energy = kind.sun[1]
-	if not kind.get("sun_shows", false):
-		# Behind the clouds: it still lights the scene, softly.
-		sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
-		sun.light_specular = 0.0
+	for id: String in plan.values():
+		if not _share.has(id):
+			_share[id] = 0.0
+			_add_kind(id)
+	turn_to(plan[1], 0.0)
+
+
+## Brings the weather of a lap, fading if that is another kind.
+func reach_lap(lap: int) -> void:
+	if plan.has(lap) and plan[lap] != now:
+		turn_to(plan[lap], FADE)
+
+
+## Back to the weather of the first lap, at once.
+func restart() -> void:
+	if _sky and (now != plan[1] or _fade < 1.0):
+		turn_to(plan[1], 0.0)
+
+
+func turn_to(id: String, seconds: float) -> void:
+	now = id
+	_from = _look
+	_seconds = seconds
+	_fade = 0.0 if seconds > 0.0 else 1.0
+	if seconds <= 0.0:
+		for other: String in _share:
+			_share[other] = float(other == id)
+	_show_look()
+
+
+func _add_kind(id: String) -> void:
+	var kind: Dictionary = KINDS[id]
+	_things[id] = []
 	if kind.has("fall"):
-		_add_fall(kind.fall)
+		_add_fall(id, kind.fall)
 	if kind.has("heat"):
-		_add_shimmer()
-	if kind.has("rain_sound"):
+		_add_shimmer(id)
+	if kind.has("rain_sound") and not _rain_sound:
 		_rain_sound = _sound("res://assets/audio/rain.wav")
 		var rain: AudioStreamWAV = _rain_sound.stream
 		rain.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		rain.loop_end = int(rain.get_length() * rain.mix_rate)
-		if not silent:
-			_rain_sound.play()
 	if kind.has("lightning"):
 		_thunder = _sound("res://assets/audio/thunder.wav")
 		_thunder.max_polyphony = 2
 		_add_lightning()
+
+
+## How it looks with nothing falling: whatever the scene started with.
+func _read_look() -> Dictionary:
+	var paint: ProceduralSkyMaterial = _sky.sky.sky_material
+	return {
+		"top": paint.sky_top_color, "horizon": paint.sky_horizon_color, "land": paint.ground_horizon_color, "below": paint.ground_bottom_color,
+		"haze": _sky.fog_light_color, "thick": _sky.fog_density if _sky.fog_enabled else 0.0, "over_sky": _sky.fog_sky_affect,
+		"sun": _sun.light_color, "bright": _sun.light_energy, "shine": _sun.light_specular, "disc": paint.sun_angle_max,
+		"wet": 0.0, "snow": 0.0, "heat": 0.0,
+	}
+
+
+func _look_of(id: String) -> Dictionary:
+	if id == "clear":
+		return _clear
+	var kind: Dictionary = KINDS[id]
+	# Behind the clouds the sun still lights the scene, softly.
+	var out: bool = kind.get("sun_shows", false)
+	return {
+		"top": kind.sky[0], "horizon": kind.sky[1], "land": kind.sky[1].darkened(0.3), "below": kind.sky[0].darkened(0.5),
+		"haze": kind.haze[0], "thick": kind.haze[1], "over_sky": clampf(kind.haze[1] * 200.0, 0.0, 0.9),
+		"sun": kind.sun[0], "bright": kind.sun[1], "shine": _clear.shine if out else 0.0, "disc": _clear.disc if out else 0.0,
+		"wet": kind.get("wet", 0.0), "snow": kind.get("snow", 0.0), "heat": kind.get("heat", 0.0),
+	}
+
+
+## Sets the sky, the air, the sun and the road to where the fade is.
+func _show_look() -> void:
+	var goal := _look_of(now)
+	var along := smoothstep(0.0, 1.0, _fade)
+	_look = goal
+	if _fade < 1.0:
+		_look = {}
+		for part: String in goal:
+			_look[part] = lerp(_from[part], goal[part], along)
+	var paint: ProceduralSkyMaterial = _sky.sky.sky_material
+	paint.sky_top_color = _look.top
+	paint.sky_horizon_color = _look.horizon
+	paint.ground_horizon_color = _look.land
+	paint.ground_bottom_color = _look.below
+	paint.sun_angle_max = _look.disc
+	_sky.fog_light_color = _look.haze
+	_sky.fog_density = _look.thick
+	_sky.fog_sky_affect = _look.over_sky
+	_sky.ssr_enabled = maxf(goal.wet, _from.wet if _fade < 1.0 else 0.0) > 0.5 and Settings.of("reflections")
+	_sun.light_color = _look.sun
+	_sun.light_energy = _look.bright
+	_sun.light_specular = _look.shine
+	_sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY if _look.disc > 0.0 else DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	for state in ["wet", "snow", "heat"]:
+		for material in _outside:
+			material.set_shader_parameter(state, _look[state])
+	for id: String in _things:
+		for thing: Node3D in _things[id]:
+			thing.visible = _share[id] > 0.0
+	if _shimmer:
+		_shimmer.set_shader_parameter("strength", _look.heat)
 
 
 func _sound(path: String) -> AudioStreamPlayer:
@@ -123,18 +229,20 @@ func _sound(path: String) -> AudioStreamPlayer:
 	return player
 
 
-func _add_fall(fall: Dictionary) -> void:
-	_fall = ShaderMaterial.new()
-	_fall.shader = preload("res://shaders/weather_fall.gdshader")
-	_fall.set_shader_parameter("box", BOX)
-	_fall.set_shader_parameter("width", fall.width)
-	_fall.set_shader_parameter("shutter", fall.shutter)
-	_fall.set_shader_parameter("tint", fall.color)
-	_fall.set_shader_parameter("round_shape", fall.get("round", 0.0))
-	_fall.set_shader_parameter("flutter", fall.get("flutter", 0.0))
-	_fall.set_shader_parameter("shine", fall.get("shine", 1.0))
+func _add_fall(id: String, fall: Dictionary) -> void:
+	var paint := ShaderMaterial.new()
+	_falls[id] = paint
+	_drifts[id] = Vector3.ZERO
+	paint.shader = preload("res://shaders/weather_fall.gdshader")
+	paint.set_shader_parameter("box", BOX)
+	paint.set_shader_parameter("width", fall.width)
+	paint.set_shader_parameter("shutter", fall.shutter)
+	paint.set_shader_parameter("tint", fall.color)
+	paint.set_shader_parameter("round_shape", fall.get("round", 0.0))
+	paint.set_shader_parameter("flutter", fall.get("flutter", 0.0))
+	paint.set_shader_parameter("shine", fall.get("shine", 1.0))
 	var quad := QuadMesh.new()
-	quad.material = _fall
+	quad.material = paint
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = quad
@@ -143,10 +251,10 @@ func _add_fall(fall: Dictionary) -> void:
 		multi.set_instance_transform(i, Transform3D())
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = multi
-	_everywhere(node)
+	_everywhere(id, node)
 
 
-func _add_shimmer() -> void:
+func _add_shimmer(id: String) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://shaders/heat_shimmer.gdshader")
 	# Drawn before the flames and embers, which would vanish under it.
@@ -155,47 +263,67 @@ func _add_shimmer() -> void:
 	quad.material = material
 	var node := MeshInstance3D.new()
 	node.mesh = quad
-	_everywhere(node)
+	_shimmer = material
+	_everywhere(id, node)
 
 
 ## The shaders place these around the camera, so they must never be left out for
 ## seeming to be somewhere else.
-func _everywhere(node: GeometryInstance3D) -> void:
+func _everywhere(id: String, node: GeometryInstance3D) -> void:
 	node.custom_aabb = AABB(Vector3.ONE * -20000.0, Vector3.ONE * 40000.0)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
+	_things[id].append(node)
 
 
 func _process(delta: float) -> void:
 	var under_roof: bool = _ship.layout.piece_at(_ship.s).get("tunnel", false)
 	_amount = move_toward(_amount, 0.0 if under_roof else 1.0, delta * 4.0)
-	if _fall:
-		_move_fall(delta)
+	if _fade < 1.0:
+		_fade = minf(_fade + delta / _seconds, 1.0)
+		for id: String in _share:
+			_share[id] = move_toward(_share[id], float(id == now), delta / _seconds)
+		if _fade == 1.0:
+			for id: String in _share:
+				_share[id] = float(id == now)
+		_show_look()
+	_move_falls(delta)
 	if _rain_sound:
-		_rain_sound.volume_db = linear_to_db(kind.rain_sound * lerpf(0.25, 1.0, _amount))
+		var loud := 0.0
+		for id: String in _share:
+			loud += _share[id] * KINDS[id].get("rain_sound", 0.0)
+		_rain_sound.volume_db = linear_to_db(maxf(loud * lerpf(0.25, 1.0, _amount), 0.0001))
+		if _rain_sound.playing != (loud > 0.0 and not silent):
+			_rain_sound.playing = not _rain_sound.playing
 	if _thunder:
 		_storm(delta)
 
 
-func _move_fall(delta: float) -> void:
+func _move_falls(delta: float) -> void:
 	var seen := _camera.get_global_transform_interpolated()
 	var moved := (seen.origin - _eye) / maxf(delta, 0.001)
 	_eye = seen.origin
 	if moved.length() < JUMP:
 		_going = _going.lerp(moved, 1.0 - exp(-14.0 * delta))
-	var fall: Vector3 = kind.fall.speed
-	# Kept small, as big numbers would make the flakes jitter.
-	_drift = (_drift + fall * delta).posmod(BOX)
-	_fall.set_shader_parameter("eye", _eye)
-	_fall.set_shader_parameter("middle", _eye - seen.basis.z * BOX * 0.3)
-	_fall.set_shader_parameter("drift", _drift)
-	_fall.set_shader_parameter("passing", fall - _going)
-	_fall.set_shader_parameter("amount", _amount)
+	for id: String in _falls:
+		if _share[id] == 0.0:
+			continue
+		var fall: Vector3 = KINDS[id].fall.speed
+		var paint: ShaderMaterial = _falls[id]
+		# Kept small, as big numbers would make the flakes jitter.
+		_drifts[id] = (_drifts[id] + fall * delta).posmod(BOX)
+		paint.set_shader_parameter("eye", _eye)
+		paint.set_shader_parameter("middle", _eye - seen.basis.z * BOX * 0.3)
+		paint.set_shader_parameter("drift", _drifts[id])
+		paint.set_shader_parameter("passing", fall - _going)
+		paint.set_shader_parameter("amount", _amount * _share[id])
 
 
 ## Lightning lights up everything for a moment, and thunder follows it.
 func _storm(delta: float) -> void:
-	_next_strike -= delta
+	# Only once most of the storm is there.
+	if KINDS[now].has("lightning") and _share[now] > 0.6:
+		_next_strike -= delta
 	if _next_strike <= 0.0:
 		_next_strike = randf_range(STRIKES.x, STRIKES.y)
 		strike()

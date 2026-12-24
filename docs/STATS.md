@@ -90,13 +90,15 @@ Turning, strafing, climbing and hitting walls pull it back down. A drop, a boost
 
 **Boost:** locked for the first lap, then ready from lap 2 for as long as there is energy. Restarting locks it again.
 
-**Low energy:** below 30% the bar turns red, says LOW ENERGY, and the screen edges glow faintly. Below 10% an alarm beeps at half speed.
+**Low energy:** below 30% there is one double beep, the bar turns red, says LOW ENERGY, and the screen edges glow faintly. Below 10% an alarm beeps at half speed.
 
 **Airbrakes:** the left one strafes left, the right one strafes right. They never turn the ship. Holding both cancels the strafe, and after 1 second it brakes hard, harder than the normal brake above about 67 m/s and softer below that. If you strafe into a wall, that side stops until you let go.
 
 **Size:** ships are about 6.5 m long and 3.7 m wide, a bit bigger than an F1 car. The models are built larger and shrunk by `SIZE` (0.6) at the top of `scripts/ship.gd`. The road is 60 m wide (`ROAD_HALF_WIDTH` in `scripts/track.gd`).
 
 **Nose:** on the road, left stick forward (F on a keyboard) dips the nose: a little faster, but wider turns. Back (R) lifts it: tighter turns, but a little slower. The tilt carries into a jump.
+
+**Starting grid:** 32 places in rows of four. Each place is 3 m further back than the one before it, starting 8 m before the line, and 13 m to the side of its neighbor (`GRID_...` in `scripts/track_layout.gd`). The last one is 101 m back, so keep that stretch free of jumps and splits. In a time trial you start from first place.
 
 **Driving backwards** is allowed everywhere, over jumps and through splits too. Brake and steer: a U-turn takes about 2.3 seconds. Laps only count forwards, and every time you go back over the start line, that crossing has to be made up first.
 
@@ -224,7 +226,7 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | Landing angle | degrees | Jumps only: how steep the landing is, 3 to 45. It doesn't have to match the launch |
 | Tunnel | on/off | Adds a roof |
 | No walls | on/off | Leaves the walls off, so ships can fall over the edge. Red lights mark it. Tunnels always have walls |
-| Energy strip | none/left/right | Green recharge strip on that side of the road |
+| Energy strip | none/left/right | Green recharge strip on that side of the road, from 5.1 to 25.6 m off the middle (`ENERGY` in `scripts/track.gd`). It charges while any of the ship is over it |
 
 **How tight is a turn?** Length ÷ turn is the guide. About 4 m per degree is comfortable at 1188 km/h; around 2.5 is past what steering alone can hold, so expect to drift or slow down.
 
@@ -256,7 +258,7 @@ No map has a shortcut yet.
 
 ## Weather
 
-Picked per track with **Weather** at the top of the track editor, and saved with the track. It changes looks and sound only: the ship handles the same in all of them. Nothing falls inside tunnels and the road stays dry there.
+Picked per track with **Weather** at the top of the track editor, and saved with the track. **Lap 2** and **Lap 3** under it pick what it turns into: the weather starts to change as that lap starts and takes 15 seconds (`FADE` in `scripts/weather.gd`). In a track file, `weather_on_lap` can do that for any lap. Downpour turns into a storm on lap 3, and the fog on Ghost Line lifts on lap 3. It changes looks and sound only: the ship handles the same in all of them. Nothing falls inside tunnels and the road stays dry there.
 
 | Weather | Arcade map | What you see and hear |
 |---|---|---|

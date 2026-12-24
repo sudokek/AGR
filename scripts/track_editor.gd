@@ -78,6 +78,8 @@ var _highlight := MeshInstance3D.new()
 var _files := OptionButton.new()
 var _name := LineEdit.new()
 var _weather := OptionButton.new()
+## Weather from lap 2 and from lap 3 on.
+var _later := {2: OptionButton.new(), 3: OptionButton.new()}
 var _scenery := MenuButton.new()
 var _list := ItemList.new()
 var _numbers := {}
@@ -214,6 +216,18 @@ func _build_panel() -> void:
 	_weather.size_flags_horizontal = SIZE_EXPAND_FILL
 	_weather.item_selected.connect(_on_weather_picked)
 	row.add_child(_weather)
+	row = _row(box)
+	for lap: int in _later:
+		row.add_child(_text("Lap %d" % lap))
+		var pick: OptionButton = _later[lap]
+		pick.add_item("No change")
+		for id: String in Weather.KINDS:
+			pick.add_item(Weather.KINDS[id].name)
+		pick.size_flags_horizontal = SIZE_EXPAND_FILL
+		pick.clip_text = true
+		pick.tooltip_text = "The weather fades into this when lap %d starts." % lap
+		pick.item_selected.connect(_on_later_weather_picked.bind(lap))
+		row.add_child(pick)
 	row = _row(box)
 	row.add_child(_text("Scenery"))
 	_scenery.flat = false
@@ -627,6 +641,8 @@ func _after_load() -> void:
 	_last = draft_path
 	_name.text = layout.track_name
 	_weather.select(maxi(Weather.KINDS.keys().find(layout.weather), 0))
+	for lap: int in _later:
+		_later[lap].select(Weather.KINDS.keys().find(layout.weather_on_lap.get(lap, "")) + 1)
 	_show_scenery()
 	layout.rebuild()
 	# Auto straights become plain ones, now that any piece can give.
@@ -837,6 +853,15 @@ func _show_scenery() -> void:
 
 func _on_weather_picked(index: int) -> void:
 	layout.weather = Weather.KINDS.keys()[index]
+	_touch()
+
+
+## The first choice is no change.
+func _on_later_weather_picked(index: int, lap: int) -> void:
+	if index == 0:
+		layout.weather_on_lap.erase(lap)
+	else:
+		layout.weather_on_lap[lap] = Weather.KINDS.keys()[index - 1]
 	_touch()
 
 

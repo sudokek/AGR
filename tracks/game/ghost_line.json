@@ -1,6 +1,9 @@
 {
 	"name": "Ghost Line",
 	"weather": "fog",
+	"weather_on_lap": {
+		"3": "clear"
+	},
 	"scenery": [
 		"ruins",
 		"forest"
@@ -8,7 +11,7 @@
 	"segments": [
 		{
 			"type": "straight",
-			"length": 113.492
+			"length": 75.935
 		},
 		{
 			"type": "turn",
@@ -156,7 +159,7 @@
 		},
 		{
 			"type": "straight",
-			"length": 74.443
+			"length": 112.0
 		}
 	]
 }

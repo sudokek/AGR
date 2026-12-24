@@ -37,6 +37,12 @@ const JUMPS := {
 }
 ## How far to the side a neighbouring path is once it no longer matters.
 const FAR := 99.0
+## The starting grid: rows of four, each ship a bit further back than the last.
+const GRID_PLACES := 32
+const GRID_ACROSS := 4
+const GRID_FIRST := 8.0
+const GRID_STEP := 3.0
+const GRID_SPACING := 13.0
 ## Closer than this and two paths have no room for full walls between them.
 const NEAR := Track.ROAD_HALF_WIDTH + 7.1
 ## Straight road at the landing's own angle, at the least.
@@ -54,6 +60,8 @@ static var _shapes_lock := Mutex.new()
 var track_name := ""
 ## One of Weather.KINDS.
 var weather := "clear"
+## Other weather from a later lap on: {3: "storm"}.
+var weather_on_lap := {}
 ## Some of Scenery.KINDS, in the order they come along the lap.
 var scenery: Array = ["city"]
 var segments: Array = []
@@ -100,6 +108,9 @@ static func load_file(path: String) -> TrackLayout:
 	if data is Dictionary:
 		layout.track_name = data.get("name", "")
 		layout.weather = data.get("weather", "clear")
+		# A file can only have text for keys.
+		for lap: String in data.get("weather_on_lap", {}):
+			layout.weather_on_lap[lap.to_int()] = data.weather_on_lap[lap]
 		layout.scenery = Scenery.kinds_of(data.get("scenery", []))
 		layout.segments = data.get("segments", [])
 	else:
@@ -112,7 +123,7 @@ func save_file(path: String) -> Error:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify({"name": track_name, "weather": weather, "scenery": scenery, "segments": segments}, "\t", false))
+	file.store_string(JSON.stringify({"name": track_name, "weather": weather, "weather_on_lap": weather_on_lap, "scenery": scenery, "segments": segments}, "\t", false))
 	return OK
 
 
@@ -148,6 +159,11 @@ func rebuild() -> void:
 	for i in segments.size():
 		if segments[i].has("paths"):
 			_build_split(i)
+
+
+## The lap this is a path of, or this itself.
+func lap() -> TrackLayout:
+	return parent if parent else self
 
 
 ## Every stretch of road: the lap itself, and the other paths through its splits.
@@ -554,6 +570,12 @@ func _on_parent(s: float) -> float:
 
 func point(s: float, x: float, h: float) -> Vector3:
 	return frame_at(s) * Vector3(x, h, 0.0)
+
+
+## A place on the starting grid, 1 for the front, as (s, x).
+func grid_place(place: int) -> Vector2:
+	var column := (place - 1) % GRID_ACROSS
+	return Vector2(length - GRID_FIRST - (place - 1) * GRID_STEP, (column - (GRID_ACROSS - 1) / 2.0) * GRID_SPACING)
 
 
 ## Sideways curvature (1/radius), positive to the right.

@@ -1,6 +1,9 @@
 {
 	"name": "Downpour",
 	"weather": "rain",
+	"weather_on_lap": {
+		"3": "storm"
+	},
 	"scenery": [
 		"city",
 		"neon"
@@ -8,7 +11,7 @@
 	"segments": [
 		{
 			"type": "straight",
-			"length": 264.931
+			"length": 204.552
 		},
 		{
 			"type": "turn",
@@ -150,7 +153,7 @@
 		},
 		{
 			"type": "straight",
-			"length": 51.621
+			"length": 112.0
 		}
 	]
 }

@@ -178,11 +178,11 @@ func _ready() -> void:
 	parts = ShipParts.resized(ShipBuild.wreck_parts(choice, stats), SIZE)
 
 
-func reset(start_s: float) -> void:
+func reset(start_s: float, start_x := 0.0) -> void:
 	if layout.parent:
 		layout = layout.parent
 	s = fposmod(start_s, layout.length)
-	x = 0.0
+	x = start_x
 	h = stats.hover_height
 	heading = 0.0
 	velocity = Vector2.ZERO
@@ -740,7 +740,8 @@ func _update_energy(delta: float) -> void:
 	if not alive:
 		return
 	var side := layout.recharge_side(s)
-	recharging = side != 0 and x * side > 1.0 and lift < WALL_TOP
+	# A wing over the strip is enough.
+	recharging = side != 0 and x * side > Track.ENERGY.x - HALF_WIDTH and x * side < Track.ENERGY.y + HALF_WIDTH and lift < WALL_TOP
 	if recharging:
 		energy += stats.recharge_rate * delta
 		critical = false

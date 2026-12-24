@@ -6,6 +6,8 @@ render_mode cull_disabled;
 uniform float track_length = 1000.0;
 // How much wider the road is than the 30.56 m these markings are laid out for.
 uniform float widen = 1.0;
+// Where an energy strip starts and ends, from the middle, before widening.
+uniform vec2 energy = vec2(2.58, 13.02);
 // Weather, 0 to 1.
 uniform float wet = 0.0;
 uniform float snow = 0.0;
@@ -58,7 +60,7 @@ void fragment() {
 	glow += vec3(1.0, 0.35, 0.05) * strength * step(9.3, outer) * step(outer, 13.7) * step(0.55, arrow) * 1.5;
 
 	// Energy strip.
-	float strip = info.r * step(-13.6, x) * step(x, -2.0) + info.g * step(2.0, x) * step(x, 13.6);
+	float strip = info.r * step(-energy.y, x) * step(x, -energy.x) + info.g * step(energy.x, x) * step(x, energy.y);
 	float flow = 0.35 + 0.65 * smoothstep(0.3, 1.0, fract(s / 14.0 - TIME * 1.5));
 	glow = mix(glow, vec3(0.1, 1.0, 0.45) * flow * 1.4, step(0.5, strip));
 

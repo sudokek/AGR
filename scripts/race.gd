@@ -1,7 +1,6 @@
 extends Node3D
 ## Time trial: one ship, endless laps, beat your own best.
 
-const GRID_DISTANCE := 60.0
 ## Seconds between the ship being destroyed and the menu.
 const WRECK_PAUSE := 2.6
 ## Below this share of the energy bar the slow alarm starts.
@@ -24,6 +23,9 @@ var weather := Weather.new()
 var _wreck: ShipWreck
 var _alarm := _sound("res://assets/audio/alarm.wav", -6.0)
 var _alarm_slow := _sound("res://assets/audio/alarm_slow.wav", -6.0)
+## The critical alarm's own double beep, played once.
+var _warning := _sound("res://assets/audio/alarm.wav", -6.0)
+var _was_low := false
 var _explosion := _sound("res://assets/audio/explosion.ogg", 0.0)
 var _explosion_low := _sound("res://assets/audio/explosion_low.ogg", 2.0)
 
@@ -31,6 +33,8 @@ var lap_time := 0.0
 var last_lap := 0.0
 var best_lap := 0.0
 var timing := false
+## The lap the ship is on. 0 before the start line.
+var lap := 0
 var _was_boosting := false
 var _message_left := 0.0
 var _over_left := 0.0
@@ -54,7 +58,7 @@ func _ready() -> void:
 		track.build(layout)
 	ship.layout = layout
 	add_child(weather)
-	weather.start(Weather.of(layout), $WorldEnvironment, $Sun, camera, ship, track.outside)
+	weather.start(Weather.plan_of(layout), $WorldEnvironment, $Sun, camera, ship, track.outside)
 	camera.ship = ship
 	ship.lap_line_crossed.connect(_on_lap_line_crossed)
 	ship.hit_wall.connect(_on_hit_wall)
@@ -66,13 +70,13 @@ func _ready() -> void:
 	ship.ground = track.ground_at
 	ship.changed_road.connect(camera.change_road)
 	add_child(pause_menu)
-	for sound in [_alarm, _alarm_slow, _explosion, _explosion_low]:
+	for sound in [_alarm, _alarm_slow, _warning, _explosion, _explosion_low]:
 		add_child(sound)
 	engine_sound.bus = "Engine"
 	wind_sound.bus = "Wind"
 	for sound in [boost_sound, hit_sound, _explosion, _explosion_low]:
 		sound.bus = "Effects"
-	for sound in [_alarm, _alarm_slow]:
+	for sound in [_alarm, _alarm_slow, _warning]:
 		sound.bus = "Alarm"
 	_explosion.max_polyphony = 6
 	_explosion_low.max_polyphony = 3
@@ -91,8 +95,11 @@ func restart() -> void:
 		_wreck = null
 	pause_menu.close()
 	timing = false
+	lap = 0
 	lap_time = 0.0
-	ship.reset(-GRID_DISTANCE)
+	weather.restart()
+	var place := ship.layout.lap().grid_place(1)
+	ship.reset(place.x, place.y)
 	camera.snap()
 	ship.reset_physics_interpolation()
 	camera.reset_physics_interpolation.call_deferred()
@@ -178,6 +185,10 @@ func _update_alarm() -> void:
 			player.play()
 		elif not alarm[1] and player.playing:
 			player.stop()
+	var low := ship.alive and ship.energy < ship.stats.max_energy * Hud.LOW_ENERGY
+	if low and not _was_low and not slow and not fast:
+		_warning.play()
+	_was_low = low
 
 
 func _end_boost_sound() -> void:
@@ -199,6 +210,8 @@ func _on_lap_line_crossed() -> void:
 			say(Hud.format_time(last_lap) + news, 2.0)
 	timing = true
 	lap_time = 0.0
+	lap += 1
+	weather.reach_lap(lap)
 
 
 func _on_hit_wall(strength: float) -> void:

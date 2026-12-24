@@ -1,6 +1,7 @@
 {
 	"name": "Whiteout",
 	"weather": "snow",
+	"weather_on_lap": {},
 	"scenery": [
 		"peaks",
 		"forest"

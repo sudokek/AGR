@@ -16,6 +16,8 @@ const WALL_WIDEN := 1.2
 ## Room needed between the centre lines of two stretches of road.
 const CLEARANCE := (ROAD_HALF_WIDTH + 7.5) * 2.0
 const PIECE_LENGTH := 11.846
+## Where an energy strip starts and ends, from the middle of the road.
+const ENERGY := Vector2(2.58, 13.02) * WIDEN
 const WALL_SCALE := 0.55
 const PIECES_PER_CHUNK := 16
 ## How wide a strip of flat road can be, and how close to a split's start it is cut.
@@ -74,6 +76,8 @@ func _build_road() -> void:
 	_build_gantries()
 	_build_jumps()
 	_build_edges()
+	if layout.parent == null and layout.errors.is_empty():
+		_build_grid()
 
 
 ## How far from the middle something on the modelled track piece ends up.
@@ -167,6 +171,21 @@ func make_solid(place: Vector3, speed: Vector3) -> void:
 ## How high the ground is below a place.
 func ground_at(place: Vector3) -> float:
 	return _scenery.ground_at(place.x, place.z) if _scenery else -INF
+
+
+## A bracket on the road for each place on the starting grid.
+func _build_grid() -> void:
+	var lines: Array[Transform3D] = []
+	for place in range(1, TrackLayout.GRID_PLACES + 1):
+		var spot := layout.grid_place(place)
+		if spot.x < 0.0 or _missing(spot.x) or _missing(spot.x + 4.0):
+			continue
+		lines.append(layout.frame_at(spot.x + 4.2) * Transform3D(Basis.from_scale(Vector3(6.0, 0.08, 0.35)), Vector3(spot.y, 0.12, 0.0)))
+		for side: int in [-1, 1]:
+			lines.append(layout.frame_at(spot.x + 3.2) * Transform3D(Basis.from_scale(Vector3(0.35, 0.08, 2.0)), Vector3(spot.y + side * 2.83, 0.12, 0.0)))
+	var box := BoxMesh.new()
+	box.material = _light(Color(0.85, 0.9, 1.0), 0.8)
+	Scenery.scatter(self, box, lines)
 
 
 ## Low lights along the edges where there are no walls.
@@ -366,6 +385,7 @@ func _build_surface() -> void:
 	material.shader = SURFACE_SHADER
 	material.set_shader_parameter("track_length", layout.length)
 	material.set_shader_parameter("widen", WIDEN)
+	material.set_shader_parameter("energy", ENERGY / WIDEN)
 	_build_ribbon(PackedVector2Array([Vector2(-ROAD_HALF_WIDTH, 0.06), Vector2(ROAD_HALF_WIDTH, 0.06)]), material)
 
 
