@@ -110,8 +110,9 @@ func show_times(lap: float, last: float, best: float) -> void:
 	_times.text = "LAP   %s\nLAST  %s\nBEST  %s" % [format_time(lap), format_time(last), format_time(best)]
 
 
-func show_message(text: String) -> void:
+func show_message(text: String, small := false) -> void:
 	_message.text = text
+	_message.add_theme_font_size_override("font_size", 24 if small else 44)
 
 
 static func format_time(seconds: float) -> String:

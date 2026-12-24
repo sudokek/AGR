@@ -27,6 +27,8 @@ var ship: Ship
 var view: View = Settings.of("view")
 var _x := 0.0
 var _heading := 0.0
+## Follows the ship's height above its jump a little late, so climbing shows.
+var _lift := 0.0
 var _shake := 0.0
 var _pull_back := 0.0
 var _look := Vector2.ZERO
@@ -41,6 +43,7 @@ var _was_first := false
 func snap() -> void:
 	_x = ship.x
 	_heading = ship.heading
+	_lift = ship.lift
 	_shake = 0.0
 	_look = Vector2.ZERO
 	fov = _fov(slow_fov)
@@ -75,7 +78,8 @@ func _physics_process(delta: float) -> void:
 	fov = lerpf(fov, _fov(target_fov), 1.0 - exp(-4.0 * delta))
 	_pull_back = lerpf(_pull_back, 2.5 if ship.boosting else 0.0, 1.0 - exp(-5.0 * delta))
 	_x = lerpf(_x, ship.x, 1.0 - exp(-20.0 * delta))
-	_heading = lerpf(_heading, ship.heading, 1.0 - exp(-14.0 * delta))
+	_heading = lerp_angle(_heading, ship.heading, 1.0 - exp(-14.0 * delta))
+	_lift = lerpf(_lift, ship.lift, 1.0 - exp(-12.0 * delta))
 	_shake = maxf(_shake - delta * 2.0, 0.0)
 	var free := ship.airborne or ship.layout.open_at(ship.s) or ship.layout.seam_at(ship.s, _x) < TrackLayout.NEAR
 	_room = lerpf(_room, absf(_x) + 40.0, 1.0 - exp(-6.0 * delta)) if free else lerpf(minf(_room, 40.0), WALLED, 1.0 - exp(-10.0 * delta))
@@ -148,5 +152,5 @@ func _orbit(yaw: float, tilt: float) -> Vector3:
 	var rise := far_height if far else height
 	# Looking up drops the camera and looking down lifts it. When a wall leaves
 	# no room beside the ship it goes over the top instead of into the hull.
-	rise += -tilt * back * 0.4 + absf(wanted - side) * absf(sin(yaw)) * 0.4
-	return ship.layout.point(ship.s - cos(angle) * back, side, clampf(rise, 1.2, 9.5))
+	rise += -tilt * back * 0.4 + absf(wanted - side) * absf(sin(angle)) * 0.4
+	return ship.layout.point(ship.s - cos(angle) * back, side, clampf(rise, 1.2, 9.5) + _lift)

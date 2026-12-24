@@ -106,8 +106,8 @@ static func _sound(path: String, volume: float) -> AudioStreamPlayer:
 	return player
 
 
-func say(text: String, seconds := 0.0) -> void:
-	hud.show_message(text)
+func say(text: String, seconds := 0.0, small := false) -> void:
+	hud.show_message(text, small)
 	_message_left = seconds
 
 
@@ -209,12 +209,13 @@ func _on_hit_wall(strength: float) -> void:
 	Prompts.rumble(0.3, clampf(strength / 40.0, 0.2, 1.0), 0.2)
 
 
-func _on_landed(miss: float, lost: float) -> void:
-	var rough := lost / ship.stats.landing_loss
+func _on_landed(lost: float, long: bool) -> void:
+	var rough := minf(lost / ship.stats.landing_loss, 1.0)
 	if lost == 0.0:
-		say("PERFECT LANDING", 1.2)
+		say("PERFECT LANDING", 1.2, true)
 	else:
-		say("%s LANDING  -%d%%" % ["GOOD" if rough < 0.3 else "ROUGH", ceili(lost * 100.0)], 1.2)
+		var how := "ROUGH" if rough >= 0.3 else "LONG" if long else "GOOD"
+		say("%s LANDING  -%d%%" % [how, ceili(lost * 100.0)], 1.2, true)
 	hit_sound.volume_db = linear_to_db(0.12 + rough * 0.6)
 	hit_sound.play()
 	camera.add_shake(0.15 + rough * 0.6)

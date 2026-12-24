@@ -242,7 +242,7 @@ func _draw_bolt() -> void:
 	ahead = (ahead.normalized() if ahead.length() > 0.1 else Vector3.FORWARD).rotated(Vector3.UP, randf_range(-0.6, 0.6))
 	var side := ahead.cross(Vector3.UP)
 	var ground := seen.origin + ahead * randf_range(900.0, 1800.0)
-	ground.y = -110.0
+	ground.y = Scenery.CITY_GROUND
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var at := ground + Vector3.UP * 1000.0

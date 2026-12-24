@@ -33,6 +33,10 @@ extends Resource
 @export var steer_rate := 1.05
 ## 1/s. How quickly steering reacts. Higher is snappier, lower is heavier.
 @export var steer_response := 28.0
+## radians/s. Turning speed when standing still, to turn right round (1.6 = 92° a second).
+@export var pivot_rate := 1.6
+## m/s. Below this speed the ship starts turning quicker, up to pivot_rate.
+@export var pivot_below := 45.0
 ## s. How long the ship takes to swing from full turn one way to full turn the
 ## other. Turning in from straight ahead stays at once.
 @export var swing_time := 0.2
@@ -71,10 +75,23 @@ extends Resource
 @export var drift_response := 12.0
 
 @export_group("Jumps")
+## m/s². In the air at fast_speed, how hard the air lifts the ship with the nose up,
+## or presses it down with the nose down. It has its full effect at 45°.
+@export var air_lift := 45.0
+## m/s². Speed won in the air with the nose down, and lost with it up, at 45°.
+@export var air_push := 12.0
+## Share of speed lost per second in the air off the throttle.
+@export var air_coast := 0.08
+## m/s². How hard the ship sinks in the air off the throttle.
+@export var air_sink := 12.0
+## m/s. Faster than this off a ramp, the ship flies further than the gap.
+@export var overshoot_speed := 175.0
+## m/s². How hard the ship is pulled down to the road once it is past the gap.
+@export var air_fall := 45.0
 ## radians/s. How fast the nose tilts in the air with the stick all the way over.
 @export var nose_rate := 1.2
-## 1/s. How quickly the nose reacts.
-@export var nose_response := 30.0
+## 1/s. How quickly the nose reacts. Lower is heavier.
+@export var nose_response := 9.0
 ## Degrees. Landing with the nose this close to the road's slope costs no speed.
 @export var perfect_angle := 4.0
 ## Degrees. From here on a landing costs all of landing_loss.
@@ -84,6 +101,11 @@ extends Resource
 @export_range(0.0, 1.0) var short_fall := 0.45
 ## Share of speed lost in the worst landing.
 @export_range(0.0, 1.0) var landing_loss := 0.35
+## m. Touching down further past the gap than this is overshooting.
+@export var long_from := 80.0
+## Share of speed that costs on top, once it is long_by metres further.
+@export_range(0.0, 1.0) var long_loss := 0.15
+@export var long_by := 250.0
 
 @export_group("Nose on the road")
 ## Degrees. How far the stick tips the nose up or down while driving.

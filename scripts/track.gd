@@ -7,11 +7,14 @@ const TUNNEL_PIECE := preload("res://assets/track/tunnel_trackpiece.glb")
 const ARCH := preload("res://assets/track/starting_line.glb")
 const SURFACE_SHADER := preload("res://shaders/track_surface.gdshader")
 
-const ROAD_HALF_WIDTH := 18.4
-## How much wider the road is than the modelled track pieces.
-const WIDEN := ROAD_HALF_WIDTH / 15.28
+const ROAD_HALF_WIDTH := 24.0
+## Half the width of the road in the modelled track pieces.
+const MODELLED := 15.28
+const WIDEN := ROAD_HALF_WIDTH / MODELLED
+## The walls outside it are this much larger than modelled, however wide the road is.
+const WALL_WIDEN := 1.2
 ## Room needed between the centre lines of two stretches of road.
-const CLEARANCE := 52.0
+const CLEARANCE := (ROAD_HALF_WIDTH + 7.5) * 2.0
 const PIECE_LENGTH := 11.846
 const WALL_SCALE := 0.55
 const PIECES_PER_CHUNK := 16
@@ -53,7 +56,7 @@ func _build_road() -> void:
 	_find_gaps()
 	_build_pieces()
 	var shell := _shell_material()
-	_build_ribbon(PackedVector2Array([Vector2(-19.83 * WIDEN, 4.3), Vector2(-21.0 * WIDEN, -1.5), Vector2(21.0 * WIDEN, -1.5), Vector2(19.83 * WIDEN, 4.3)]), shell,
+	_build_ribbon(PackedVector2Array([Vector2(_across(-19.83), 4.3), Vector2(_across(-21.0), -1.5), Vector2(_across(21.0), -1.5), Vector2(_across(19.83), 4.3)]), shell,
 			func(s: float, part: int) -> bool: return _wall(s, part - 1) == Wall.FULL if part != 1 else not _is_slab(s))
 	_build_ribbon(PackedVector2Array([Vector2(-ROAD_HALF_WIDTH, 0.0), Vector2(-ROAD_HALF_WIDTH + 2.0, -2.0), Vector2(ROAD_HALF_WIDTH - 2.0, -2.0), Vector2(ROAD_HALF_WIDTH, 0.0)]), shell,
 			func(s: float, _part: int) -> bool: return _is_slab(s))
@@ -63,6 +66,12 @@ func _build_road() -> void:
 	_build_gantries()
 	_build_jumps()
 	_build_edges()
+
+
+## How far from the middle something on the modelled track piece ends up.
+static func _across(modelled: float) -> float:
+	var out := maxf(absf(modelled) - MODELLED, 0.0)
+	return signf(modelled) * ((absf(modelled) - out) * WIDEN + out * WALL_WIDEN)
 
 
 func _piece_count() -> int:
@@ -230,7 +239,7 @@ func _read_piece(scene: PackedScene) -> Dictionary:
 		var key := snappedf(v.z, 0.01)
 		if not rings.has(key):
 			rings[key] = {"z": v.z, "verts": PackedVector3Array(), "normals": PackedVector3Array(), "source": []}
-		rings[key].verts.append(Vector3(v.x * WIDEN, v.y * WALL_SCALE, 0.0))
+		rings[key].verts.append(Vector3(_across(v.x), v.y * WALL_SCALE, 0.0))
 		rings[key].normals.append(arrays[Mesh.ARRAY_NORMAL][i])
 		rings[key].source.append(i)
 	var uvs := PackedVector2Array()
@@ -330,7 +339,7 @@ func _build_posts() -> void:
 			continue
 		for side in [-1, 1]:
 			if _wall(s, side) == Wall.FULL:
-				spots.append(layout.frame_at(s) * Transform3D(Basis(), Vector3(side * 19.0 * WIDEN, 7.0, 0.0)))
+				spots.append(layout.frame_at(s) * Transform3D(Basis(), Vector3(side * _across(19.0), 7.0, 0.0)))
 	Scenery.scatter(self, box, spots)
 
 
@@ -343,8 +352,8 @@ func _build_gantries() -> void:
 		if layout.piece_at(s).get("tunnel", false) or layout.piece_at(s).get("type", "") == "jump" or _is_slab(s):
 			continue
 		var frame := layout.frame_at(s)
-		bars.append(frame * Transform3D(Basis.from_scale(Vector3(41.0 * WIDEN, 0.9, 1.4)), Vector3(0.0, 17.0, 0.0)))
-		for x in [-20.2 * WIDEN, 20.2 * WIDEN]:
+		bars.append(frame * Transform3D(Basis.from_scale(Vector3(_across(20.5) * 2.0, 0.9, 1.4)), Vector3(0.0, 17.0, 0.0)))
+		for x in [_across(-20.2), _across(20.2)]:
 			bars.append(frame * Transform3D(Basis.from_scale(Vector3(0.9, 14.0, 1.4)), Vector3(x, 10.0, 0.0)))
 	var box := BoxMesh.new()
 	box.material = _light(Color(1.0, 0.35, 0.75), 1.8)

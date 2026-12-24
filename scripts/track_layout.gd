@@ -38,7 +38,7 @@ const JUMPS := {
 ## How far to the side a neighbouring path is once it no longer matters.
 const FAR := 99.0
 ## Closer than this and two paths have no room for full walls between them.
-const NEAR := 25.5
+const NEAR := Track.ROAD_HALF_WIDTH + 7.1
 ## Straight road at the landing's own angle, at the least.
 const LANDING := 25.0
 const DEFAULT_PATH := "res://tracks/game/track_01.json"

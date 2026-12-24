@@ -30,7 +30,7 @@ static var TEMPLATES := {
 	"Hill": {"type": "hill", "length": 400.0, "hill": 25.0},
 	"180 left": {"type": "turn", "length": 900.0, "turn": -180.0, "bank": 90.0},
 	"180 right": {"type": "turn", "length": 900.0, "turn": 180.0, "bank": 90.0},
-	"Loop": {"type": "loop", "length": 480.0, "drift": 60.0},
+	"Loop": {"type": "loop", "length": 480.0, "drift": 72.0},
 	"Split": TrackShaper.split(),
 	"Shortcut": TrackShaper.shortcut(),
 	"Small jump": TrackLayout.jump("small"),

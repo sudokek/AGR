@@ -3,6 +3,9 @@ extends Node3D
 ## What stands beside a track. A track names one or more KINDS, and they take
 ## turns along the lap, melting into each other where they meet.
 
+## Everything beside the track is this much larger than its numbers here say: the
+## things, how far away they stand, the hills and the drop below the road.
+const BIGGER := 1.4
 ## things: model, how many per km of lap, smallest and largest size, and how far
 ## from the road at most (m). "sea" things stand in water, everything else on land.
 const KINDS := {
@@ -40,17 +43,17 @@ const SOLID_REACH := 120.0
 const SOLID_TIME := 3.0
 const SHADER := preload("res://shaders/scenery.gdshader")
 const BUILDING_SHADER := preload("res://shaders/building.gdshader")
-const CITY_GROUND := -110.0
-const SEA := -34.0
+const CITY_GROUND := -110.0 * BIGGER
+const SEA := -34.0 * BIGGER
 ## Ground squares, in metres. Past the edge of the detailed part they grow.
-const CELL := 55.0
-const MARGIN := 800.0
+const CELL := 66.0
+const MARGIN := 800.0 * BIGGER
 ## Nothing comes closer to the middle of the road than this.
-const KEEP_OUT := Track.ROAD_HALF_WIDTH + 12.0
+const KEEP_OUT := Track.ROAD_HALF_WIDTH + 20.0
 const ROAD_EDGE := Track.ROAD_HALF_WIDTH + 7.0
 ## How far below the road the ground stays, and how fast it may rise beside it.
 const BELOW_ROAD := 17.0
-const BESIDE_ROAD := 53.0
+const BESIDE_ROAD := Track.ROAD_HALF_WIDTH + 42.0
 ## How much deeper the ground lies under a jump.
 const CHASM := 45.0
 const RISE := 1.1
@@ -157,11 +160,12 @@ func _bumps(x: float, z: float, size: float) -> float:
 	return clampf(_noise.get_noise_2d(x / size, z / size) * 1.6, -1.0, 1.0)
 
 
-## How high each kind of land is, before making room for the road.
+## How high each kind of land is, before making room for the road, all of it still
+## without BIGGER.
 func _height_of(id: String, x: float, z: float, away: float) -> float:
 	match id:
 		"city", "neon":
-			return CITY_GROUND
+			return CITY_GROUND / BIGGER
 		"peaks":
 			var ridge := 1.0 - absf(_bumps(x, z, 420.0))
 			return -26.0 + ridge * ridge * (50.0 + 330.0 * smoothstep(120.0, 1100.0, away)) + _bumps(z, x, 130.0) * 10.0
@@ -175,7 +179,7 @@ func _height_of(id: String, x: float, z: float, away: float) -> float:
 		"ruins":
 			return -20.0 + _bumps(x, z, 280.0) * 15.0 + 80.0 * smoothstep(200.0, 1400.0, away) * (0.6 + 0.4 * _bumps(z, x, 450.0))
 		"sea":
-			return SEA - 24.0 + _bumps(x, z, 240.0) * 34.0 * (1.0 - smoothstep(300.0, 900.0, away))
+			return SEA / BIGGER - 24.0 + _bumps(x, z, 240.0) * 34.0 * (1.0 - smoothstep(300.0, 900.0, away))
 		"crystal":
 			var ridge := 1.0 - absf(_bumps(x, z, 380.0))
 			return -24.0 + ridge * 22.0 + ridge * ridge * 150.0 * smoothstep(150.0, 1200.0, away)
@@ -237,7 +241,7 @@ func _add_land() -> void:
 			var height := 0.0
 			var sea := 0.0
 			for i in kinds.size():
-				height += here.share[i] * _height_of(kinds[i], x, z, here.away)
+				height += here.share[i] * _height_of(kinds[i], x / BIGGER, z / BIGGER, here.away / BIGGER) * BIGGER
 				if KINDS[kinds[i]].has("sea"):
 					sea = here.share[i]
 			height = minf(height, here.ceiling)
@@ -318,12 +322,12 @@ func _add_things(id: String) -> void:
 			reach = maxf(reach, Vector2(point.x, point.z).length())
 		var spots: Array[Transform3D] = []
 		for i in roundi(thing[1] * layout.length / 1000.0):
-			var size := _rng.randf_range(thing[2], thing[3])
+			var size := _rng.randf_range(thing[2], thing[3]) * BIGGER
 			var around := reach * size
 			# A few tries each, as the first spot may be taken or on the road.
 			for attempt in 5:
 				var from := _line[_rng.randi() % _line.size()]
-				var off := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(KEEP_OUT + around, maxf(thing[4], KEEP_OUT + around * 1.6))
+				var off := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(KEEP_OUT + around, maxf(thing[4] * BIGGER, KEEP_OUT + around * 1.6))
 				var at := Vector2(from.x + off.x, from.z + off.y)
 				var here := _look(at.x, at.y)
 				if here.away < KEEP_OUT + around or here.share[mine] < _rng.randf_range(0.3, 0.7) or _taken(at, around):
@@ -387,17 +391,17 @@ func _add_city() -> void:
 	var walls := ShaderMaterial.new()
 	walls.shader = BUILDING_SHADER
 	box.material = walls
-	var area := _bounds.grow(700.0)
+	var area := _bounds.grow(700.0 * BIGGER)
 	var mine := kinds.find("city")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var spots: Array[Transform3D] = []
 	for i in 1100:
 		var at := Vector2(rng.randf_range(area.position.x, area.end.x), rng.randf_range(area.position.y, area.end.y))
-		var size := Vector3(rng.randf_range(30, 70), rng.randf_range(60, 260), rng.randf_range(30, 70))
+		var size := Vector3(rng.randf_range(30, 70), rng.randf_range(60, 260), rng.randf_range(30, 70)) * BIGGER
 		var here := _look(at.x, at.y)
-		if here.away < 85.0:
-			size.y = rng.randf_range(20, 75)
+		if here.away < ROAD_EDGE + 50.0 * BIGGER:
+			size.y = rng.randf_range(20, 75) * BIGGER
 		if here.share[mine] > 0.5:
 			spots.append(Transform3D(Basis.from_scale(size), Vector3(at.x, size.y * 0.5 + CITY_GROUND, at.y)))
 			_placed.append(Vector3(at.x, at.y, maxf(size.x, size.z) * 0.5))
