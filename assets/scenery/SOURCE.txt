@@ -1,0 +1,2 @@
+Models made for AGR with art/scenery/make_scenery.py.
+Four of them (kenney_oak, kenney_pine, stone_head, stone_ring) are repainted pieces from Kenney's Nature Kit, CC0 1.0 (public domain): https://opengameart.org/content/nature-kit

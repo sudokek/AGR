@@ -1,0 +1,159 @@
+{
+	"name": "Whiteout",
+	"weather": "snow",
+	"scenery": [
+		"peaks",
+		"forest"
+	],
+	"segments": [
+		{
+			"type": "straight",
+			"length": 133.771
+		},
+		{
+			"type": "hill",
+			"length": 312.005,
+			"hill": 35.0
+		},
+		{
+			"type": "turn",
+			"length": 329.978,
+			"turn": 93.1527,
+			"bank": 25.0
+		},
+		{
+			"type": "hill",
+			"length": 251.12,
+			"hill": -25.0
+		},
+		{
+			"type": "turn",
+			"length": 443.847,
+			"turn": 130.2654,
+			"bank": 25.0
+		},
+		{
+			"type": "turn",
+			"length": 297.645,
+			"turn": -94.6516,
+			"bank": 25.0
+		},
+		{
+			"type": "straight",
+			"length": 105.019,
+			"recharge": "left",
+			"open": true
+		},
+		{
+			"type": "jump",
+			"size": "large",
+			"launch": 18.0,
+			"land": 24.0,
+			"length": 675.0,
+			"open": true
+		},
+		{
+			"type": "straight",
+			"length": 230.11,
+			"recharge": "left",
+			"open": true
+		},
+		{
+			"type": "turn",
+			"length": 256.673,
+			"turn": 136.304,
+			"bank": 30.0
+		},
+		{
+			"type": "split",
+			"length": 880.0,
+			"paths": [
+				[
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": -22.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": 22.0,
+						"bank": 12.0
+					},
+					{
+						"type": "straight",
+						"length": 160.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": 22.0,
+						"bank": 12.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": -22.0
+					}
+				],
+				[
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": 22.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": -22.0,
+						"bank": 12.0
+					},
+					{
+						"type": "straight",
+						"length": 160.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": -22.0,
+						"bank": 12.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": 22.0
+					}
+				]
+			]
+		},
+		{
+			"type": "hill",
+			"length": 240.0,
+			"hill": 40.0
+		},
+		{
+			"type": "turn",
+			"length": 358.716,
+			"turn": 94.9295,
+			"bank": 25.0,
+			"open": true
+		},
+		{
+			"type": "straight",
+			"length": 139.034,
+			"open": true
+		},
+		{
+			"type": "jump",
+			"size": "medium",
+			"launch": 14.0,
+			"land": 9.0,
+			"length": 354.0,
+			"open": true
+		},
+		{
+			"type": "straight",
+			"length": 119.348
+		}
+	]
+}

@@ -1,0 +1,1 @@
+rain.wav, thunder.wav: cut from "Interior Wind Rain and Storms" by Jake Fielding, in the Sonniss GDC 2026 Game Audio Bundle (royalty-free, credit not required).

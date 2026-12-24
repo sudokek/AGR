@@ -1,0 +1,678 @@
+class_name TrackLayout
+extends RefCounted
+## The shape of a track: a closed ribbon worked out from a list of segments.
+##
+## Positions on the track are given as s (metres along the centre line),
+## x (metres to the right of it) and h (metres above the road).
+##
+## Segment fields (all optional except length):
+##   type      "straight", "turn", "hill" or "loop" (the label; "loop" also adds the 360)
+##   length    metres
+##   auto      the game works out this straight's length so the track closes (needs two);
+##             tracks from the editor have none, as it keeps every length right itself
+##   turn      degrees, right is positive
+##   bank      degrees of lean into the turn
+##   hill      metres up (or down, if negative) and back again
+##   rise      metres of lasting height change; these should add up to 0
+##   drift     metres a loop moves sideways, so its exit misses its entry
+##   tunnel    true to roof it over
+##   recharge  "left" or "right" for an energy strip on that side
+##   open      true to leave the walls off, so ships can fall over the edge
+##   paths     for a split: two or more lists of segments to choose from. They all
+##             start and end at the same place, and the first is the one the lap's
+##             distance goes by. The first and last piece of each stay level, as
+##             the roads run into each other there.
+
+const STEP := 3.0
+## Without auto straights, how far the end may miss the start and still be joined.
+const JOIN_GAP := 3.0
+## Jumps, by size: how steep the ramp and the landing are (degrees), and the
+## length of the ramp's curve, the gap and the landing's curve (metres).
+const JUMPS := {
+	"small": {"name": "Small jump", "launch": 9.0, "land": 5.0, "ramp": 50.0, "gap": 55.0, "out": 60.0},
+	"medium": {"name": "Medium jump", "launch": 13.0, "land": 17.0, "ramp": 80.0, "gap": 130.0, "out": 90.0},
+	"large": {"name": "Large jump", "launch": 20.0, "land": 14.0, "ramp": 130.0, "gap": 270.0, "out": 140.0},
+	"massive": {"name": "Massive jump", "launch": 26.0, "land": 32.0, "ramp": 200.0, "gap": 560.0, "out": 220.0},
+}
+## How far to the side a neighbouring path is once it no longer matters.
+const FAR := 99.0
+## Closer than this and two paths have no room for full walls between them.
+const NEAR := 25.5
+## Straight road at the landing's own angle, at the least.
+const LANDING := 25.0
+const DEFAULT_PATH := "res://tracks/game/track_01.json"
+
+## The track the race and the editor open. Kept between scenes.
+static var current_path := DEFAULT_PATH
+## True while test-driving from the track editor.
+static var from_editor := false
+static var _shapes := {}
+
+var track_name := ""
+## One of Weather.KINDS.
+var weather := "clear"
+## Some of Scenery.KINDS, in the order they come along the lap.
+var scenery: Array = ["city"]
+var segments: Array = []
+## Solved lengths and the start distance of each segment.
+var seg_length := PackedFloat64Array()
+var seg_start := PackedFloat64Array()
+var length := 0.0
+## The segments with each split swapped for its first path, which is what the
+## road is made of.
+var pieces: Array = []
+var piece_length := PackedFloat64Array()
+var piece_start := PackedFloat64Array()
+## Every path of each split, by the split's place in the list.
+var splits := {}
+## For a path of a split: the lap it belongs to, where on it the split starts and
+## ends, and its place among the paths.
+var parent: TrackLayout
+var from_s := 0.0
+var to_s := 0.0
+var way := 0
+## Its split's place in the lap's list.
+var split := -1
+## This path can't be driven: it doesn't reach the end of the split, never gets
+## clear of the others, or isn't level with them where they part.
+var blocked := false
+## Problems that stop the track from closing. Empty means it can be raced.
+var errors: PackedStringArray = []
+## The end doesn't meet the start.
+var loose := false
+
+var _pos := PackedVector3Array()
+var _basis: Array[Basis] = []
+var _turn_curve := PackedFloat32Array()
+var _pitch_curve := PackedFloat32Array()
+var _ds := STEP
+## How far left and right it is to the line where the next path takes over.
+var _left := PackedFloat32Array()
+var _right := PackedFloat32Array()
+
+
+static func load_file(path: String) -> TrackLayout:
+	var layout := TrackLayout.new()
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if data is Dictionary:
+		layout.track_name = data.get("name", "")
+		layout.weather = data.get("weather", "clear")
+		layout.scenery = Scenery.kinds_of(data.get("scenery", []))
+		layout.segments = data.get("segments", [])
+	else:
+		push_error("Could not read track file: " + path)
+	layout.rebuild()
+	return layout
+
+
+func save_file(path: String) -> Error:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(JSON.stringify({"name": track_name, "weather": weather, "scenery": scenery, "segments": segments}, "\t", false))
+	return OK
+
+
+func total_turn() -> float:
+	var sum := 0.0
+	for seg in segments:
+		sum += seg.get("turn", 0.0)
+	return sum
+
+
+func rebuild() -> void:
+	errors.clear()
+	seg_length.clear()
+	if segments.is_empty():
+		segments = [{"type": "straight", "length": 200.0}]
+	var autos: Array[int] = []
+	for i in segments.size():
+		seg_length.append(maxf(segments[i].get("length", 100.0), 10.0))
+		if segments[i].get("auto", false):
+			autos.append(i)
+	_solve_auto_lengths(autos)
+
+	_lay_out()
+	var end := _integrate()
+	var miss := Vector2(end.x, end.z).length()
+	if errors.is_empty() and miss > JOIN_GAP:
+		errors.append("The end misses the start by %d m." % ceili(miss))
+	loose = not errors.is_empty()
+	if errors.is_empty():
+		_close_gap(end)
+	_build_frames()
+	splits.clear()
+	for i in segments.size():
+		if segments[i].has("paths"):
+			_build_split(i)
+
+
+## Every stretch of road: the lap itself, and the other paths through its splits.
+func roads() -> Array[TrackLayout]:
+	var all: Array[TrackLayout] = [self]
+	for i: int in splits:
+		all.append_array(splits[i].slice(1))
+	return all
+
+
+func _build_split(index: int) -> void:
+	var all: Array[TrackLayout] = []
+	for list: Array in segments[index].paths:
+		var path := TrackLayout.new()
+		path.parent = self
+		path.split = index
+		path.way = all.size()
+		path.segments = list
+		path.from_s = seg_start[index]
+		path.to_s = seg_start[index] + seg_length[index]
+		for seg: Dictionary in list:
+			path.seg_length.append(maxf(seg.get("length", 100.0), 10.0))
+		path._lay_out()
+		var goal := frame_at(path.to_s)
+		var miss := path._integrate() - goal.origin
+		if miss.length() > JOIN_GAP * 2.0:
+			errors.append("Path %d of the split misses its end by %d m." % [path.way + 1, ceili(miss.length())])
+			path.blocked = true
+		for k in path._pos.size():
+			path._pos[k] -= miss * smoothstep(0.0, 1.0, float(k) / (path._pos.size() - 1))
+		path._build_frames()
+		all.append(path)
+	for path in all:
+		path._find_seams(all)
+	splits[index] = all
+
+
+## Where the lines are that divide this path from the others near both ends,
+## halfway between the two roads.
+func _find_seams(all: Array[TrackLayout]) -> void:
+	var n := _pos.size()
+	_left.resize(n)
+	_right.resize(n)
+	_left.fill(FAR)
+	_right.fill(FAR)
+	for other in all:
+		if other == self:
+			continue
+		for at_end in [false, true]:
+			var found := []
+			var side := 0.0
+			for i in n:
+				var k := n - 1 - i if at_end else i
+				var s := k * _ds
+				var there := other.locate(_pos[k], other.length - (length - s) if at_end else s, -_basis[k].z)
+				var frame := other.frame_at(there.x)
+				var aside := (frame.origin - _pos[k]).dot(_basis[k].x)
+				var along := clampf(frame.basis.z.dot(_basis[k].z), 0.0, 1.0)
+				var seam := aside * along / (1.0 + along)
+				side = signf(seam) if absf(seam) > 0.05 else side
+				found.append([k, absf(seam)])
+				if absf(seam) > NEAR:
+					break
+				# Where the roads share their surface, it has to be at one height.
+				var step := (_pos[k] + _basis[k].x * seam - frame.origin + frame.basis.x * seam).dot(_basis[k].y)
+				if absf(seam) < Track.ROAD_HALF_WIDTH and (absf(step) > 1.0 or gap_at(s) != Vector2.ZERO):
+					blocked = true
+			blocked = blocked or found.size() == n
+			for spot: Array in found:
+				var line := _left if side < 0.0 else _right
+				line[spot[0]] = minf(line[spot[0]], spot[1])
+				if side < 0.0:
+					_left = line
+				else:
+					_right = line
+
+
+## Where a place in the world is on this road, as (distance along it, metres to
+## the right), looking near `guess`. With `across`, "beside" is measured along
+## that line of sight instead of along the road.
+func locate(place: Vector3, guess: float, across := Vector3.ZERO) -> Vector2:
+	var s := guess
+	for i in 4:
+		var frame := frame_at(s)
+		var way_on := -frame.basis.z if across == Vector3.ZERO else across
+		s += (place - frame.origin).dot(way_on) / maxf(way_on.dot(-frame.basis.z), 0.3)
+	return Vector2(s, (place - frame_at(s).origin).dot(frame_at(s).basis.x))
+
+
+## How far it is from the middle to the line where the next path takes over, on
+## the side that x is on. FAR if there is none.
+func seam_at(s: float, x: float) -> float:
+	if parent:
+		if s < 0.0 or s > length:
+			return FAR
+		return _blend(_left if x < 0.0 else _right, s / _ds)
+	if splits.is_empty():
+		return FAR
+	var first := own_way(s)
+	return first.seam_at(fposmod(s, length) - first.from_s, x) if first else FAR
+
+
+## One of the roads: the lap (split -1), or a path of one of its splits.
+func road(of_split: int, of_way: int) -> TrackLayout:
+	return splits[of_split][of_way] if of_split >= 0 else self
+
+
+## The piece a spot is on, as (split, path, place in that road's list).
+func piece_spot(s: float) -> Vector3i:
+	var path := own_way(s)
+	if path == null:
+		return Vector3i(-1, 0, segment_index(s))
+	return Vector3i(path.split, path.way, path.segment_index(s if parent else fposmod(s, length) - path.from_s))
+
+
+## Whether the paths of a split can't be like this, as one is blocked or two of
+## them touch.
+func is_blocked(index: int, clearance: float) -> bool:
+	var group: Array = splits[index]
+	for i in group.size():
+		if group[i].blocked:
+			return true
+		for other in range(i + 1, group.size()):
+			if not group[i]._meets(group[other], clearance).is_empty():
+				return true
+	return false
+
+
+func _blend(values: PackedFloat32Array, f: float) -> float:
+	var i := clampi(int(f), 0, values.size() - 1)
+	return lerpf(values[i], values[mini(i + 1, values.size() - 1)], clampf(f - i, 0.0, 1.0))
+
+
+## The path of a split that a spot is on, or null outside of splits.
+func own_way(s: float) -> TrackLayout:
+	if parent:
+		return self
+	var group: Array = splits.get(segment_index(s), [])
+	return null if group.is_empty() else group[0]
+
+
+## The road beside this one at a spot in a split, for a ship that has crossed over
+## to it: {road, s, x}, or {} if this one is still the nearest.
+func neighbour(s: float, x: float) -> Dictionary:
+	var mine := own_way(s)
+	if mine == null:
+		return {}
+	var here := s if parent else fposmod(s, length) - mine.from_s
+	var place := point(s, x, 0.0)
+	var best := {}
+	var nearest := absf(x)
+	var lap := parent if parent else self
+	for other: TrackLayout in lap.splits[mine.split]:
+		if other == mine:
+			continue
+		var spot := other.locate(place, here if here < mine.length / 2.0 else other.length - (mine.length - here))
+		if absf(spot.y) < nearest and spot.x > 0.0 and spot.x < other.length:
+			nearest = absf(spot.y)
+			best = {"road": other, "s": spot.x, "x": spot.y}
+			if other.way == 0:
+				best = {"road": lap, "s": spot.x + other.from_s, "x": spot.y}
+	return best
+
+
+## Works out where each segment and piece starts.
+func _lay_out() -> void:
+	seg_start.clear()
+	pieces.clear()
+	piece_length.clear()
+	piece_start.clear()
+	length = 0.0
+	for i in segments.size():
+		seg_start.append(length)
+		if segments[i].has("paths"):
+			var list: Array = segments[i].paths[0]
+			seg_length[i] = 0.0
+			for k in list.size():
+				_add_piece(level(list[k]) if k == 0 or k == list.size() - 1 else list[k], maxf(list[k].get("length", 100.0), 10.0))
+				seg_length[i] += piece_length[-1]
+		else:
+			var at_end := parent and (i == 0 or i == segments.size() - 1)
+			_add_piece(level(segments[i]) if at_end else segments[i], seg_length[i])
+
+
+func _add_piece(piece: Dictionary, size: float) -> void:
+	pieces.append(piece)
+	piece_length.append(size)
+	piece_start.append(length)
+	length += size
+
+
+## A piece as it can be where paths meet: with nothing that lifts or tilts it.
+static func level(seg: Dictionary) -> Dictionary:
+	seg = seg.duplicate()
+	for key in ["hill", "rise", "bank", "tunnel"]:
+		seg.erase(key)
+	return seg
+
+
+## Picks the two auto straights' lengths so that the end meets the start.
+func _solve_auto_lengths(autos: Array[int]) -> void:
+	var turn := total_turn()
+	if absf(turn - roundf(turn / 360.0) * 360.0) > 0.01:
+		errors.append("Turns add up to %d°. They need to reach 360°." % roundi(turn))
+	if autos.size() not in [0, 2]:
+		errors.append("Mark exactly two straights as auto (now %d)." % autos.size())
+	if autos.is_empty() or not errors.is_empty():
+		return
+	for i in autos:
+		seg_length[i] = 100.0
+	_lay_out()
+	var gap := _integrate()
+	var a := _heading_at(autos[0])
+	var b := _heading_at(autos[1])
+	var det := a.x * b.y - a.y * b.x
+	if absf(det) < 0.05:
+		errors.append("The two auto straights are parallel. Pick two that point different ways.")
+		return
+	var add_a := (-gap.x * b.y + gap.z * b.x) / det
+	var add_b := (-a.x * gap.z + a.y * gap.x) / det
+	for pair in [[autos[0], add_a], [autos[1], add_b]]:
+		var solved: float = 100.0 + pair[1]
+		if solved < 20.0:
+			errors.append("Segment %d would need a length of %d m. Lengthen the side opposite it." % [pair[0] + 1, roundi(solved)])
+		else:
+			seg_length[pair[0]] = solved
+
+
+func _heading_at(index: int) -> Vector2:
+	var yaw := 0.0
+	for i in index:
+		yaw += deg_to_rad(segments[i].get("turn", 0.0))
+	return Vector2(sin(yaw), -cos(yaw))
+
+
+## 0 to 1 with eased ends, so that turns wind on and off.
+static func _ease(t: float) -> float:
+	if t < 0.25:
+		return t * t * 8.0 / 3.0
+	if t > 0.75:
+		return 1.0 - (1.0 - t) * (1.0 - t) * 8.0 / 3.0
+	return (t - 0.125) / 0.75
+
+
+static func _slope(seg: Dictionary, t: float, seg_len: float) -> float:
+	if seg.get("type", "") == "jump":
+		return _jump_slope(jump_shape(seg), t)
+	var up: float = seg.get("hill", 0.0) * 32.0 * t * (1.0 - t) * (1.0 - 2.0 * t)
+	up += seg.get("rise", 0.0) * 30.0 * t * t * (1.0 - t) * (1.0 - t)
+	return asin(clampf(up / seg_len, -0.7, 0.7))
+
+
+## Pieces that the rest of the lap has to fit round, as they don't stretch.
+static func keeps_shape(seg: Dictionary) -> bool:
+	return seg.get("type", "") in ["loop", "jump", "split"]
+
+
+## A new jump piece of one of the JUMPS sizes.
+static func jump(size: String, launch := 0.0, land := 0.0) -> Dictionary:
+	var seg := {"type": "jump", "size": size, "launch": launch if launch else JUMPS[size].launch, "land": land if land else JUMPS[size].land}
+	seg["length"] = roundf(jump_shape(seg).length)
+	return seg
+
+
+## A jump's parts in metres from its start: the ramp's curve, the lip where the
+## road ends, where the ship touches down, where the landing starts to level out,
+## and the end. The ramp or the landing is made long enough to end level with
+## the start.
+static func jump_shape(seg: Dictionary) -> Dictionary:
+	var size: Dictionary = JUMPS[seg.get("size", "small")]
+	var up := deg_to_rad(clampf(seg.get("launch", size.launch), 3.0, 45.0))
+	var down := deg_to_rad(clampf(seg.get("land", size.land), 3.0, 45.0))
+	var key := [size.name, up, down]
+	if not _shapes.has(key):
+		var climb := -sin(down) * LANDING
+		for i in 60:
+			var t := (i + 0.5) / 60.0
+			climb += sin(up * smoothstep(0.0, 1.0, t)) * size.ramp / 60.0
+			climb += sin(atan(lerpf(tan(up), -tan(down), t))) * size.gap / 60.0
+			climb -= sin(down * smoothstep(0.0, 1.0, t)) * size.out / 60.0
+		var shape := {"up": up, "down": down, "ramp": size.ramp}
+		shape["lip"] = shape.ramp + maxf(-climb, 0.0) / sin(up)
+		shape["touch"] = shape.lip + size.gap
+		shape["level"] = shape.touch + LANDING + maxf(climb, 0.0) / sin(down)
+		shape["length"] = shape.level + size.out
+		_shapes[key] = shape
+	return _shapes[key]
+
+
+## The flight is a thrown ball's curve, from the ramp's angle to the landing's.
+static func _jump_slope(shape: Dictionary, t: float) -> float:
+	var at: float = t * shape.length
+	if at < shape.lip:
+		return shape.up * smoothstep(0.0, shape.ramp, at)
+	if at < shape.touch:
+		return atan(lerpf(tan(shape.up), -tan(shape.down), (at - shape.lip) / (shape.touch - shape.lip)))
+	return -shape.down * (1.0 - smoothstep(shape.level, shape.length, at))
+
+
+## Walks the pieces, filling _pos and _basis. Returns where the end lands.
+func _integrate() -> Vector3:
+	var count := maxi(int(round(length / STEP)), 8)
+	_ds = length / count
+	var start := Transform3D()
+	if parent:
+		# Unlike a lap, a path has a last point of its own.
+		count += 1
+		start = parent.frame_at(from_s)
+	_pos.resize(count)
+	_basis.resize(count)
+	var yaw_before := PackedFloat64Array()
+	var yaw := 0.0
+	for seg in pieces:
+		yaw_before.append(yaw)
+		yaw += deg_to_rad(seg.get("turn", 0.0))
+	var at := Vector3.ZERO
+	var index := 0
+	for k in count:
+		var s := k * _ds
+		_pos[k] = start * at
+		_basis[k] = Basis()
+		for half in 2:
+			# half 0: the frame at s. half 1: the direction halfway along the step.
+			var ss := s + half * _ds * 0.5
+			while index < pieces.size() - 1 and ss >= piece_start[index] + piece_length[index]:
+				index += 1
+			var seg: Dictionary = pieces[index]
+			var seg_len := piece_length[index]
+			var t := clampf((ss - piece_start[index]) / seg_len, 0.0, 1.0)
+			var turn: float = seg.get("turn", 0.0)
+			var pitch := _slope(seg, t, seg_len)
+			var side := 0.0
+			if seg.get("type", "") == "loop":
+				pitch += TAU * _ease(t)
+				side = seg.get("drift", 0.0) * 30.0 * t * t * (1.0 - t) * (1.0 - t) / seg_len
+			var heading := Basis(Vector3.UP, -(yaw_before[index] + deg_to_rad(turn) * _ease(t)))
+			var tilted := heading * Basis(Vector3.RIGHT, pitch)
+			if half == 0:
+				var lean: float = deg_to_rad(seg.get("bank", 0.0)) * signf(turn)
+				lean *= smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.7, 1.0, t))
+				_basis[k] = start.basis * tilted * Basis(Vector3.FORWARD, lean)
+			else:
+				at += (-tilted.z + heading.x * side) * _ds
+	return _pos[-1] if parent else at
+
+
+## Spreads what little gap is left (mostly height) along the whole lap.
+func _close_gap(end: Vector3) -> void:
+	for k in _pos.size():
+		_pos[k] -= end * (float(k) / _pos.size())
+
+
+## Squares the frames up with the final line and measures its curves.
+func _build_frames() -> void:
+	var n := _pos.size()
+	var closed := errors.is_empty() and parent == null
+	var tangents := PackedVector3Array()
+	tangents.resize(n)
+	for k in n:
+		var a := _pos[(k - 1 + n) % n] if closed or k > 0 else _pos[0]
+		var b := _pos[(k + 1) % n] if closed or k < n - 1 else _pos[n - 1]
+		tangents[k] = (b - a).normalized()
+	if parent:
+		tangents[0] = -parent.frame_at(from_s).basis.z
+		tangents[n - 1] = -parent.frame_at(to_s).basis.z
+	_turn_curve.resize(n)
+	_pitch_curve.resize(n)
+	for k in n:
+		var right := tangents[k].cross(_basis[k].y).normalized()
+		_basis[k] = Basis(right, right.cross(tangents[k]), -tangents[k])
+	for k in n:
+		var bend := (tangents[(k + 1) % n] - tangents[(k - 1 + n) % n]) / (2.0 * _ds)
+		if parent:
+			bend = (tangents[mini(k + 1, n - 1)] - tangents[maxi(k - 1, 0)]) / (2.0 * _ds)
+		_turn_curve[k] = bend.dot(_basis[k].x)
+		_pitch_curve[k] = bend.dot(_basis[k].y)
+
+
+## Position and orientation of the road at s. Forward is -Z, right is +X.
+func frame_at(s: float) -> Transform3D:
+	if parent and (s < 0.0 or s > length):
+		return parent.frame_at(_on_parent(s))
+	var n := _pos.size()
+	var f := (s if parent else fposmod(s, length)) / _ds
+	var i := int(f) % n
+	var j := mini(i + 1, n - 1) if parent else (i + 1) % n
+	if j == 0 and not errors.is_empty():
+		j = i
+	var w := f - floorf(f)
+	var forward := _basis[i].z.lerp(_basis[j].z, w).normalized()
+	var right := _basis[i].y.lerp(_basis[j].y, w).cross(forward).normalized()
+	return Transform3D(Basis(right, forward.cross(right), forward), _pos[i].lerp(_pos[j], w))
+
+
+## A spot past either end of a path, as a distance along the lap.
+func _on_parent(s: float) -> float:
+	return from_s + s if s < 0.0 else to_s + s - length
+
+
+func point(s: float, x: float, h: float) -> Vector3:
+	return frame_at(s) * Vector3(x, h, 0.0)
+
+
+## Sideways curvature (1/radius), positive to the right.
+func turn_curve(s: float) -> float:
+	if parent and (s < 0.0 or s > length):
+		return parent.turn_curve(_on_parent(s))
+	return _sample(_turn_curve, s)
+
+
+## Up-and-down curvature, positive where the road curls up, as in a loop.
+func pitch_curve(s: float) -> float:
+	if parent and (s < 0.0 or s > length):
+		return parent.pitch_curve(_on_parent(s))
+	return _sample(_pitch_curve, s)
+
+
+func _sample(values: PackedFloat32Array, s: float) -> float:
+	if parent:
+		return _blend(values, s / _ds)
+	var f := fposmod(s, length) / _ds
+	var i := int(f) % values.size()
+	return lerpf(values[i], values[(i + 1) % values.size()], f - floorf(f))
+
+
+func segment_index(s: float) -> int:
+	return _index_in(seg_start, s)
+
+
+func piece_index(s: float) -> int:
+	return _index_in(piece_start, s)
+
+
+func _index_in(starts: PackedFloat64Array, s: float) -> int:
+	return clampi(starts.bsearch(s if parent else fposmod(s, length), false) - 1, 0, starts.size() - 1)
+
+
+## The piece of road at a spot. In a split that is a piece of the path.
+func piece_at(s: float) -> Dictionary:
+	if parent and (s < 0.0 or s > length):
+		return parent.piece_at(_on_parent(s))
+	return pieces[piece_index(s)]
+
+
+## Where a piece has no road, as (from, to), or zero if it isn't a jump.
+func gap_of(index: int) -> Vector2:
+	if pieces[index].get("type", "") != "jump":
+		return Vector2.ZERO
+	var shape := jump_shape(pieces[index])
+	var scale: float = piece_length[index] / shape.length
+	return Vector2(piece_start[index] + shape.lip * scale, piece_start[index] + shape.touch * scale)
+
+
+## The gap a spot is over, or zero where there is road.
+func gap_at(s: float) -> Vector2:
+	if not parent:
+		s = fposmod(s, length)
+	var gap := gap_of(piece_index(s))
+	return gap if s >= gap.x and s < gap.y else Vector2.ZERO
+
+
+## How steeply the road climbs, in radians. In a gap it is the line of flight.
+func climb_at(s: float) -> float:
+	return asin(clampf(-frame_at(s).basis.z.y, -1.0, 1.0))
+
+
+## Whether a spot has no walls. Tunnels always have them.
+func open_at(s: float) -> bool:
+	var seg := piece_at(s)
+	return seg.get("open", false) and not seg.get("tunnel", false)
+
+
+## -1 for an energy strip on the left, 1 for the right, 0 for none.
+func recharge_side(s: float) -> int:
+	match piece_at(s).get("recharge", ""):
+		"left": return -1
+		"right": return 1
+	return 0
+
+
+## The segments of the first place where two stretches of road collide, or [].
+func find_overlap(clearance: float) -> Array[int]:
+	var all := roads()
+	for a in all.size():
+		for b in range(a, all.size()):
+			var spot := all[a]._meets(all[b], clearance)
+			if not spot.is_empty():
+				return [all[a].split if all[a].parent else segment_index(spot[0]), all[b].split if all[b].parent else segment_index(spot[1])]
+	return []
+
+
+## Where this road and another (or itself) come too close, or [].
+func _meets(other: TrackLayout, clearance: float) -> Array:
+	var stride := maxi(int(12.0 / _ds), 1)
+	var stride_other := maxi(int(12.0 / other._ds), 1)
+	var skip := 150.0
+	for i in range(0, _pos.size(), stride):
+		for j in range(i + int(skip / _ds) if other == self else 0, other._pos.size(), stride_other):
+			var gap := other._pos[j] - _pos[i]
+			if gap.length_squared() > clearance * clearance or absf(gap.dot(_basis[i].y)) > 12.0:
+				continue
+			if other == self:
+				if not parent and length - (j - i) * _ds < skip:
+					break
+			elif _may_touch(i * _ds, other, j * other._ds):
+				continue
+			return [i * _ds, j * other._ds]
+	return []
+
+
+## Two roads of the same split run side by side near its ends, and all roads run
+## into the next one along the lap.
+func _may_touch(s: float, other: TrackLayout, s_other: float) -> bool:
+	var mine := own_way(s)
+	var theirs := other.own_way(s_other)
+	if mine == null or theirs == null or mine.split != theirs.split:
+		var lap := parent if parent else self
+		var gap := absf(_on_lap(s) - other._on_lap(s_other))
+		return minf(gap, lap.length - gap) < 150.0
+	for pair: Array in [[mine, s if parent else s - mine.from_s], [theirs, s_other if other.parent else s_other - theirs.from_s]]:
+		for step in [-40.0, 0.0, 40.0]:
+			if minf(pair[0].seam_at(pair[1] + step, -1.0), pair[0].seam_at(pair[1] + step, 1.0)) < FAR - 1.0:
+				return true
+	return false
+
+
+## How far along the lap a spot is, measured from the nearest end of a path.
+func _on_lap(s: float) -> float:
+	if not parent:
+		return s
+	return from_s + s if s < length / 2.0 else to_s - (length - s)

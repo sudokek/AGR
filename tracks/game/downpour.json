@@ -1,0 +1,160 @@
+{
+	"name": "Downpour",
+	"weather": "rain",
+	"scenery": [
+		"city",
+		"neon"
+	],
+	"segments": [
+		{
+			"type": "straight",
+			"length": 253.31
+		},
+		{
+			"type": "turn",
+			"length": 433.617,
+			"turn": 126.5448,
+			"bank": 25.0
+		},
+		{
+			"type": "straight",
+			"length": 108.945,
+			"recharge": "left",
+			"open": true
+		},
+		{
+			"type": "jump",
+			"size": "medium",
+			"launch": 13.0,
+			"land": 18.0,
+			"length": 408.0,
+			"open": true
+		},
+		{
+			"type": "straight",
+			"length": 101.106,
+			"recharge": "left",
+			"open": true
+		},
+		{
+			"type": "turn",
+			"length": 172.003,
+			"turn": -51.4127,
+			"bank": 20.0
+		},
+		{
+			"type": "turn",
+			"length": 267.724,
+			"turn": 76.8125,
+			"bank": 20.0
+		},
+		{
+			"type": "hill",
+			"length": 232.358,
+			"hill": 20.0
+		},
+		{
+			"type": "turn",
+			"length": 495.177,
+			"turn": 103.858,
+			"bank": 30.0
+		},
+		{
+			"type": "straight",
+			"length": 130.968,
+			"open": true
+		},
+		{
+			"type": "jump",
+			"size": "small",
+			"launch": 9.0,
+			"land": 6.0,
+			"length": 192.0,
+			"open": true
+		},
+		{
+			"type": "straight",
+			"length": 63.359,
+			"open": true
+		},
+		{
+			"type": "turn",
+			"length": 113.617,
+			"turn": 60.4114,
+			"bank": 25.0
+		},
+		{
+			"type": "split",
+			"length": 880.0,
+			"paths": [
+				[
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": -22.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": 22.0,
+						"bank": 12.0
+					},
+					{
+						"type": "straight",
+						"length": 160.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": 22.0,
+						"bank": 12.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": -22.0
+					}
+				],
+				[
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": 22.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": -22.0,
+						"bank": 12.0
+					},
+					{
+						"type": "straight",
+						"length": 160.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": -22.0,
+						"bank": 12.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": 22.0
+					}
+				]
+			]
+		},
+		{
+			"type": "turn",
+			"length": 76.421,
+			"turn": 43.7861,
+			"bank": 15.0,
+			"open": true
+		},
+		{
+			"type": "straight",
+			"length": 40.0
+		}
+	]
+}

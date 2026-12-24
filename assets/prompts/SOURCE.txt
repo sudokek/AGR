@@ -1,0 +1,4 @@
+Icons: FREE Input Prompts by JulioCacko (CC0), https://juliocacko.itch.io/free-input-prompts
+xbox/menu.svg: drawn for this game to match; the pack has no Xbox Menu button.
+xbox/view.svg: the View symbol from Kenney Input Prompts (CC0), https://opengameart.org/content/input-prompts, on a disc like menu.svg.
+The PlayStation shapes are trademarks of Sony Interactive Entertainment. Use them only to name buttons, never in the logo, store art or adverts.

@@ -1,0 +1,164 @@
+{
+	"name": "Thunderhead",
+	"weather": "storm",
+	"scenery": [
+		"sea",
+		"crystal"
+	],
+	"segments": [
+		{
+			"type": "straight",
+			"length": 278.707
+		},
+		{
+			"type": "turn",
+			"length": 142.93,
+			"turn": 53.8599,
+			"bank": 25.0,
+			"open": true
+		},
+		{
+			"type": "split",
+			"length": 880.0,
+			"paths": [
+				[
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": -22.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": 22.0,
+						"bank": 12.0
+					},
+					{
+						"type": "straight",
+						"length": 160.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": 22.0,
+						"bank": 12.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": -22.0
+					}
+				],
+				[
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": 22.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": -22.0,
+						"bank": 12.0
+					},
+					{
+						"type": "straight",
+						"length": 160.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": -22.0,
+						"bank": 12.0
+					},
+					{
+						"type": "turn",
+						"length": 180.0,
+						"turn": 22.0
+					}
+				]
+			]
+		},
+		{
+			"type": "straight",
+			"length": 160.0,
+			"rise": 40.0
+		},
+		{
+			"type": "turn",
+			"length": 375.465,
+			"turn": 143.6003,
+			"bank": 25.0
+		},
+		{
+			"type": "straight",
+			"length": 167.282,
+			"recharge": "right",
+			"open": true
+		},
+		{
+			"type": "jump",
+			"size": "large",
+			"launch": 20.0,
+			"land": 13.0,
+			"length": 646.0,
+			"open": true
+		},
+		{
+			"type": "straight",
+			"length": 130.02,
+			"recharge": "right",
+			"open": true
+		},
+		{
+			"type": "loop",
+			"length": 520.0,
+			"drift": 60.0
+		},
+		{
+			"type": "straight",
+			"length": 125.773
+		},
+		{
+			"type": "turn",
+			"length": 255.14,
+			"turn": -77.6473,
+			"bank": 25.0
+		},
+		{
+			"type": "turn",
+			"length": 548.323,
+			"turn": 158.2953,
+			"bank": 35.0
+		},
+		{
+			"type": "straight",
+			"length": 405.493,
+			"rise": -40.0,
+			"tunnel": true
+		},
+		{
+			"type": "turn",
+			"length": 427.513,
+			"turn": 81.8918,
+			"bank": 25.0
+		},
+		{
+			"type": "straight",
+			"length": 114.709,
+			"open": true
+		},
+		{
+			"type": "jump",
+			"size": "small",
+			"launch": 10.0,
+			"land": 12.0,
+			"length": 237.0,
+			"open": true
+		},
+		{
+			"type": "straight",
+			"length": 90.358
+		}
+	]
+}

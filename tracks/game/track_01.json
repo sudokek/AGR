@@ -1,0 +1,82 @@
+{
+	"name": "Track 01",
+	"weather": "clear",
+	"scenery": [
+		"city"
+	],
+	"segments": [
+		{
+			"type": "straight",
+			"length": 600.0,
+			"auto": true
+		},
+		{
+			"type": "turn",
+			"length": 462.0,
+			"turn": 110.0,
+			"bank": 25.0
+		},
+		{
+			"type": "hill",
+			"length": 640.0,
+			"hill": 30.0
+		},
+		{
+			"type": "turn",
+			"length": 280.0,
+			"turn": -70.0,
+			"bank": 20.0
+		},
+		{
+			"type": "turn",
+			"length": 460.0,
+			"turn": 180.0,
+			"bank": 35.0
+		},
+		{
+			"type": "straight",
+			"length": 240.0,
+			"recharge": "right"
+		},
+		{
+			"type": "loop",
+			"length": 480.0,
+			"drift": 60.0
+		},
+		{
+			"type": "straight",
+			"length": 600.0,
+			"auto": true
+		},
+		{
+			"type": "turn",
+			"length": 210.0,
+			"turn": 90.0,
+			"bank": 30.0
+		},
+		{
+			"type": "turn",
+			"length": 240.0,
+			"turn": -60.0,
+			"bank": 20.0,
+			"tunnel": true
+		},
+		{
+			"type": "turn",
+			"length": 240.0,
+			"turn": 60.0,
+			"bank": 20.0,
+			"tunnel": true
+		},
+		{
+			"type": "turn",
+			"length": 200.0,
+			"turn": 50.0,
+			"bank": 15.0
+		},
+		{
+			"type": "straight",
+			"length": 200.0
+		}
+	]
+}

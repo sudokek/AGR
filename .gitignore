@@ -1,0 +1,21 @@
+# Godot's own cache, builds and backups
+.godot/
+build/
+Builds/
+AGR backup*/
+*.blend1
+
+# From packs that may be used in the game but not handed out as files (see README)
+assets/ships/apollo_01*
+assets/track/*
+assets/audio/engine.wav
+assets/audio/wind.wav
+assets/audio/boost.wav
+assets/audio/hit.wav
+assets/audio/rain.wav
+assets/audio/thunder.wav
+!*.import
+
+# Notes for ourselves
+docs/RELEASE.md
+docs/button-icon-comparison.*
