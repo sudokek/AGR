@@ -6,16 +6,19 @@ extends RefCounted
 ## x (metres to the right of it) and h (metres above the road).
 ##
 ## Segment fields (all optional except length):
-##   type      "straight", "turn", "hill" or "loop" (the label; "loop" also adds the 360)
+##   type      "straight", "turn", "hill", "loop" or "corkscrew" (the label; "loop" also
+##             adds the 360 and "corkscrew" the rolls)
 ##   length    metres
 ##   auto      the game works out this straight's length so the track closes (needs two);
 ##             tracks from the editor have none, as it keeps every length right itself
 ##   turn      degrees, right is positive
-##   bank      degrees of lean into the turn. At 90 the road stands on its edge and
+##   bank      degrees of lean into the turn, or away from it if negative. Without a
+##             turn, positive leans to the right. At 90 the road stands on its edge and
 ##             carries the ship round without steering
 ##   hill      metres up (or down, if negative) and back again
 ##   rise      metres of lasting height change; these should add up to 0
 ##   drift     metres a loop moves sideways, so its exit misses its entry
+##   rolls     how often a corkscrew rolls all the way over, right is positive
 ##   tunnel    true to roof it over
 ##   recharge  "left" or "right" for an energy strip on that side
 ##   open      true to leave the walls off, so ships can fall over the edge
@@ -418,7 +421,23 @@ static func _slope(seg: Dictionary, t: float, seg_len: float) -> float:
 
 ## Pieces that the rest of the lap has to fit round, as they don't stretch.
 static func keeps_shape(seg: Dictionary) -> bool:
-	return seg.get("type", "") in ["loop", "jump", "split"]
+	return seg.get("type", "") in ["loop", "corkscrew", "jump", "split"]
+
+
+## How far over a corkscrew has rolled, in radians, right is positive.
+static func roll_at(seg: Dictionary, t: float) -> float:
+	return TAU * seg.get("rolls", 1.0) * _ease(t)
+
+
+## Which way a corkscrew's road runs at a spot, for every metre of it: (metres
+## right, up, forward). It winds round a line above it, always facing that line, so
+## its lower edge never goes under where the road came from.
+static func _winding(seg: Dictionary, t: float, seg_len: float) -> Vector3:
+	var step := 0.001
+	var turning := (roll_at(seg, minf(t + step, 1.0)) - roll_at(seg, maxf(t - step, 0.0))) / ((minf(t + step, 1.0) - maxf(t - step, 0.0)) * seg_len)
+	var around := clampf(turning * Track.ROAD_HALF_WIDTH, -0.9, 0.9)
+	var roll := roll_at(seg, t)
+	return Vector3(-cos(roll) * around, sin(roll) * around, sqrt(1.0 - around * around))
 
 
 ## A new jump piece of one of the JUMPS sizes.
@@ -504,12 +523,18 @@ func _integrate() -> Vector3:
 				side = seg.get("drift", 0.0) * 30.0 * t * t * (1.0 - t) * (1.0 - t) / seg_len
 			var heading := Basis(Vector3.UP, -(yaw_before[index] + deg_to_rad(turn) * _ease(t)))
 			var tilted := heading * Basis(Vector3.RIGHT, pitch)
+			var corkscrew: bool = seg.get("type", "") == "corkscrew"
 			if half == 0:
-				var lean: float = deg_to_rad(seg.get("bank", 0.0)) * signf(turn)
+				var lean: float = deg_to_rad(seg.get("bank", 0.0)) * (signf(turn) if turn else 1.0)
 				lean *= smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.7, 1.0, t))
 				_basis[k] = start.basis * tilted * Basis(Vector3.FORWARD, lean)
 				# A road standing on its edge goes up from where it was, not into the ground.
-				_pos[k].y += Track.ROAD_HALF_WIDTH * absf(sin(lean)) * smoothstep(60.0, 90.0, seg.get("bank", 0.0))
+				_pos[k].y += Track.ROAD_HALF_WIDTH * absf(sin(lean)) * smoothstep(60.0, 90.0, absf(seg.get("bank", 0.0)))
+				if corkscrew:
+					_basis[k] = start.basis * heading * Basis(Vector3.FORWARD, roll_at(seg, t))
+			elif corkscrew:
+				var along := _winding(seg, t, seg_len)
+				at += heading * Vector3(along.x, along.y, -along.z) * _ds
 			else:
 				at += (-tilted.z + heading.x * side) * _ds
 	return _pos[-1] if parent else at
@@ -572,10 +597,23 @@ func point(s: float, x: float, h: float) -> Vector3:
 	return frame_at(s) * Vector3(x, h, 0.0)
 
 
-## A place on the starting grid, 1 for the front, as (s, x).
+## A place on the starting grid, 1 for the front, as (s, x). It is right before the
+## start line, or if there is a jump, a split or the like, right after it.
 func grid_place(place: int) -> Vector2:
 	var column := (place - 1) % GRID_ACROSS
-	return Vector2(length - GRID_FIRST - (place - 1) * GRID_STEP, (column - (GRID_ACROSS - 1) / 2.0) * GRID_SPACING)
+	var room := GRID_FIRST + GRID_PLACES * GRID_STEP
+	var front := length - GRID_FIRST
+	if not _is_plain(length - room, length) and _is_plain(0.0, room):
+		front = room
+	return Vector2(front - (place - 1) * GRID_STEP, (column - (GRID_ACROSS - 1) / 2.0) * GRID_SPACING)
+
+
+## Whether a stretch has only road that ships can stand on.
+func _is_plain(from: float, to: float) -> bool:
+	for i in range(piece_index(maxf(from, 0.0)), piece_index(minf(to, length - 0.01)) + 1):
+		if keeps_shape(pieces[i]):
+			return false
+	return not range(segment_index(maxf(from, 0.0)), segment_index(minf(to, length - 0.01)) + 1).any(func(i: int) -> bool: return segments[i].has("paths"))
 
 
 ## Sideways curvature (1/radius), positive to the right.

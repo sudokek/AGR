@@ -29,8 +29,8 @@ const ARROW := 118.0
 const COVERED := 390.0
 const NAMES := {
 	"joint": "Drag to pull the road here", "raise": "Drag up or down to raise this joint",
-	"hill": "Drag up or down for a hill or dip", "size": "Drag up or down to size the loop",
-	"twist": "Twist to bank the turn", "piece": "Drag to move this piece",
+	"hill": "Drag up or down for a hill or dip", "size": "Drag up or down to change its size",
+	"twist": "Twist to lean the road", "piece": "Drag to move this piece",
 }
 const COLORS := {
 	"joint": Color(1, 1, 1), "raise": Color(0.45, 0.85, 1), "hill": Color(0.45, 0.85, 1),
@@ -105,8 +105,8 @@ func handles() -> Array:
 	var last := road.segments.size() - 1
 	# The ends of a path stay level.
 	if type not in ["jump", "split"] and not (road.parent and selected in [0, last]):
-		add.call("size" if type == "loop" else "hill", selected, road, _middle(selected), Vector2(0, -ARROW))
-		if type == "loop" or seg.get("turn", 0.0) != 0.0:
+		add.call("size" if type in ["loop", "corkscrew"] else "hill", selected, road, _middle(selected), Vector2(0, -ARROW))
+		if type != "corkscrew":
 			add.call("twist", selected, road, _middle(selected), Vector2.from_angle(_dial_angle(seg)) * DIAL)
 	if (selected < last or road.loose) and not (road.parent and selected in [0, last - 1]):
 		add.call("raise", selected + 1, road, _joint(selected + 1), Vector2(0, -46))
@@ -120,12 +120,14 @@ func handles() -> Array:
 
 
 ## Where the knob sits on its dial. A bank starts level and lifts the outside of
-## the turn; a loop's sideways drift starts at the top.
+## the turn, or the left side of a straight; a loop's sideways drift starts at the top.
 static func _dial_angle(seg: Dictionary) -> float:
 	if seg.get("type", "") == "loop":
 		return -PI / 2.0 + deg_to_rad(seg.get("drift", 0.0))
 	var bank := deg_to_rad(seg.get("bank", 0.0))
-	return PI + bank if seg.get("turn", 0.0) > 0.0 else -bank
+	if seg.get("turn", 0.0) == 0.0:
+		return bank
+	return PI + bank if seg.turn > 0.0 else -bank
 
 
 func _handle_at(at: Vector2) -> Dictionary:

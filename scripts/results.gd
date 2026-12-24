@@ -1,0 +1,83 @@
+class_name Results
+extends CanvasLayer
+## Shown once the player has finished: everybody's place and time, filling in while
+## the rest come home.
+
+signal restart_pressed
+signal leave_pressed
+
+const ROWS := 16
+const YOU := Color(1.0, 0.85, 0.3)
+const OUT := Color(1.0, 1.0, 1.0, 0.45)
+
+var racers: Racers
+var _title := Hud._label(56, HORIZONTAL_ALIGNMENT_CENTER)
+var _table := GridContainer.new()
+var _cells: Array[Label] = []
+var _again: Button
+var _wait := 0.0
+
+
+func _ready() -> void:
+	layer = 9
+	visible = false
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.6)
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 14)
+	center.add_child(list)
+	list.add_child(_title)
+	_table.columns = 6
+	_table.add_theme_constant_override("h_separation", 18)
+	_table.add_theme_constant_override("v_separation", 0)
+	list.add_child(_table)
+	for i in ROWS * 6:
+		var cell := Hud._label(18, HORIZONTAL_ALIGNMENT_LEFT if i % 3 == 1 else HORIZONTAL_ALIGNMENT_RIGHT)
+		cell.custom_minimum_size.x = [44, 190, 130][i % 3]
+		_table.add_child(cell)
+		_cells.append(cell)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 16)
+	list.add_child(buttons)
+	_again = MenuKit.button(buttons, "Race again", restart_pressed.emit)
+	MenuKit.button(buttons, "Leave race", leave_pressed.emit)
+
+
+func open() -> void:
+	visible = true
+	_title.text = "YOU WIN!" if racers.player.place == 1 else "%s PLACE" % Hud.nth(racers.player.place).to_upper()
+	_fill()
+	_again.grab_focus()
+
+
+func close() -> void:
+	visible = false
+
+
+func _process(delta: float) -> void:
+	_wait -= delta
+	if visible and _wait <= 0.0:
+		_wait = 0.25
+		_fill()
+
+
+func _fill() -> void:
+	for i in racers.order.size():
+		var ship := racers.order[i]
+		var first := (i % ROWS) * 6 + (i / ROWS) * 3
+		var time := "OUT" if racers.outs.has(ship) else "racing" if not racers.times.has(ship) else Hud.format_time(racers.times[ship])
+		var texts := [str(i + 1), racers.name_of(ship), time]
+		for k in 3:
+			_cells[first + k].text = texts[k]
+			_cells[first + k].modulate = YOU if ship == racers.player else Color.WHITE if racers.times.has(ship) else OUT
+
+
+func _input(event: InputEvent) -> void:
+	if visible:
+		MenuKit.rescue(event, self, _again)

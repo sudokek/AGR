@@ -11,8 +11,14 @@ const LEGAL := "PlayStation and its button shapes are trademarks of Sony Interac
 ## The button last used, so coming back lands on it.
 static var _last := "Arcade"
 static var _in_arcade := false
+## What was raced last in Arcade.
+static var _last_track := ""
+## Coming back from the Garage lands in Arcade again.
+static var from_garage := false
 
 var _first: Button
+## Where the back button goes, if anywhere.
+var _back := Callable()
 var _busy := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
 @onready var _list: VBoxContainer = $Center/List
 
@@ -29,6 +35,9 @@ func _ready() -> void:
 	_busy.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 24)
 	if _in_arcade:
 		show_arcade()
+	elif from_garage:
+		_last = "Arcade"
+		show_modes()
 	else:
 		show_main()
 
@@ -40,10 +49,11 @@ func _process(_delta: float) -> void:
 func show_main() -> void:
 	_clear("AGR")
 	_in_arcade = false
+	_back = Callable()
 	var campaign := MenuKit.button(_list, "Campaign", func() -> void: pass)
 	campaign.disabled = true
 	campaign.focus_mode = Control.FOCUS_NONE
-	for entry in [["Arcade", show_arcade], ["Garage", _go.bind(GARAGE_SCENE)], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
+	for entry in [["Arcade", show_modes], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
 		var button := MenuKit.button(_list, entry[0], func() -> void:
 			_last = entry[0]
 			entry[1].call())
@@ -52,9 +62,30 @@ func show_main() -> void:
 	_finish([["select", "Select"]])
 
 
-func show_arcade() -> void:
+func show_modes() -> void:
 	_clear("ARCADE")
+	_in_arcade = false
+	_back = show_main
+	for entry in [["Time Trial", false], ["Race", true]]:
+		var button := MenuKit.button(_list, entry[0], func() -> void:
+			Racers.wanted = entry[1]
+			show_arcade())
+		if _first == null or Racers.wanted == entry[1]:
+			_first = button
+	var garage := MenuKit.button(_list, "Garage", _open_garage)
+	if from_garage:
+		_first = garage
+	from_garage = false
+	MenuKit.button(_list, "Back", show_main)
+	_finish([["select", "Select"], ["back", "Back"]])
+
+
+func show_arcade() -> void:
+	_clear("RACE" if Racers.wanted else "TIME TRIAL")
 	_in_arcade = true
+	_back = show_modes
+	if Racers.wanted:
+		_add_levels()
 	var tracks := []
 	for file in DirAccess.get_files_at(GAME_DIR):
 		if not file.ends_with(".json"):
@@ -67,12 +98,28 @@ func show_arcade() -> void:
 	tracks.sort()
 	for track in tracks:
 		var button := MenuKit.button(_list, track[1], _race.bind(track[2]))
-		if _first == null:
+		if _first == null or track[2] == _last_track:
 			_first = button
-	var back := MenuKit.button(_list, "Back", show_main)
+	var back := MenuKit.button(_list, "Back", show_modes)
 	if _first == null:
 		_first = back
 	_finish([["select", "Select"], ["back", "Back"]])
+
+
+## Ships made here are for the arcade only.
+func _open_garage() -> void:
+	from_garage = true
+	_go(GARAGE_SCENE)
+
+
+## How good the others are.
+func _add_levels() -> void:
+	var row := PickRow.new("Difficulty", 120.0)
+	row.value.text = Settings.text("difficulty")
+	row.stepped.connect(func(by: int) -> void:
+		Settings.step("difficulty", by)
+		row.value.text = Settings.text("difficulty"))
+	_list.add_child(row)
 
 
 func _clear(title: String) -> void:
@@ -100,6 +147,7 @@ func _go(scene: String) -> void:
 
 
 func _race(path: String) -> void:
+	_last_track = path
 	TrackLayout.current_path = path
 	_go("res://scenes/race.tscn")
 
@@ -109,5 +157,5 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and _in_arcade:
-		show_main()
+	if event.is_action_pressed("ui_cancel") and _back.is_valid():
+		_back.call()

@@ -45,6 +45,8 @@ func _lines(at: Vector2) -> Array[PackedVector2Array]:
 	match kind:
 		"Split":
 			return [_line("Bulge left", at), _line("Bulge right", at)]
+		"Corkscrew":
+			return [_line("Corkscrew", at), _line("Corkscrew back", at)]
 		"Shortcut":
 			var short := _line("Straight", at + Vector2(6, 0))
 			return [_line("Bulge left", at + Vector2(6, 0)), short.slice(0, 9), PackedVector2Array([short[11], short[13]]), short.slice(16)]
@@ -72,6 +74,8 @@ static func _line(name: String, at: Vector2) -> PackedVector2Array:
 			"Loop":
 				var turn := TAU * clampf((t - 0.2) / 0.6, 0.0, 1.0)
 				p = Vector2(-24 + 48 * t + 15 * sin(turn), 2 + 15 * cos(turn))
+			"Corkscrew", "Corkscrew back":
+				p = Vector2(-28 + 56 * t, 1 + 11 * cos(TAU * t) * (1 if name == "Corkscrew" else -1))
 			"Small jump", "Medium jump", "Large jump", "Massive jump":
 				var big: float = {"Small jump": 0.45, "Medium jump": 0.65, "Large jump": 0.85, "Massive jump": 1.1}[name]
 				p = Vector2((-30 + 60 * t) * (0.55 + big * 0.5), 14 - 26 * big * sin(t * PI) ** 1.3)

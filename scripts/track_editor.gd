@@ -27,10 +27,11 @@ static var TEMPLATES := {
 	"Straight": {"type": "straight", "length": 200.0},
 	"Left": {"type": "turn", "length": 200.0, "turn": -45.0, "bank": 20.0},
 	"Right": {"type": "turn", "length": 200.0, "turn": 45.0, "bank": 20.0},
-	"Hill": {"type": "hill", "length": 400.0, "hill": 25.0},
 	"180 left": {"type": "turn", "length": 900.0, "turn": -180.0, "bank": 90.0},
 	"180 right": {"type": "turn", "length": 900.0, "turn": 180.0, "bank": 90.0},
+	"Hill": {"type": "hill", "length": 400.0, "hill": 25.0},
 	"Loop": {"type": "loop", "length": 480.0, "drift": 84.0},
+	"Corkscrew": {"type": "corkscrew", "length": 600.0, "rolls": 1},
 	"Split": TrackShaper.split(),
 	"Shortcut": TrackShaper.shortcut(),
 	"Small jump": TrackLayout.jump("small"),
@@ -40,19 +41,24 @@ static var TEMPLATES := {
 }
 ## Which way pulling a loop up or sideways goes, and how far.
 const LOOP_LENGTHS := [260.0, 1500.0]
+## The shortest a corkscrew gets for every time it rolls over, and the longest.
+const CORKSCREW_LENGTHS := [400.0, 3000.0]
+## A road that climbs by R metres over L is at its steepest where the sine is this
+## times R / L. See TrackLayout._slope.
+const STEEPEST := 1.875
 ## Setting: [label, lowest, highest, step].
 const NUMBERS := {
 	"length": ["Length (m)", 40, 3000, 1],
 	"turn": ["Turn (°, right +)", -270, 270, 1],
-	"bank": ["Bank (°)", 0, 90, 1],
 	"hill": ["Hill (m)", -120, 120, 1],
 	"rise": ["Rise (m)", -150, 150, 1],
 	"drift": ["Sideways drift (m)", -150, 150, 1],
+	"rolls": ["Rolls (right +)", -3, 3, 1],
 	"launch": ["Launch angle (°)", 3, 45, 1],
 	"land": ["Landing angle (°)", 3, 45, 1],
 }
 ## Settings that only one type of piece has.
-const ONLY := {"drift": "loop", "launch": "jump", "land": "jump"}
+const ONLY := {"drift": "loop", "rolls": "corkscrew", "launch": "jump", "land": "jump"}
 const RECHARGE := ["", "left", "right"]
 ## A quick ship's usual speed in metres a second, for guessing times.
 const USUAL_SPEED := 200.0
@@ -83,6 +89,10 @@ var _later := {2: OptionButton.new(), 3: OptionButton.new()}
 var _scenery := MenuButton.new()
 var _list := ItemList.new()
 var _numbers := {}
+## How far the road leans and how steeply it climbs, in degrees.
+var _lean := SpinBox.new()
+var _slope := SpinBox.new()
+var _roll_button: Button
 var _tunnel := CheckBox.new()
 var _recharge := OptionButton.new()
 var _bare := CheckBox.new()
@@ -97,7 +107,8 @@ var _split_row: HBoxContainer
 var _add_path_button: Button
 var _drop_path_button: Button
 var _whole_button: Button
-var _more_button := Button.new()
+var _simple_button: Button
+var _advanced_button: Button
 var _more_box := VBoxContainer.new()
 var _drive: Button
 var _export: Button
@@ -198,7 +209,18 @@ func _ready() -> void:
 
 func _build_panel() -> void:
 	var box: VBoxContainer = $Panel/Frame/Scroll/Box
-	var row := _row(box)
+	var row := _row($Panel/Frame)
+	$Panel/Frame.move_child(row, 0)
+	var either := ButtonGroup.new()
+	_simple_button = _button(row, "Simple", _show_more.bind(false))
+	_advanced_button = _button(row, "Advanced", _show_more.bind(true))
+	_simple_button.tooltip_text = "Drag pieces and pull the road about"
+	_advanced_button.tooltip_text = "Everything in Simple, plus exact numbers for every piece and the list of pieces"
+	for button: Button in [_simple_button, _advanced_button]:
+		button.toggle_mode = true
+		button.button_group = either
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+	row = _row(box)
 	row.add_child(_files)
 	_files.size_flags_horizontal = SIZE_EXPAND_FILL
 	_files.clip_text = true
@@ -248,7 +270,7 @@ func _build_panel() -> void:
 	for kind in TEMPLATES:
 		var tile := PieceTile.new(kind, TEMPLATES[kind])
 		tile.pressed.connect(_add_segment.bind(kind))
-		if kind in ["180 left", "Small jump"]:
+		if kind in ["Hill", "Small jump"]:
 			row = _row(box)
 		row.add_child(tile)
 	row = _row(box)
@@ -267,6 +289,19 @@ func _build_panel() -> void:
 	_add_path_button = _button(_split_row, "Add a path", _add_path)
 	_drop_path_button = _button(_split_row, "Remove path", _drop_path)
 	_whole_button = _button(_split_row, "Whole split", func() -> void: _select(inside))
+	row = _row(box)
+	for entry: Array in [["Lean", _lean, 90, "Leans the road to the side. Plus is to the right, minus to the left.", _on_lean_changed],
+			["Slope", _slope, 28, "Plus goes up, minus goes down. The rest of the lap makes up for it.", _on_slope_changed]]:
+		row.add_child(_text(entry[0]))
+		var spin: SpinBox = entry[1]
+		spin.min_value = -entry[2]
+		spin.max_value = entry[2]
+		spin.suffix = "°"
+		spin.size_flags_horizontal = SIZE_EXPAND_FILL
+		spin.tooltip_text = entry[3]
+		spin.value_changed.connect(entry[4])
+		row.add_child(spin)
+	_roll_button = _button(box, "Roll the other way", func() -> void: _on_number_changed(-_piece().get("rolls", 1), "rolls"))
 	_tunnel.text = "Tunnel"
 	_tunnel.toggled.connect(func(on): _set_value("tunnel", on, false))
 	row = _row(box)
@@ -287,11 +322,9 @@ func _build_panel() -> void:
 	row.add_child(_bare)
 	_button(row, "Same for every piece", _walls_everywhere)
 
-	_more_button.toggle_mode = true
-	_more_button.button_pressed = _more
-	_more_button.toggled.connect(_show_more)
-	box.add_child(_more_button)
 	box.add_child(_more_box)
+	_more_box.add_child(HSeparator.new())
+	_more_box.add_child(_text("Exact numbers for this piece"))
 	for key in NUMBERS:
 		row = _row(_more_box)
 		var label := _text(NUMBERS[key][0])
@@ -412,7 +445,12 @@ void fragment() {
 func _show_more(on: bool) -> void:
 	_more = on
 	_more_box.visible = on
-	_more_button.text = "Fewer options" if on else "More options"
+	_simple_button.set_pressed_no_signal(not on)
+	_advanced_button.set_pressed_no_signal(on)
+	if on and is_node_ready():
+		await get_tree().process_frame
+		var scroll: ScrollContainer = $Panel/Frame/Scroll
+		scroll.scroll_vertical = int(_title.position.y)
 
 
 ## A line of help over the map, which changes with what is being done.
@@ -446,14 +484,16 @@ func _show_tip() -> void:
 		_tip.text = "A split. Click one of its paths to change just that one."
 	elif seg.get("type", "") == "loop":
 		_tip.text = "Drag the blue arrows to size the loop. Twist the orange dial to move its exit."
+	elif seg.get("type", "") == "corkscrew":
+		_tip.text = "Drag the blue arrows to make the corkscrew longer or shorter."
 	elif seg.get("type", "") == "jump":
-		_tip.text = "Jumps keep their shape. Under \"More options\" you can change how steep they are."
+		_tip.text = "Jumps keep their shape. Under \"Advanced\" you can change how steep they are."
 	elif inside >= 0:
 		_tip.text = "You're changing one path of a split. The road grows if a piece needs more room."
 	elif seg.get("turn", 0.0) != 0.0:
 		_tip.text = "Pull the yellow dots to bend the road. Twist the orange dial to lean it."
 	else:
-		_tip.text = "Pull the yellow dots to move the road. Drag the blue arrows to raise or lower it."
+		_tip.text = "Pull the yellow dots to move the road. Drag the blue arrows to raise or lower it.\nTwist the orange dial to lean it."
 
 
 func _row(parent: Control) -> HBoxContainer:
@@ -868,17 +908,50 @@ func _on_later_weather_picked(index: int, lap: int) -> void:
 func _on_number_changed(value: float, key: String) -> void:
 	if _loading:
 		return
-	if key == "bank":
-		_set_value(key, value, 0.0)
-		return
 	var index := selected
+	if key == "rolls" and value == 0.0:
+		# Never flat: one more step the same way turns it over to the other side.
+		value = -signf(_piece().get("rolls", 1))
 	_do(func(shaper: TrackShaper) -> bool:
 		var seg: Dictionary = shaper.segments[index]
 		if key not in ["length", "turn"]:
 			_put(seg, key, value)
 		if key in ["launch", "land"]:
 			seg["length"] = roundf(TrackLayout.jump_shape(seg).length)
+		if key == "turn" and value == 0.0:
+			seg.erase("bank")
+		elif key == "turn" and seg.has("bank") and not seg.get("turn", 0.0):
+			# A straight's lean stays on the side it is on.
+			seg["bank"] *= signf(value)
+		if seg.type == "corkscrew":
+			var least: float = CORKSCREW_LENGTHS[0] * absf(seg.rolls)
+			return shaper.reshape(index, maxf(value if key == "length" else float(seg.length), least), 0.0)
 		return shaper.reshape(index, value if key == "length" else float(seg.length), value if key == "turn" else float(seg.get("turn", 0.0))), index)
+
+
+func _on_lean_changed(value: float) -> void:
+	_set_value("bank", value * _side_of(_piece()), 0.0)
+
+
+## Which way a piece leans if its bank is above 0: into its turn, or else right.
+static func _side_of(seg: Dictionary) -> float:
+	return signf(seg.get("turn", 0.0)) if seg.get("turn", 0.0) else 1.0
+
+
+func _on_slope_changed(value: float) -> void:
+	if _loading:
+		return
+	var index := selected
+	_do(func(shaper: TrackShaper) -> bool:
+		var seg: Dictionary = shaper.segments[index]
+		var rise := snappedf(sin(deg_to_rad(value)) * seg.length / STEEPEST, 0.1)
+		if inside >= 0:
+			# A path has to end at the height it started from.
+			_index = index + 1
+			_raise(shaper.segments, rise - seg.get("rise", 0.0))
+		else:
+			_put(seg, "rise", clampf(rise, -150.0, 150.0))
+		return shaper.reshape(index, seg.length, seg.get("turn", 0.0)), index)
 
 
 ## Values left at their default aren't written, which keeps the files short.
@@ -1160,15 +1233,19 @@ func _reform(list: Array, by: Vector3) -> void:
 				seg["type"] = "hill" if seg.has("hill") else "straight"
 			view.note = "Hill %d m" % roundi(seg.get("hill", 0.0))
 		"size":
-			seg["length"] = roundf(clampf(seg.length + by.y * 3.5, LOOP_LENGTHS[0], LOOP_LENGTHS[1]))
-			view.note = "Loop %d m of road" % roundi(seg.length)
+			var corkscrew: bool = seg.type == "corkscrew"
+			var least: float = CORKSCREW_LENGTHS[0] * absf(seg.rolls) if corkscrew else LOOP_LENGTHS[0]
+			seg["length"] = roundf(clampf(seg.length + by.y * 3.5, least, CORKSCREW_LENGTHS[1] if corkscrew else LOOP_LENGTHS[1]))
+			view.note = "%s %d m of road" % [seg.type.capitalize(), roundi(seg.length)]
 		"twist":
 			if seg.type == "loop":
 				_put(seg, "drift", roundf(clampf(seg.get("drift", 0.0) + by.x, -150.0, 150.0)))
 				view.note = "Exit %d m %s" % [absi(roundi(seg.get("drift", 0.0))), "right" if seg.get("drift", 0.0) >= 0.0 else "left"]
 			else:
-				_put(seg, "bank", roundf(clampf(seg.get("bank", 0.0) + by.x * signf(seg.get("turn", 0.0)), 0.0, 90.0)))
-				view.note = "Bank %d°" % roundi(seg.get("bank", 0.0))
+				var side := _side_of(seg)
+				var lean := roundf(clampf(seg.get("bank", 0.0) * side + by.x, -90.0, 90.0))
+				_put(seg, "bank", 0.0 if absf(lean) < 3.0 else lean * side)
+				view.note = _lean_text(seg) if seg.has("bank") else "Level"
 
 
 ## Lifts a joint: the piece before it climbs, and the one after comes back down.
@@ -1354,6 +1431,10 @@ func _describe(seg: Dictionary, seg_length: float) -> String:
 	var turn: float = seg.get("turn", 0.0)
 	if turn != 0.0:
 		text += "  %d° %s" % [roundi(absf(turn)), "right" if turn > 0.0 else "left"]
+	if seg.has("rolls"):
+		text += "  rolls %s%s" % ["" if absf(seg.rolls) < 2.0 else "%d times " % absi(roundi(seg.rolls)), "right" if seg.rolls > 0.0 else "left"]
+	if seg.has("bank") and turn == 0.0:
+		text += "  " + _lean_text(seg).to_lower()
 	if seg.get("tunnel", false):
 		text += "  tunnel"
 	if seg.get("open", false):
@@ -1361,6 +1442,11 @@ func _describe(seg: Dictionary, seg_length: float) -> String:
 	if seg.get("recharge", "") != "":
 		text += "  energy " + seg.recharge
 	return text
+
+
+static func _lean_text(seg: Dictionary) -> String:
+	var lean: float = seg.bank * _side_of(seg)
+	return "Leans %d° %s" % [roundi(absf(lean)), "right" if lean > 0.0 else "left"]
 
 
 func _show_segment() -> void:
@@ -1372,7 +1458,11 @@ func _show_segment() -> void:
 		_numbers[key].value = seg.get(key, 0.0)
 		# Jumps are shaped by their angles alone, splits by their paths, and the
 		# ends of a path stay level.
-		_numbers[key].get_parent().visible = ONLY.get(key, type) == type and (type not in ["jump", "split"] or ONLY.has(key)) and not (at_end and key in ["bank", "hill", "rise"])
+		_numbers[key].get_parent().visible = ONLY.get(key, type) == type and (type not in ["jump", "split"] or ONLY.has(key)) and not (at_end and key in ["hill", "rise"]) and not (type == "corkscrew" and key not in ["length", "rolls"])
+	_lean.value = seg.get("bank", 0.0) * _side_of(seg)
+	_slope.value = roundf(rad_to_deg(asin(clampf(seg.get("rise", 0.0) * STEEPEST / _road().seg_length[selected], -1.0, 1.0))))
+	_lean.get_parent().visible = not TrackLayout.keeps_shape(seg) and not at_end
+	_roll_button.visible = type == "corkscrew"
 	_title.text = _describe(seg, _road().seg_length[selected])
 	_tunnel.get_parent().visible = type not in ["jump", "split"] and not at_end
 	_bare.get_parent().visible = type != "split"

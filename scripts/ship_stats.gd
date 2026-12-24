@@ -148,6 +148,10 @@ extends Resource
 @export_range(0.0, 1.0) var most_wall_loss := 0.625
 ## Fraction of speed lost per second while rubbing along a wall.
 @export var scrape_drag := 0.25
+## Share of the speed two ships hit each other with that throws them apart again.
+@export_range(0.0, 1.0) var ship_bounce := 0.6
+## Share of forward speed both lose per m/s of sideways speed when two ships hit.
+@export var ship_speed_loss := 0.003
 
 @export_group("Wreck")
 ## m. How far from the middle the side wings snap off.

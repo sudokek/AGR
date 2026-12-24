@@ -10,6 +10,10 @@ signal blast(size: float)
 const ROAD_BEHIND := 60.0
 const ROAD_AHEAD := 560.0
 const ROAD_STEP := 4.0
+## Around somebody else's wreck, which is soon out of sight.
+const SHORT_BEHIND := 24.0
+const SHORT_AHEAD := 260.0
+const SHORT_STEP := 8.0
 const WALL_HEIGHT := 9.0
 ## At these speeds normal gravity would look like slow motion.
 const GRAVITY_SCALE := 3.0
@@ -47,8 +51,9 @@ var _side := 1.0
 
 
 ## `body` is the ship's mesh where it was destroyed, `parts` the pieces it breaks
-## into (from ShipParts) and `speed` its velocity in the world.
-func explode(body: MeshInstance3D, parts: Array[Dictionary], layout: TrackLayout, s: float, speed: Vector3, chosen := "") -> void:
+## into (from ShipParts) and `speed` its velocity in the world. Not `watched` if it
+## isn't the one the camera follows.
+func explode(body: MeshInstance3D, parts: Array[Dictionary], layout: TrackLayout, s: float, speed: Vector3, chosen := "", watched := true) -> void:
 	_layout = layout
 	_start_s = s
 	_speed = speed
@@ -65,7 +70,7 @@ func explode(body: MeshInstance3D, parts: Array[Dictionary], layout: TrackLayout
 			_cockpit.append(part)
 		else:
 			_pods.append(part)
-	_build_road(layout, s)
+	_build_road(layout, s, watched)
 	pattern = chosen if chosen else _next_pattern(layout.piece_at(s))
 	call("_" + pattern)
 
@@ -81,7 +86,7 @@ static func _next_pattern(place: Dictionary) -> String:
 		_bag = PATTERNS.duplicate()
 		_bag.shuffle()
 	# Nothing can be thrown sky high under a roof or upside down.
-	var closed_in: bool = place.get("tunnel", false) or place.get("type", "") == "loop"
+	var closed_in: bool = place.get("tunnel", false) or place.get("type", "") in ["loop", "corkscrew"]
 	for i in range(_bag.size() - 1, -1, -1):
 		if not (closed_in and _bag[i] == "sky_high"):
 			return _bag.pop_at(i)
@@ -365,13 +370,14 @@ static func _hot_metal() -> StandardMaterial3D:
 
 
 ## The race itself needs no collision, so the nearby road is only made solid now.
-func _build_road(layout: TrackLayout, s: float) -> void:
+func _build_road(layout: TrackLayout, s: float, watched: bool) -> void:
 	var faces := PackedVector3Array()
 	var profile := [Vector2(-Track.ROAD_HALF_WIDTH, WALL_HEIGHT), Vector2(-Track.ROAD_HALF_WIDTH, 0.0),
 			Vector2(Track.ROAD_HALF_WIDTH, 0.0), Vector2(Track.ROAD_HALF_WIDTH, WALL_HEIGHT)]
-	var from := s - ROAD_BEHIND
-	while from < s + ROAD_AHEAD:
-		var to := from + ROAD_STEP
+	var from := s - (ROAD_BEHIND if watched else SHORT_BEHIND)
+	var end := s + (ROAD_AHEAD if watched else SHORT_AHEAD)
+	while from < end:
+		var to := from + (ROAD_STEP if watched else SHORT_STEP)
 		if layout.gap_at(from) != Vector2.ZERO:
 			from = to
 			continue

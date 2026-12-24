@@ -14,7 +14,7 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `balance_speed` | 215 | m/s | Where the air would hold the engine back completely on a flat road (HUD: 1703). Set high, so normal laps never get there |
 | `air_drag` | 0.000064 | per m | Air resistance: speed lost per second is this x speed². The engine is matched to it, so raising it makes everything past the launch quicker, not slower |
 | `gravity` | 15 | m/s² | How hard slopes pull. Climbs cost speed, drops give it back. Speed only: it never affects steering |
-| `bank_push` | 4 | m/s² | Extra push in a turn banked to 90°. Starts at 60° |
+| `bank_push` | 4 | m/s² | Extra push in a turn banked to 90°. Starts at 60°. A straight that leans gives none |
 | `thrust` | 104 | m/s² | Push from a standstill, fading with speed |
 | `punch_until` | 0.6 | share | How far up to `fast_speed` the hard launch lasts |
 | `coast_drag` | 0.0246 | per s | Share of speed lost per second off the throttle, on top of air resistance |
@@ -153,7 +153,7 @@ The eight explosions, each a function in `scripts/ship_wreck.gd`:
 | `cartwheel` | Loses its wings and goes end over end before it blows |
 | `barrel_roll` | One wing tears off, it rolls, loses the other and blows |
 | `tail_blast` | The engines go first, the pods rocket off and the front is shot up the road |
-| `sky_high` | Parts are thrown high and rain down. Not in tunnels or loops |
+| `sky_high` | Parts are thrown high and rain down. Not in tunnels, loops or corkscrews |
 | `chain` | Small blasts run from nose to tail |
 | `eject` | The cockpit shoots clear while the rest scatters low along the road |
 
@@ -201,7 +201,9 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 |---|---|
 | Add a piece | Drag it from the left onto the road. A see-through track shows the result before you let go. Clicking a part adds it after the selected piece |
 | Move the road | Drag a dot, or drag a piece itself |
-| Bank a turn | Select it and twist the orange knob round its dial |
+| Lean any piece, straights too | Select it and twist the orange knob round its dial, or type it in the **Lean** box |
+| Make any piece climb or drop | Type it in the **Slope** box |
+| Shape a corkscrew | Blue arrows up or down for its length, **Roll the other way** to change its side |
 | Shape a loop | Blue arrows up or down for its size, orange knob to lean its exit left or right |
 | Make a hill or dip | Drag the blue arrows above the piece |
 | Raise or lower a joint | Drag the blue arrows just above the joint at the end of the selected piece |
@@ -209,7 +211,7 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | Split the road | Drag in **Split** (two equal paths) or **Shortcut** (a long way round, and a jump without walls that saves about a second) |
 | Change one path | Click it. Pieces can be dragged onto it like anywhere else, and the split grows if it needs room |
 | Add or remove a path | The buttons that show up while a split is selected. Three paths fit in the standard split |
-| Type exact numbers, reorder pieces, delete the track | **More options** |
+| Type exact numbers, reorder pieces, delete the track | Press **Advanced** at the top of the panel. **Simple** puts it away again |
 | Undo, redo, delete a piece | Ctrl+Z, Ctrl+Y, Delete |
 | Look around | Drag empty space to turn, right-drag to move, wheel to zoom |
 
@@ -219,7 +221,9 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 |---|---|---|
 | Length | m | Length along the centre line. At 1188 km/h, 150 m takes 1 s |
 | Turn | degrees | Right is positive, left is negative. The whole track must add up to 360 (or -360, or 0 for a figure of eight) |
-| Bank | degrees | Lean into the turn, 0 to 90. The steeper it is, the less you have to steer, because the road carries you round |
+| Lean | degrees | How far the road leans to its side, up to 90. Right is positive, left is negative. In a turn, leaning into it means less steering, because the road carries you round. Stored as `bank`, which is positive into the turn |
+| Slope | degrees | How steep the piece is at its steepest, up to 28. Up is positive. It sets Rise |
+| Rolls | times | Corkscrews only: how often the road rolls all the way over, up to 3. Right is positive. Each roll needs at least 400 m |
 | Hill | m | Rises this much and comes back down. Negative makes a dip |
 | Rise | m | Lasting height change. These should add up to 0 over the lap; any leftover is spread along the track |
 | Sideways drift | m | Loops only: how far the exit sits to the right of the entry. Keep it at 75 or more either way, or the road hits itself |
@@ -287,9 +291,76 @@ Picked per track with **Scenery** at the top of the track editor. Tick more than
 
 What stands in each, how many per km, and their sizes are in `KINDS` at the top of `scripts/scenery.gd`. The 60 models are in `assets/scenery` and are built by `art/scenery/make_scenery.py`.
 
+## Racing the other 31
+
+**Arcade**, then **Race**: 3 laps against the other 31 ships, each in its own colors. You start 16th. The boost is locked for everybody until their second lap, the same as in Time Trial.
+
+**The others play by your rules.** Each racer holds the same buttons you do, and its ship has the same speed, energy, boost lock and damage. A ship that is destroyed is out for good. The one bit of help: on Easy and Medium, those far ahead of you let off the throttle a little.
+
+| | Skill | Mistakes | Letting off when far ahead |
+|---|---|---|---|
+| Easy | -0.45 | x1.5 | up to 10% |
+| Medium | -0.2 | x1 | up to 6% |
+| Hard | +0.1 | x0.5 | never |
+
+These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your place on the grid.
+
+**Crashing:** racers get corners wrong and run wide into the wall. How often comes from `steady`: on Medium from about 0.2 mistakes a minute (Chronos) to about 2 (Icarus, Pan), and some are caught in time. That makes about 1.7 wall crashes per racer in a race, and about 4 ships that don't finish. Close to dying they take more care, except the daring.
+
+**Ships hitting each other** are shoved apart and both take damage like from a wall (`hit_damage`):
+
+| Stat | Default | Unit | What it changes |
+|---|---|---|---|
+| `ship_bounce` | 0.6 | share | How much of the speed they hit each other with throws them apart again |
+| `ship_speed_loss` | 0.003 | share per m/s | Forward speed lost when hit from the side |
+
+**The starting grid** is right before the start line. On a track with a jump, a split, a loop or a corkscrew there, it is right after the line instead.
+
+### How each one drives
+
+It is all in `data/drivers.json`: who they are, their tags, and `habits`, which are numbers of their own. Change a tag and the driving follows. A driver starts from the plain numbers, then every driving tag shifts them:
+
+| Number | Plain | What it does |
+|---|---|---|
+| `skill` | 0.6 | How far down the throttle is held, how close to the best line it drives and how late it brakes |
+| `steady` | 0.6 | Fewer mistakes in corners and better landings |
+| `nerve` | 0.5 | Later braking, boosting in tighter places, and less care when close to dying |
+| `luck` | 0.03 | How much its skill changes from race to race |
+| `push` | 0.12 | How often it goes after somebody beside it |
+| `grudge` | 0 | Seconds it wants revenge after being hit |
+| `block` | 0 | How much it moves over in front of whoever is behind |
+| `tail` | 0 | How likely it is to sit behind somebody and wait for a chance |
+| `room` | 2 | Metres it leaves beside others |
+| `boost_from` | 2 | The lap it starts boosting in |
+| `keep` | 0.4 | Share of its energy it won't spend on boosting |
+| `start`, `finish` | 0 | Extra effort in the first and the last lap |
+| `flair` | 0 | How easily it drifts |
+
+| Driving tag | What it shifts |
+|---|---|
+| all-rounder | Nothing: it is the plain driver |
+| fair | `push` -0.12, `room` +1.5 |
+| ruthless | `push` +0.55, `room` -0.8 |
+| vengeful | `grudge` +12, `push` +0.1 |
+| blocker | `block` +0.8 |
+| sneaky | `tail` +0.8, `room` -0.8 |
+| showoff | `flair` +0.6, `keep` -0.1 |
+| reckless | `nerve` +0.4, `steady` -0.3, `keep` -0.1 |
+| daredevil | `nerve` +0.35, `steady` -0.05 |
+| careful | `nerve` -0.3, `steady` +0.2, `room` +2, `keep` +0.2 |
+| patient | `boost_from` +1, `start` -0.06, `finish` +0.12 |
+| fast starter | `start` +0.18, `finish` -0.1 |
+| booster | `keep` -0.28 |
+| precise | `steady` +0.25, `nerve` +0.1 |
+| consistent | `steady` +0.35 |
+| gambler | `luck` +0.12, `steady` -0.15, `keep` -0.15 |
+| nimble | `nerve` +0.15, `steady` +0.05 |
+
+The other habits belong to one or two racers each, such as `hates_passing` (Zeus 01), `daydream` (Eos), `studies` (Athena) or `respect` (Ares). `scripts/pilot.gd` has them all.
+
 ## Garage
 
-Pick **Garage** in the main menu.
+Pick **Arcade**, then **Garage**. What you make here is for Arcade only.
 
 **Picking a ship:** **Ship** goes through the 32 ready-made ships and then the ones you made. The one showing is the one you race.
 
@@ -335,7 +406,7 @@ Everything here is saved in `settings.cfg` in the player's own folder. The list 
 | Sound | Everything, engine, wind, effects, low energy alarm, rain and thunder, mute when in another window |
 | Camera | Starting view, field of view, widening with speed, screen shake, speed lines, screen flashes, flip look |
 | Controls | Vibration, stick dead zone, accelerate by itself, controller icons, and a key and a button for every action |
-| Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times |
+| Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times, how good the racers are |
 
 If a key or button is already used, the two actions swap, so nothing is left without one. **Quality** sets render scale, anti-aliasing, shadows, glow and wet road reflections together, and shows Custom once you change one of them.
 

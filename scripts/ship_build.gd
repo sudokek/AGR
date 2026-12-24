@@ -95,8 +95,13 @@ const SLOTS := {"body": BODIES, "nose": NOSES, "cockpit": COCKPITS, "engine": EN
 ## noses, bodies, cockpits and colors get theirs from here too.
 const START := {"name": "", "body": "slim", "nose": "dart", "cockpit": "bubble", "engine": "ring", "mount": "out_front", "wings": "tall_tails", "main": "", "accent": "", "flame": ""}
 
-## The model last used, so that it doesn't have to load again for the race.
-static var _last_model: PackedScene
+## Every race has most of the ready-made ships in it, so what takes long to work out
+## is kept: their models, their meshes and the pieces they break into. The loader
+## fills these in ahead, from its own thread.
+static var _models := {}
+static var _meshes := {}
+static var _wrecks := {}
+static var _lock := Mutex.new()
 
 
 ## The player's own ships by id, each {name, a part per slot, a color per slot},
@@ -204,30 +209,63 @@ static func choice_of(id: String) -> Dictionary:
 
 ## The ship as one model, its mesh the first child.
 static func model(choice: Dictionary) -> Node3D:
-	var arrays := []
+	var mesh: ArrayMesh
 	var paint: Material
 	if Fleet.has(choice.ship):
 		var ship: Dictionary = Fleet.all()[choice.ship]
-		_last_model = load(ship.file)
-		arrays = _arrays(_last_model)
-		paint = ShipPaint.from_tones(ship.paint, choice) if ship.has("paint") else ShipPaint.from_picture(_material(_last_model), ship, choice)
+		mesh = _keep(_meshes, choice.ship, func() -> ArrayMesh: return _mesh(_arrays(_model_of(choice.ship))))
+		paint = ShipPaint.from_tones(ship.paint, choice) if ship.has("paint") else ShipPaint.from_picture(_material(_model_of(choice.ship)), ship, choice)
 	else:
-		arrays = _joined(_pieces(choice))
+		mesh = _mesh(_joined(_pieces(choice)))
 		paint = ShipPaint.from_tones(ShipPaint.PARTS_PAINT, choice)
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, paint)
 	var body := MeshInstance3D.new()
 	body.mesh = mesh
+	body.set_surface_override_material(0, paint)
 	var root := Node3D.new()
 	root.add_child(body)
 	return root
 
 
-## What it breaks into, in the form ShipWreck takes. See ShipParts.
+static func _mesh(arrays: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+static func _model_of(id: String) -> PackedScene:
+	return _keep(_models, id, func() -> PackedScene: return load(Fleet.all()[id].file))
+
+
+## What was worked out before under this name, or else works it out now.
+static func _keep(kept: Dictionary, id: String, make: Callable) -> Variant:
+	_lock.lock()
+	var found = kept.get(id)
+	_lock.unlock()
+	if found == null:
+		found = make.call()
+		_lock.lock()
+		kept[id] = found
+		_lock.unlock()
+	return found
+
+
+## Does the slow work for a ready-made ship before anybody needs it.
+static func make_ahead(id: String) -> void:
+	model({"ship": id}).free()
+	wreck_parts({"ship": id}, preload("res://data/apollo_01.tres"))
+
+
+## What it breaks into at the size it flies, in the form ShipWreck takes. See
+## ShipParts.
 static func wreck_parts(choice: Dictionary, stats: ShipStats) -> Array[Dictionary]:
 	if Fleet.has(choice.ship):
-		var arrays := _arrays(load(Fleet.all()[choice.ship].file))
+		return _keep(_wrecks, choice.ship, func() -> Array[Dictionary]: return ShipParts.resized(_break_up(choice, stats), Ship.SIZE))
+	return ShipParts.resized(_break_up(choice, stats), Ship.SIZE)
+
+
+static func _break_up(choice: Dictionary, stats: ShipStats) -> Array[Dictionary]:
+	if Fleet.has(choice.ship):
+		var arrays := _arrays(_model_of(choice.ship))
 		var ahead := INF
 		var behind := -INF
 		for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:

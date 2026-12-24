@@ -1,10 +1,17 @@
 extends Node3D
-## Time trial: one ship, endless laps, beat your own best.
+## A time trial, which is endless laps alone to beat your own best, or a race
+## against the other 31.
 
 ## Seconds between the ship being destroyed and the menu.
 const WRECK_PAUSE := 2.6
 ## Below this share of the energy bar the slow alarm starts.
 const ALARM_ENERGY := 0.1
+## Seconds from the grid to GO.
+const COUNTDOWN := 3.5
+## From further away than this, nobody notices a ship blow up.
+const SEEN_FROM := 700.0
+## Seconds until what is left of another ship is cleared away.
+const RACER_WRECK := 8.0
 const TIMES_PATH := "user://best_laps.cfg"
 const EDITOR_SCENE := "res://scenes/track_editor.tscn"
 const MENU_SCENE := "res://scenes/menu.tscn"
@@ -20,6 +27,9 @@ const MENU_SCENE := "res://scenes/menu.tscn"
 
 var pause_menu := PauseMenu.new()
 var weather := Weather.new()
+var results: Results
+## Everybody in the race, or null in a time trial.
+var racers: Racers
 var _wreck: ShipWreck
 var _alarm := _sound("res://assets/audio/alarm.wav", -6.0)
 var _alarm_slow := _sound("res://assets/audio/alarm_slow.wav", -6.0)
@@ -33,8 +43,7 @@ var lap_time := 0.0
 var last_lap := 0.0
 var best_lap := 0.0
 var timing := false
-## The lap the ship is on. 0 before the start line.
-var lap := 0
+var _countdown := 0.0
 var _was_boosting := false
 var _message_left := 0.0
 var _over_left := 0.0
@@ -61,7 +70,8 @@ func _ready() -> void:
 	weather.start(Weather.plan_of(layout), $WorldEnvironment, $Sun, camera, ship, track.outside)
 	camera.ship = ship
 	ship.lap_line_crossed.connect(_on_lap_line_crossed)
-	ship.hit_wall.connect(_on_hit_wall)
+	ship.hit_wall.connect(_on_hit)
+	ship.hit_ship.connect(_on_hit)
 	ship.died.connect(_on_died)
 	ship.took_off.connect(Prompts.rumble.bind(0.2, 0.1, 0.15))
 	ship.landed.connect(_on_landed)
@@ -83,23 +93,45 @@ func _ready() -> void:
 	pause_menu.restart_pressed.connect(restart)
 	pause_menu.leave_pressed.connect(leave)
 	best_lap = _load_best()
+	if Racers.wanted and not TrackLayout.from_editor:
+		_add_racers(layout)
 	engine_sound.play()
 	wind_sound.play()
 	restart()
 
 
+func _add_racers(layout: TrackLayout) -> void:
+	racers = Racers.new()
+	racers.name = "Racers"
+	racers.weather = layout.weather
+	add_child(racers)
+	racers.set_up(ship, layout, track.ground_at)
+	racers.over.connect(_on_racer_over)
+	for other in racers.everybody():
+		if other != ship:
+			other.died.connect(_on_racer_died.bind(other))
+	results = Results.new()
+	results.racers = racers
+	add_child(results)
+	results.restart_pressed.connect(restart)
+	results.leave_pressed.connect(leave)
+
+
 func restart() -> void:
 	_over_left = 0.0
-	if _wreck:
-		_wreck.queue_free()
-		_wreck = null
+	get_tree().call_group("wrecks", "queue_free")
+	_wreck = null
 	pause_menu.close()
 	timing = false
-	lap = 0
 	lap_time = 0.0
 	weather.restart()
-	var place := ship.layout.lap().grid_place(1)
-	ship.reset(place.x, place.y)
+	if racers:
+		results.close()
+		racers.line_up()
+		_countdown = COUNTDOWN
+	else:
+		var lap := ship.layout.lap()
+		ship.reset(lap.length - TrackLayout.GRID_FIRST, lap.grid_place(1).y)
 	camera.snap()
 	ship.reset_physics_interpolation()
 	camera.reset_physics_interpolation.call_deferred()
@@ -127,25 +159,36 @@ func leave() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause") and ship.alive:
+	if event.is_action_pressed("pause") and ship.alive and not ship.finished:
 		pause_menu.open("PAUSED", true)
 	elif TrackLayout.from_editor and event is InputEventKey and event.pressed and event.keycode == KEY_F5:
 		leave()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and Settings.of("pause_away") and is_node_ready() and ship.alive and not pause_menu.visible:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and Settings.of("pause_away") and is_node_ready() and ship.alive and not ship.finished and not pause_menu.visible:
 		pause_menu.open("PAUSED", true)
 
 
 func _physics_process(delta: float) -> void:
 	if timing and ship.alive:
 		lap_time += delta
+	if _countdown > 0.0:
+		var was := ceili(_countdown)
+		_countdown -= delta
+		if _countdown <= 0.0:
+			racers.go()
+			say("GO!", 1.0)
+		elif ceili(_countdown) < was:
+			say(str(ceili(_countdown)))
 
 
 func _process(delta: float) -> void:
 	hud.show_ship(ship)
-	hud.show_times(lap_time, last_lap, best_lap)
+	if racers:
+		hud.show_race(racers)
+	else:
+		hud.show_times(lap_time, last_lap, best_lap)
 	if _message_left > 0.0:
 		_message_left -= delta
 		if _message_left <= 0.0:
@@ -198,10 +241,16 @@ func _end_boost_sound() -> void:
 
 
 func _on_lap_line_crossed() -> void:
+	weather.reach_lap(ship.lap)
+	if racers:
+		if ship.lap == Racers.LAPS:
+			say("FINAL LAP", 2.0)
+		elif ship.lap == 2:
+			say("BOOST READY", 2.0)
+		return
 	if timing:
 		last_lap = lap_time
-		var news := "" if ship.boost_ready else "\nBOOST READY"
-		ship.boost_ready = true
+		var news := "\nBOOST READY" if ship.lap == 2 else ""
 		if best_lap <= 0.0 or lap_time < best_lap:
 			best_lap = lap_time
 			_save_best()
@@ -210,11 +259,9 @@ func _on_lap_line_crossed() -> void:
 			say(Hud.format_time(last_lap) + news, 2.0)
 	timing = true
 	lap_time = 0.0
-	lap += 1
-	weather.reach_lap(lap)
 
 
-func _on_hit_wall(strength: float) -> void:
+func _on_hit(strength: float) -> void:
 	hit_sound.volume_db = linear_to_db(clampf(strength / 50.0, 0.15, 1.0))
 	hit_sound.play()
 	hud.flash(clampf(strength / 30.0, 0.35, 1.0))
@@ -246,23 +293,46 @@ func _on_started_falling(clear: bool) -> void:
 func _on_died(speed: Vector3) -> void:
 	if ship.fell and not _warned:
 		hud.flash(1.0)
-	_wreck = ShipWreck.new()
-	_wreck.blast.connect(_on_blast)
-	track.make_solid(ship.position, speed)
-	add_child(_wreck)
-	_wreck.explode(ship.body(), ship.parts, ship.layout, ship.s, speed)
+	_wreck = _blow_up(ship, speed, _on_blast)
 	_over_left = WRECK_PAUSE
 
 
-## Smaller bangs are quieter, higher and shake less.
-func _on_blast(size: float) -> void:
-	camera.add_shake(size)
-	Prompts.rumble(size, size, 0.35)
+func _blow_up(who: Ship, speed: Vector3, on_blast: Callable) -> ShipWreck:
+	var wreck := ShipWreck.new()
+	wreck.add_to_group("wrecks")
+	wreck.blast.connect(on_blast)
+	track.make_solid(who.position, speed)
+	add_child(wreck)
+	wreck.explode(who.body(), who.parts, who.layout, who.s, speed, "", who == ship)
+	return wreck
+
+
+## Smaller bangs are quieter, higher and shake less, and so are those further away.
+func _on_blast(size: float, closeness := 1.0) -> void:
+	camera.add_shake(size * closeness * closeness)
+	if closeness > 0.5:
+		Prompts.rumble(size * closeness, size * closeness, 0.35)
 	_explosion.pitch_scale = clampf(1.5 - size * 0.5, 0.8, 1.4)
-	_explosion.volume_db = linear_to_db(clampf(size, 0.35, 1.0))
+	_explosion.volume_db = linear_to_db(clampf(size, 0.35, 1.0) * closeness)
 	_explosion.play()
-	if size > 0.6:
+	if size > 0.6 and closeness > 0.8:
 		_explosion_low.play()
+
+
+func _on_racer_died(speed: Vector3, who: Ship) -> void:
+	var closeness := 1.0 - who.position.distance_to(camera.position) / SEEN_FROM
+	if closeness > 0.0:
+		var wreck := _blow_up(who, speed, _on_blast.bind(closeness))
+		get_tree().create_timer(RACER_WRECK, false).timeout.connect(func() -> void:
+			if is_instance_valid(wreck):
+				wreck.queue_free())
+
+
+func _on_racer_over(who: Ship) -> void:
+	if who == ship and ship.finished:
+		say("")
+		racers.take_over()
+		results.open()
 
 
 ## Drafts and exported tracks keep separate best times, and changing a track's

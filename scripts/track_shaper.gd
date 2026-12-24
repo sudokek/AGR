@@ -91,12 +91,13 @@ func _bend(index: int, to: Vector2) -> bool:
 		length *= ahead.length() / maxf(_span(seg, length, turn).length(), 1.0)
 		length = clampf(length, maxf(_shortest(seg), absf(turn) * TIGHTEST), MAX_LENGTH)
 	if turn == 0.0:
-		seg.erase("bank")
+		if seg.has("turn"):
+			seg.erase("bank")
 		seg.erase("turn")
 		seg["type"] = "hill" if seg.has("hill") else "straight"
 	else:
 		if not seg.has("turn"):
-			seg["bank"] = lean_for(turn, length)
+			seg["bank"] = seg.bank * signf(turn) if seg.has("bank") else lean_for(turn, length)
 		seg["turn"] = snappedf(rad_to_deg(turn), 0.0001)
 		seg["type"] = "turn"
 	seg["length"] = snappedf(length, 0.001)
@@ -156,7 +157,7 @@ func remove(index: int) -> bool:
 	var across := _span(seg, seg.length, deg_to_rad(seg.get("turn", 0.0))).y
 	if seg.get("turn", 0.0) == 0.0:
 		seg["length"] = across
-	for key in ["hill", "rise", "drift", "size", "launch", "land", "paths"]:
+	for key in ["hill", "rise", "bank", "drift", "rolls", "size", "launch", "land", "paths"]:
 		seg.erase(key)
 	seg["type"] = "straight"
 	if not reshape(index, 1.0, 0.0):
@@ -177,6 +178,11 @@ static func _span(seg: Dictionary, length: float, turn: float) -> Vector2:
 	if turn == 0.0 and not TrackLayout.keeps_shape(seg) and seg.get("hill", 0.0) == 0.0 and seg.get("rise", 0.0) == 0.0:
 		return Vector2(0.0, length)
 	var at := Vector2.ZERO
+	if seg.get("type", "") == "corkscrew":
+		for i in SPAN_STEPS:
+			var along := TrackLayout._winding(seg, (i + 0.5) / SPAN_STEPS, length)
+			at += Vector2(along.x, along.z)
+		return at * length / SPAN_STEPS
 	for i in SPAN_STEPS:
 		var t := (i + 0.5) / SPAN_STEPS
 		var ease := TrackLayout._ease(t)
@@ -292,7 +298,9 @@ static func add_path(from: Dictionary) -> Dictionary:
 
 static func _mirrored(seg: Dictionary) -> Dictionary:
 	seg = seg.duplicate()
-	for key in ["turn", "drift"]:
+	if seg.get("turn", 0.0) == 0.0 and seg.has("bank"):
+		seg["bank"] = -seg.bank
+	for key in ["turn", "drift", "rolls"]:
 		if seg.has(key):
 			seg[key] = -seg[key]
 	if seg.has("recharge"):

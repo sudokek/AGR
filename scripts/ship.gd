@@ -1,11 +1,12 @@
 class_name Ship
 extends Node3D
-## The player's ship. It lives in track space: how far along (s), how far right
+## A ship, flown by the player or by one of the racers. It lives in track space: how far along (s), how far right
 ## of the centre line (x) and how high above the road (h). The track bends
 ## underneath it, so it holds the road through loops at any speed and can never
 ## pass through a wall.
 
 signal hit_wall(strength: float)
+signal hit_ship(strength: float)
 signal lap_line_crossed
 signal died(speed: Vector3)
 signal took_off
@@ -18,6 +19,40 @@ signal started_falling(clear: bool)
 ## It is now going by another path of a split. Says how far its place across the
 ## road and its heading changed with that; its place in the world did not.
 signal changed_road(aside: float, turned: float)
+
+## What the one at the controls is holding, 0 to 1 or -1 to 1.
+class Controls:
+	var throttle := 0.0
+	var brake := 0.0
+	var left := 0.0
+	var right := 0.0
+	var steer := 0.0
+	var tilt := 0.0
+	var boost := false
+	var drift := false
+
+	func let_go() -> void:
+		throttle = 0.0
+		brake = 0.0
+		left = 0.0
+		right = 0.0
+		steer = 0.0
+		tilt = 0.0
+		boost = false
+		drift = false
+
+	func read_player() -> void:
+		brake = Input.get_action_strength("brake")
+		throttle = Input.get_action_strength("accelerate")
+		if Settings.of("auto_throttle") and brake == 0.0:
+			throttle = 1.0
+		left = Input.get_action_strength("airbrake_left")
+		right = Input.get_action_strength("airbrake_right")
+		steer = Input.get_axis("steer_left", "steer_right")
+		boost = Input.is_action_pressed("boost")
+		drift = Input.is_action_pressed("drift")
+		tilt = Input.get_axis("nose_down", "nose_up")
+
 
 ## Every driving number lives here. See docs/STATS.md.
 @export var stats: ShipStats = preload("res://data/apollo_01.tres")
@@ -56,6 +91,21 @@ const WALL_TOP := 3.0
 ## Seconds a fall can last, if there is no ground to hit before then.
 const LONGEST_FALL := 3.0
 
+## Who flies it instead of the player.
+var pilot: Pilot
+## Which of the 32 this is, and what it looks like. Without a look it is the ship
+## the player picked.
+var racer := ""
+var look := {}
+var controls := Controls.new()
+## Kept on its spot until the race starts.
+var held := false
+## The lap it is on. 0 before the start line.
+var lap := 0
+## Where it is in the race, 1 being the lead. 0 when there is no race.
+var place := 0
+## Done with the race, so nothing can happen to it any more.
+var finished := false
 var layout: TrackLayout
 var s := 0.0
 var x := 0.0
@@ -157,7 +207,7 @@ var _flame_size := 0.0
 
 
 func _ready() -> void:
-	var choice := ShipBuild.load_choice()
+	var choice := look if look else ShipBuild.load_choice()
 	_model = ShipBuild.model(choice)
 	_model.scale = Vector3.ONE * SIZE
 	_hull_box.size = Vector3(HALF_WIDTH * 2.0 - 0.6, 1.0, LENGTH - 1.0)
@@ -173,9 +223,10 @@ func _ready() -> void:
 	_fire = ShipWreck._particles(Color(1.0, 0.5, 0.12, 0.9), 90, 0.4, 0.6, 3.0, 10.0, false)
 	_fire.emitting = false
 	add_child(_fire)
-	for part: VisualInstance3D in find_children("*", "VisualInstance3D", true, false):
-		part.layers = LAYER
-	parts = ShipParts.resized(ShipBuild.wreck_parts(choice, stats), SIZE)
+	if pilot == null:
+		for part: VisualInstance3D in find_children("*", "VisualInstance3D", true, false):
+			part.layers = LAYER
+	parts = ShipBuild.wreck_parts(choice, stats)
 
 
 func reset(start_s: float, start_x := 0.0) -> void:
@@ -190,6 +241,10 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	boosting = false
 	_boosted = 0.0
 	boost_ready = false
+	lap = 0
+	place = 0
+	finished = false
+	controls.let_go()
 	alive = true
 	critical = false
 	_smoke.emitting = false
@@ -227,6 +282,16 @@ func speed() -> float:
 	return velocity.length()
 
 
+## Metres since the start line, all laps together. Below 0 on the grid.
+func raced() -> float:
+	return (lap - 1 - _owed) * layout.lap().length + lap_s()
+
+
+## How far round the lap it is, by whichever path.
+func lap_s() -> float:
+	return lerpf(layout.from_s, layout.to_s, s / layout.length) if layout.parent else s
+
+
 func _physics_process(delta: float) -> void:
 	if layout == null:
 		return
@@ -239,29 +304,22 @@ func _physics_process(delta: float) -> void:
 			_follow_wreck(delta)
 		return
 	_grace_left = maxf(_grace_left - delta, 0.0)
-	var throttle := 0.0
-	var brake := 0.0
-	var left := 0.0
-	var right := 0.0
-	var steer := 0.0
-	var wants_boost := false
-	var wants_drift := false
-	var tilt := 0.0
-	if controls_enabled:
-		brake = Input.get_action_strength("brake")
-		throttle = Input.get_action_strength("accelerate")
-		if Settings.of("auto_throttle") and brake == 0.0:
-			throttle = 1.0
-		left = Input.get_action_strength("airbrake_left")
-		right = Input.get_action_strength("airbrake_right")
-		steer = Input.get_axis("steer_left", "steer_right")
-		wants_boost = Input.is_action_pressed("boost")
-		wants_drift = Input.is_action_pressed("drift")
-		tilt = Input.get_axis("nose_down", "nose_up")
-	steer = _swing(clampf(steer, -1.0, 1.0), delta)
+	if held or not controls_enabled and pilot == null:
+		controls.let_go()
+		controls.brake = float(held)
+	elif pilot:
+		pilot.fly(delta)
+	else:
+		controls.read_player()
+	var throttle := controls.throttle
+	var brake := controls.brake
+	var left := controls.left
+	var right := controls.right
+	var tilt := controls.tilt
+	var steer := _swing(clampf(controls.steer, -1.0, 1.0), delta)
 	turn_input = steer
-	boosting = wants_boost and boost_ready and energy > 1.0
-	_drift = lerpf(_drift, float(wants_drift), 1.0 - exp(-stats.drift_response * delta))
+	boosting = controls.boost and boost_ready and energy > 1.0
+	_drift = lerpf(_drift, float(controls.drift), 1.0 - exp(-stats.drift_response * delta))
 	if airborne:
 		# Nothing to brake against.
 		brake = 0.0
@@ -375,7 +433,7 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 	push -= _trim * stats.trim_push * pace * pace
 	# Forward is -Z, so this is how steeply the road climbs.
 	push -= stats.gravity * -road.z.y * cos(heading)
-	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.y)) * throttle
+	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.y)) * smoothstep(0.0, 0.002, layout.pitch_curve(s)) * throttle
 	own.x += push * delta
 	if boosting:
 		own.x += kick * delta
@@ -404,6 +462,9 @@ func _move(delta: float) -> void:
 	var was := absf(x)
 	x += (velocity.y + _aside()) * delta
 	if _advance(step):
+		lap += 1
+		# Boost is for whoever has a lap behind them.
+		boost_ready = lap > 1
 		lap_line_crossed.emit()
 	var seam := layout.seam_at(s, x)
 	var over_gap := layout.gap_at(s) != Vector2.ZERO
@@ -658,11 +719,37 @@ func _hit_scenery() -> bool:
 	return true
 
 
-## Damage from a wall, or later another ship, by how hard the hit was in m/s.
+## Another ship ran into this one's side, or this one into theirs. `side` is where
+## the other one is, 1 for the right, and `after` its new speed across the road.
+func bump_side(side: float, impact: float, overlap: float, after: float) -> void:
+	x -= side * overlap
+	if _aside() * side > 0.0:
+		# Like at a wall, that side is off until the button is let go.
+		_blocked_side = signf(_strafe)
+		_strafe = 0.0
+		_strafe_build = 0.0
+	velocity.y = after - _aside()
+	velocity.x *= 1.0 - minf(impact * stats.ship_speed_loss, stats.most_wall_loss)
+	_bump(impact)
+
+
+## Nose to tail: from here on it goes at this speed.
+func bump_along(speed_after: float, impact: float) -> void:
+	velocity.x = speed_after
+	_bump(impact)
+
+
+func _bump(impact: float) -> void:
+	if impact > 2.0:
+		hit_ship.emit(impact)
+		take_hit(impact)
+
+
+## Damage from a wall or another ship, by how hard the hit was in m/s.
 ## It always takes several: one hit can only do so much, a hit that empties the
 ## bar leaves the ship critical, and only another one after that kills it.
 func take_hit(strength: float) -> void:
-	if _grace_left > 0.0:
+	if _grace_left > 0.0 or finished:
 		return
 	_grace_left = stats.hit_grace
 	if critical:

@@ -13,6 +13,8 @@ var _energy := ProgressBar.new()
 var _energy_fill := StyleBoxFlat.new()
 var _energy_back := StyleBoxFlat.new()
 var _times := _label(24, HORIZONTAL_ALIGNMENT_LEFT)
+var _place := _label(64, HORIZONTAL_ALIGNMENT_LEFT)
+var _around := _label(20, HORIZONTAL_ALIGNMENT_LEFT)
 var _message := _label(44, HORIZONTAL_ALIGNMENT_CENTER)
 var _hints := ButtonHints.new()
 var _lines := ColorRect.new()
@@ -25,18 +27,20 @@ func _ready() -> void:
 	_add_overlay(_lines, preload("res://shaders/speed_lines.gdshader"))
 	_add_overlay(_edges, preload("res://shaders/danger_edges.gdshader"))
 
-	_place(_times, Control.PRESET_TOP_LEFT, Rect2(28, 20, 500, 120))
-	_place(_message, Control.PRESET_CENTER, Rect2(-500, -170, 1000, 80))
-	_place(_speed, Control.PRESET_BOTTOM_RIGHT, Rect2(-460, -176, 430, 80))
-	_place(_energy, Control.PRESET_BOTTOM_RIGHT, Rect2(-470, -58, 440, 32))
+	_put(_times, Control.PRESET_TOP_LEFT, Rect2(28, 20, 500, 120))
+	_put(_place, Control.PRESET_TOP_LEFT, Rect2(28, 8, 500, 90))
+	_put(_around, Control.PRESET_TOP_LEFT, Rect2(28, 172, 400, 160))
+	_put(_message, Control.PRESET_CENTER, Rect2(-500, -170, 1000, 80))
+	_put(_speed, Control.PRESET_BOTTOM_RIGHT, Rect2(-460, -176, 430, 80))
+	_put(_energy, Control.PRESET_BOTTOM_RIGHT, Rect2(-470, -58, 440, 32))
 	_hints.visible = Settings.of("hints")
 	_hints.hints = [["accelerate", "Accelerate"], ["brake", "Brake"], ["steer", "Steer"], ["drift", "Drift"],
 			["airbrakes", "Strafe, hold both to brake"], ["boost", "Boost (from lap 2, uses energy)"],
 			["nose", "Tilt nose"], ["look", "Look"], ["view", "Change view"], ["pause", "Pause"]]
 	# Up from the bottom edge for as many lines as it takes, clear of the energy bar.
-	_place(_hints, Control.PRESET_BOTTOM_WIDE, Rect2(28, -20, -528, 0))
+	_put(_hints, Control.PRESET_BOTTOM_WIDE, Rect2(28, -20, -528, 0))
 	_hints.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_place(_energy_label, Control.PRESET_BOTTOM_RIGHT, Rect2(-470, -92, 440, 30))
+	_put(_energy_label, Control.PRESET_BOTTOM_RIGHT, Rect2(-470, -92, 440, 30))
 	_energy.show_percentage = false
 	_energy.add_theme_stylebox_override("background", _energy_back)
 	_energy.add_theme_stylebox_override("fill", _energy_fill)
@@ -65,7 +69,7 @@ static func _label(font_size: int, align: HorizontalAlignment) -> Label:
 	return label
 
 
-func _place(control: Control, preset: Control.LayoutPreset, rect: Rect2) -> void:
+func _put(control: Control, preset: Control.LayoutPreset, rect: Rect2) -> void:
 	add_child(control)
 	control.set_anchors_preset(preset)
 	control.offset_left = rect.position.x
@@ -108,6 +112,29 @@ func _show_danger(ship: Ship) -> void:
 
 func show_times(lap: float, last: float, best: float) -> void:
 	_times.text = "LAP   %s\nLAST  %s\nBEST  %s" % [format_time(lap), format_time(last), format_time(best)]
+
+
+## Where the player is in the race, and who is right around them.
+func show_race(racers: Racers) -> void:
+	var ship := racers.player
+	_place.text = "%d / %d" % [ship.place, racers.order.size()]
+	_times.offset_top = 96.0
+	_times.text = "LAP   %d / %d\nTIME  %s" % [clampi(ship.lap, 1, Racers.LAPS), Racers.LAPS, format_time(racers.clock)]
+	var lines: PackedStringArray = []
+	var from := clampi(ship.place - 3, 0, maxi(racers.order.size() - 5, 0))
+	for i in range(from, mini(from + 5, racers.order.size())):
+		var other := racers.order[i]
+		lines.append("%s %d  %s%s" % [">" if other == ship else "  ", i + 1, racers.name_of(other), "  OUT" if racers.outs.has(other) else ""])
+	_around.text = "\n".join(lines)
+	_place.visible = not ship.finished
+	_times.visible = not ship.finished
+	_around.visible = not ship.finished
+
+
+## 1st, 2nd, 3rd, 4th...
+static func nth(number: int) -> String:
+	var ending: String = "th" if number % 100 in [11, 12, 13] else {1: "st", 2: "nd", 3: "rd"}.get(number % 10, "th")
+	return str(number) + ending
 
 
 func show_message(text: String, small := false) -> void:

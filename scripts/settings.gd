@@ -58,6 +58,7 @@ const PAGES := {
 		["icons", "Controller icons", "auto", [["auto", "Automatic"], ["ps5", "PS5"], ["ps4", "PS4"], ["xbox", "Xbox"]]],
 	],
 	"Game": [
+		["difficulty", "How good the racers are", "medium", [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]]],
 		["units", "Speed shown in", "km/h", [["km/h", "km/h"], ["mph", "mph"]]],
 		["hints", "Show controls on the race screen", false, ON_OFF],
 		["pause_away", "Pause when in another window", true, ON_OFF],
