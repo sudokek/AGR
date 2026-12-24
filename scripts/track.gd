@@ -7,7 +7,7 @@ const TUNNEL_PIECE := preload("res://assets/track/tunnel_trackpiece.glb")
 const ARCH := preload("res://assets/track/starting_line.glb")
 const SURFACE_SHADER := preload("res://shaders/track_surface.gdshader")
 
-const ROAD_HALF_WIDTH := 24.0
+const ROAD_HALF_WIDTH := 30.0
 ## Half the width of the road in the modelled track pieces.
 const MODELLED := 15.28
 const WIDEN := ROAD_HALF_WIDTH / MODELLED
@@ -18,6 +18,9 @@ const CLEARANCE := (ROAD_HALF_WIDTH + 7.5) * 2.0
 const PIECE_LENGTH := 11.846
 const WALL_SCALE := 0.55
 const PIECES_PER_CHUNK := 16
+## How wide a strip of flat road can be, and how close to a split's start it is cut.
+const STRIP := 8.0
+const CUT := 0.002
 const POST_SPACING := 20.0
 const GANTRY_SPACING := 220.0
 
@@ -28,6 +31,8 @@ var layout: TrackLayout
 var outside: Array[ShaderMaterial] = []
 ## Where the road is missing under jumps, rounded to whole track pieces.
 var _gaps: Array[Vector2] = []
+## Where splits start and end on the lap.
+var _split_ends := PackedFloat32Array()
 var _scenery: Scenery
 
 
@@ -54,10 +59,13 @@ func build(new_layout: TrackLayout, with_scenery := true) -> void:
 
 func _build_road() -> void:
 	_find_gaps()
+	_split_ends.clear()
+	for paths: Array in layout.splits.values():
+		_split_ends.append_array([paths[0].from_s, paths[0].to_s])
 	_build_pieces()
 	var shell := _shell_material()
 	_build_ribbon(PackedVector2Array([Vector2(_across(-19.83), 4.3), Vector2(_across(-21.0), -1.5), Vector2(_across(21.0), -1.5), Vector2(_across(19.83), 4.3)]), shell,
-			func(s: float, part: int) -> bool: return _wall(s, part - 1) == Wall.FULL if part != 1 else not _is_slab(s))
+			func(s: float, part: int) -> bool: return _wall(s, part - 1) == Wall.FULL and layout.seam_at(s, part - 1) > TrackLayout.NEAR if part != 1 else not _is_slab(s))
 	_build_ribbon(PackedVector2Array([Vector2(-ROAD_HALF_WIDTH, 0.0), Vector2(-ROAD_HALF_WIDTH + 2.0, -2.0), Vector2(ROAD_HALF_WIDTH - 2.0, -2.0), Vector2(ROAD_HALF_WIDTH, 0.0)]), shell,
 			func(s: float, _part: int) -> bool: return _is_slab(s))
 	_build_surface()
@@ -92,11 +100,14 @@ func _missing(s: float) -> bool:
 
 
 ## What stands on one side of a spot, -1 for left and 1 for right. Decided for a
-## whole track piece at a time.
+## whole track piece at a time. The piece a split starts or ends on has its walls.
 func _wall(s: float, side: int) -> Wall:
 	var piece := layout.length / _piece_count()
 	s = (clampf(floorf(s / piece), 0.0, _piece_count() - 1.0) + 0.5) * piece
 	var seam := layout.seam_at(s, side)
+	for edge in _split_ends:
+		if absf(edge - s) < piece / 2.0:
+			seam = TrackLayout.FAR
 	if layout.open_at(s) or seam < ROAD_HALF_WIDTH:
 		return Wall.NONE
 	return Wall.THIN if seam <= TrackLayout.NEAR else Wall.FULL
@@ -249,8 +260,14 @@ func _read_piece(scene: PackedScene) -> Dictionary:
 			moved[i] = uvs.size()
 			uvs.append(arrays[Mesh.ARRAY_TEX_UV][i])
 	var indices := PackedInt32Array()
-	for i in arrays[Mesh.ARRAY_INDEX]:
-		indices.append(moved[i])
+	var from: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for i in range(0, from.size(), 3):
+		var three := [arrays[Mesh.ARRAY_VERTEX][from[i]], arrays[Mesh.ARRAY_VERTEX][from[i + 1]], arrays[Mesh.ARRAY_VERTEX][from[i + 2]]]
+		# Not the floor: _build_surface() lies there, and it would poke through in twists.
+		if three.all(func(v: Vector3) -> bool: return absf(v.y) < 0.1 and absf(v.x) < MODELLED + 0.1):
+			continue
+		for corner in 3:
+			indices.append(moved[from[i + corner]])
 	var material: Material = mesh.surface_get_material(0).duplicate()
 	root.free()
 	return {"rings": rings.values(), "uvs": uvs, "indices": indices, "material": material}
@@ -274,37 +291,72 @@ static func _half(piece: Dictionary, side: int) -> Dictionary:
 
 ## Runs a flat-sided profile (x, height) round the track, or just where `wanted`
 ## says so of a spot and a part of the profile. Where the next path of a split
-## takes over, it is cut off at the line between them.
+## takes over, it is cut off at the line between them. Wide parts are cut into
+## strips, to follow the road where it twists.
 func _build_ribbon(profile: PackedVector2Array, material: Material, wanted := Callable()) -> void:
+	var strips := PackedVector2Array()
+	var part_of := PackedInt32Array()
+	var across := PackedVector3Array()
+	for p in profile.size() - 1:
+		var count := maxi(ceili(absf(profile[p + 1].x - profile[p].x) / STRIP), 1)
+		for n in count:
+			strips.append(profile[p].lerp(profile[p + 1], float(n) / count))
+			strips.append(profile[p].lerp(profile[p + 1], (n + 1.0) / count))
+			part_of.append(p)
+			var normal := Vector3(profile[p].y - profile[p + 1].y, profile[p + 1].x - profile[p].x, 0.0).normalized()
+			across.append_array([normal, normal])
 	var steps := _piece_count() * 2
+	var stops := PackedFloat32Array()
+	for i in steps + 1:
+		stops.append(layout.length * i / steps)
+	# The road is cut off at once where a split starts, so there is a stop either side.
+	for edge in _split_ends:
+		for stop: float in [edge - CUT, edge + CUT]:
+			if stop > 0.0 and stop < layout.length:
+				stops.append(stop)
+	stops.sort()
 	var closed := layout.errors.is_empty()
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var ring := (profile.size() - 1) * 2
-	for i in steps + 1:
-		var s := layout.length * i / steps
+	var parts := profile.size() - 1
+	var none: Array[bool] = []
+	none.resize(parts)
+	var before := none
+	for i in stops.size():
+		var s := stops[i]
+		var last := i + 1 == stops.size()
+		var middle := s if last else (s + stops[i + 1]) / 2.0
+		# The parts drawn from here to the next stop.
+		var after := none
+		if not last and stops[i + 1] - s > CUT * 3.0 and not _missing(middle):
+			after = none.duplicate()
+			for p in parts:
+				after[p] = not wanted.is_valid() or wanted.call(middle, p)
+		if not before.has(true) and not after.has(true):
+			before = after
+			continue
 		var frame := layout.frame_at(s if closed else minf(s, layout.length - 0.01))
-		var middle := layout.length * (i + 0.5) / steps
 		var side := layout.recharge_side(middle)
 		var info := Color(float(side < 0), float(side > 0), clampf(0.5 + layout.turn_curve(s) * 60.0, 0.0, 1.0),
 				0.0 if layout.piece_at(middle).get("tunnel", false) else 1.0)
 		var most := layout.seam_at(s, 1.0)
 		var least := -layout.seam_at(s, -1.0)
-		for p in profile.size() - 1:
-			var a := Vector2(clampf(profile[p].x, least, most), profile[p].y)
-			var b := Vector2(clampf(profile[p + 1].x, least, most), profile[p + 1].y)
-			var normal := frame.basis * Vector3(a.y - b.y, b.x - a.x, 0.0).normalized()
-			for corner in [a, b]:
-				verts.append(frame * Vector3(corner.x, corner.y, 0.0))
-				normals.append(normal)
-				uvs.append(Vector2(corner.x, s))
-				colors.append(info)
-			if i < steps and not _missing(middle) and (not wanted.is_valid() or wanted.call(middle, p)):
-				var v := i * ring + p * 2
-				indices.append_array([v, v + ring, v + 1, v + 1, v + ring, v + ring + 1])
+		var first := verts.size()
+		for p in strips.size():
+			var x := clampf(strips[p].x, least, most)
+			verts.append(frame * Vector3(x, strips[p].y, 0.0))
+			normals.append(frame.basis * across[p])
+			uvs.append(Vector2(x, s))
+			colors.append(info)
+		for p in part_of.size():
+			if before[part_of[p]]:
+				var v := first + p * 2
+				var was := v - strips.size()
+				indices.append_array([was, v, was + 1, was + 1, v, v + 1])
+		before = after
 	_add_mesh(verts, normals, uvs, colors, indices, material)
 
 

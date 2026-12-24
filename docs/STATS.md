@@ -94,7 +94,7 @@ Turning, strafing, climbing and hitting walls pull it back down. A drop, a boost
 
 **Airbrakes:** the left one strafes left, the right one strafes right. They never turn the ship. Holding both cancels the strafe, and after 1 second it brakes hard, harder than the normal brake above about 67 m/s and softer below that. If you strafe into a wall, that side stops until you let go.
 
-**Size:** ships are about 6.5 m long and 3.7 m wide, a bit bigger than an F1 car. The models are built larger and shrunk by `SIZE` (0.6) at the top of `scripts/ship.gd`. The road is 48 m wide (`ROAD_HALF_WIDTH` in `scripts/track.gd`).
+**Size:** ships are about 6.5 m long and 3.7 m wide, a bit bigger than an F1 car. The models are built larger and shrunk by `SIZE` (0.6) at the top of `scripts/ship.gd`. The road is 60 m wide (`ROAD_HALF_WIDTH` in `scripts/track.gd`).
 
 **Nose:** on the road, left stick forward (F on a keyboard) dips the nose: a little faster, but wider turns. Back (R) lifts it: tighter turns, but a little slower. The tilt carries into a jump.
 
@@ -185,7 +185,7 @@ Set in the track editor and stored in `tracks/`. A track is a list of these, dri
 
 **Making a track**
 
-Open **Track editor** and pick how to start:
+Open **Track Editor** on the main menu and pick how to start:
 
 - **Draw it:** hold the left mouse button, draw one loop, let go. It becomes a track.
 - **Build it:** lay the road piece by piece from the start line. Click pieces to add them, or pull the yellow arrow at the end. The blue road shows how the game would finish the lap: **Finish the lap** builds it, **Another way** shows a different ending.
@@ -219,7 +219,7 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | Bank | degrees | Lean into the turn, 0 to 90. The steeper it is, the less you have to steer, because the road carries you round |
 | Hill | m | Rises this much and comes back down. Negative makes a dip |
 | Rise | m | Lasting height change. These should add up to 0 over the lap; any leftover is spread along the track |
-| Sideways drift | m | Loops only: how far the exit sits to the right of the entry. Keep it at 63 or more either way, or the road hits itself |
+| Sideways drift | m | Loops only: how far the exit sits to the right of the entry. Keep it at 75 or more either way, or the road hits itself |
 | Launch angle | degrees | Jumps only: how steep the ramp is, 3 to 45 |
 | Landing angle | degrees | Jumps only: how steep the landing is, 3 to 45. It doesn't have to match the launch |
 | Tunnel | on/off | Adds a roof |
@@ -228,7 +228,7 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 
 **How tight is a turn?** Length ÷ turn is the guide. About 4 m per degree is comfortable at 1188 km/h; around 2.5 is past what steering alone can hold, so expect to drift or slow down.
 
-The road is 48 m wide, and the ship is stopped when a wingtip is 25 cm into a wall. Two stretches of road need 63 m between their middles.
+The road is 60 m wide, room for five ships side by side, and the ship is stopped when a wingtip is 25 cm into a wall. Two stretches of road need 75 m between their middles.
 
 Everything beside the track is scaled by `BIGGER` (1.4) at the top of `scripts/scenery.gd`: buildings, rocks, trees, hills, how far away they stand and the drop below the road.
 
@@ -338,4 +338,4 @@ If a key or button is already used, the two actions swap, so nothing is left wit
 
 ## Builds
 
-Double-click `Export AGR.bat` to make a build for a friend. It goes in `Builds` under the next free number (0.3, 0.4 and so on) and never overwrites an older one. You get a folder to play from and a .zip of it to send. The .zip has to be extracted first, and `AGR.exe` has to stay in its folder with the rest of the files. The track editor isn't in these builds.
+Double-click `Export AGR.bat` to make a build for a friend. It goes in `Builds` under the next free number (0.3, 0.4 and so on) and never overwrites an older one. You get a folder to play from and a .zip of it to send. The .zip has to be extracted first, and `AGR.exe` has to stay in its folder with the rest of the files. The track editor is in there too: it saves drafts in the player's own folder, and **Put in game** adds a track to Arcade as a file in `tracks/game`.

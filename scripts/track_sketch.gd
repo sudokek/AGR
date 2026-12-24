@@ -242,7 +242,7 @@ static func surprise(rng: RandomNumberGenerator) -> Dictionary:
 		if made.is_empty() or made.segments.size() < 7:
 			continue
 		var pieces: Array = made.segments
-		for kind: Array in [[0.55, func() -> Dictionary: return TrackShaper.split()], [0.45, func() -> Dictionary: return {"type": "loop", "length": 520.0, "drift": 72.0}],
+		for kind: Array in [[0.55, func() -> Dictionary: return TrackShaper.split()], [0.45, func() -> Dictionary: return {"type": "loop", "length": 520.0, "drift": 84.0}],
 				[0.9, func() -> Dictionary: return TrackLayout.jump(["small", "medium", "large", "massive"][rng.randi_range(0, 3)])], [0.6, func() -> Dictionary: return TrackLayout.jump(["small", "medium"][rng.randi_range(0, 1)])]]:
 			if rng.randf() < kind[0]:
 				pieces = _with(pieces, kind[1].call(), rng)

@@ -43,7 +43,7 @@ func show_main() -> void:
 	var campaign := MenuKit.button(_list, "Campaign", func() -> void: pass)
 	campaign.disabled = true
 	campaign.focus_mode = Control.FOCUS_NONE
-	for entry in [["Arcade", show_arcade], ["Garage", _go.bind(GARAGE_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
+	for entry in [["Arcade", show_arcade], ["Garage", _go.bind(GARAGE_SCENE)], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
 		var button := MenuKit.button(_list, entry[0], func() -> void:
 			_last = entry[0]
 			entry[1].call())
@@ -69,9 +69,6 @@ func show_arcade() -> void:
 		var button := MenuKit.button(_list, track[1], _race.bind(track[2]))
 		if _first == null:
 			_first = button
-	# The editor is left out of exported builds, so this button is too.
-	if ResourceLoader.exists(EDITOR_SCENE):
-		MenuKit.button(_list, "Track editor (dev)", _go.bind(EDITOR_SCENE))
 	var back := MenuKit.button(_list, "Back", show_main)
 	if _first == null:
 		_first = back

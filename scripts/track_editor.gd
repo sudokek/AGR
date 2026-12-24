@@ -1,10 +1,10 @@
 extends Control
-## The track editor. Planned as part of the supporter DLC; until then it is left
-## out of exported builds.
+## The track editor. Planned as part of the supporter edition; until then every
+## build has it.
 ##
-## In development, drafts live in tracks/drafts, and "Export to game" copies the
-## current draft to tracks/game, which is what Arcade lists and what ships in the
-## .exe. In a player's copy those buttons are gone and tracks go in user://tracks.
+## In development, drafts live in tracks/drafts, and in a player's copy they live in
+## user://tracks. "Put in game" copies the current draft to tracks/game, which is
+## what Arcade lists.
 ##
 ## A track starts from a drawing, a shape or at random (TrackStart, TrackSketch).
 ## Or it is built piece by piece from the start line. Its end is loose then, new
@@ -30,7 +30,7 @@ static var TEMPLATES := {
 	"Hill": {"type": "hill", "length": 400.0, "hill": 25.0},
 	"180 left": {"type": "turn", "length": 900.0, "turn": -180.0, "bank": 90.0},
 	"180 right": {"type": "turn", "length": 900.0, "turn": 180.0, "bank": 90.0},
-	"Loop": {"type": "loop", "length": 480.0, "drift": 72.0},
+	"Loop": {"type": "loop", "length": 480.0, "drift": 84.0},
 	"Split": TrackShaper.split(),
 	"Shortcut": TrackShaper.shortcut(),
 	"Small jump": TrackLayout.jump("small"),
@@ -323,7 +323,6 @@ func _build_panel() -> void:
 	_unexport = _button(row, "Take out of game", _on_unexport_pressed)
 	for button: Button in [_export, _unexport]:
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
-		button.visible = OS.has_feature("editor")
 	_button(foot, "Back to menu", func() -> void:
 		_save_changes()
 		get_tree().change_scene_to_file("res://scenes/menu.tscn"))
@@ -706,7 +705,7 @@ func _on_unexport_pressed() -> void:
 
 
 func remove_from_game() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(_game_path()))
+	DirAccess.open(GAME_DIR).remove(_game_path().get_file())
 	_update_status()
 
 

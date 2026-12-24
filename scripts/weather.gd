@@ -8,13 +8,13 @@ extends Node3D
 const KINDS := {
 	"clear": {"name": "Clear"},
 	"rain": {
-		"name": "Rain", "wet": 0.85, "rain_sound": 0.7,
+		"name": "Rain", "wet": 0.85, "rain_sound": 0.15,
 		"sky": [Color(0.07, 0.09, 0.15), Color(0.3, 0.33, 0.42)], "haze": [Color(0.2, 0.23, 0.31), 0.0014],
 		"sun": [Color(0.7, 0.8, 1.0), 0.45],
 		"fall": {"count": 2600, "speed": Vector3(4, -32, 2), "width": 0.03, "shutter": 0.022, "color": Color(0.75, 0.87, 1.0, 0.42)},
 	},
 	"storm": {
-		"name": "Lightning storm", "wet": 1.0, "rain_sound": 1.0, "lightning": true,
+		"name": "Lightning storm", "wet": 1.0, "rain_sound": 0.2, "lightning": true,
 		"sky": [Color(0.02, 0.025, 0.05), Color(0.13, 0.13, 0.22)], "haze": [Color(0.09, 0.1, 0.17), 0.002],
 		"sun": [Color(0.6, 0.7, 1.0), 0.35],
 		"fall": {"count": 4200, "speed": Vector3(14, -38, 6), "width": 0.03, "shutter": 0.026, "color": Color(0.72, 0.82, 1.0, 0.46)},

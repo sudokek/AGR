@@ -41,7 +41,7 @@
 		{
 			"type": "loop",
 			"length": 480.0,
-			"drift": 72.0
+			"drift": 84.0
 		},
 		{
 			"type": "straight",

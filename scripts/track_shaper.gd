@@ -214,14 +214,15 @@ static func length_of(path: Array) -> float:
 
 ## A split into two paths of the same length, one the mirror of the other.
 static func split() -> Dictionary:
+	# All level, as three paths still share their surface where the inner turns start.
 	var paths := []
 	for way: float in [-1.0, 1.0]:
 		paths.append([
-			{"type": "turn", "length": 180.0, "turn": 22.0 * way},
-			{"type": "turn", "length": 180.0, "turn": -22.0 * way, "bank": 12.0},
+			{"type": "turn", "length": 180.0, "turn": 26.0 * way},
+			{"type": "turn", "length": 180.0, "turn": -26.0 * way},
 			{"type": "straight", "length": 160.0},
-			{"type": "turn", "length": 180.0, "turn": -22.0 * way, "bank": 12.0},
-			{"type": "turn", "length": 180.0, "turn": 22.0 * way},
+			{"type": "turn", "length": 180.0, "turn": -26.0 * way},
+			{"type": "turn", "length": 180.0, "turn": 26.0 * way},
 		])
 	return {"type": "split", "length": length_of(paths[0]), "paths": paths}
 
