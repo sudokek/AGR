@@ -7,6 +7,8 @@ extends Node3D
 
 ## Seconds a map is shown, the fade at both ends included.
 const TIME := 15.0
+## The same for one of the player's ghosts.
+const GHOST_TIME := 30.0
 const FADE := 0.6
 ## How dark it stays, so that the menu is easy to read.
 const SHADE := 0.4
@@ -28,6 +30,8 @@ var _map: Track
 var _path := ""
 var _s := 0.0
 var _left := 0.0
+## How long this one is shown.
+var _time := TIME
 var _high := false
 var _aside := 0.0
 var _was_ghost := false
@@ -87,7 +91,7 @@ func _process(delta: float) -> void:
 	if _left <= 0.0:
 		stop()
 		return
-	_cover.modulate.a = maxf(SHADE, 1.0 - minf(TIME - _left, _left) / FADE * (1.0 - SHADE))
+	_cover.modulate.a = maxf(SHADE, 1.0 - minf(_time - _left, _left) / FADE * (1.0 - SHADE))
 	if _ghost:
 		_follow_ghost(delta)
 	else:
@@ -121,7 +125,8 @@ func _begin() -> void:
 	add_child(_weather)
 	_weather.start(Weather.plan_of(layout), _world, _sun, _camera, _ship, _map.outside, Scenery.look_of(layout.scenery))
 	_camera.make_current()
-	_left = TIME
+	_time = GHOST_TIME if lap else TIME
+	_left = _time
 	_s = randf() * layout.length
 	_high = randf() < 0.4
 	_aside = randf_range(-0.4, 0.4) * Track.ROAD_HALF_WIDTH
@@ -130,7 +135,7 @@ func _begin() -> void:
 	if lap:
 		_ghost = Ghost.new()
 		add_child(_ghost)
-		_ghost.replay(lap.kept, randf() * maxf(lap.kept.time - TIME, 0.0))
+		_ghost.replay(lap.kept, randf() * maxf(lap.kept.time - _time, 0.0))
 	_way = Vector3.ZERO
 	_process(0.0)
 	_camera.reset_physics_interpolation()

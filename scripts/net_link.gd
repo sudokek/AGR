@@ -91,6 +91,11 @@ func post_ghost(_name: String, _file: PackedByteArray) -> void:
 	pass
 
 
+## Bytes of it that still have to go.
+func unsent() -> int:
+	return 0
+
+
 ## To everybody else, or only to one. It arrives for certain, and in order.
 func say(_what: Dictionary, _to := 0) -> void:
 	pass

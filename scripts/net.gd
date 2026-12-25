@@ -15,6 +15,8 @@ signal hurried
 signal player_left(id: int)
 signal heard(from: int, what: Dictionary)
 signal packet(from: int, waited: float, data: PackedByteArray)
+## Everything that waited has gone to the server, or it stopped halfway.
+signal uploaded(worked: bool)
 
 ## Where the server is. That file stays out of the public code.
 const SERVER := "res://data/server.json"
@@ -75,13 +77,16 @@ var in_front := false
 ## when it came].
 var early := []
 var _music_in := 0.0
-## Takes lap times and ghosts to the server, while there are any to take.
+## Takes lap times and ghosts to the server, one after another.
 var _post: NetLink
+var uploading := false
+## Bytes of ghosts to send, and those up to and with the one under way.
+var _upload_size := 0
+var _upload_gone := 0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_post_times.call_deferred()
 	Music.started.connect(func(_title: String, _artist: String) -> void: _music_in = 0.0)
 	get_tree().create_timer(5.0).timeout.connect(Updater.tidy)
 
@@ -503,60 +508,96 @@ func delay() -> float:
 	return link.delay if link else 0.0
 
 
-# --- Lap times from Time Trial ---
+# --- Lap times and ghosts from Time Trial ---
 
-## Sends the server a best lap on one of the game's own tracks. `shape` tells apart the
-## versions of a track. Without a connection it goes along the next time.
+## Puts a best lap on one of the game's own tracks with what goes to the server from the
+## main menu. `shape` tells apart the versions of a track.
 func send_time(track: String, shape: String, time: float) -> void:
-	if Settings.of("upload"):
-		_keep("times", _kept("times", {}).merged({track: [shape, time]}, true))
-		_post_times()
+	_keep("times", _kept("times", {}).merged({track: [shape, time]}, true))
 
 
 ## The same for a ghost. `path` is its file.
 func send_ghost(track: String, path: String) -> void:
-	if Settings.of("upload") and FileAccess.file_exists(path_of(track)):
+	if FileAccess.file_exists(path_of(track)):
 		_keep("ghosts", _kept("ghosts", []) + [path])
-		_post_times()
 
 
-func _post_times() -> void:
+## How many ghosts and lap times wait to be sent.
+func to_upload() -> Dictionary:
+	return {"ghosts": _waiting_ghosts().size(), "times": _kept("times", {}).size()} if address() else {"ghosts": 0, "times": 0}
+
+
+## Without those that made room for faster ones.
+func _waiting_ghosts() -> Array:
+	return _kept("ghosts", []).filter(func(path: String) -> bool: return FileAccess.file_exists(path))
+
+
+## Sends everything that waits, and says so with `uploaded`. What doesn't get there waits
+## for the next time.
+func upload() -> void:
+	if uploading:
+		return
+	uploading = true
+	_upload_gone = 0
+	_upload_size = _waiting_ghosts().reduce(func(sum: int, path: String) -> int: return sum + _size_of(path), 0)
+	_upload_next()
+
+
+func stop_upload() -> void:
+	if _post:
+		_post.close()
+	_post = null
+	uploading = false
+
+
+## How far it is, from 0 to 1.
+func upload_share() -> float:
+	return clampf((_upload_gone - (_post.unsent() if _post else 0)) / maxf(_upload_size, 1.0), 0.0, 1.0)
+
+
+func _upload_over(worked: bool) -> void:
+	stop_upload()
+	uploaded.emit(worked)
+
+
+## The lap times go first, all at once, and then the ghosts, each with a connection of
+## its own.
+func _upload_next() -> void:
 	var times: Dictionary = _kept("times", {})
+	var ghosts := _waiting_ghosts()
+	if times.is_empty() and ghosts.is_empty():
+		_keep("ghosts", [])
+		_upload_over(true)
+		return
 	var server := address()
-	if _post or server.is_empty() or not Settings.of("upload"):
-		return
-	if times.is_empty():
-		_post_ghost(server)
-		return
-	if not _kept("id", ""):
-		_keep("id", Crypto.new().generate_random_bytes(12).hex_encode())
 	_post = NetRelay.new(str(server.get("host", "")), int(server.get("port", 0)))
-	_post.closed.connect(func(_why: String) -> void: _post = null)
-	_post.posted.connect(func() -> void:
-		_post = null
-		var left: Dictionary = _kept("times", {})
-		for track: String in times:
-			if left.get(track) == times[track]:
-				left.erase(track)
-		_keep("times", left)
-		_post_times())
-	_post.post(_kept("id", ""), my_name(), times.keys().map(func(track: String) -> Dictionary: return {"track": track, "shape": times[track][0], "time": times[track][1]}))
-
-
-## One at a time, each with a connection of its own.
-func _post_ghost(server: Dictionary) -> void:
-	var waiting: Array = _kept("ghosts", [])
-	# The slowest ones may have made room for others by now.
-	var there := waiting.filter(func(path: String) -> bool: return FileAccess.file_exists(path))
-	if there != waiting:
-		_keep("ghosts", there)
-	if there.is_empty():
+	if times:
+		if not _kept("id", ""):
+			_keep("id", Crypto.new().generate_random_bytes(12).hex_encode())
+		_post.closed.connect(func(_why: String) -> void: _upload_over(false))
+		_post.posted.connect(func() -> void:
+			var left: Dictionary = _kept("times", {})
+			for track: String in times:
+				if left.get(track) == times[track]:
+					left.erase(track)
+			_keep("times", left)
+			_upload_next())
+		_post.post(_kept("id", ""), my_name(), times.keys().map(func(track: String) -> Dictionary: return {"track": track, "shape": times[track][0], "time": times[track][1]}))
 		return
-	var path: String = there[0]
-	_post = NetRelay.new(str(server.get("host", "")), int(server.get("port", 0)))
-	_post.closed.connect(func(_why: String) -> void: _post = null)
-	_post.posted.connect(func() -> void:
-		_post = null
+	var path: String = ghosts[0]
+	var done := func() -> void:
 		_keep("ghosts", _kept("ghosts", []).filter(func(other: String) -> bool: return other != path))
-		_post_times())
+		_upload_next()
+	_post.posted.connect(done)
+	_post.closed.connect(func(why: String) -> void:
+		# The server can't use this one, so it mustn't hold up the others.
+		if why == "nonsense":
+			done.call()
+		else:
+			_upload_over(false))
+	_upload_gone += _size_of(path)
 	_post.post_ghost(my_name(), FileAccess.get_file_as_bytes(path))
+
+
+static func _size_of(path: String) -> int:
+	return FileAccess.get_size(path)

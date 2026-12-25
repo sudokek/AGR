@@ -409,7 +409,7 @@ or `ghosts/best lap/...` in the same way. The number counts up, and after it com
 
 The first line of a file is JSON: whose run it is, the map and its version, the time and the date. The rest is the run, 30 times a second: which road the ship was on, how far along (`s`), to the side (`x`) and up (`h`), its heading, its speed along and across the road, its energy, and everything the player held down. `Ghost.read()` in `scripts/ghost.gd` opens one, and `drives` in it names the numbers of `drive` in order.
 
-**Best times and ghosts go to the server** by themselves, three laps apart from single ones, for the game's own maps, with the player's name from **Multiplayer**. Without a connection they go along the next time. **Send my best laps and ghosts to the server** in the same settings turns it off. It is on while the game is being tested. The server takes a player's word for a time. It keeps the ghosts in the same folders as the game, in `/var/lib/agr-server/ghosts`: the 20 fastest of each player for each map and version of the game, and 2 GB in all.
+**Best times and ghosts go to the server** from the main menu, three laps apart from single ones, for the game's own maps, with the player's name from **Multiplayer**. A small line above the small print says so, with a bar. It is there for 2 seconds before anything goes. Its **[X]** stops it and turns uploading by itself off, the same as **Send my best laps and ghosts to the server** in the settings. With that off, a small button in its place sends what is waiting by hand. Leaving the menu stops it too, and whatever didn't get there goes along the next time (`scripts/upload_line.gd`). It is on while the game is being tested. The server takes a player's word for a time. It keeps the ghosts in the same folders as the game, in `/var/lib/agr-server/ghosts`: the 20 fastest of each player for each map and version of the game, and 2 GB in all.
 
 ## Track map
 
@@ -774,7 +774,7 @@ If a key or button is already used, the two actions swap, so nothing is left wit
 
 **Typing with a controller in hand:** go to a text box and type. It doesn't have to be clicked or picked first.
 
-**Behind the main menu** the game's own tracks go by, 15 seconds each, in a random order. If you have ghosts, every other clip is one of them flying its run. `scripts/menu_show.gd` does it, and **Behind the main menu**, in **Settings**, **Game**, leaves out the ghosts or all of it.
+**Behind the main menu** the game's own tracks go by, 15 seconds each, in a random order. If you have ghosts, every other clip is one of them flying its run, for 30 seconds. `scripts/menu_show.gd` does it, and **Behind the main menu**, in **Settings**, **Game**, leaves out the ghosts or all of it.
 
 ## Music
 

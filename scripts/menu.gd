@@ -32,11 +32,17 @@ func _ready() -> void:
 	Music.play("menu")
 	Music.started.connect(_on_song.unbind(2))
 	add_child(_show)
-	var small := Hud._label(10, HORIZONTAL_ALIGNMENT_CENTER)
+	var small := Hud._label(UploadLine.FONT, HORIZONTAL_ALIGNMENT_CENTER)
 	small.text = SMALL_PRINT
 	small.modulate.a = 0.7
 	add_child(small)
 	small.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 10)
+	var upload := UploadLine.new()
+	upload.let_go.connect(func() -> void: _first.grab_focus())
+	add_child(upload)
+	upload.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	upload.offset_bottom = small.offset_top
+	upload.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	if _in_arcade:
 		show_arcade()
 	elif from_garage:

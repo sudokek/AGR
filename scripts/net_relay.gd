@@ -81,6 +81,10 @@ func post_ghost(name: String, file: PackedByteArray) -> void:
 	_open({"do": "ghost", "name": name, "size": file.size()})
 
 
+func unsent() -> int:
+	return _load.size()
+
+
 func say(what: Dictionary, to := 0) -> void:
 	var message := {"do": "say", "what": what}
 	if to:
