@@ -30,6 +30,9 @@ const DONE := 300.0
 ## A mishap up to this long after a corner is still that corner's, in seconds.
 const AFTER := 0.5
 
+## Goes up when the ships drive differently, as what was learned before is wrong then.
+const HANDLING := 3
+
 ## Whether to write down what was learned when it is over.
 var keep := true
 var _tallies := []
@@ -53,7 +56,7 @@ static func _known(road: TrackLayout) -> Dictionary:
 		var path := folder.path_join(file_of(road))
 		if FileAccess.file_exists(path):
 			var known: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-			if known is Dictionary:
+			if known is Dictionary and known.get("handling") == HANDLING:
 				return known
 	return {}
 
@@ -168,7 +171,7 @@ func _physics_process(delta: float) -> void:
 			now.upset = false
 			now.factor = randf_range(SLOWEST, FASTEST)
 		elif _line.in_corner(ship.layout, ship.s) and ship.pilot._on_line > 0.5 and not ship.airborne:
-			now.used = maxf(now.used, ship.velocity.x / _line.fastest_at(ship.layout, ship.s, 1.0))
+			now.used = maxf(now.used, ship.velocity.x / _line.fastest_at(ship.layout, ship.s, 1.0, ship.pilot._path, ship.pilot._drawn))
 
 
 func _went_wrong(ship: Ship) -> void:
@@ -195,7 +198,7 @@ func save(folder := LEARNED) -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
 	var file := FileAccess.open(folder.path_join(file_of(lap)), FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"seconds": roundf(_before + clock), "roads": _tallies}))
+		file.store_string(JSON.stringify({"handling": HANDLING, "seconds": roundf(_before + clock), "roads": _tallies}))
 
 
 func _exit_tree() -> void:

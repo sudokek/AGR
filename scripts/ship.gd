@@ -89,6 +89,8 @@ const EASE_OFF := 0.35
 const FULL_TILT := PI / 4.0
 ## From this much strain on the ship slides wide.
 const SLIDES_FROM := 0.3
+## m. What stays between the road and the lowest part of a leaning ship.
+const CLEAR := 0.12
 ## Higher up than this the ship clears the walls.
 const WALL_TOP := 3.0
 ## Seconds a fall can last, if there is no ground to hit before then.
@@ -133,6 +135,8 @@ var boosting := false
 var _boosted := 0.0
 ## Boost is locked until the first lap is done.
 var boost_ready := false
+## Whether it has its boost from the start, and not only once a lap is behind it.
+var boost_at_once := false
 var recharging := false
 var controls_enabled := true
 ## False once the ship is destroyed, until the race restarts.
@@ -209,6 +213,16 @@ var _spin_left := 0.0
 var _spin_side := 1.0
 var _fire: CPUParticles3D
 var _smoke: CPUParticles3D
+## Follows the stick slowly, to tell a turn that was thrown in from one eased into.
+var _eased := 0.0
+var _thrown_in := 0.0
+## How quickly it is letting go, how long it has slid, how much longer it spins, and
+## which way.
+var _slip := 0.0
+var _slid := 0.0
+var _loose := 0.0
+var _loose_way := 1.0
+var _spins_there := false
 var _grace_left := 0.0
 ## Sideways speed from the airbrakes, in m/s, positive to the right.
 var _strafe := 0.0
@@ -217,6 +231,14 @@ var _strafe_build := 0.0
 var _blocked_side := 0.0
 ## Seconds both airbrakes have been held together.
 var _both_held := 0.0
+## m/s. How fast it was before it braked, or 0, and how much of that is still to come
+## back quickly.
+var _before_brake := 0.0
+var _brake_owes := 0.0
+var _braking := false
+## The speed this time the brakes went on, and what was still to come back then.
+var _brake_from := 0.0
+var _brake_kept := 0.0
 ## How far into a drift the ship is, 0 to 1.
 var _drift := 0.0
 var _yaw_rate := 0.0
@@ -232,6 +254,7 @@ var _turned := 0.0
 var _unheard := 0.0
 var _model: Node3D
 var _body: MeshInstance3D
+var _low_points: PackedVector3Array
 var _flames: Array[MeshInstance3D] = []
 ## Where each flame starts, front to back.
 var _power := 0.0
@@ -251,13 +274,12 @@ func _ready() -> void:
 	_hull_box.size = Vector3(HALF_WIDTH * 2.0 - 0.6, 1.0, LENGTH - 1.0)
 	add_child(_model)
 	_body = _model.get_child(0)
+	_low_points = ShipBuild.low_points(choice)
 	for flame in ShipBuild.flames(choice):
 		_model.add_child(flame)
 		_flames.append(flame)
-	_smoke = ShipWreck._particles(Color(0.2, 0.17, 0.2, 0.85), 70, 0.6, 0.65, 1.5, 5.0, false)
-	_smoke.position = Vector3(0.0, 0.4, 0.9)
-	_smoke.emitting = false
-	add_child(_smoke)
+	_make_smoke("smoke")
+	Settings.changed.connect(_make_smoke)
 	_fire = ShipWreck._particles(Color(1.0, 0.5, 0.12, 0.9), 90, 0.4, 0.6, 3.0, 10.0, false)
 	_fire.emitting = false
 	add_child(_fire)
@@ -283,7 +305,7 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	energy = stats.max_energy
 	boosting = false
 	_boosted = 0.0
-	boost_ready = false
+	boost_ready = boost_at_once
 	lap = 0
 	place = 0
 	finished = false
@@ -302,6 +324,9 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	_strafe_build = 0.0
 	_blocked_side = 0.0
 	_both_held = 0.0
+	_before_brake = 0.0
+	_brake_owes = 0.0
+	_braking = false
 	_drift = 0.0
 	_yaw_rate = 0.0
 	_climb = 0.0
@@ -318,6 +343,9 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	_trim = 0.0
 	_weight = 0.0
 	strain = 0.0
+	_slip = 0.0
+	_slid = 0.0
+	_loose = 0.0
 	_tail = 0.0
 	_nose_speed = 0.0
 	fell = false
@@ -367,6 +395,11 @@ func _physics_process(delta: float) -> void:
 		pilot.fly(delta)
 	else:
 		controls.read_player()
+	if _loose > 0.0:
+		_loose -= delta
+		var brakes := controls.brake
+		controls.let_go()
+		controls.brake = brakes
 	var throttle := controls.throttle
 	var brake := controls.brake
 	var left := controls.left
@@ -401,6 +434,12 @@ func _physics_process(delta: float) -> void:
 ## The ship has some weight to throw into a turn, so turning builds up like a
 ## strafe does. A turn has to run out before the opposite one builds up.
 func _swing(wanted: float, delta: float) -> float:
+	# Whether this turn was thrown in, and not eased into.
+	_eased = move_toward(_eased, wanted, delta / stats.snap_time)
+	if absf(wanted) <= stats.safe_steer:
+		_thrown_in = 0.0
+	else:
+		_thrown_in = maxf(_thrown_in, smoothstep(0.25, 0.75, absf(wanted - _eased)))
 	if wanted * _weight < 0.0:
 		_weight = move_toward(_weight, 0.0, delta / stats.turn_stop_time)
 	else:
@@ -409,20 +448,41 @@ func _swing(wanted: float, delta: float) -> float:
 	return _weight
 
 
-## Turning hard at speed pulls the ship to the side. More than it can hold, and it
-## lies right over and slides wide, the more so the longer the turn goes on. It can
-## be steered all the while. Strafing into the turn holds it, and so do drifting, a
-## banked road, and simply turning less or slowing down.
+## A hard turn at high speed pulls the ship to the side. More than it can hold, and it
+## lies right over and slides wide, gently at first and then quicker and quicker, and
+## sooner if the stick was thrown over. It can be steered all the while, until that has
+## gone on for too long: then it spins. A ship that strafes never slides. Drifting,
+## boosting and a banked road help, and so do turning less and slowing down.
 func _strain(delta: float) -> void:
 	var way := signf(_yaw_rate)
-	var into := maxf(_strafe_build * way, 0.0)
-	var banked := pow(maxf(-layout.frame_at(s).basis.x.y * way * cos(heading), 0.0), stats.bank_early)
-	var held_on := stats.hold * (1.0 + into * stats.strafe_hold + _drift * stats.drift_hold + banked * stats.bank_hold)
+	var banked := pow(maxf(-layout.frame_at(s).basis.x.y * way * cos(heading), 0.0), stats.bank_late)
+	var held_on := stats.hold * (1.0 + _drift * stats.drift_hold + float(boosting) * stats.boost_hold + banked * stats.bank_hold)
 	var over := absf(_yaw_rate) * speed() / held_on - 1.0
-	if over <= 0.0 or airborne or finished:
+	# It takes both a hard turn and a high speed, however hard the pull.
+	over *= clampf((absf(turn_input) - stats.safe_steer) * 10.0, 0.0, 1.0)
+	over *= clampf((speed() / stats.balance_speed - stats.slide_above) * 20.0, 0.0, 1.0)
+	if _loose > 0.0:
+		strain = 1.0
+		return
+	if over <= 0.0 or _strafe_build != 0.0 or airborne or finished:
+		_slip = 0.0
+		_slid = maxf(_slid - delta, 0.0)
 		strain = maxf(strain - stats.slip_recover * delta, 0.0)
 		return
-	strain = minf(strain + minf(over * stats.slip_build, stats.most_slip) * delta, 1.0)
+	_slip = minf(_slip + over * stats.slip_build * (1.0 + _thrown_in * stats.snap_slip) * delta, stats.most_slip)
+	strain = minf(strain + _slip * delta, 1.0)
+	# The further into the slide, the more it counts.
+	_slid += sliding() * delta
+	if _slid >= stats.spin_after:
+		spin(way)
+
+
+## Slid for too long: it goes round once, out of anybody's hands, on the way it was going.
+func spin(way: float) -> void:
+	_loose = stats.spin_time
+	_loose_way = way
+	_slid = 0.0
+	_slip = 0.0
 
 
 ## How much of its hold the ship has lost by now, from 0 to 1.
@@ -436,6 +496,9 @@ func _steer(steer: float, delta: float) -> void:
 	rate = lerpf(maxf(stats.pivot_rate, rate), rate, clampf(speed() / stats.pivot_below, 0.0, 1.0))
 	_yaw_rate = lerpf(_yaw_rate, steer * rate, 1.0 - exp(-stats.steer_response * delta))
 	heading = wrapf(heading + _yaw_rate * delta, -PI, PI)
+	if _loose > 0.0:
+		# It comes out of a spin pointing the way it goes.
+		heading = wrapf(lerp_angle(heading, velocity.angle(), 1.0 - exp(-4.0 * delta)), -PI, PI)
 
 
 ## The nearest way straight along the track: ahead, or back where it came from.
@@ -479,6 +542,27 @@ func _engine_push(pace: float) -> float:
 	return lerpf(stats.thrust * (1.0 - pace), full_power, smoothstep(stats.punch_until, stats.punch_until + 0.05, pace))
 
 
+## Part of the speed that braking took comes back quickly, once the brakes are off and
+## the engines on. Returns how much of it does now.
+func _after_braking(pace: float, braking: bool, throttle: float, delta: float) -> float:
+	if braking:
+		if not _braking:
+			_before_brake = maxf(_before_brake, pace)
+			_brake_from = pace
+			_brake_kept = _brake_owes
+		_brake_owes = _brake_kept + maxf(_brake_from - pace, 0.0) * stats.brake_back
+	_braking = braking
+	if braking or _brake_owes <= 0.0:
+		return 0.0
+	_brake_owes = minf(_brake_owes, _before_brake - pace)
+	var now := clampf(_brake_owes, 0.0, stats.brake_back_push * throttle * delta)
+	_brake_owes -= now
+	if _brake_owes <= 0.0:
+		_brake_owes = 0.0
+		_before_brake = 0.0
+	return now
+
+
 ## One airbrake slows the ship a little. Both together brake hard, hardest at
 ## high speed, but only once they have been held for a moment.
 func _push(throttle: float, brake: float, left: float, right: float, delta: float) -> void:
@@ -518,6 +602,7 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 	own.x -= own.x * (absf(turn_input) * (stats.turn_drag + _drift * stats.drift_drag) + one * stats.airbrake_drag + both * both_drag) * delta
 	own.x -= own.x * sliding() * stats.slide_drag * delta
 	own.x = maxf(own.x - brake * stats.brake_force * delta, 0.0)
+	own.x += _after_braking(own.x, brake > 0.1 or both > 0.0 and _both_held > stats.both_brake_delay, throttle, delta)
 	_boosted = clampf(_boosted, 0.0, maxf(own.x - stats.fast_speed * stats.punch_until, 0.0))
 	# Grip swings the slide round to where the nose points, keeping most of the speed.
 	var before := own.length()
@@ -539,7 +624,7 @@ func _move(delta: float) -> void:
 	if _advance(step):
 		lap += 1
 		# Boost is for whoever has a lap behind them.
-		boost_ready = lap > 1
+		boost_ready = lap > 1 or boost_at_once
 		lap_line_crossed.emit()
 	var seam := layout.seam_at(s, x)
 	var over_gap := layout.gap_at(s) != Vector2.ZERO
@@ -614,6 +699,11 @@ func follow(there: Dictionary, age: float) -> void:
 	controls.throttle = float(flags & OnlineRacers.THROTTLE != 0)
 	controls.drift = flags & OnlineRacers.DRIFTING
 	strain = 1.0 if flags & OnlineRacers.SLIDING else 0.0
+	var spinning := flags & OnlineRacers.SPINNING != 0
+	if spinning and not _spins_there:
+		_loose_way = signf(turn_input) if turn_input != 0.0 else 1.0
+		_loose = stats.spin_time
+	_spins_there = spinning
 	nose_tilt = there.tilt
 	turn_input = there.turn
 	_yaw_rate = turn_input
@@ -664,6 +754,7 @@ func _carry_on(delta: float) -> void:
 		velocity *= exp(-1.5 * delta)
 	_glide(delta)
 	_drift = lerpf(_drift, float(controls.drift), 1.0 - exp(-stats.drift_response * delta))
+	_loose = maxf(_loose - delta, 0.0)
 	_apart *= exp(-9.0 * delta)
 	_turned *= exp(-9.0 * delta)
 	_place(delta)
@@ -1031,6 +1122,7 @@ func _spin_out(delta: float) -> void:
 	var turn := 1.0 - maxf(_spin_left, 0.0) / SPIN_TIME
 	_model.rotation.y -= _spin_side * TAU * turn
 	_model.rotation.z -= _spin_side * sin(turn * PI) * 0.6
+	_clear_road()
 	if _spin_left <= 0.0:
 		_explode()
 
@@ -1055,6 +1147,17 @@ func _follow_wreck(delta: float) -> void:
 	_coast *= exp(-0.9 * delta)
 	x = lerpf(x, 0.0, 1.0 - exp(-2.0 * delta))
 	_place(delta)
+
+
+func _make_smoke(changed: String) -> void:
+	if changed != "smoke":
+		return
+	if _smoke:
+		_smoke.queue_free()
+	_smoke = Smoke.make("trail")
+	_smoke.position = Vector3(0.0, 0.4, 0.9)
+	_smoke.emitting = false
+	add_child(_smoke)
 
 
 ## Burning and smoking, whatever state it is in. For getting it ready out of sight.
@@ -1108,6 +1211,20 @@ func _place(delta: float) -> void:
 	_tail = lerpf(_tail, minf(strain * 1.8, 1.0) * signf(_yaw_rate), 1.0 - exp(-12.0 * delta))
 	_model.rotation.z -= _tail * deg_to_rad(stats.slide_bank) + randf_range(-0.03, 0.03) * absf(_tail)
 	_model.rotation.y -= _tail * 0.22
+	if _loose > 0.0:
+		_model.rotation.y -= _loose_way * TAU * smoothstep(0.0, 1.0, 1.0 - _loose / stats.spin_time)
+	_clear_road()
+
+
+## Leaning far over, the ship rises just enough that no engine or wing goes into the
+## road. Only how it looks: it drives at the height it had.
+func _clear_road() -> void:
+	var up := _model.basis.transposed().y
+	var lowest := 0.0
+	for at in _low_points:
+		lowest = minf(lowest, at.dot(up))
+	# Past the edge there is no road to stay clear of.
+	_model.position.y = maxf(CLEAR - h - lift - lowest, 0.0) * (1.0 - minf(_off_edge / stats.edge_grace, 1.0))
 
 
 ## They shoot up when more is asked of the engines, die down slower, and push the ship

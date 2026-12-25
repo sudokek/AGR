@@ -5,6 +5,8 @@ extends Node
 
 signal changed(id: String)
 
+## How many ghosts of a map are kept. 0 is all of them.
+const GHOSTS := [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [7, "7"], [8, "8"], [9, "9"], [10, "10"], [20, "20"], [30, "30"], [40, "40"], [50, "50"], [60, "60"], [70, "70"], [80, "80"], [90, "90"], [100, "100"], [0, "Unlimited"]]
 const PATH := "user://settings.cfg"
 ## The sky, glow and haze every scene shares.
 var world: Environment = preload("res://scenes/dusk.tres")
@@ -19,18 +21,28 @@ const PAGES := {
 		["vsync", "V-Sync", 1, [[0, "Off"], [1, "On"], [2, "Adaptive"]]],
 		["max_fps", "Frame rate limit", -1, [[-1, "Same as monitor"], [0, "None"], [30, "30"], [60, "60"], [75, "75"], [90, "90"], [120, "120"], [144, "144"], [165, "165"], [240, "240"], [360, "360"]]],
 		["brightness", "Brightness", 100, {from = 50, to = 150, step = 5, unit = "%"}],
-		["ui_size", "Menu and HUD size", 100, {from = 70, to = 130, step = 5, unit = "%"}],
+		["ui_auto", "Menu and HUD size", true, [[true, "Automatic"], [false, "Set by hand"]]],
+		["ui_size", "Size", 100, {from = 50, to = 150, step = 5, unit = "%"}],
 		["show_fps", "Show frame rate", false, ON_OFF],
 	],
 	"Graphics": [
 		["preset", "Quality", "high", [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]]],
 		["render", "Render scale", 100, {from = 50, to = 150, step = 10, unit = "%"}],
-		["smoothing", "Anti-aliasing", "msaa4", [["off", "Off"], ["fxaa", "FXAA"], ["msaa2", "MSAA 2x"], ["msaa4", "MSAA 4x"], ["msaa8", "MSAA 8x"]]],
+		["smoothing", "Anti-aliasing", "msaa4", [["off", "Off"], ["fxaa", "FXAA"], ["smaa", "SMAA"], ["msaa2", "MSAA 2x"], ["msaa4", "MSAA 4x"], ["msaa8", "MSAA 8x"]]],
 		["shadows", "Shadows", 4096, [[0, "Off"], [1024, "Low"], [2048, "Medium"], [4096, "High"], [8192, "Ultra"]]],
+		["shadow_far", "Shadow distance", 250, [[150, "Near"], [250, "Normal"], [500, "Far"], [1000, "Very far"]]],
+		["soft", "Shadow edges", 2, [[0, "Hard"], [2, "Soft"], [4, "Very soft"]]],
+		["occlusion", "Shading in corners", true, ON_OFF],
+		["bounce", "Bounced light", false, ON_OFF],
+		["shafts", "Light in the air", false, ON_OFF],
 		["glow", "Glow", true, ON_OFF],
 		["fog", "Distance haze", true, ON_OFF],
 		["weather", "Weather effects", true, ON_OFF],
 		["reflections", "Wet road reflections", true, ON_OFF],
+		["smoke", "Smoke", "normal", [["low", "Low"], ["normal", "Normal"], ["volumetric", "Volumetric"]]],
+		["sharp", "Sharper picture below 100% render scale", true, ON_OFF],
+		["color", "Color", 100, {from = 50, to = 150, step = 5, unit = "%"}],
+		["contrast", "Contrast", 100, {from = 80, to = 130, step = 5, unit = "%"}],
 	],
 	"Sound": [
 		["Master", "Everything", 100, {from = 0, to = 100, step = 5, unit = "%"}],
@@ -62,20 +74,23 @@ const PAGES := {
 	"Game": [
 		["difficulty", "Difficulty", "medium", [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]]],
 		["map", "Track map", "map", [["map", "Course map"], ["bar", "Lap bar"], ["loop", "Around the screen"], ["off", "Off"]]],
-		["ghost", "Ghost of your best lap in Time Trial", true, ON_OFF],
-		["laps_kept", "Time Trial laps kept for each map", 20, [[1, "Best one"], [3, "Best 3"], [5, "Best 5"], [10, "Best 10"], [20, "Best 20"], [30, "Best 30"], [40, "Best 40"], [50, "Best 50"], [60, "Best 60"], [70, "Best 70"], [80, "Best 80"], [90, "Best 90"], [100, "Best 100"], [0, "Unlimited"]]],
-		["upload", "Send my best laps to the server", true, ON_OFF],
+		["ghost", "Ghost of your best run in Time Trial", true, ON_OFF],
+		["lap_ghosts", "Best lap ghost limit", 20, GHOSTS],
+		["three_ghosts", "Three lap ghost limit", 5, GHOSTS],
+		["garage_spin", "Ship spins in the garage", true, ON_OFF],
+		["upload", "Send my best laps and ghosts to the server", true, ON_OFF],
 		["steam_name", "Use my Steam name until I type one", true, ON_OFF],
+		["menu_show", "Behind the main menu", "all", [["all", "Tracks and my ghosts"], ["tracks", "Tracks"], ["off", "Nothing"]]],
 		["units", "Speed shown in", "km/h", [["km/h", "km/h"], ["mph", "mph"]]],
 		["hints", "Show controls on the race screen", false, ON_OFF],
 		["pause_away", "Pause when in another window", true, ON_OFF],
 	],
 }
 const PRESETS := {
-	"low": {render = 70, smoothing = "off", shadows = 0, glow = false, reflections = false},
-	"medium": {render = 100, smoothing = "fxaa", shadows = 2048, glow = true, reflections = false},
-	"high": {render = 100, smoothing = "msaa4", shadows = 4096, glow = true, reflections = true},
-	"ultra": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true},
+	"low": {render = 70, smoothing = "off", shadows = 0, glow = false, reflections = false, shadow_far = 150, soft = 0, occlusion = false, bounce = false, shafts = false, smoke = "low"},
+	"medium": {render = 100, smoothing = "fxaa", shadows = 2048, glow = true, reflections = false, shadow_far = 250, soft = 2, occlusion = false, bounce = false, shafts = false, smoke = "normal"},
+	"high": {render = 100, smoothing = "msaa4", shadows = 4096, glow = true, reflections = true, shadow_far = 250, soft = 2, occlusion = true, bounce = false, shafts = false, smoke = "normal"},
+	"ultra": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true, shadow_far = 1000, soft = 4, occlusion = true, bounce = true, shafts = true, smoke = "volumetric"},
 }
 const BUSES := ["Music", "Engine", "Wind", "Effects", "Alarm", "Weather"]
 ## These touch the window, so they are left alone until they are changed.
@@ -121,6 +136,7 @@ func _ready() -> void:
 	for action: String in ACTIONS:
 		_default_controls[action] = codes(action)
 	_load()
+	get_window().size_changed.connect(_fit_ui)
 
 
 ## What an option is set to.
@@ -136,6 +152,8 @@ func of(id: String) -> Variant:
 			for event in InputMap.action_get_events(action):
 				if event is InputEventJoypadMotion and event.axis in UP_DOWN_AXES:
 					return (event.axis_value > 0.0) == (action == "nose_up")
+	if id == "ui_size" and of("ui_auto"):
+		return snappedi(roundi(_auto_size() * 100.0), 5)
 	return _values.get(id, _options[id][2])
 
 
@@ -153,6 +171,11 @@ func set_value(id: String, value: Variant) -> void:
 		save()
 		changed.emit("controls")
 	else:
+		if id == "ui_auto" and not value:
+			# It stays as big as it was.
+			_values.ui_size = of("ui_size")
+		elif id == "ui_size":
+			_values.ui_auto = false
 		_values[id] = value
 		_apply(id)
 		save()
@@ -173,6 +196,18 @@ func choices(id: String) -> Array:
 	if kinds is Array:
 		return kinds
 	return range(kinds.from, kinds.to + 1, kinds.step).map(func(n: int) -> Array: return [n, "%s%d%s" % ["+" if n > 0 and kinds.from < 0 else "", n, kinds.unit]])
+
+
+## Where an option with a range is on the way through it, 0 to 1, or -1 for another kind.
+func place_of(id: String) -> float:
+	var kinds = _options[id][3]
+	return inverse_lerp(kinds.from, kinds.to, of(id)) if kinds is Dictionary else -1.0
+
+
+## The value of an option with a range at a share of the way through it.
+func value_at(id: String, share_of_it: float) -> int:
+	var kinds: Dictionary = _options[id][3]
+	return kinds.from + roundi((kinds.to - kinds.from) * share_of_it / kinds.step) * kinds.step
 
 
 func text(id: String) -> String:
@@ -196,7 +231,8 @@ func step(id: String, by: int) -> void:
 
 func reset_page(page: String) -> void:
 	for option: Array in PAGES[page]:
-		if option[0] != "preset" and of(option[0]) != option[2]:
+		# The size of the menus goes back to automatic, which sets the rest of it.
+		if option[0] not in ["preset", "ui_size"] and of(option[0]) != option[2]:
 			set_value(option[0], option[2])
 	if page == "Controls":
 		for action: String in ACTIONS:
@@ -227,20 +263,32 @@ func _apply(id: String) -> void:
 			_screen = window.current_screen
 			Engine.max_fps = _refresh_rate() if value < 0 else value
 		"brightness":
-			world.adjustment_enabled = value != 100
-			world.adjustment_brightness = share(id)
-		"ui_size":
-			window.content_scale_factor = share(id)
+			_adjust()
+		"color", "contrast":
+			_adjust()
+		"ui_auto", "ui_size":
+			_fit_ui()
 		"show_fps":
 			_fps.visible = value
 		"render":
 			window.scaling_3d_scale = share(id)
+			_apply("sharp")
+		"sharp":
+			window.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if value and of("render") < 100 else Viewport.SCALING_3D_MODE_BILINEAR
 		"smoothing":
-			window.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if value == "fxaa" else Viewport.SCREEN_SPACE_AA_DISABLED
+			window.screen_space_aa = {"fxaa": Viewport.SCREEN_SPACE_AA_FXAA, "smaa": Viewport.SCREEN_SPACE_AA_SMAA}.get(value, Viewport.SCREEN_SPACE_AA_DISABLED)
 			window.msaa_3d = {"msaa2": Viewport.MSAA_2X, "msaa4": Viewport.MSAA_4X, "msaa8": Viewport.MSAA_8X}.get(value, Viewport.MSAA_DISABLED)
 		"shadows":
 			if value > 0:
 				RenderingServer.directional_shadow_atlas_set_size(value, true)
+		"soft":
+			RenderingServer.directional_soft_shadow_filter_set_quality(value)
+		"occlusion":
+			world.ssao_enabled = value
+		"bounce":
+			world.ssil_enabled = value
+		"shafts":
+			world.volumetric_fog_enabled = value
 		"glow":
 			world.glow_enabled = value
 		"fog":
@@ -251,6 +299,32 @@ func _apply(id: String) -> void:
 			for action in ["steer_left", "steer_right", "look_left", "look_right", "look_up", "look_down", "nose_up", "nose_down"]:
 				# Steering shares its stick with the nose, so tilting takes a clearer push.
 				InputMap.action_set_deadzone(action, share(id) * (2.0 if action in ["nose_up", "nose_down"] else 1.0))
+
+
+func _adjust() -> void:
+	world.adjustment_enabled = of("brightness") != 100 or of("color") != 100 or of("contrast") != 100
+	world.adjustment_brightness = share("brightness")
+	world.adjustment_saturation = share("color")
+	world.adjustment_contrast = share("contrast")
+
+
+func _fit_ui() -> void:
+	var factor := _auto_size() if of("ui_auto") else share("ui_size")
+	if not is_equal_approx(get_window().content_scale_factor, factor):
+		get_window().content_scale_factor = factor
+
+
+## How big the menus and the HUD are by themselves, 1 being as big as they get by growing
+## along with the window. On a big screen they grow less than that, which leaves more
+## room, but never less than Windows itself is set to.
+func _auto_size() -> float:
+	var window := get_window()
+	var base := Vector2(window.content_scale_size)
+	var grown := minf(window.size.x / base.x, window.size.y / base.y)
+	if grown <= 1.0:
+		return 1.0
+	var windows := DisplayServer.screen_get_dpi(window.current_screen) / 96.0
+	return minf(maxf(pow(grown, 0.6), windows), grown) / grown
 
 
 func _process(delta: float) -> void:

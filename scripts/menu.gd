@@ -6,7 +6,7 @@ const GAME_DIR := "res://tracks/game"
 const EDITOR_SCENE := "res://scenes/track_editor.tscn"
 const GARAGE_SCENE := "res://scenes/garage.tscn"
 const SETTINGS_SCENE := "res://scenes/settings.tscn"
-const LEGAL := "PlayStation and its button shapes are trademarks of Sony Interactive Entertainment. Xbox is a trademark of Microsoft.\nThis game is not affiliated with or endorsed by either company."
+const SMALL_PRINT := "All trademarks and music belong to their respective owners"
 
 ## The button last used, so coming back lands on it.
 static var _last := "Arcade"
@@ -17,6 +17,9 @@ static var _last_track := ""
 static var from_garage := false
 
 var _first: Button
+var _show := MenuShow.new()
+## Which song plays, on the main page.
+var _song: PickRow
 ## Where the back button goes, if anywhere.
 var _back := Callable()
 @onready var _list: VBoxContainer = $Center/List
@@ -24,12 +27,16 @@ var _back := Callable()
 
 func _ready() -> void:
 	TrackLayout.from_editor = false
+	Ghost.move_old()
 	Loader.resume()
 	Music.play("menu")
-	var legal := Hud._label(13, HORIZONTAL_ALIGNMENT_CENTER)
-	legal.text = "%s\n%s" % [Music.CREDIT, LEGAL]
-	add_child(legal)
-	legal.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 14)
+	Music.started.connect(_on_song.unbind(2))
+	add_child(_show)
+	var small := Hud._label(10, HORIZONTAL_ALIGNMENT_CENTER)
+	small.text = SMALL_PRINT
+	small.modulate.a = 0.7
+	add_child(small)
+	small.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 10)
 	if _in_arcade:
 		show_arcade()
 	elif from_garage:
@@ -52,6 +59,10 @@ func show_main() -> void:
 			entry[1].call())
 		if entry[0] == _last or _first == null:
 			_first = button
+	_song = PickRow.new("Music", 90.0)
+	_song.stepped.connect(Music.skip)
+	_list.add_child(_song)
+	_on_song()
 	_finish([["select", "Select"]])
 
 
@@ -62,7 +73,10 @@ func show_modes() -> void:
 	for entry in [["Time Trial", false], ["Race", true]]:
 		var button := MenuKit.button(_list, entry[0], func() -> void:
 			Racers.wanted = entry[1]
-			show_arcade())
+			if entry[1]:
+				show_arcade()
+			else:
+				show_trials())
 		if _first == null or Racers.wanted == entry[1]:
 			_first = button
 	var garage := MenuKit.button(_list, "Garage", _open_garage)
@@ -73,10 +87,24 @@ func show_modes() -> void:
 	_finish([["select", "Select"], ["back", "Back"]])
 
 
-func show_arcade() -> void:
-	_clear("RACE" if Racers.wanted else "TIME TRIAL")
-	_in_arcade = true
+func show_trials() -> void:
+	_clear("TIME TRIAL")
+	_in_arcade = false
 	_back = show_modes
+	for entry in [["3 lap", true], ["Best lap", false]]:
+		var button := MenuKit.button(_list, entry[0], func() -> void:
+			Racers.three_laps = entry[1]
+			show_arcade())
+		if _first == null or Racers.three_laps == entry[1]:
+			_first = button
+	MenuKit.button(_list, "Back", show_modes)
+	_finish([["select", "Select"], ["back", "Back"]])
+
+
+func show_arcade() -> void:
+	_clear("RACE" if Racers.wanted else "3 LAP" if Racers.three_laps else "BEST LAP")
+	_in_arcade = true
+	_back = show_modes if Racers.wanted else show_trials
 	if Racers.wanted:
 		_add_levels()
 	var tracks := []
@@ -93,10 +121,15 @@ func show_arcade() -> void:
 		var button := MenuKit.button(_list, track[1], _race.bind(track[2]))
 		if _first == null or track[2] == _last_track:
 			_first = button
-	var back := MenuKit.button(_list, "Back", show_modes)
+	var back := MenuKit.button(_list, "Back", _back)
 	if _first == null:
 		_first = back
 	_finish([["select", "Select"], ["back", "Back"]])
+
+
+func _on_song() -> void:
+	if is_instance_valid(_song):
+		_song.value.text = Music.title()
 
 
 ## Ships made here are for the arcade only.
@@ -136,6 +169,8 @@ func _ask_exit() -> void:
 
 
 func _go(scene: String) -> void:
+	_show.stop()
+	_show.set_process(false)
 	get_tree().change_scene_to_file(scene)
 
 

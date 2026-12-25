@@ -16,6 +16,11 @@ const LAZY := 0.72
 ## Turning in too late: by how many seconds, and how long it then pulls to make up.
 const TOO_LATE := 0.6
 const SCRAMBLE := 0.9
+## How much a racer goes by the path of a player instead of the worked out line, 0 to 1:
+## half as much for the worst and half as much again for the best, and give or take
+## DRAWN_LUCK each lap.
+const DRAWN := 0.35
+const DRAWN_LUCK := 0.15
 const STRIP_X := (Track.ENERGY.x + Track.ENERGY.y) * 0.5
 ## A driver nobody has written anything about.
 const PLAIN := {
@@ -64,6 +69,9 @@ var _match := INF
 ## Strafing over instead of steering, as there is no time.
 var _quick := false
 var _margin := 1.0
+## Which path by a player it goes by in this lap, or -1, and how much, 0 to 1.
+var _path := -1
+var _drawn := 0.0
 
 # Moods, mostly in seconds left.
 var _think_in := 0.0
@@ -146,7 +154,7 @@ func _own_line(racer: String) -> Vector3:
 
 ## Where across the road its own line goes.
 func _my_line(road: TrackLayout, s: float) -> float:
-	var x := _line.best_x(road, s - (_this_lap.x + _behind) * ship.velocity.x, _commit)
+	var x := _line.best_x(road, s - (_this_lap.x + _behind) * ship.velocity.x, _commit, _path, _drawn)
 	return clampf(x * _this_lap.y + _this_lap.z, -_edge, _edge)
 
 
@@ -154,7 +162,7 @@ func _my_line(road: TrackLayout, s: float) -> float:
 ## how much of that it dares.
 func _most(road: TrackLayout, s: float) -> float:
 	# A ship that turns quicker takes a corner faster.
-	var most := _line.fastest_at(road, s, _on_line * _commit) * ship.stats.drift_steer_rate / ShipTune.BASE.drift_steer_rate
+	var most := _line.fastest_at(road, s, _on_line * _commit, _path, _drawn) * ship.stats.drift_steer_rate / ShipTune.BASE.drift_steer_rate
 	if tries.is_valid():
 		return most * tries.call(road, s)
 	return most * lerpf(1.0, _line.lesson_at(road, s), _on_line * _commit) * _margin
@@ -275,6 +283,9 @@ func _think() -> void:
 		_lap_of_it = ship.lap
 		var loose: float = lerpf(1.0, 0.25, traits.steady)
 		_this_lap = _own + Vector3(randfn(0.0, 0.06), randfn(0.0, 0.08), randfn(0.0, 2.0)) * loose
+		# Another player's path to go by each lap. The better ones keep closer to it.
+		_path = randi() % _line.paths() if _line.paths() else -1
+		_drawn = clampf(DRAWN * lerpf(0.5, 1.5, _commit) + randfn(0.0, DRAWN_LUCK), 0.0, 1.0)
 	if _slip == "wide":
 		_want_x = _slip_x
 		_boost = false
@@ -288,7 +299,7 @@ func _think() -> void:
 		_want_x = _lane(want, v)
 		_match = minf(_match, _in_front(road, v))
 	# Pushed off the racing line, it can't take a corner as fast as on it.
-	var best := _line.best_x(road, ship.s, _commit)
+	var best := _line.best_x(road, ship.s, _commit, _path, _drawn)
 	_on_line = 0.0 if _fork >= 0 or _foe else clampf(1.5 - absf(ship.x - best) / 10.0, 0.0, 1.0)
 	_boost = _wants_boost(road, v)
 	_last_place = ship.place

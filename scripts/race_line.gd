@@ -3,11 +3,12 @@ extends RefCounted
 ## What every racer knows about a track: how much of the road there is to use, the
 ## racing line, how fast each spot can be taken on it and away from it, which side
 ## leads to which path, and what practice laps have taught them (see Practice). All of
-## it is made from the track's pieces, so any track has it without any work.
+## it is made from the track's pieces, so any track has it without any work. The game's
+## own also have the paths that players took, where there are any.
 
 const STEP := 8.0
 ## How fast a drifting ship can keep turning, in radians per second.
-const TURNING := 1.55
+const TURNING := 1.28
 ## m/s². What a racer counts on when it brakes for a corner.
 const BRAKING := 70.0
 ## How far to the inside of a corner the best line goes, in metres.
@@ -37,6 +38,10 @@ const FORK_X := 9.0
 const FORK_BEFORE := 150.0
 const FORK_AFTER := 60.0
 
+## The paths that players took round a track, made from their ghosts by
+## tools/learn_paths.gd. One file for each, named like the lessons.
+const PATHS := "res://data/paths"
+
 var _lap: TrackLayout
 ## By road: the lap itself, and each other path through a split.
 var _fastest := {}
@@ -44,6 +49,8 @@ var _best := {}
 ## The same for the racing line: how fast it can be taken, and where it goes.
 var _line_fastest := {}
 var _line_x := {}
+## For each path a player took, by road, the same two again: {fastest, x}.
+var _paths: Array[Dictionary] = []
 ## By road: how far to the side there is road to use.
 var _room := {}
 ## By road: which corner each spot is in or comes before, whether it is in it, and how
@@ -60,6 +67,7 @@ func _init(lap: TrackLayout) -> void:
 	for road in lap.roads():
 		_survey(road)
 	learn(Practice.tallies_of(lap))
+	_take_paths(lap)
 	for split: int in lap.splits:
 		_forks[split] = _sort_paths(lap.splits[split])
 
@@ -85,16 +93,56 @@ func _survey(road: TrackLayout) -> void:
 	_room[road] = _measure_room(road, n)
 	# What is left of the bend for a ship on the racing line.
 	var line := _straightest(road, curve)
-	var line_fastest := PackedFloat32Array()
-	for i in n:
-		var before := line[maxi(i - 2, 0) if road.parent else posmod(i - 2, n)]
-		var after := line[mini(i + 2, n - 1) if road.parent else (i + 2) % n]
-		var bend := absf(curve[i] / maxf(1.0 - curve[i] * line[i], 0.3) + (before - 2.0 * line[i] + after) / pow(2.0 * STEP, 2.0))
-		line_fastest.append(minf(TURNING / maxf(bend, 0.0001), 500.0))
+	var line_fastest := _speeds_on(road, curve, line)
 	_number_corners(road, line_fastest)
 	_leave_room_to_brake(road, line_fastest, _line_fastest)
 	_line_fastest[road] = line_fastest
 	_line_x[road] = line
+
+
+## How fast each spot of a line allows, by how much of a bend is left on it.
+func _speeds_on(road: TrackLayout, curve: PackedFloat32Array, line: PackedFloat32Array) -> PackedFloat32Array:
+	var n := line.size()
+	var fastest := PackedFloat32Array()
+	for i in n:
+		var before := line[maxi(i - 2, 0) if road.parent else posmod(i - 2, n)]
+		var after := line[mini(i + 2, n - 1) if road.parent else (i + 2) % n]
+		var bend := absf(curve[i] / maxf(1.0 - curve[i] * line[i], 0.3) + (before - 2.0 * line[i] + after) / pow(2.0 * STEP, 2.0))
+		fastest.append(minf(TURNING / maxf(bend, 0.0001), 500.0))
+	return fastest
+
+
+## Reads how far to the side players went, every STEP metres and in tenths of a metre.
+## Where nobody did, such as on the other path of a split, the racing line stays.
+func _take_paths(lap: TrackLayout) -> void:
+	var path := PATHS.path_join(Practice.file_of(lap))
+	var known: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	if not known is Dictionary or known.get("step") != STEP:
+		return
+	var roads := lap.roads()
+	for taken: Dictionary in known.paths:
+		var ways := {"fastest": {}, "x": {}}
+		for r in range(roads.size() - 1, -1, -1):
+			var road := roads[r]
+			var x: PackedFloat32Array = _line_x[road].duplicate()
+			var there: Array = taken.roads[r] if r < taken.roads.size() and taken.roads[r] else []
+			for i in mini(x.size(), there.size()):
+				if there[i] != null:
+					x[i] = clampf(there[i] / 10.0, -_room[road][i], _room[road][i])
+			ways.x[road] = x
+		for road in roads:
+			var curve := PackedFloat32Array()
+			for i in ways.x[road].size():
+				curve.append(road.turn_curve(i * STEP))
+			var fastest := _speeds_on(road, curve, ways.x[road])
+			_leave_room_to_brake(road, fastest, ways.fastest)
+			ways.fastest[road] = fastest
+		_paths.append(ways)
+
+
+## How many paths by players there are.
+func paths() -> int:
+	return _paths.size()
 
 
 ## Goes from the far end back, so that there is always time to brake. The lap needs
@@ -249,14 +297,22 @@ func _sort_paths(paths: Array) -> Array[float]:
 
 ## The most speed a spot can be taken at, with the corners after it in mind: for a
 ## ship that stays where it is on the road, up to one right on the racing line (1).
-func fastest_at(road: TrackLayout, s: float, on_line := 0.0) -> float:
-	return lerpf(_value(_fastest, road, s), _value(_line_fastest, road, s), on_line)
+## That line can be drawn towards a player's path: which one, and by how much, 0 to 1.
+func fastest_at(road: TrackLayout, s: float, on_line := 0.0, path := -1, drawn := 0.0) -> float:
+	var fastest := _value(_line_fastest, road, s)
+	if path >= 0:
+		# Between two lines the bend is in between as well.
+		fastest = 1.0 / lerpf(1.0 / maxf(fastest, 1.0), 1.0 / maxf(_value(_paths[path].fastest, road, s), 1.0), drawn)
+	return lerpf(_value(_fastest, road, s), fastest, on_line)
 
 
 ## Where across the road to go: just to the inside of the corners, up to the racing
 ## line (1).
-func best_x(road: TrackLayout, s: float, on_line := 0.0) -> float:
-	return lerpf(_value(_best, road, s) * 0.5, _value(_line_x, road, s), on_line)
+func best_x(road: TrackLayout, s: float, on_line := 0.0, path := -1, drawn := 0.0) -> float:
+	var x := _value(_line_x, road, s)
+	if path >= 0:
+		x = lerpf(x, _value(_paths[path].x, road, s), drawn)
+	return lerpf(_value(_best, road, s) * 0.5, x, on_line)
 
 
 func _value(of: Dictionary, road: TrackLayout, s: float) -> float:

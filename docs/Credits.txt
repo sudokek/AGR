@@ -1,0 +1,37 @@
+AGR - CREDITS
+
+MUSIC
+
+"Another Step Back" (the loop from Loop Box #4), "Jellyfish", "Control", "Temples"
+and "Evolution" by Of Far Different Nature
+    https://fardifferent.bandcamp.com
+    CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+
+"Klock Theory" and "OverKlocked" by Rephix, turned from .wav into .ogg
+    https://rephix.itch.io
+    CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+
+"Cloud Ride", "Tree" and "Adrenaline Hillbilly" by Red Antennae
+    https://redantennae.itch.io
+
+SOUNDS
+
+Engine, wind, boost, hits, rain and thunder: Sonniss.com GameAudioGDC Bundle
+Explosions: Sci-Fi Sounds by Kenney, kenney.nl
+Countdown: "Robotic Countdown" by bnewton103 (freesound.org) over "Race start
+countdown" by kheetor (opengameart.org)
+
+MODELS AND PICTURES
+
+Track parts and some ships: Lowpoly Sci-Fi Racer by Dark Palette Games
+Two trees, a stone head and a stone ring: Nature Kit by Kenney, repainted
+Button icons: FREE Input Prompts by JulioCacko, with one symbol by Kenney
+Drivers' faces: made with PixelLab, pixellab.ai
+
+Made with Godot, godotengine.org/license
+
+TRADEMARKS
+
+PlayStation and its button shapes are trademarks of Sony Interactive Entertainment.
+Xbox is a trademark of Microsoft. This game is not affiliated with or endorsed by
+either company.

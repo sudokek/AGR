@@ -122,7 +122,15 @@ func map_ready(path: String) -> bool:
 	return found
 
 
-## Lends a map to WarmUp, which gives it back by itself.
+## The road of a finished map.
+func layout_of(path: String) -> TrackLayout:
+	_lock.lock()
+	var layout: TrackLayout = _maps[path].layout
+	_lock.unlock()
+	return layout
+
+
+## Lends a map to WarmUp or the main menu, which give it back by themselves.
 func lend(path: String) -> Track:
 	_lock.lock()
 	var map: Track = _maps[path]

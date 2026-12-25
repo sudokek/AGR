@@ -24,8 +24,14 @@ assets/music/red_antennae/*
 docs/RELEASE.md
 docs/button-icon-comparison.*
 
+# Runs by players, from the server
+ghosts/
+
 # Where the multiplayer server is
 data/server.json
+
+# Which build this is, only there while Export AGR.bat makes one
+data/build.json
 
 # What lets whoever runs the servers host on all of them
 *.key

@@ -14,6 +14,8 @@ var _name: LineEdit
 ## Whether the lobby is drawn, or the page before it.
 var _shows_lobby := false
 var _stale := false
+## Looks for a newer version of the game, and gets it.
+var _updater: Updater
 @onready var _list: VBoxContainer = $Center/List
 
 
@@ -80,9 +82,72 @@ func _field(title: String, text: String, longest: int) -> LineEdit:
 
 
 func _join() -> void:
-	if not Net.link:
-		_note.text = "Connecting..."
-		Net.play()
+	if Net.link or _updater:
+		return
+	if not Updater.is_wanted():
+		_connect_now()
+		return
+	_note.text = "Looking for a newer version..."
+	_updater = Updater.new()
+	_updater.looked.connect(func(newer: String) -> void:
+		if newer:
+			_show_update()
+		else:
+			_drop_updater()
+			_connect_now())
+	add_child(_updater)
+	_updater.look()
+
+
+func _connect_now() -> void:
+	_note.text = "Connecting..."
+	Net.play()
+
+
+func _drop_updater() -> void:
+	if _updater:
+		_updater.queue_free()
+		_updater = null
+
+
+# --- A newer version ---
+
+func _show_update(problem := "") -> void:
+	_clear("NEW VERSION")
+	var about := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
+	var by_itself := problem == "" and _updater.can_fetch()
+	about.text = "Version %s is out, and this is %s.\n%s" % [_updater.newest.version, Updater.version(), "Updating, so you can play online." if by_itself else "Download it to play online."]
+	_list.add_child(about)
+	_note = Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
+	_note.modulate = WAITING
+	_note.text = problem
+	_list.add_child(_note)
+	if by_itself:
+		var bar := ProgressBar.new()
+		bar.max_value = 1.0
+		bar.step = 0.001
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(340, 14)
+		_list.add_child(bar)
+		var after := Hud._label(16, HORIZONTAL_ALIGNMENT_CENTER)
+		after.text = "The game restarts by itself when it's done."
+		_list.add_child(after)
+		_first = MenuKit.button(_list, "Cancel", _back)
+		for old in _updater.moved.get_connections() + _updater.failed.get_connections():
+			old.signal.disconnect(old.callable)
+		_updater.moved.connect(func(doing: String, share: float) -> void:
+			_note.text = doing
+			bar.value = share)
+		_updater.failed.connect(func(why: String) -> void: _show_update(why))
+		_updater.fetch()
+	else:
+		if problem:
+			_first = MenuKit.button(_list, "Try again", _show_update)
+		var page := MenuKit.button(_list, "Open the download page", func() -> void: OS.shell_open(Updater.PAGE))
+		if not problem:
+			_first = page
+		MenuKit.button(_list, "Back", _back)
+	_finish()
 
 
 # --- In the lobby ---
@@ -197,7 +262,12 @@ func _finish(had := "") -> void:
 
 
 func _back() -> void:
-	if Net.link:
+	if _updater and _updater.swapping:
+		return
+	if _updater and _updater.newest and $Center/List/Title.text == "NEW VERSION":
+		_drop_updater()
+		_show_door()
+	elif Net.link:
 		Net.leave()
 		_show_door()
 	else:

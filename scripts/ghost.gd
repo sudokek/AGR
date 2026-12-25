@@ -1,11 +1,22 @@
 class_name Ghost
 extends Node3D
-## The fastest lap of a time trial, driven again by a see-through copy of the ship that
-## drove it. It notes down where the player is all the time, and keeps the best laps of
-## each map as files. Those also say what the player did, so that the racers can learn
-## from them one day.
+## The fastest run of a time trial, driven again by a see-through copy of the ship that
+## drove it: a lap, or all three of them. It notes down where the player is all the time,
+## and keeps the best runs of each map as files. Those also say what the player did, and
+## the racers learn paths from them (tools/learn_paths.gd). A file is a line of JSON that
+## says whose run it is, on which map and how long it took, and then the run itself.
 
 const DIR := "user://ghosts"
+## For each kind of time trial: where its best times are, the option for how many runs
+## are kept, and their folder.
+const KINDS := {false: ["best lap", "lap_ghosts", "best lap"], true: ["3 laps", "three_ghosts", "3lap"]}
+## The ships turned quicker before this version of the game, so nobody races against a
+## run from back then. The racers still learn from those.
+const FAIR_SINCE := "0.17"
+## What a run from the project itself has for the version of the game.
+const PROJECT := "dev"
+## The most bytes a run can take up. Whatever says it has more is no ghost.
+const LONGEST := 16000000
 ## Goes up when a lap from before would leave the road, as that is built differently now.
 const VERSION := 2
 ## Physics ticks between two notes. 4 of them is 30 notes a second.
@@ -18,8 +29,8 @@ const COLOR := Color(0.5, 0.85, 1.0, 0.3)
 const DRIVE: Array[String] = ["road", "s", "x", "h", "heading", "along", "across", "throttle", "brake", "steer", "left", "right", "tilt", "boost", "drift", "energy"]
 
 var ship: Ship
-## Where this map's laps are kept, and which version of the map it is.
-var _folder := ""
+## The map, and which version of it this is.
+var _track := ""
 var _shape := ""
 ## The seconds of the lap it drives, or 0 without one.
 var _best_time := 0.0
@@ -31,16 +42,20 @@ var _ticks := 0
 ## Seconds since the ghost began its lap, or below 0 while there is no lap.
 var _clock := -1.0
 var _model: Node3D
+## Whether it only drives a lap for the main menu to look at.
+var _is_replay := false
+var _three := false
 
 
-func start(player: Ship, track: String, shape: String) -> void:
+func start(player: Ship, track: String, shape: String, three: bool) -> void:
 	ship = player
-	_folder = DIR.path_join(track.validate_filename())
+	_three = three
+	_track = track
 	_shape = shape
 	_roads = ship.layout.lap().roads()
 	visible = false
-	for file in _laps():
-		var kept := read(_folder.path_join(file))
+	for run in runs_of(track, shape, three):
+		var kept := read(run.path)
 		if not kept.is_empty():
 			_best = kept.notes
 			_best_time = kept.time
@@ -48,22 +63,123 @@ func start(player: Ship, track: String, shape: String) -> void:
 			return
 
 
-## A lap that was kept, or empty if it is of no use any more.
+## Drives a lap for the main menu, from this second on.
+func replay(kept: Dictionary, from: float) -> void:
+	_is_replay = true
+	_best = kept.notes
+	_drive = kept.drive
+	_dress(kept.look)
+	_clock = from
+	_show()
+	reset_physics_interpolation()
+
+
+## How far along its road the ghost is, in a replay.
+func along() -> float:
+	return _drive[mini(int(_clock * Engine.physics_ticks_per_second / EVERY) * DRIVE.size() + 1, _drive.size() - 1)]
+
+
+## ghosts/3lap/<player>/<map>, the same on the server.
+static func folder_of(track: String, three: bool, who: String) -> String:
+	return DIR.path_join(KINDS[three][2]).path_join(_as_folder(who)).path_join(_as_folder(track))
+
+
+static func _as_folder(text: String) -> String:
+	var fit := text.validate_filename().strip_edges().rstrip(".")
+	return fit if fit else "Player"
+
+
+## What the first line of a run says, or empty if it is of no use any more.
+static func head_of(path: String) -> Dictionary:
+	return _head_in(FileAccess.open(path, FileAccess.READ))
+
+
+static func _head_in(file: FileAccess) -> Dictionary:
+	# Those from before the first line said anything begin with something else.
+	if file == null or file.get_length() == 0 or file.get_8() != 123:
+		return {}
+	file.seek(0)
+	var head: Variant = JSON.parse_string(file.get_line())
+	return head if head is Dictionary and head.get("version") == VERSION else {}
+
+
+## A run that was kept, or empty.
 static func read(path: String) -> Dictionary:
-	var file := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
-	var kept: Variant = file.get_var() if file else null
-	return kept if kept is Dictionary and kept.get("version") == VERSION else {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	var head := _head_in(file)
+	if int(head.get("size", 0)) not in range(1, LONGEST):
+		return {}
+	var bytes := file.get_buffer(file.get_length() - file.get_position()).decompress(int(head.size), FileAccess.COMPRESSION_ZSTD)
+	var kept: Variant = bytes_to_var(bytes) if bytes else null
+	return head.merged(kept, true) if kept is Dictionary else {}
 
 
-## The files of this version of the map, fastest first, as each begins with its time.
-func _laps() -> Array[String]:
-	var found: Array[String] = []
-	if DirAccess.dir_exists_absolute(_folder):
-		for file in DirAccess.get_files_at(_folder):
-			if file.ends_with(" %s.ghost" % _shape):
-				found.append(file)
-	found.sort()
+## The runs on this version of a map by anybody who plays here, as {path, time},
+## fastest first.
+static func runs_of(track: String, shape: String, three: bool) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	var players := DIR.path_join(KINDS[three][2])
+	if DirAccess.dir_exists_absolute(players):
+		for who in DirAccess.get_directories_at(players):
+			found.append_array(_runs_in(folder_of(track, three, who), shape))
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
 	return found
+
+
+static func _runs_in(folder: String, shape: String) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	if DirAccess.dir_exists_absolute(folder):
+		for file in DirAccess.get_files_at(folder):
+			var head := head_of(folder.path_join(file)) if file.ends_with(".ghost") else {}
+			if head.get("shape") == shape and (head.get("game") == PROJECT or not Updater.is_newer(FAIR_SINCE, str(head.get("game", "")))):
+				found.append({"path": folder.path_join(file), "time": float(head.get("time", INF))})
+	return found
+
+
+## Writes a run down as the next one in its folder: "ghost3 [0.49.650] 0.17.ghost".
+## Returns where, or nothing if that didn't work.
+static func write(track: String, shape: String, three: bool, who: String, time: float, on: String, game: String, run: Dictionary) -> String:
+	var folder := folder_of(track, three, who)
+	DirAccess.make_dir_recursive_absolute(folder)
+	var number := 1
+	for file in DirAccess.get_files_at(folder):
+		number = maxi(number, int(file.get_slice(" ", 0).trim_prefix("ghost")) + 1)
+	var path := folder.path_join("ghost%d [%d.%06.3f] %s.ghost" % [number, int(time / 60.0), fmod(time, 60.0), _as_folder(game)])
+	var bytes := var_to_bytes(run)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if not file:
+		return ""
+	file.store_line(JSON.stringify({"version": VERSION, "kind": KINDS[three][2], "map": track, "shape": shape, "by": who, "time": snappedf(time, 0.001), "on": on, "game": game, "size": bytes.size()}))
+	file.store_buffer(bytes.compress(FileAccess.COMPRESSION_ZSTD))
+	return path if file.get_error() == OK else ""
+
+
+## Puts the runs from before the folders were as they are now where they belong.
+static func move_old() -> void:
+	if not DirAccess.dir_exists_absolute(DIR):
+		return
+	for track in DirAccess.get_directories_at(DIR):
+		if track in [KINDS[false][2], KINDS[true][2]]:
+			continue
+		var old := DIR.path_join(track)
+		for from: Array in [["", false, "0.16"], [KINDS[false][0], false, "0.17"], [KINDS[true][0], true, "0.17"]]:
+			var folder := old.path_join(from[0]) if from[0] else old
+			if not DirAccess.dir_exists_absolute(folder):
+				continue
+			for file in DirAccess.get_files_at(folder):
+				var opened := FileAccess.open_compressed(folder.path_join(file), FileAccess.READ, FileAccess.COMPRESSION_ZSTD) if file.ends_with(".ghost") else null
+				var kept: Variant = opened.get_var() if opened else null
+				opened = null
+				if not kept is Dictionary or kept.get("version") != VERSION or not kept.has("drive"):
+					continue
+				var path := write(track, file.get_basename().get_slice(" ", 3), from[1], Net.my_name(), kept.time, kept.on, from[2], {"look": kept.look, "every": kept.every, "notes": kept.notes, "drives": kept.drives, "drive": kept.drive})
+				if path:
+					DirAccess.remove_absolute(folder.path_join(file))
+					Net.send_ghost(track, path)
+			# Only goes if it is empty.
+			if from[0]:
+				DirAccess.remove_absolute(folder)
+		DirAccess.remove_absolute(old)
 
 
 ## Off the grid again, or out of it: no lap is under way.
@@ -90,25 +206,26 @@ func next_lap(time: float) -> void:
 func _keep(time: float) -> void:
 	var look := ShipBuild.load_choice()
 	var on := Time.get_datetime_string_from_system(false, true)
-	DirAccess.make_dir_recursive_absolute(_folder)
-	var file := FileAccess.open_compressed(_folder.path_join("%02d.%06.3f %s %s.ghost" % [int(time / 60.0), fmod(time, 60.0), on.replace(":", "."), _shape]), FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
-	if file:
-		file.store_var({"version": VERSION, "time": time, "on": on, "look": look, "every": EVERY, "notes": _notes, "drives": DRIVE, "drive": _drive})
-		file.close()
+	var who := Net.my_name()
+	var path := write(_track, _shape, _three, who, time, on, Updater.version() if Updater.version() else PROJECT, {"look": look, "every": EVERY, "notes": _notes, "drives": DRIVE, "drive": _drive})
 	if _best_time <= 0.0 or time < _best_time:
 		_best_time = time
 		_best = _notes.duplicate()
 		_dress(look)
-	var most: int = Settings.of("laps_kept")
+	var most: int = Settings.of(KINDS[_three][1])
 	if most > 0:
-		for slow in _laps().slice(most):
-			DirAccess.remove_absolute(_folder.path_join(slow))
+		var runs := _runs_in(folder_of(_track, _three, who), _shape)
+		runs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
+		for slow in runs.slice(most):
+			DirAccess.remove_absolute(slow.path)
+	if path and TrackLayout.current_path.get_base_dir() == Net.TRACKS:
+		Net.send_ghost(_track, path)
 
 
 func _physics_process(delta: float) -> void:
 	if _clock < 0.0:
 		return
-	if ship.alive:
+	if ship and ship.alive:
 		if _ticks % EVERY == 0:
 			_note()
 		_ticks += 1
@@ -128,7 +245,7 @@ func _note() -> void:
 func _show() -> void:
 	var count := _best.size() / SIZE
 	var at := _clock * Engine.physics_ticks_per_second / EVERY
-	visible = _model != null and at < count - 1 and Settings.of("ghost")
+	visible = _model != null and at < count - 1 and (_is_replay or Settings.of("ghost"))
 	if not visible:
 		return
 	var i := int(at)
@@ -152,6 +269,13 @@ func _dress(look: Dictionary) -> void:
 		_model.queue_free()
 	_model = ShipBuild.model(look)
 	_model.scale = Vector3.ONE * Ship.SIZE
+	if _is_replay:
+		# Nothing to tell it apart from, so it is the ship as it was.
+		for flame in ShipBuild.flames(look):
+			flame.scale.y = 2.6
+			_model.add_child(flame)
+		add_child(_model)
+		return
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = COLOR
 	glass.emission_enabled = true

@@ -86,6 +86,11 @@ func post(_who: String, _name: String, _laps: Array) -> void:
 	pass
 
 
+## The same for a ghost, as the file it is kept in.
+func post_ghost(_name: String, _file: PackedByteArray) -> void:
+	pass
+
+
 ## To everybody else, or only to one. It arrives for certain, and in order.
 func say(_what: Dictionary, _to := 0) -> void:
 	pass

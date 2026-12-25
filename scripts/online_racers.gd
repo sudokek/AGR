@@ -29,6 +29,7 @@ const STRAYED := 32
 const DRIFTING := 64
 const SLIDING := 128
 const THROTTLE := 256
+const SPINNING := 512
 ## How far above a ship its driver's name floats.
 const NAME_HEIGHT := 3.2
 ## Names further away than this aren't shown, or 31 of them would cover the road.
@@ -444,7 +445,7 @@ func _pack(mine: Array[int], delay: float) -> PackedByteArray:
 func _write(data: StreamPeerBuffer, number: int, roads: Array[TrackLayout]) -> void:
 	var ship := crew[number]
 	var flags := 0
-	for flag: Array in [[ALIVE, ship.alive], [BOOSTING, ship.boosting], [AIRBORNE, ship.airborne], [RECHARGING, ship.recharging], [CRITICAL, ship.critical], [STRAYED, ship.strayed], [DRIFTING, ship._drift > 0.5], [SLIDING, ship.sliding() > 0.0], [THROTTLE, ship.controls.throttle > 0.5]]:
+	for flag: Array in [[ALIVE, ship.alive], [BOOSTING, ship.boosting], [AIRBORNE, ship.airborne], [RECHARGING, ship.recharging], [CRITICAL, ship.critical], [STRAYED, ship.strayed], [DRIFTING, ship._drift > 0.5], [SLIDING, ship.sliding() > 0.0], [THROTTLE, ship.controls.throttle > 0.5], [SPINNING, ship._loose > 0.0]]:
 		if flag[1]:
 			flags |= flag[0]
 	data.put_u8(number)

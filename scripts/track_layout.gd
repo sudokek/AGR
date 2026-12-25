@@ -163,6 +163,11 @@ func save_file(path: String) -> Error:
 	return OK
 
 
+## Tells apart the versions of a map: another number for every change to its road.
+func shape() -> String:
+	return str(JSON.stringify(segments).hash())
+
+
 func total_turn() -> float:
 	var sum := 0.0
 	for seg in segments:
@@ -756,6 +761,15 @@ func grid_place(place: int) -> Vector2:
 	if not _is_plain(length - room, length) and _is_plain(0.0, room):
 		front = room
 	return Vector2(front - (place - 1) * GRID_STEP, (column - (GRID_ACROSS - 1) / 2.0) * GRID_SPACING)
+
+
+## Where a flying start begins: up to `back` metres before the start line, as far as the
+## road there is straight and has nothing special about it.
+func flying_place(back: float) -> float:
+	var far := GRID_FIRST
+	while far + 10.0 <= back and absf(turn_curve(length - far - 10.0)) < 0.001 and _is_plain(length - far - 10.0, length):
+		far += 10.0
+	return length - far
 
 
 ## Whether a stretch has only road that ships can stand on.

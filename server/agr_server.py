@@ -4,7 +4,7 @@ full they go to the lowest-numbered one that has a place left, and only when all
 is another one opened. Those are all in here, and one closes when the last player leaves
 it. Whatever a player sends goes to the others through here, so nobody needs to open a
 port and nobody learns where the others are. All it writes down is who is banned
-everywhere, and the lap times that players send in from Time Trial.
+everywhere, and the lap times and ghosts that players send in from Time Trial.
 
 The first player on a server is its host. When the host leaves, whoever has been there
 longest is the next one. Whoever has the key of --key can do what a host can, on every
@@ -34,6 +34,7 @@ import itertools
 import json
 import math
 import os
+import re
 import secrets
 import socket
 import time
@@ -70,6 +71,12 @@ POSTS_A_SECOND, POSTS_AT_ONCE = 10.0, 200.0
 MOST_IN_A_POST = 50
 MOST_MAPS, MOST_SHAPES, MOST_TIMES = 100, 3, 500
 SHORTEST_LAP, LONGEST_LAP = 5.0, 3600.0
+# Ghosts sent in: bytes in one, seconds one may take to get here, how many of a player's
+# are kept for each map and version of the game, and the bytes for all of them together.
+# On the disk even the smallest takes up a whole block.
+BIGGEST_GHOST, SLOWEST_GHOST, MOST_GHOSTS, ROOM_FOR_GHOSTS, BLOCK = 2000000, 30.0, 20, 2000000000, 4096
+GHOST_KINDS = ("3lap", "best lap")
+GHOST_FILE = re.compile(r"ghost(\d+) \[(\d+)\.(\d\d)\.(\d\d\d)\] (.+)\.ghost")
 
 # By what version of the game they are for, and number.
 servers = {}
@@ -79,7 +86,9 @@ places = {}
 bans = {}
 # Lap times sent in: by map, by its shape, by player, {name, time, on}.
 records = {}
-# Where those two are written down, and what proves that somebody may host anywhere.
+# Bytes that the ghosts take up.
+ghost_bytes = 0
+# Where those are written down, and what proves that somebody may host anywhere.
 kept_in = None
 host_key = None
 # Everybody ever here has a number of their own for the console, as those the players see
@@ -553,6 +562,78 @@ def take_times(message):
     return "thanks"
 
 
+# --- Ghosts from Time Trial, for the racers to learn from ---
+
+def as_folder(text):
+    """Makes a name fit for a file, without a way out of the folder it goes in."""
+    return re.sub(r'[\x00-\x1f/\\:*?"<>|]', "_", text).strip(" .") or "Player"
+
+
+def block(size):
+    return -(-size // BLOCK) * BLOCK
+
+
+async def take_ghost(message, reader):
+    size, name = message.get("size"), clean(message.get("name"), LONGEST_NAME) or "Player"
+    if isinstance(size, bool) or not isinstance(size, int) or not 0 < size <= BIGGEST_GHOST:
+        return "nonsense"
+    if not posts.take():
+        return "busy"
+    data = await asyncio.wait_for(reader.readexactly(size), SLOWEST_GHOST)
+    try:
+        # Its first line says what it is.
+        head = dictionary(json.loads(data[:2000].split(b"\n", 1)[0]))
+    except (ValueError, RecursionError):
+        return "nonsense"
+    kind, track, game, seconds = head.get("kind"), clean(head.get("map"), 40), clean(head.get("game"), 10), lap_time(head.get("time"))
+    if kind not in GHOST_KINDS or not track or not game or not seconds:
+        return "nonsense"
+    return keep_ghost(data, kind, name, track, as_folder(game), seconds)
+
+
+def keep_ghost(data, kind, name, track, game, seconds):
+    """ghosts/3lap/NAME/MAP/ghost1 [0.49.650] 0.17.ghost"""
+    global ghost_bytes
+    if kept_in is None:
+        return "thanks"
+    if ghost_bytes + block(len(data)) > ROOM_FOR_GHOSTS:
+        return "busy"
+    folder = os.path.join(kept_in, "ghosts", kind, as_folder(name), as_folder(track))
+    thousandths = round(seconds * 1000)
+    try:
+        os.makedirs(folder, exist_ok=True)
+        # By time, those of this version of the game.
+        there, last = [], 0
+        for file in os.listdir(folder):
+            fits = GHOST_FILE.fullmatch(file)
+            if fits:
+                last = max(last, int(fits[1]))
+                if fits[5] == game:
+                    there.append(((int(fits[2]) * 60 + int(fits[3])) * 1000 + int(fits[4]), os.path.join(folder, file)))
+        there.sort()
+        for time_of_it, path in there:
+            if time_of_it == thousandths and os.path.getsize(path) == len(data):
+                # Sent again, as the first thanks got lost.
+                return "thanks"
+        if len(there) >= MOST_GHOSTS:
+            if there[-1][0] <= thousandths:
+                return "thanks"
+            slowest = there[-1][1]
+            size = os.path.getsize(slowest)
+            os.remove(slowest)
+            ghost_bytes -= block(size)
+        path = os.path.join(folder, "ghost%d [%d.%02d.%03d] %s.ghost" % (last + 1, thousandths // 60000, thousandths // 1000 % 60, thousandths % 1000, game))
+        with open(path + ".new", "wb") as file:
+            file.write(data)
+        os.replace(path + ".new", path)
+        ghost_bytes += block(len(data))
+    except OSError as wrong:
+        print("Can't keep a ghost: %s" % wrong, flush=True)
+        return "busy"
+    log(None, "%s sent in a ghost: %s on %s" % (name, shown(seconds), map_name(track)))
+    return "thanks"
+
+
 def list_records(_rest, server, _asker):
     lines = []
     for track in [server.settings.get("track")] if server else sorted(records):
@@ -672,7 +753,10 @@ async def serve(reader, writer):
         message = await read_line(reader, FIRST_WORD)
         if message is None:
             return
-        why = enter(player, message)
+        if message.get("do") == "ghost":
+            why = "barred" if place in bans else await take_ghost(message, reader)
+        else:
+            why = enter(player, message)
         if why == "thanks":
             player.tell({"is": "thanks"})
             await asyncio.wait_for(writer.drain(), 5.0)
@@ -686,8 +770,9 @@ async def serve(reader, writer):
             if message is None or not player.lines.take():
                 break
             follow(player, message)
-    except (asyncio.TimeoutError, ConnectionError, ValueError, OSError):
-        # Silent, gone, or a line that never ends.
+    except (asyncio.TimeoutError, ConnectionError, EOFError, ValueError, OSError):
+        # Silent, gone, or a line that never ends. A ghost that stops halfway is an
+        # IncompleteReadError, which is an EOFError.
         pass
     finally:
         leave(player)
@@ -720,11 +805,11 @@ class Ships(asyncio.DatagramProtocol):
 
 
 async def main():
-    global kept_in, host_key
+    global kept_in, host_key, ghost_bytes
     said = argparse.ArgumentParser(description="Brings AGR players together.")
     said.add_argument("--host", default="0.0.0.0")
     said.add_argument("--port", type=int, default=24680)
-    said.add_argument("--keep", help="the folder to write bans and lap times down in")
+    said.add_argument("--keep", help="the folder to write bans, lap times and ghosts down in")
     said.add_argument("--key", help="a file with what lets its owner host on every server")
     said.add_argument("--console", help="where `agr` reaches it: a socket, or an address:port to try it out")
     said = said.parse_args()
@@ -732,6 +817,8 @@ async def main():
         kept_in = said.keep
         bans.update(kept("bans.json"))
         records.update(kept("records.json"))
+        for folder, _folders, files in os.walk(os.path.join(kept_in, "ghosts")):
+            ghost_bytes += sum(block(os.path.getsize(os.path.join(folder, file))) for file in files)
     if said.key:
         with open(said.key, "rb") as file:
             host_key = file.read().strip() or None

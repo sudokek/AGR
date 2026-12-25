@@ -2,6 +2,11 @@
 rem Builds the game in the Builds folder: a folder to play from and a .zip of it to
 rem send. Each build gets the next number (0.1, 0.2, 0.3 ...), so older ones are
 rem never overwritten.
+rem
+rem A build looks on GitHub for a newer one when somebody goes online, and updates
+rem itself. For Steam, or anywhere else that keeps the game up to date, run it as
+rem     "Export AGR.bat" noupdates
+rem For a build that is already made, open its data\build.json and set "updates" to false.
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 set "GODOT=%~dp0..\Godot\Binaries\Godot_v4.9-dev1_win64_console.exe"
@@ -26,11 +31,15 @@ if exist "Builds\%NAME%" (
     exit /b 1
 )
 mkdir "Builds\%NAME%"
+set "UPDATES=true"
+for %%A in (%*) do if /i "%%~A"=="noupdates" set "UPDATES=false"
+> data\build.json echo {"version": "0.%NEXT%", "updates": %UPDATES%}
 echo Building %NAME% ...
 rem Every ship's shape is written down first, so the game doesn't have to work it out while it starts.
 "%GODOT%" --headless --path . --import > Builds\last_export.log 2>&1
 "%GODOT%" --headless --path . --script tools/bake_shapes.gd >> Builds\last_export.log 2>&1
 if errorlevel 1 (
+    del data\build.json
     echo The ships' shapes couldn't be written down. Builds\last_export.log says why.
     if not "%1"=="quiet" pause
     exit /b 1
@@ -39,6 +48,7 @@ rem The game's files go beside the .exe as normal folders, not in one big pack.
 "%GODOT%" --headless --path . --export-release "Windows" "Builds\%NAME%\AGR.exe" >> Builds\last_export.log 2>&1
 if exist "Builds\%NAME%\AGR.pck" del "Builds\%NAME%\AGR.pck"
 "%GODOT%" --headless --path . --export-pack "Windows" "Builds\%NAME%\files.zip" >> Builds\last_export.log 2>&1
+del data\build.json
 if exist "Builds\%NAME%\files.zip" (
     powershell -NoProfile -Command "Expand-Archive -Path 'Builds\%NAME%\files.zip' -DestinationPath 'Builds\%NAME%'"
     del "Builds\%NAME%\files.zip"
@@ -54,6 +64,11 @@ rem For a PC where the game stops with a graphics error: the same game on Direct
     echo rem Starts AGR on Direct3D 12 instead of Vulkan. Try this if AGR.exe stops with a graphics error.
     echo start "" "%%~dp0AGR.exe" --rendering-driver d3d12
 )
+rem Opens the folder with the ships, settings, best times and ghosts of whoever is logged in.
+copy /y "tools\Saves and replays.lnk" "Builds\%NAME%\" >nul
+copy /y "docs\Credits.txt" "Builds\%NAME%\" >nul
+rem What belongs to this build, so that an update can take away what is no longer in it.
+powershell -NoProfile -Command "$r = (Resolve-Path -LiteralPath 'Builds\%NAME%').Path; $f = Get-ChildItem -LiteralPath $r -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($r.Length + 1) }; $f + 'files.txt' | Set-Content -LiteralPath (Join-Path $r 'files.txt') -Encoding ascii"
 powershell -NoProfile -Command "Compress-Archive -Path 'Builds\%NAME%' -DestinationPath 'Builds\0.%NEXT%.zip'"
 if not exist "Builds\0.%NEXT%.zip" (
     echo The game is in Builds\%NAME%, but making the .zip didn't work.

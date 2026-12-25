@@ -17,6 +17,8 @@ var _lines := StreamPeerTCP.new()
 var _ships := PacketPeerUDP.new()
 var _lookup := -1
 var _first := {}
+## What goes after that, as fast as the line takes it.
+var _load := PackedByteArray()
 var _token := PackedByteArray()
 var _unread := PackedByteArray()
 var _state := "off"
@@ -72,6 +74,11 @@ func tell_lap(number: int, seconds: float) -> void:
 
 func post(who: String, name: String, laps: Array) -> void:
 	_open({"do": "lap times", "who": who, "name": name, "laps": laps})
+
+
+func post_ghost(name: String, file: PackedByteArray) -> void:
+	_load = file
+	_open({"do": "ghost", "name": name, "size": file.size()})
 
 
 func say(what: Dictionary, to := 0) -> void:
@@ -143,6 +150,11 @@ func poll(delta: float) -> void:
 		elif status != StreamPeerTCP.STATUS_CONNECTING or _clock > PATIENCE:
 			_fail("no server")
 		return
+	if _state == "asking" and _load:
+		var sent: Array = _lines.put_partial_data(_load)
+		if sent[0] == OK and sent[1] > 0:
+			_load = _load.slice(sent[1])
+			_clock = 0.0
 	_read_lines()
 	if _state == "off":
 		return

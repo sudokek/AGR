@@ -1,7 +1,7 @@
 class_name Results
 extends CanvasLayer
 ## Shown once the player has finished: everybody's place and time, filling in while
-## the rest come home.
+## the rest come home. After three laps against the clock it has the time of each lap.
 
 signal restart_pressed
 signal leave_pressed
@@ -12,16 +12,21 @@ const FACE := 30
 const YOU := Color(1.0, 0.85, 0.3)
 const OUT := Color(1.0, 1.0, 1.0, 0.45)
 
+## Nobody, in a time trial.
 var racers: Racers
 var _title := Hud._label(56, HORIZONTAL_ALIGNMENT_CENTER)
 var _table := GridContainer.new()
 var _cells: Array[Label] = []
 var _faces: Array[TextureRect] = []
+## The laps of a time trial, as names and times.
+var _laps := GridContainer.new()
 var _again: Button
 var _wait := 0.0
 
 
 func _ready() -> void:
+	# Against the clock, everything else stands still behind it.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 9
 	visible = false
 	var shade := ColorRect.new()
@@ -48,6 +53,12 @@ func _ready() -> void:
 		cell.custom_minimum_size.x = [44, 190, 130][i % 3]
 		_table.add_child(cell)
 		_cells.append(cell)
+	_table.visible = racers != null
+	_laps.visible = racers == null
+	_laps.columns = 2
+	_laps.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_laps.add_theme_constant_override("h_separation", 40)
+	list.add_child(_laps)
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 16)
@@ -63,13 +74,30 @@ func open() -> void:
 	_again.grab_focus()
 
 
+## The end of a time trial: what to call it, and how long each lap took.
+func open_laps(title: String, splits: Array[float]) -> void:
+	visible = true
+	_title.text = title
+	for old in _laps.get_children():
+		old.free()
+	for i in splits.size():
+		for text: String in ["LAP %d" % (i + 1), Hud.format_time(splits[i])]:
+			var cell := Hud._label(28, HORIZONTAL_ALIGNMENT_LEFT)
+			cell.text = text
+			_laps.add_child(cell)
+	get_tree().paused = true
+	_again.grab_focus()
+
+
 func close() -> void:
 	visible = false
+	if racers == null:
+		get_tree().paused = false
 
 
 func _process(delta: float) -> void:
 	_wait -= delta
-	if visible and _wait <= 0.0:
+	if visible and racers and _wait <= 0.0:
 		_wait = 0.25
 		_fill()
 

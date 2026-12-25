@@ -1,12 +1,20 @@
 extends Node3D
-## A time trial, which is endless laps alone to beat your own best, or a race
-## against the other 31.
+## A time trial alone against your own best, or a race against the other 31. A time
+## trial is either laps without end for the best one, with boost from the start, or
+## three laps with the rules of a race.
 
 ## Seconds into the countdown sound when its first beep comes.
 const FIRST_BEEP := 0.15
 ## The numbers wait this many seconds for a sound that lags, and no longer, so that a
 ## sound card that hangs can't keep the race from starting.
 const MOST_WAIT := 0.25
+## Seconds between the end of three laps and the menu.
+const DONE_PAUSE := 1.6
+## Best lap begins with a flying start, so that the first lap is as good as any other: at
+## GO! the ship is off this many metres before the line, and this fast at once, in m/s.
+## 140 is 1109 km/h.
+const FLYING_FROM := 200.0
+const FLYING_SPEED := 140.0
 ## Seconds between the ship being destroyed and the menu.
 const WRECK_PAUSE := 2.6
 ## Below this share of the energy bar the slow alarm starts.
@@ -48,7 +56,15 @@ var _explosion_low := _sound("res://assets/audio/explosion_low.ogg", 2.0)
 
 var lap_time := 0.0
 var last_lap := 0.0
+## In three laps: all of them together.
 var best_lap := 0.0
+## Whether this is a time trial of three laps.
+var three := false
+## When the lap under way began, in three laps.
+var _split_from := 0.0
+var _done := ""
+## The time of each of them.
+var _splits: Array[float] = []
 var timing := false
 var _countdown := 0.0
 ## Seconds the numbers are waiting for the sound by now.
@@ -76,6 +92,7 @@ func _ready() -> void:
 		leave.call_deferred()
 		return
 	$Sun.shadow_enabled = Settings.of("shadows") > 0
+	$Sun.directional_shadow_max_distance = Settings.of("shadow_far")
 	if ready_made:
 		track.free()
 		track = ready_made
@@ -109,6 +126,8 @@ func _ready() -> void:
 	_explosion_low.max_polyphony = 3
 	pause_menu.restart_pressed.connect(restart)
 	pause_menu.leave_pressed.connect(leave)
+	three = Racers.three_laps and not Racers.wanted and not TrackLayout.from_editor
+	ship.boost_at_once = not three and not Racers.wanted and not TrackLayout.from_editor
 	best_lap = _load_best()
 	Settings.changed.connect(_on_setting_changed)
 	if Racers.wanted and not TrackLayout.from_editor:
@@ -121,13 +140,19 @@ func _ready() -> void:
 	if racers == null and not TrackLayout.from_editor:
 		ghost = Ghost.new()
 		add_child(ghost)
-		ghost.start(ship, TrackLayout.current_path.get_file().get_basename(), _shape())
+		ghost.start(ship, TrackLayout.current_path.get_file().get_basename(), _shape(), three)
+	if three:
+		results = Results.new()
+		add_child(results)
+		results.restart_pressed.connect(restart)
+		results.leave_pressed.connect(func() -> void:
+			results.close()
+			leave())
 	hud.map.start(ship, racers, ghost)
 	engine_sound.play()
 	wind_sound.play()
-	Music.started.connect(hud.show_song)
 	# Test laps are short, so there the last song goes on.
-	Music.play("race", not TrackLayout.from_editor)
+	Music.play("race", not TrackLayout.from_editor, Net.race.get("song", "") if Net.racing else "")
 	restart()
 
 
@@ -137,7 +162,9 @@ func _on_setting_changed(id: String) -> void:
 	match id:
 		"shadows":
 			$Sun.shadow_enabled = Settings.of(id) > 0
-		"glow", "fog", "brightness", "reflections":
+		"shadow_far":
+			$Sun.directional_shadow_max_distance = Settings.of(id)
+		"glow", "fog", "brightness", "reflections", "occlusion", "bounce", "shafts", "color", "contrast":
 			weather.follow_settings()
 		"weather":
 			weather.change_plan(Weather.plan_of(ship.layout.lap()), ship.lap)
@@ -229,6 +256,9 @@ func _go_to_lobby() -> void:
 
 func restart() -> void:
 	_over_left = 0.0
+	_done = ""
+	_splits.clear()
+	_split_from = 0.0
 	get_tree().call_group("wrecks", "queue_free")
 	_wreck = null
 	pause_menu.close()
@@ -237,13 +267,17 @@ func restart() -> void:
 	weather.restart()
 	if ghost:
 		ghost.stop()
-	if racers:
+	if results:
 		results.close()
+	if racers:
 		racers.line_up()
 		_countdown = 0.0 if Net.racing else Racers.COUNTDOWN
 	else:
 		var lap := ship.layout.lap()
-		ship.reset(lap.length - TrackLayout.GRID_FIRST, lap.grid_place(1).y)
+		if _is_flying():
+			ship.reset(lap.flying_place(FLYING_FROM))
+		else:
+			ship.reset(lap.length - TrackLayout.GRID_FIRST, lap.grid_place(1).y)
 		# Test laps from the editor go at once.
 		ship.held = not TrackLayout.from_editor
 		_countdown = Racers.COUNTDOWN if ship.held else 0.0
@@ -314,7 +348,10 @@ func _physics_process(delta: float) -> void:
 			if racers:
 				racers.go()
 			ship.held = false
-			_start_clock()
+			if _is_flying():
+				ship.velocity = Vector2(FLYING_SPEED, 0.0)
+			else:
+				_start_clock()
 			# Whoever comes later just sees the race.
 			if not _watching or racers.clock < 1.0:
 				hud.show_count("GO!")
@@ -324,8 +361,13 @@ func _physics_process(delta: float) -> void:
 		lap_time += delta
 
 
-## Time Trial's clock starts on the tick in which the ship can first move, like that of a
-## race. So the first lap is timed from GO! and not from the start line.
+## Whether the clock waits for the start line, with the ship at full speed by then.
+func _is_flying() -> bool:
+	return racers == null and not three and not TrackLayout.from_editor
+
+
+## The clock of three laps starts on the tick in which the ship can first move, like that
+## of a race. So the first lap is timed from GO! and not from the start line.
 func _start_clock() -> void:
 	if racers:
 		return
@@ -357,6 +399,8 @@ func _process(delta: float) -> void:
 	hud.show_ship(ship)
 	if racers:
 		hud.show_race(racers)
+	elif three:
+		hud.show_three(ship.lap, lap_time, last_lap, best_lap)
 	else:
 		hud.show_times(lap_time, last_lap, best_lap)
 	if _message_left > 0.0:
@@ -368,6 +412,9 @@ func _process(delta: float) -> void:
 		if _over_left <= 0.0:
 			if Net.racing:
 				results.open()
+			elif _done:
+				say("")
+				results.open_laps(_done, _splits)
 			else:
 				pause_menu.open("WRECKED", false)
 	_update_sound(delta)
@@ -434,21 +481,46 @@ func _on_lap_line_crossed() -> void:
 		return
 	# Off the grid and over the line: the first lap goes on, its clock is already running.
 	if ship.lap == 1:
+		if _is_flying():
+			_start_clock()
+		return
+	if three:
+		_end_split()
 		return
 	var best := best_lap <= 0.0 or lap_time < best_lap
 	if ghost:
 		ghost.next_lap(lap_time)
 	last_lap = lap_time
-	var news := "\nBOOST READY" if ship.lap == 2 else ""
+	var news := "\nBOOST READY" if ship.lap == 2 and not ship.boost_at_once else ""
 	if best:
 		best_lap = lap_time
 		_save_best()
-		if ghost and TrackLayout.current_path.get_base_dir() == Net.TRACKS:
-			Net.send_time(TrackLayout.current_path.get_file().get_basename(), _shape(), lap_time)
 		say("BEST LAP  " + Hud.format_time(last_lap) + news, 2.5)
 	else:
 		say(Hud.format_time(last_lap) + news, 2.0)
 	lap_time = 0.0
+
+
+## Over the line in three laps: into the next one, or done.
+func _end_split() -> void:
+	last_lap = lap_time - _split_from
+	_split_from = lap_time
+	_splits.append(last_lap)
+	if ship.lap <= Racers.LAPS:
+		say(Hud.format_time(last_lap) + ("\nFINAL LAP" if ship.lap == Racers.LAPS else "\nBOOST READY"), 2.0)
+		return
+	timing = false
+	ship.finished = true
+	var best := best_lap <= 0.0 or lap_time < best_lap
+	if ghost:
+		ghost.next_lap(lap_time)
+		ghost.stop()
+	if best:
+		best_lap = lap_time
+		_save_best()
+	_done = "%s  %s" % ["NEW BEST" if best else "3 LAPS", Hud.format_time(lap_time)]
+	say(_done)
+	_over_left = DONE_PAUSE
 
 
 func _on_hit(strength: float) -> void:
@@ -537,17 +609,20 @@ func _best_key() -> String:
 
 
 func _shape() -> String:
-	return str(JSON.stringify(track.layout.segments).hash())
+	return track.layout.shape()
 
 
 func _load_best() -> float:
 	var config := ConfigFile.new()
 	config.load(TIMES_PATH)
-	return config.get_value("best", _best_key(), 0.0)
+	return config.get_value(Ghost.KINDS[three][0], _best_key(), 0.0)
 
 
 func _save_best() -> void:
 	var config := ConfigFile.new()
 	config.load(TIMES_PATH)
-	config.set_value("best", _best_key(), best_lap)
+	config.set_value(Ghost.KINDS[three][0], _best_key(), best_lap)
 	config.save(TIMES_PATH)
+	if ghost and TrackLayout.current_path.get_base_dir() == Net.TRACKS:
+		# The times from before the ships turned slower are kept apart from these.
+		Net.send_time(TrackLayout.current_path.get_file().get_basename() + (" 3 laps" if three else ""), _shape() + "-2", best_lap)

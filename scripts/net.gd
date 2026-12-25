@@ -29,6 +29,8 @@ const SCREEN := "res://scenes/online.tscn"
 const VERSION := 1
 const MOST_PLAYERS := Racers.PLACES
 const NAME_LENGTH := 16
+## Seconds between two words from the host about where its music is.
+const MUSIC_EVERY := 2.0
 const REASONS := {
 	"no server": "The server can't be reached.",
 	"lost": "The connection was lost.",
@@ -72,13 +74,16 @@ var in_front := false
 ## What the others said while this computer was still loading the track, as [from, what,
 ## when it came].
 var early := []
-## Takes lap times to the server, while there are any to take.
+var _music_in := 0.0
+## Takes lap times and ghosts to the server, while there are any to take.
 var _post: NetLink
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_post_times.call_deferred()
+	Music.started.connect(func(_title: String, _artist: String) -> void: _music_in = 0.0)
+	get_tree().create_timer(5.0).timeout.connect(Updater.tidy)
 
 
 func _process(delta: float) -> void:
@@ -86,6 +91,14 @@ func _process(delta: float) -> void:
 		link.poll(delta)
 	if _post:
 		_post.poll(delta)
+	_music_in -= delta
+	if _music_in <= 0.0 and is_host() and players.size() > 1:
+		_music_in = MUSIC_EVERY
+		var playing := Music.now()
+		if playing:
+			# Where it is by the time the server has this.
+			playing.at += delay()
+			say({"music": playing})
 
 
 func is_host() -> bool:
@@ -373,7 +386,7 @@ func start_race() -> void:
 	var from := mini(Racers.PLAYER_PLACE - 1 - people.size() / 2, grid.size())
 	for id: int in people:
 		grid.insert(maxi(from, 0), {"p": id})
-	link.start({"track": settings.track, "difficulty": settings.difficulty, "grid": grid})
+	link.start({"track": settings.track, "difficulty": settings.difficulty, "grid": grid, "song": Music.next_in("race")})
 
 
 func _on_started(what: Dictionary) -> void:
@@ -420,10 +433,14 @@ func read_race(what: Dictionary) -> Dictionary:
 		elif entry is Dictionary and Fleet.has(str(entry.get("ai", ""))):
 			grid.append({"ai": str(entry.ai)})
 	var level := str(what.get("difficulty", ""))
-	return {"track": str(what.get("track", "")), "difficulty": level if Racers.LEVELS.has(level) else "medium", "grid": grid.slice(0, Racers.PLACES)}
+	return {"track": str(what.get("track", "")), "difficulty": level if Racers.LEVELS.has(level) else "medium", "grid": grid.slice(0, Racers.PLACES), "song": str(what.get("song", ""))}
 
 
 func _on_said(from: int, what: Dictionary) -> void:
+	if what.get("music") is Dictionary:
+		if from == host and not is_host():
+			Music.follow(str(what.music.get("list", "")), str(what.music.get("file", "")), float(what.music.get("at", 0.0)) + delay())
+		return
 	if racing and heard.get_connections().is_empty():
 		early.append([from, what, Time.get_ticks_msec()])
 	else:
@@ -496,10 +513,20 @@ func send_time(track: String, shape: String, time: float) -> void:
 		_post_times()
 
 
+## The same for a ghost. `path` is its file.
+func send_ghost(track: String, path: String) -> void:
+	if Settings.of("upload") and FileAccess.file_exists(path_of(track)):
+		_keep("ghosts", _kept("ghosts", []) + [path])
+		_post_times()
+
+
 func _post_times() -> void:
 	var times: Dictionary = _kept("times", {})
 	var server := address()
-	if _post or times.is_empty() or server.is_empty() or not Settings.of("upload"):
+	if _post or server.is_empty() or not Settings.of("upload"):
+		return
+	if times.is_empty():
+		_post_ghost(server)
 		return
 	if not _kept("id", ""):
 		_keep("id", Crypto.new().generate_random_bytes(12).hex_encode())
@@ -514,3 +541,22 @@ func _post_times() -> void:
 		_keep("times", left)
 		_post_times())
 	_post.post(_kept("id", ""), my_name(), times.keys().map(func(track: String) -> Dictionary: return {"track": track, "shape": times[track][0], "time": times[track][1]}))
+
+
+## One at a time, each with a connection of its own.
+func _post_ghost(server: Dictionary) -> void:
+	var waiting: Array = _kept("ghosts", [])
+	# The slowest ones may have made room for others by now.
+	var there := waiting.filter(func(path: String) -> bool: return FileAccess.file_exists(path))
+	if there != waiting:
+		_keep("ghosts", there)
+	if there.is_empty():
+		return
+	var path: String = there[0]
+	_post = NetRelay.new(str(server.get("host", "")), int(server.get("port", 0)))
+	_post.closed.connect(func(_why: String) -> void: _post = null)
+	_post.posted.connect(func() -> void:
+		_post = null
+		_keep("ghosts", _kept("ghosts", []).filter(func(other: String) -> bool: return other != path))
+		_post_times())
+	_post.post_ghost(my_name(), FileAccess.get_file_as_bytes(path))

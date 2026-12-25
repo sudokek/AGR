@@ -1,16 +1,22 @@
 class_name PickRow
 extends HBoxContainer
 ## A named line whose value changes with left and right, or its two arrows.
-## Holding left or right keeps going.
+## Holding left or right keeps going. slide() makes the value a slider for the mouse too.
 
 signal stepped(by: int)
+## The slider was dragged to this share of its way, 0 to 1. `done` once it is let go.
+signal slid(share: float, done: bool)
 
 const HOLD_WAIT := 0.4
 const HOLD_STEP := 0.07
+const FILL := Color(0.25, 0.75, 1.0, 0.7)
+const KNOB := Color.WHITE
 
 var value := Button.new()
 var _held := 0
 var _wait := 0.0
+var _share := -1.0
+var _dragging := false
 
 
 func _init(title: String, title_width := 300.0) -> void:
@@ -33,6 +39,32 @@ func _init(title: String, title_width := 300.0) -> void:
 		add_child(arrow)
 		if by < 0:
 			add_child(value)
+
+
+## Shows the value as this share of a slider.
+func slide(share: float) -> void:
+	if _share < 0.0:
+		value.pressed.disconnect(stepped.emit)
+		value.draw.connect(_draw_slider)
+		value.gui_input.connect(_drag)
+	_share = share
+	value.queue_redraw()
+
+
+func _draw_slider() -> void:
+	var there := _share * (value.size.x - 4.0)
+	# Under the text, along the bottom.
+	value.draw_rect(Rect2(0, value.size.y - 6.0, there + 2.0, 6.0), FILL)
+	value.draw_rect(Rect2(there, value.size.y - 12.0, 4.0, 12.0), KNOB)
+
+
+func _drag(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click and click.button_index == MOUSE_BUTTON_LEFT:
+		_dragging = click.pressed
+	elif not (event is InputEventMouseMotion and _dragging):
+		return
+	slid.emit(clampf(event.position.x / value.size.x, 0.0, 1.0), not _dragging)
 
 
 ## Shows a color next to the value, or none.

@@ -69,6 +69,7 @@ const ENGINES := {
 }
 ## Each engine: middle x and y, front z, length, radius. An x other than 0 is
 ## mirrored. Wide engines reach 1.3 times the radius, and the ship may reach 3.1.
+## ShipFit moves them from there when the wings are in the way.
 const MOUNTS := {
 	"side_by_side": {name = "Side by side", engines = [[1.2, -0.15, 0.2, 3.7, 0.64]]},
 	"straight_arms": {name = "Straight arms", engines = [[2.3, -0.3, -0.7, 3.4, 0.61]]},
@@ -81,16 +82,15 @@ const MOUNTS := {
 }
 ## Which mounts sit against the body, and so move with its sides.
 const BESIDE := ["side_by_side", "stacked"]
-## tip is where the Wingtips mount puts an engine: middle x and y, front z.
 const WINGS := {
-	"drooping": {name = "Drooping", tip = Vector3(2.5, -0.2, 0.4)},
-	"upturned": {name = "Upturned", tip = Vector3(2.5, 0.1, 0.4)},
-	"swept_back": {name = "Swept back", tip = Vector3(2.5, -0.38, 0.9)},
-	"swept_forward": {name = "Swept forward", tip = Vector3(2.5, -0.38, -2.0)},
-	"double": {name = "Double", tip = Vector3(2.5, 0.05, 0.2)},
-	"box": {name = "Box", tip = Vector3(2.5, 0.2, 0.2)},
-	"stub_fins": {name = "Stub fins", tip = Vector3(2.1, -0.4, 0.9)},
-	"tall_tails": {name = "Tall tails", tip = Vector3(1.4, 1.6, 1.5)},
+	"drooping": {name = "Drooping"},
+	"upturned": {name = "Upturned"},
+	"swept_back": {name = "Swept back"},
+	"swept_forward": {name = "Swept forward"},
+	"double": {name = "Double"},
+	"box": {name = "Box"},
+	"stub_fins": {name = "Stub fins"},
+	"tall_tails": {name = "Tall tails"},
 }
 const TIP_LENGTH := 2.8
 const TIP_RADIUS := 0.44
@@ -107,6 +107,7 @@ const START := {"name": "", "body": "slim", "nose": "dart", "cockpit": "bubble",
 ## fills these in ahead, from its own thread.
 static var _models := {}
 static var _meshes := {}
+static var _lows := {}
 static var _wrecks := {}
 ## What is written down about each model file, or null where there is nothing.
 static var _shapes := {}
@@ -311,10 +312,44 @@ static func _keep(kept: Dictionary, id: String, make: Callable) -> Variant:
 	return found
 
 
+## The few points of a ship that can be its lowest, however it leans and tilts.
+static func low_points(choice: Dictionary) -> PackedVector3Array:
+	if Fleet.has(choice.ship):
+		return _keep(_lows, choice.ship, func() -> PackedVector3Array: return _lowest(_arrays(Fleet.all()[choice.ship].file)[Mesh.ARRAY_VERTEX]))
+	return _lowest(_joined(_pieces(choice))[Mesh.ARRAY_VERTEX])
+
+
+static func _lowest(points: PackedVector3Array) -> PackedVector3Array:
+	# Only the outline of each slice from front to back can touch anything.
+	var slices := {}
+	for at in points:
+		var slice := floori(at.z * 2.0)
+		if not slices.has(slice):
+			slices[slice] = {}
+		slices[slice][Vector2(at.x, at.y)] = at
+	var outline := PackedVector3Array()
+	for slice: Dictionary in slices.values():
+		for corner in Geometry2D.convex_hull(PackedVector2Array(slice.keys())):
+			outline.append(slice[corner])
+	var found := {}
+	for tilt in range(-30, 31, 10):
+		for lean in range(-120, 121, 10):
+			var down := -(Basis.from_euler(Vector3(deg_to_rad(tilt), 0.0, deg_to_rad(lean))).transposed().y)
+			var furthest := -INF
+			var lowest := Vector3.ZERO
+			for at in outline:
+				if at.dot(down) > furthest:
+					furthest = at.dot(down)
+					lowest = at
+			found[lowest] = true
+	return PackedVector3Array(found.keys())
+
+
 ## Does the slow work for a ready-made ship before anybody needs it.
 static func make_ahead(id: String) -> void:
 	var ship: Dictionary = Fleet.all()[id]
 	_fleet_mesh(id)
+	low_points({"ship": id})
 	if not ship.has("paint"):
 		_pictures(ship.file)
 	wreck_parts({"ship": id}, preload("res://data/apollo_01.tres"))
@@ -421,18 +456,8 @@ static func _fire_mesh() -> ArrayMesh:
 
 ## Every engine on the ship, both sides, as [x, y, front z, length, radius].
 static func _engines(choice: Dictionary) -> Array:
-	var half: Array = MOUNTS[choice.mount].engines
-	if choice.mount == "wingtips":
-		var tip: Vector3 = WINGS[choice.wings].tip
-		half = [[tip.x, tip.y, tip.z, TIP_LENGTH, TIP_RADIUS]]
-	var body: Dictionary = BODIES[choice.body]
 	var all := []
-	for engine: Array in half:
-		var one := engine.duplicate()
-		if choice.mount in BESIDE:
-			one[0] += body.side
-		elif choice.mount == "on_its_back":
-			one[1] += body.back
+	for one: Array in ShipFit.of(choice).engines:
 		all.append(one)
 		if one[0] != 0.0:
 			var other := one.duplicate()
@@ -452,7 +477,11 @@ static func _pieces(choice: Dictionary) -> Array:
 	var strut := "mount_" + str(choice.mount)
 	var arms := {tris = [], caps = []}
 	if ResourceLoader.exists(DIR + strut + ".glb"):
-		arms.tris = _tris(strut, Transform3D(Basis.IDENTITY, Vector3(0.0, body.back if choice.mount == "on_its_back" else 0.0, 0.0)))
+		arms.tris = ShipFit.arms(choice, _tris(strut))
+		if choice.mount == "on_its_back" and body.back != 0.0:
+			for tri: Array in arms.tris:
+				for corner: Array in tri:
+					corner[0].y += body.back
 	var sides := ShipParts._slice(arms, Plane(Vector3.RIGHT, 0.0))
 	for engine: Array in _engines(choice):
 		var radius: float = engine[4] / MODEL_RADIUS
@@ -460,7 +489,7 @@ static func _pieces(choice: Dictionary) -> Array:
 		var place := Transform3D(Basis.from_scale(Vector3(radius, radius, length)), Vector3(engine[0], engine[1], engine[2] + engine[3] * 0.5))
 		var arm: Dictionary = arms if engine[0] == 0.0 else sides[0 if engine[0] > 0.0 else 1]
 		pieces.append({kind = "engine", tris = _tris("engine_" + str(choice.engine), place) + arm.tris, caps = [] if engine[0] == 0.0 else arm.caps})
-	for side in ShipParts._slice({tris = _tris("wings_" + str(choice.wings)), caps = []}, Plane(Vector3.RIGHT, 0.0)):
+	for side in ShipParts._slice({tris = ShipFit.wings(choice, _tris("wings_" + str(choice.wings))), caps = []}, Plane(Vector3.RIGHT, 0.0)):
 		pieces.append({kind = "wing", tris = side.tris, caps = side.caps})
 	return pieces
 

@@ -142,6 +142,11 @@ func follow_settings() -> void:
 	_sky.glow_enabled = Settings.world.glow_enabled
 	_sky.adjustment_enabled = Settings.world.adjustment_enabled
 	_sky.adjustment_brightness = Settings.world.adjustment_brightness
+	_sky.adjustment_saturation = Settings.world.adjustment_saturation
+	_sky.adjustment_contrast = Settings.world.adjustment_contrast
+	_sky.ssao_enabled = Settings.world.ssao_enabled
+	_sky.ssil_enabled = Settings.world.ssil_enabled
+	_sky.volumetric_fog_enabled = Settings.world.volumetric_fog_enabled
 	_clear.thick = Settings.world.fog_density if Settings.world.fog_enabled else 0.0
 	_show_look()
 
@@ -235,6 +240,7 @@ func _show_look() -> void:
 	paint.ground_bottom_color = _look.below
 	paint.sun_angle_max = _look.disc
 	_sky.fog_light_color = _look.haze
+	_sky.volumetric_fog_albedo = _look.haze.lerp(Color.WHITE, 0.4)
 	_sky.fog_density = _look.thick
 	_sky.fog_sky_affect = _look.over_sky
 	_sky.ssr_enabled = maxf(goal.wet, _from.wet if _fade < 1.0 else 0.0) > 0.5 and Settings.of("reflections")

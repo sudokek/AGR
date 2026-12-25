@@ -157,7 +157,7 @@ func _set_up() -> void:
 	add_child(_world)
 	_sun.rotation_degrees = Vector3(-38, 140, 0)
 	_sun.shadow_enabled = Settings.of("shadows") > 0
-	_sun.directional_shadow_max_distance = 250.0
+	_sun.directional_shadow_max_distance = Settings.of("shadow_far")
 	add_child(_sun)
 	_camera.far = 5000.0
 	add_child(_camera)

@@ -440,7 +440,7 @@ func _fireball(at: Vector3, drift: Vector3, size: float) -> void:
 	add_child(light)
 	light.global_position = at
 	light.create_tween().tween_property(light, "light_energy", 0.0, 0.7)
-	for burst in [_particles(Color(1.0, 0.75, 0.3), int(140 * size), 1.1, 0.28, 25.0, 75.0, true), _particles(Color(0.12, 0.1, 0.12), int(50 * size), 1.8, 1.6, 5.0, 21.0, true)]:
+	for burst in [_particles(Color(1.0, 0.75, 0.3), int(140 * size), 1.1, 0.28, 25.0, 75.0, true), Smoke.make("blast", size)]:
 		add_child(burst)
 		burst.global_position = at
 
@@ -453,7 +453,7 @@ static func _glow(color: Color) -> StandardMaterial3D:
 	return material
 
 
-## Little cubes that fly out and shrink. Used for sparks, smoke and fire trails.
+## Little cubes that fly out and shrink. Used for sparks and fire trails, and for smoke on Low.
 static func _particles(color: Color, amount: int, life: float, size: float, slow: float, fast: float, once: bool) -> CPUParticles3D:
 	var cube := BoxMesh.new()
 	cube.size = Vector3.ONE * size

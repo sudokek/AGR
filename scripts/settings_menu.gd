@@ -58,7 +58,7 @@ func _ready() -> void:
 
 ## Leaves room for the title and tabs, however big the menus are set.
 func _fit() -> void:
-	_scroll.custom_minimum_size = Vector2(840, clampf(get_viewport_rect().size.y - 280.0, 200.0, 560.0))
+	_scroll.custom_minimum_size = Vector2(840, clampf(get_viewport_rect().size.y - 250.0, 200.0, 800.0))
 
 
 func open(name: String) -> void:
@@ -76,6 +76,8 @@ func open(name: String) -> void:
 			continue
 		var row := PickRow.new(option[1])
 		row.stepped.connect(func(by: int) -> void: Settings.step(option[0], by))
+		if option[3] is Dictionary:
+			row.slid.connect(_on_slid.bind(option[0]))
 		_list.add_child(row)
 		_rows[option[0]] = row
 		if _first == null:
@@ -89,6 +91,19 @@ func open(name: String) -> void:
 	_scroll.scroll_vertical = 0
 	_refresh()
 	_first.grab_focus()
+
+
+## Goes along while it is dragged. The size of the menu only changes once it is let go,
+## or the slider would move away from under the mouse.
+func _on_slid(share: float, done: bool, id: String) -> void:
+	var to: int = Settings.value_at(id, share)
+	if id == "ui_size" and not done:
+		_rows[id].slide(share)
+		_rows[id].value.text = "%d%%" % to
+	elif to != Settings.of(id):
+		Settings.set_value(id, to)
+	else:
+		_refresh()
 
 
 func _add_binds() -> void:
@@ -120,6 +135,8 @@ func _add_binds() -> void:
 func _refresh() -> void:
 	for id: String in _rows:
 		_rows[id].value.text = Settings.text(id)
+		if Settings.place_of(id) >= 0.0:
+			_rows[id].slide(Settings.place_of(id))
 	for bind: Array in _binds:
 		var button: Button = _binds[bind]
 		button.icon = null

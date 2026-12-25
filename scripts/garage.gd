@@ -8,6 +8,13 @@ const COLORS := {"main": "Main color", "accent": "Accent color", "flame": "Engin
 ## Under the colors, as there is no button for it.
 const SAVES := "Colors save as you pick them."
 const TURN_SPEED := 0.5
+## Turned by hand, the ship stays that way for this long. Then it slowly gets back up to
+## its own spin, over this many seconds. Seconds and radians.
+const REST := 4.0
+const SPIN_UP := 5.0
+const BY_MOUSE := 0.008
+const BY_STICK := 3.0
+const MOST_TILT := 1.1
 const FLAME_LENGTH := 2.6
 const FACE := 256
 ## The color of a stat above and below the plain ship's.
@@ -40,6 +47,14 @@ var _bars := {}
 var _points := {}
 ## While making a ship: the part whose row is lit up, which the note is about.
 var _slot := "body"
+## Which way the ship on show is turned, how fast it spins now and when it was last
+## turned by hand.
+var _yaw := 0.0
+var _tilt := 0.0
+var _spin := TURN_SPEED if Settings.of("garage_spin") else 0.0
+var _rest := 0.0
+var _held := false
+var _spin_button := Button.new()
 
 @onready var stand: Node3D = $Stand
 
@@ -93,6 +108,7 @@ func _ready() -> void:
 	card.add_child(_face)
 	card.add_child(_driver)
 	_add_bars(card)
+	_add_turning()
 	show_ship(shown)
 
 
@@ -270,14 +286,82 @@ func _show_model() -> void:
 	stand.add_child(model)
 
 
+## The corner that says how to turn the ship, with the button that locks its spin.
+func _add_turning() -> void:
+	var corner := HBoxContainer.new()
+	$Ui.add_child(corner)
+	corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	corner.offset_right = -60
+	corner.offset_bottom = -40
+	corner.alignment = BoxContainer.ALIGNMENT_END
+	corner.add_theme_constant_override("separation", 16)
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var how := Hud._label(18, HORIZONTAL_ALIGNMENT_RIGHT)
+	how.text = "Drag to turn the ship"
+	corner.add_child(how)
+	var hints := ButtonHints.new()
+	hints.hints = [["look", "Turn the ship"], ["view", ""]]
+	hints.custom_minimum_size.x = 230
+	corner.add_child(hints)
+	var show_how := func() -> void: 
+		how.visible = Prompts.style == "keys"
+		hints.custom_minimum_size.x = 45 if how.visible else 230
+	Prompts.device_changed.connect(show_how)
+	show_how.call()
+	_spin_button.focus_mode = Control.FOCUS_NONE
+	_spin_button.custom_minimum_size = Vector2(120, 40)
+	_spin_button.pressed.connect(_lock_spin)
+	corner.add_child(_spin_button)
+	_name_spin()
+
+
+func _name_spin() -> void:
+	_spin_button.text = "Spin: On" if Settings.of("garage_spin") else "Spin: Off"
+
+
+func _lock_spin() -> void:
+	Settings.set_value("garage_spin", not Settings.of("garage_spin"))
+	_spin = 0.0
+	_rest = 0.0
+	_name_spin()
+
+
+func _turn(by: Vector2) -> void:
+	_yaw += by.x
+	_tilt = clampf(_tilt + by.y, -MOST_TILT, MOST_TILT)
+	_spin = 0.0
+	_rest = REST
+
+
 func _process(delta: float) -> void:
-	stand.rotate_y(TURN_SPEED * delta)
+	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if stick:
+		_turn(stick * BY_STICK * delta)
+	if _held:
+		_rest = REST
+	_rest = maxf(_rest - delta, 0.0)
+	if Settings.of("garage_spin") and _rest <= 0.0:
+		_spin = move_toward(_spin, TURN_SPEED, TURN_SPEED / SPIN_UP * delta)
+		_tilt = lerpf(_tilt, 0.0, 1.0 - exp(-_spin * 2.0 * delta))
+	_yaw += _spin * delta
+	stand.basis = Basis(Vector3.RIGHT, _tilt) * Basis(Vector3.UP, _yaw)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		back()
+	elif event.is_action_pressed("change_view"):
+		_lock_spin()
+	elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		_held = event.pressed
+	elif event is InputEventMouseMotion and _held:
+		_turn(event.relative * BY_MOUSE)
 
 
 func _input(event: InputEvent) -> void:
+	# Let go over a button, too.
+	if event is InputEventMouseButton and not event.pressed:
+		_held = false
 	MenuKit.rescue(event, self, _rows.body.value if building else _picker.value)

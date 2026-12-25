@@ -21,7 +21,9 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `boost_thrust` | 90 | m/s² | Extra push from boosting. Past `fast_speed` it soon weakens |
 | `boost_fade` | 0.2 | per s | How quickly the speed a boost gave you is lost once it stops. At 0.2 most of it is still there a few seconds later |
 | `brake_force` | 120 | m/s² | Strength of the normal brake |
-| `steer_rate` | 1.05 | rad/s | Turning speed from steering alone (60° a second) |
+| `brake_back` | 0.6 | share | How much of the speed that braking took comes back quickly afterwards |
+| `brake_back_push` | 90 | m/s² | How quickly that comes back, on top of what the engines give. As strong as a boost |
+| `steer_rate` | 0.85 | rad/s | Turning speed from steering alone (49° a second) |
 | `pivot_rate` | 1.6 | rad/s | Turning speed when standing still, for turning right round (92° a second) |
 | `pivot_below` | 45 | m/s | Below this speed the ship starts turning quicker, up to `pivot_rate` |
 | `strafe_speed` | 35 | m/s | Sideways speed from one airbrake |
@@ -33,7 +35,7 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `grip` | 11 | 1/s | How quickly a slide is pulled straight. Higher sticks, lower drifts |
 | `turn_drag` | 0.04 | per s | Slowdown from turning: 4% of speed per second at full steering, less for gentle turns. Keep it below `airbrake_drag` |
 | `turn_speed_kept` | 0.97 | share | How much of the speed lost to sliding in a turn comes back. 1 means only `turn_drag` costs speed |
-| `drift_steer_rate` | 1.7 | rad/s | Turning speed while drifting (97° a second) |
+| `drift_steer_rate` | 1.4 | rad/s | Turning speed while drifting (80° a second) |
 | `drift_grip` | 4.5 | 1/s | Grip while drifting. Lower slides wider and longer |
 | `drift_drag` | 0.06 | per s | Extra slowdown in a full drift, on top of `turn_drag` |
 | `drift_response` | 12 | 1/s | How quickly a drift starts, and grip returns after it |
@@ -88,29 +90,69 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 
 Turning, strafing, climbing and hitting walls pull it back down. A drop, a boost or a banked 180 gets you past what a flat road allows.
 
-**Turning too hard:** at speed, a hard turn pulls the ship to the side. If that is more than it can hold, it lies right over into the turn, slides wide and loses a little extra speed. You can steer all the while. Strafing into the turn holds it, and drifting, a banked road, slowing down or turning less all help. In a tight 90° at full steering it holds at 870 km/h, starts to slide after 0.7 s at 1190 km/h, and slides all the way after 0.8 s at 1500 km/h.
+**Turning too hard:** a hard turn at high speed is more than the ship can hold. It lies right over into the turn, slides wide and loses a lot of speed. It takes both:
+
+- **High speed:** more than 65% of `balance_speed`, which is 1107 km/h for Apollo 01.
+- **A hard turn:** more than half steering.
+
+With only one of them it never slides. The faster and the harder the turn, the sooner it does. A slide starts gently and picks up speed by itself, 40% quicker if the stick was thrown over instead of eased.
+
+**Spinning out:** you can steer in a slide, and going back to half steering ends it. Hold it for too long and the ship spins round once, for 0.9 s, with no steering, strafing or engines, on the way it was going. The brake still works.
+
+**What holds it:** strafing, to either side. A ship that strafes never slides, however fast it is, and one that starts to strafe in a slide comes out of it. Drifting and boosting hold full steering up to 1400 km/h and beyond. A steeply banked road helps too, one that leans a little hardly does.
+
+The stick held to the side for 3 s, on a flat road:
+
+| From | Stick | Slides after | Spins after | Speed after 1.5 s |
+|---|---|---|---|---|
+| 1200 km/h | 100%, thrown | 1.10 s | Never, it is too slow by then | 1092 km/h |
+| 1400 km/h | 100%, thrown | 0.97 s | 1.58 s | 1163 km/h |
+| 1400 km/h | 100%, eased over 0.3 s | 1.17 s | 1.83 s | 1281 km/h |
+| 1400 km/h | 60%, thrown | 1.56 s | 2.35 s | 1369 km/h |
+| 1600 km/h | 100%, thrown | 0.88 s | 1.47 s | 1259 km/h |
+| 1400 km/h | 50% | Never | Never | 1378 km/h |
+| 1100 km/h | 100% | Never | Never | 1077 km/h |
+| 1400 km/h | 100%, strafing into it | Never | Never | 1248 km/h |
+| 1400 km/h | 100%, drifting | Never | Never | 1237 km/h |
+| 1400 km/h | 100%, boosting | Never | Never | 1524 km/h |
 
 | Stat | Default | Unit | What it changes |
 |---|---|---|---|
-| `hold` | 125 | m/s² | The hardest pull (turning speed x speed) it holds. 125 is full steering at 943 km/h |
-| `strafe_hold` | 1.0 | share | How much more it holds with a full strafe into the turn: 1 is twice as much |
-| `drift_hold` | 0.5 | share | How much more it holds while drifting |
-| `bank_hold` | 0.6 | share | How much more it holds in a turn banked to 90° |
-| `bank_early` | 0.4 | | How early that comes. Below 1, a little lean already gives much of it: a corner that leans 12° holds 32% better than a flat one |
-| `slip_build` | 4.0 | per s | How quickly it lets go |
-| `most_slip` | 1.7 | per s | The quickest it can let go, however hard the pull |
+| `slide_above` | 0.65 | share | Share of `balance_speed` below which it never slides |
+| `safe_steer` | 0.5 | share | Up to this much steering it never slides |
+| `hold` | 59 | m/s² | The hardest pull (turning speed x speed) it holds. 59 is half steering at 1107 km/h |
+| `drift_hold` | 3.2 | share | How much more it holds while drifting |
+| `boost_hold` | 1.7 | share | How much more it holds while boosting |
+| `bank_hold` | 1.7 | share | How much more it holds in a turn banked to 90° |
+| `bank_late` | 1.5 | | How late that comes. The higher, the less a small lean helps: a corner that leans 12° holds 16% better than a flat one |
+| `slip_build` | 0.6 | per s² | How quickly a slide picks up speed, at twice the pull it holds |
+| `most_slip` | 3.0 | per s | The quickest it can let go, however hard the pull |
+| `snap_slip` | 0.4 | share | How much quicker a slide picks up when the stick was thrown over |
+| `snap_time` | 0.3 | s | The stick was thrown over if it got there in a quarter of this. After three quarters it doesn't count at all |
+| `spin_after` | 0.4 | s | This long in a full slide, or longer in half a one, and it spins out |
+| `spin_time` | 0.9 | s | How long it spins |
 | `slip_recover` | 2.5 | per s | How quickly it holds again afterwards |
-| `slide_grip` | 2.8 | 1/s | Grip in a full slide. Lower slides wider |
-| `slide_drag` | 0.12 | per s | Share of speed lost in a full slide |
+| `slide_grip` | 1.6 | 1/s | Grip in a full slide. Lower slides wider |
+| `slide_drag` | 0.45 | per s | Share of speed lost in a full slide |
 | `slide_bank` | 48 | degrees | How much further over the ship lies |
+
+**Leaning over:** the further a ship leans, the higher it rises, just enough that no engine or wing goes into the road: up to 1 m in a slide. That is all looks, it drives the same.
 
 **Drift:** hold Square (X on Xbox, Space on a keyboard) while steering. The ship turns much sharper, slides, and loses more speed than in a normal turn. Letting go grips again.
 
-**Boost:** locked for the first lap, then ready from lap 2 for as long as there is energy. Restarting locks it again.
+**Boost:** locked for the first lap, then ready from lap 2 for as long as there is energy. Restarting locks it again. In a **Best lap** time trial it is ready from the start.
 
 **Low energy:** below 30% there is one double beep, the bar turns red, says LOW ENERGY, and the screen edges glow faintly. Below 10% an alarm beeps at half speed.
 
 **Airbrakes:** the left one strafes left, the right one strafes right. They never turn the ship. Holding both cancels the strafe, and after 1 second it brakes hard, harder than the normal brake above about 67 m/s and softer below that. If you strafe into a wall, that side stops until you let go.
+
+**After braking** 60% of the speed the brakes took comes back quickly, as soon as they are off and you are on the throttle (`brake_back`, `brake_back_push`). The rest takes the engines as long as ever, and it never makes you faster than you were. It goes for the brake and for both airbrakes once they brake hard, not for strafing or for a quick change from one airbrake to the other. Racers get it too. From 1400 km/h:
+
+| Brakes | Down to | After 0.25 s | After 0.5 s | After 1 s |
+|---|---|---|---|---|
+| 0.3 s | 1101 km/h | 1281 km/h | 1285 km/h | 1294 km/h |
+| 0.7 s | 709 km/h | 915 km/h | 1101 km/h | 1160 km/h |
+| Both airbrakes, 1.5 s | 503 km/h | 768 km/h | 957 km/h | 1072 km/h |
 
 **Size:** ships are about 6.5 m long and 3.7 m wide, a bit bigger than an F1 car. The models are built larger and shrunk by `SIZE` (0.6) at the top of `scripts/ship.gd`. The road is 60 m wide (`ROAD_HALF_WIDTH` in `scripts/track.gd`).
 
@@ -344,15 +386,30 @@ The first scenery you tick also picks the colors of the sky, haze and sun, of th
 
 Every track has stands with a crowd and camera flashes along the start straight. Trees sway a little, more in rain and storm. Traffic on the sky highways keeps to 60 m/s (475 km/h), at least 45 m above the highest road. Birds scatter when you come close. The numbers are at the top of `scripts/life.gd`.
 
-## Ghost
+## Time Trial and ghosts
 
-In **Time Trial** a see-through blue ship flies your best lap on that track, every lap: it sets off at GO! the first time, and as you cross the line after that. It can't be hit. It is the ship you flew that lap in, and a better lap takes its place at once. **Settings**, **Game** turns it off. A changed track starts without one. Laps driven from the track editor leave none. The best lap itself counts for the track, whichever ship you fly.
+**Time Trial** asks what to drive for:
 
-**Every finished lap is kept**, up to the best 20 of each map. **Settings**, **Game**, **Time Trial laps kept for each map** goes from 1 to 100, or unlimited. The ghost is always the fastest one. Each lap is a file of about 60 KB in `ghosts/<map>` in the player's own folder, named after its time, its date and the version of the map: `00.37.642 2026-12-25 15.54.38 2780750140.ghost`. When there are too many, the slowest go.
+| | 3 lap | Best lap |
+|---|---|---|
+| Ends | After three laps, with the total time | When you leave |
+| Boost | From lap 2, as in a race | From the start |
+| Start | From a standstill, after the countdown | Flying: at GO! you are off 200 m before the line, at 1109 km/h at once. The clock starts at the line, so the first lap counts as much as the next |
+| Best time and ghost | Of all three laps | Of one lap |
 
-Besides where the ship was, 30 times a second, a lap holds what the racers would need to learn from it, though they don't yet: which road the ship was on, how far along (`s`), to the side (`x`) and up (`h`), its heading, its speed along and across the road, its energy, and everything the player held down. `Ghost.read()` in `scripts/ghost.gd` opens one, and `drives` in it names the numbers of `drive` in order.
+A see-through blue ship flies your best run of the kind you picked. In **Best lap** it sets off every time you cross the line. In **3 lap** it flies the whole run beside you. It can't be hit. It is the ship you flew that run in, and a better one takes its place at once. **Settings**, **Game** turns it off. A changed track starts without one. Laps driven from the track editor leave none. The best lap itself counts for the track, whichever ship you fly.
 
-**Best laps go to the server** by themselves, for the game's own maps, with the player's name from **Multiplayer**. Without a connection they go along the next time. **Send my best laps to the server** in the same settings turns it off. It is on while the game is being tested. The server takes a player's word for a time.
+**At the end of 3 lap** you get the finish screen of a race. It shows the total, whether that is a new best, and the time of each lap.
+
+**Every finished run is kept**, up to a limit for each map: **Best lap ghost limit** (20 to begin with) and **Three lap ghost limit** (5) in **Settings**, **Game**. Both go 1, 2, 3 and so on to 10, then 20, 30 and so on to 100, then unlimited. The ghost you race is always the fastest one. When there are too many, the slowest go. Each run is a file, about 70 KB for a lap and three times that for three, in the player's own folder:
+
+`ghosts/3lap/<player>/<map>/ghost1 [2.20.917] 0.17.ghost`
+
+or `ghosts/best lap/...` in the same way. The number counts up, and after it come the time and the version of the game. Runs from before 0.17, when the ships turned quicker, are kept for the racers to learn from, but nobody has to race against them.
+
+The first line of a file is JSON: whose run it is, the map and its version, the time and the date. The rest is the run, 30 times a second: which road the ship was on, how far along (`s`), to the side (`x`) and up (`h`), its heading, its speed along and across the road, its energy, and everything the player held down. `Ghost.read()` in `scripts/ghost.gd` opens one, and `drives` in it names the numbers of `drive` in order.
+
+**Best times and ghosts go to the server** by themselves, three laps apart from single ones, for the game's own maps, with the player's name from **Multiplayer**. Without a connection they go along the next time. **Send my best laps and ghosts to the server** in the same settings turns it off. It is on while the game is being tested. The server takes a player's word for a time. It keeps the ghosts in the same folders as the game, in `/var/lib/agr-server/ghosts`: the 20 fastest of each player for each map and version of the game, and 2 GB in all.
 
 ## Track map
 
@@ -369,7 +426,7 @@ Every ship is a dot in its own main color. In Time Trial the ghost is the only o
 
 ## Racing the other 31
 
-**Arcade**, then **Race**: 3 laps against the other 31 ships, each in its own colors. You start 16th. Every race, Time Trial and online ones too, starts with a countdown: 3, 2, 1, GO! A voice says each one on a beep, one a second. The numbers on screen, GO! and the start itself follow the beeps as they are heard, also when the game hangs for a moment. Nobody can move before GO!, and the clock starts at that same moment: the race time in a race, the lap time in Time Trial, where the first lap counts from the grid. Only test laps from the track editor go at once. The boost is locked for everybody until their second lap, the same as in Time Trial.
+**Arcade**, then **Race**: 3 laps against the other 31 ships, each in its own colors. You start 16th. Every race, Time Trial and online ones too, starts with a countdown: 3, 2, 1, GO! A voice says each one on a beep, one a second. The numbers on screen, GO! and the start itself follow the beeps as they are heard, also when the game hangs for a moment. Nobody can move before GO!, and the clock starts at that same moment: the race time in a race, and the total in a 3 lap Time Trial, where the first lap counts from the grid. In Best lap the clock waits for the start line. Only test laps from the track editor go at once. The boost is locked for everybody until their second lap, the same as in Time Trial.
 
 **Faces.** Every racer has a face, next to their name in the list on the race screen and in the results. The pictures are in `assets/portraits`, one for each ship and named after it (`apollo_01.png`), 128 pixels square. You have the face that goes with the ship you took. `custom_ship.png` is the masked driver, for a ship you built yourself. To change a face, put another picture in its place and let Godot import it.
 
@@ -397,6 +454,8 @@ These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your 
 **In the track editor** you see it on the road, and it is made again all the time while you pull a part. The colored part is the road racers use: green where even a boost isn't too fast (1940 km/h and up), yellow to red where they have to slow down (red is 1230 km/h or less). The white line is the way they aim for. **Show where racers can go** turns it off (`scripts/track_lane.gd`). A track you change has no practice laps yet, so its corners look slower until it has been driven.
 
  No two racers drive it the same. Each turns in earlier or later, uses more or less of the road and keeps a bit to one side, by its driving tags and a part of its own, and that changes a little every lap.
+
+**Players' paths.** Racers mix the paths that players took into their own lines. `tools/Learn from ghosts.bat` gets the ghosts from the server, writes where on the road they drove to `data/paths`, and lets the racers practise again. It only runs when somebody starts it, and what it learned goes into the next build. Only the path counts, not how fast somebody was, when they braked or who they were. A map gets up to 8 paths: everybody's fastest lap first, then everybody's second one. Each lap a racer picks one of them and draws its own line towards it, by 35% on average: about 18% for the worst and 52% for the best, give or take 15%, so now and then one follows a player closely. How it takes corners stays its own. Maps without ghosts are driven on the racers' own lines. `DRAWN` in `scripts/pilot.gd` is how much they go by players.
 
 **Practice.** How fast a corner can really be taken is learned by driving it. On the game's own six tracks 31 racers have practised, at all kinds of speeds, and what they learned is in `data/lessons` (`tools/teach_racers.gd` does it again). On any other track, 8 racers you can't see practise while you drive a time trial or a test lap there. After five minutes they know it, and until then racers go by the worked out speeds. What they learn is kept in `lessons` in the game's save folder. A track whose road changes is learned afresh (`scripts/practice.gd`).
 
@@ -484,6 +543,8 @@ The other habits belong to one or two racers each, such as `hates_passing` (Zeus
 Pick **Arcade**, then **Garage**. What you make here is for Arcade only.
 
 **Picking a ship:** **Ship** goes through the 32 ready-made ships and then the ones you made. The one showing is the one you race. Its driver looks at you from the top right corner; a ship you made has the masked driver.
+
+**Turning the ship:** drag it with the mouse or push the right stick. Left alone for 4 seconds, it picks its slow spin up again over the next 5. **Spin**, at the bottom right (R3 on a controller), stops the spin for good, or starts it again.
 
 **Creating a ship:** **Create a ship** opens a page with a name, six parts and three colors. Save as many as you like. **Change its parts** opens one of yours again.
 
@@ -623,6 +684,8 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 **Adding a part:** model it in `art/ships/make_parts.py`, run that, then add a line to the lists at the top of `scripts/ship_build.gd`. Those lists also hold where each engine and cockpit sits, how big it is, and the size of its flame and where it starts.
 
+**Engines and wings make room for each other:** no wing goes through an engine or its fire. The engines move up, down, in or out, and get up to 40% smaller if that isn't enough. On **Wingtips** they sit on the ends of the wings. That is all looks. `scripts/ship_fit.gd` works it out for any mix of parts, new ones too.
+
 **Engine fire:** a flame is 0.5 long when you let go, 4.3 at full throttle and 10.8 in a boost, and shoots up further for a moment whenever you ask for more. The brake makes it smaller. In a turn the outer flames are up to 30% longer. An opening about twice as wide as high, like that of the Slab and the Disc, gives a flat sheet of fire instead of a round flame. The engines glow brighter and whiter along with it, and your own light up the road behind you. That is all looks: `_animate_flames` in `scripts/ship.gd` and `shaders/engine_fire.gdshader`.
 
 **Adding a ready-made ship:** model it in `art/ships/fleet.py` and run `make_ships.py` into `assets/ships`. That also writes `fleet.json`, with its colors and flames, and the garage lists it by itself. Give it a face in `assets/portraits`, or it gets the masked driver.
@@ -644,6 +707,8 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 - Race times go by the host's clock, so a computer that hangs for a moment gains nothing.
 - Whoever leaves is out of the race. When the host goes back to the lobby, the race ends for everybody. When the host leaves the game, the race goes on: the next host's computer flies the bots on from where they are.
 - Only the same version of the game, handling numbers included, can race together. Another version gets servers of its own. Whoever has another version of the track stays in the lobby while the others race, and the lobby says who that is.
+
+**A newer version:** going online first looks on GitHub for a newer release. If there is one, the game says so, downloads it, puts it in its own folder and starts again. Ships, settings and times stay. If that can't be done, it opens the page to download it from. Without an answer within 6 seconds it goes online as it is. Versions up to 0.16 don't have this yet. A version from Steam shouldn't do this: see Builds.
 
 **Your name** begins as what Steam calls you, read from what Steam keeps on the computer. Nothing checks it. Type another in **Multiplayer**, or turn off **Use my Steam name until I type one** in **Settings**, **Game**.
 
@@ -669,7 +734,7 @@ A number from `/players` works instead of a name. Bans go by internet address, s
 
 **How it works.** Each computer flies its own player's ship, and the host's flies the bots. Your ship's place is sent 30 times a second and each bot's 15 times, and in between a ship is taken to carry on as it was. Falls, wrecks and finish times are sent apart from that, so they always arrive. `scripts/online_racers.gd` does the race, `scripts/net.gd` the lobby, and `scripts/net_relay.gd` the connection. Steam can take over the connection by adding another script like that last one.
 
-**The server** (`server/agr_server.py`) only passes messages on, so nobody has to open a port at home and nobody sees where the others are. It writes down two things: who is banned everywhere (`bans.json`, with names and addresses) and the lap times players sent in (`records.json`, with names). Reports that come in within a 60th of a second go out together. A full server of 32 takes about 5% of one processor core, and each player gets about 30 KB a second. `server/agr-server.service` runs it on Linux and puts it before the machine's other servers when that is busy. One needs Python 3.8 or newer and port 24680 open for TCP and UDP. The game finds it with `data/server.json`, which isn't in the public code:
+**The server** (`server/agr_server.py`) only passes messages on, so nobody has to open a port at home and nobody sees where the others are. It writes down three things: who is banned everywhere (`bans.json`, with names and addresses), the lap times players sent in (`records.json`, with names) and their ghosts (`ghosts`, with names). Reports that come in within a 60th of a second go out together. A full server of 32 takes about 5% of one processor core, and each player gets about 30 KB a second. `server/agr-server.service` runs it on Linux and puts it before the machine's other servers when that is busy. One needs Python 3.8 or newer and port 24680 open for TCP and UDP. The game finds it with `data/server.json`, which isn't in the public code:
 
     {"host": "your.server", "port": 24680}
 
@@ -694,14 +759,22 @@ Everything here is saved in `settings.cfg` in the player's own folder. The list 
 
 | Page | Options |
 |---|---|
-| Display | Window, window size, monitor (with two or more), V-Sync, frame rate limit (starts at the monitor's refresh rate), brightness, menu and HUD size, show frame rate |
-| Graphics | Quality (Low, Medium, High, Ultra), render scale, anti-aliasing, shadows, glow, distance haze, weather effects, wet road reflections |
+| Display | Window, window size, monitor (with two or more), V-Sync, frame rate limit (starts at the monitor's refresh rate), brightness, menu and HUD size (automatic to begin with, or a slider from 50 to 150%), show frame rate |
+| Graphics | Quality (Low, Medium, High, Ultra), render scale, anti-aliasing, shadows, how far and how soft they are, shading in corners, bounced light, light in the air, smoke, glow, distance haze, weather effects, wet road reflections, sharper picture below 100% render scale, color, contrast |
 | Sound | Everything, music, engine, wind, effects, low energy alarm, rain and thunder, mute when in another window |
 | Camera | Starting view, field of view, widening with speed, screen shake, speed lines, screen flashes, flip look |
 | Controls | Vibration, stick dead zone, invert Y axis (on to begin with: pull the stick back to lift the nose), accelerate by itself, controller icons, and a key and a button for every action |
-| Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times, difficulty, track map, ghost of your best lap, laps kept for each map, send best laps to the server, use the Steam name |
+| Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times, difficulty, track map, ghost of your best run, both ghost limits, what goes on behind the main menu, send best laps and ghosts to the server, use the Steam name |
 
-If a key or button is already used, the two actions swap, so nothing is left without one. **Quality** sets render scale, anti-aliasing, shadows, glow and wet road reflections together, and shows Custom once you change one of them.
+If a key or button is already used, the two actions swap, so nothing is left without one. **Quality** sets everything on its page together, except distance haze, weather effects, the sharper picture, color and contrast, and shows Custom once you change one of them.
+
+**Smoke** comes from a ship that is nearly gone and from one blowing up. **Low** draws it as blocks, **Normal** as ragged puffs and **Volumetric** as clouds that light and shadow fall into. The rest of an explosion is the same on all three. It is in `scripts/smoke.gd` and `shaders/smoke.gdshader`.
+
+**Size of menus and HUD:** by itself it is 100% up to a height of 900, 95% at 1080, 85% at 1440 and 70% at 2160, so that a bigger screen shows more instead of only bigger letters.
+
+**Typing with a controller in hand:** go to a text box and type. It doesn't have to be clicked or picked first.
+
+**Behind the main menu** the game's own tracks go by, 15 seconds each, in a random order. If you have ghosts, every other clip is one of them flying its run. `scripts/menu_show.gd` does it, and **Behind the main menu**, in **Settings**, **Game**, leaves out the ghosts or all of it.
 
 ## Music
 
@@ -713,11 +786,11 @@ Six fast songs for races and four slower ones for the menus, the garage and the 
 | Red Antennae | Cloud Ride, Tree, Adrenaline Hillbilly | |
 | Rephix | Klock Theory, OverKlocked | |
 
-Each race gets one song that loops without a gap until you leave, and every song has its turn before one comes round again. A restart or another test lap keeps the song. It gets going right at GO, and goes back to where it kicks in (Klock Theory goes back to 2 seconds in, as its maker says). The menu songs play one after another, and go on where they were left. Music plays more quietly while paused. The name of a song shows at the top of the race screen for 6 seconds.
+Each race gets one song that loops without a gap until you leave, and every song has its turn before one comes round again. A restart or another test lap keeps the song. It gets going right at GO, and goes back to where it kicks in (Klock Theory goes back to 2 seconds in, as its maker says). The game starts with a random menu song. They play one after another in a mixed order, never the same one twice in a row, and go on where they were left. **Music** on the main menu goes to the next or the last one. On a server everybody hears what the host hears, at the same place in the song. Music plays more quietly while paused.
 
 To add or change one, see `LISTS` at the top of `scripts/music.gd`.
 
-The licenses ask for the credit on the main menu, so that has to stay.
+The licenses ask for a credit. It is in `docs/Credits.txt`, along with the trademarks and everybody else whose work is in the game, and every build has it as `Credits.txt`. A new song goes in there too.
 
 ## Loading screen
 
@@ -729,4 +802,6 @@ The tips are `TIPS` at the top of `scripts/loading.gd`. The pictures are in `ass
 
 Double-click `Export AGR.bat` to make a build for a friend. It goes in `Builds` under the next free number (0.3, 0.4 and so on) and never overwrites an older one. You get a folder to play from and a .zip of it to send. The .zip has to be extracted first, and `AGR.exe` has to stay in its folder with the rest of the files. The track editor is in there too: it saves drafts in the player's own folder, and **Put in game** adds a track to Arcade as a file in `tracks/game`.
 
-Every build also has `Start with Direct3D 12.bat` next to `AGR.exe`. On a PC where the game stops with a graphics error, it starts the same game on Direct3D 12 instead of Vulkan.
+Every build also has `Start with Direct3D 12.bat` next to `AGR.exe`. On a PC where the game stops with a graphics error, it starts the same game on Direct3D 12 instead of Vulkan. `Saves and replays` opens the folder with the ships, settings, best times and ghosts of whoever is logged in, on any PC. The folder is there once the game has been started.
+
+**Updating by itself** is for builds people download. For Steam, build with `"Export AGR.bat" noupdates`, or set `"updates"` to `false` in `data\build.json` of a finished build. It isn't in any menu.

@@ -57,6 +57,9 @@ const HEIGHT := 2.2
 
 ## Whether the next race is against the others.
 static var wanted := false
+## Without them, whether the time trial is three laps driven like a race, and not laps
+## without end for the best one.
+static var three_laps := false
 
 var level: Dictionary = LEVELS[Settings.of("difficulty")]
 var player: Ship

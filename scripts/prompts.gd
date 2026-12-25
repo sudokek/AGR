@@ -68,6 +68,19 @@ func _input(event: InputEvent) -> void:
 		_use_pad(event.device)
 	elif (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
 		_use("keys")
+	if event is InputEventKey and event.pressed:
+		_type_at_once(event)
+
+
+## Typing goes into the text box that is highlighted, without opening it first.
+func _type_at_once(event: InputEventKey) -> void:
+	var field := get_viewport().gui_get_focus_owner() as LineEdit
+	if not field or not field.editable or field.is_editing():
+		return
+	var letter := event.unicode >= 32 and not event.is_command_or_control_pressed() and not event.alt_pressed
+	if letter or event.keycode in [KEY_BACKSPACE, KEY_DELETE]:
+		field.edit()
+		field.caret_column = field.text.length()
 
 
 func _on_joy_connection_changed(device: int, connected: bool) -> void:

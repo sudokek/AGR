@@ -9,8 +9,6 @@ const MILES := 0.6214
 const LOW_ENERGY := 0.3
 ## How many racers the list shows: the player and those right around them.
 const AROUND := 5
-## Seconds the name of a song shows.
-const SONG_TIME := 6.0
 
 var _speed := _label(64, HORIZONTAL_ALIGNMENT_RIGHT)
 var _energy := ProgressBar.new()
@@ -22,9 +20,6 @@ var _around := VBoxContainer.new()
 ## The lines of that list: a face and a name each.
 var _faces: Array[TextureRect] = []
 var _names: Array[Label] = []
-## The song that has just begun, and the seconds it still shows.
-var _song := _label(20, HORIZONTAL_ALIGNMENT_CENTER)
-var _song_left := 0.0
 var _message := _label(44, HORIZONTAL_ALIGNMENT_CENTER)
 var _count := _label(170, HORIZONTAL_ALIGNMENT_CENTER)
 var _count_tween: Tween
@@ -61,8 +56,6 @@ func _ready() -> void:
 		_names.append(_label(20, HORIZONTAL_ALIGNMENT_LEFT))
 		line.add_child(_faces[i])
 		line.add_child(_names[i])
-	_put(_song, Control.PRESET_CENTER_TOP, Rect2(-400, 22, 800, 30))
-	_song.modulate.a = 0.0
 	_put(_message, Control.PRESET_CENTER, Rect2(-500, -170, 1000, 80))
 	_put(_count, Control.PRESET_CENTER, Rect2(-400, -330, 800, 240))
 	_count.pivot_offset = Vector2(400, 120)
@@ -172,6 +165,10 @@ func show_times(lap: float, last: float, best: float) -> void:
 	_times.text = "LAP   %s\nLAST  %s\nBEST  %s" % [format_time(lap), format_time(last), format_time(best)]
 
 
+func show_three(lap: int, time: float, last: float, best: float) -> void:
+	_times.text = "LAP   %d / %d\nTIME  %s\nLAST  %s\nBEST  %s" % [clampi(lap, 1, Racers.LAPS), Racers.LAPS, format_time(time), format_time(last), format_time(best)]
+
+
 ## Where the player is in the race, and who is right around them.
 func show_race(racers: Racers) -> void:
 	var ship := racers.player
@@ -197,16 +194,6 @@ func show_race(racers: Racers) -> void:
 static func nth(number: int) -> String:
 	var ending: String = "th" if number % 100 in [11, 12, 13] else {1: "st", 2: "nd", 3: "rd"}.get(number % 10, "th")
 	return str(number) + ending
-
-
-func _process(delta: float) -> void:
-	_song_left -= delta
-	_song.modulate.a = move_toward(_song.modulate.a, 0.85 if _song_left > 0.0 else 0.0, delta * 2.0)
-
-
-func show_song(title: String, artist: String) -> void:
-	_song.text = "%s, by %s" % [title, artist]
-	_song_left = SONG_TIME
 
 
 ## A number of the countdown, or GO!, which drops in large and fades.
