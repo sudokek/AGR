@@ -164,7 +164,7 @@ func _trace_road() -> void:
 	_bounds = Rect2(Vector2.ZERO, Vector2.ZERO)
 	for i in count:
 		var p := layout.point(i * 30.0, 0, 0)
-		# The ground has to clear the lower edge, which banked turns push far down.
+		# The ground has to clear the lower edge, which leaning roads push down.
 		p.y = minf(layout.point(i * 30.0, -ROAD_EDGE, 0).y, layout.point(i * 30.0, ROAD_EDGE, 0).y)
 		if layout.gap_at(i * 30.0) != Vector2.ZERO:
 			p.y -= CHASM

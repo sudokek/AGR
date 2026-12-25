@@ -26,3 +26,6 @@ docs/button-icon-comparison.*
 
 # Where the multiplayer server is
 data/server.json
+
+# What lets whoever runs the servers host on all of them
+*.key

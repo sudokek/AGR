@@ -231,10 +231,15 @@ var _apart := Vector3.ZERO
 var _turned := 0.0
 var _unheard := 0.0
 var _model: Node3D
+var _body: MeshInstance3D
 var _flames: Array[MeshInstance3D] = []
 ## Where each flame starts, front to back.
-var _flame_starts: Array[float] = []
-var _flame_size := 0.0
+var _power := 0.0
+## What the power was meant to be a tick ago, and how much of a burst is left.
+var _wanted_power := 0.0
+var _burst := 0.0
+## The light the player's own flames throw on the road.
+var _shine: OmniLight3D
 
 
 func _ready() -> void:
@@ -245,10 +250,10 @@ func _ready() -> void:
 	_model.scale = Vector3.ONE * SIZE
 	_hull_box.size = Vector3(HALF_WIDTH * 2.0 - 0.6, 1.0, LENGTH - 1.0)
 	add_child(_model)
+	_body = _model.get_child(0)
 	for flame in ShipBuild.flames(choice):
 		_model.add_child(flame)
 		_flames.append(flame)
-		_flame_starts.append(flame.position.z)
 	_smoke = ShipWreck._particles(Color(0.2, 0.17, 0.2, 0.85), 70, 0.6, 0.65, 1.5, 5.0, false)
 	_smoke.position = Vector3(0.0, 0.4, 0.9)
 	_smoke.emitting = false
@@ -257,6 +262,11 @@ func _ready() -> void:
 	_fire.emitting = false
 	add_child(_fire)
 	if pilot == null and not remote:
+		_shine = OmniLight3D.new()
+		_shine.light_color = ShipBuild.fire_color(choice)
+		_shine.omni_range = 11.0
+		_shine.position = Vector3(0.0, 1.0, LENGTH * 0.5 + 1.0)
+		add_child(_shine)
 		for part: VisualInstance3D in find_children("*", "VisualInstance3D", true, false):
 			part.layers = LAYER
 	parts = ShipBuild.wreck_parts(choice, stats)
@@ -406,7 +416,7 @@ func _swing(wanted: float, delta: float) -> float:
 func _strain(delta: float) -> void:
 	var way := signf(_yaw_rate)
 	var into := maxf(_strafe_build * way, 0.0)
-	var banked := maxf(-layout.frame_at(s).basis.x.y * way * cos(heading), 0.0)
+	var banked := pow(maxf(-layout.frame_at(s).basis.x.y * way * cos(heading), 0.0), stats.bank_early)
 	var held_on := stats.hold * (1.0 + into * stats.strafe_hold + _drift * stats.drift_hold + banked * stats.bank_hold)
 	var over := absf(_yaw_rate) * speed() / held_on - 1.0
 	if over <= 0.0 or airborne or finished:
@@ -584,6 +594,8 @@ func _move(delta: float) -> void:
 ## now, and drawn easing over from where it was thought to be.
 func follow(there: Dictionary, age: float) -> void:
 	var seen := transform
+	# Only for whoever has to take it over in the middle of a jump.
+	_rise = clampf((there.h - h) / maxf(_unheard, 0.02), -60.0, 60.0) if airborne else 0.0
 	layout = there.road
 	s = clampf(there.s, 0.0, layout.length - 0.01)
 	x = clampf(there.x, -TOO_FAR_OUT, TOO_FAR_OUT)
@@ -614,6 +626,22 @@ func follow(there: Dictionary, age: float) -> void:
 	if _apart.length() > 80.0:
 		_apart = Vector3.ZERO
 		_turned = 0.0
+
+
+## Whoever flew it has left, so from here on this computer does.
+func take_over() -> void:
+	remote = false
+	velocity.y -= _aside()
+	boost_ready = lap > 1
+	_left_raced = _raced
+	_climb = 0.0
+	nose = _climb_ahead() + nose_tilt
+	# Over a gap this makes it look at the jump it is in, without starting it again.
+	_gap = Vector2.ZERO
+	_past = 0.0
+	if airborne:
+		lift = maxf(h - stats.hover_height, 0.0)
+		h -= lift
 
 
 ## Along the road as it was going, to the side too.
@@ -1082,9 +1110,19 @@ func _place(delta: float) -> void:
 	_model.rotation.y -= _tail * 0.22
 
 
+## They shoot up when more is asked of the engines, die down slower, and push the ship
+## round: in a turn the outer ones burn longer, and all of them swing out.
 func _animate_flames(throttle: float, delta: float) -> void:
-	var target := 5.5 if boosting else 0.3 + throttle * 2.0
-	_flame_size = lerpf(_flame_size, target * randf_range(0.85, 1.15), 1.0 - exp(-14.0 * delta))
-	for i in _flames.size():
-		_flames[i].scale.y = _flame_size
-		_flames[i].position.z = _flame_starts[i] + _flame_size * 0.5
+	var wanted := 2.0 if boosting else throttle * (1.0 - 0.8 * controls.brake)
+	_burst = _burst * exp(-5.0 * delta) + maxf(wanted - _wanted_power, 0.0) * 0.7
+	_wanted_power = wanted
+	_power = lerpf(_power, wanted, 1.0 - exp(-(18.0 if wanted > _power else 5.0) * delta))
+	var length := 0.5 + 3.8 * minf(_power, 1.0) + 6.5 * maxf(_power - 1.0, 0.0) + 2.5 * _burst
+	for flame in _flames:
+		var outer := -turn_input * signf(flame.position.x)
+		flame.scale.y = length * (1.0 + 0.3 * outer) * randf_range(0.93, 1.07)
+		flame.rotation.y = -turn_input * 0.16 - _strafe / stats.strafe_speed * 0.12
+		ShipBuild.fire_up(flame, _power + 0.4 * _burst)
+	_body.set_instance_shader_parameter("heat", _power + 0.4 * _burst)
+	if _shine:
+		_shine.light_energy = 0.4 + 2.2 * _power + 1.5 * _burst

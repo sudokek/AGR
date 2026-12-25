@@ -1,12 +1,12 @@
 extends Node
-## Fills a multiplayer room with pretend players, to try out a full race. Every one of
+## Fills the multiplayer server you are on with pretend players, to try out a full race. Every one of
 ## them has a connection of its own to the server, a ship, a way of driving picked at
 ## random, and says where it is by itself, just like somebody else's computer would.
 ##
-##     Fake players.bat, or: godot --headless --path . res://tools/fake_players.tscn -- CODE [how many]
+##     Fake players.bat, or: godot --headless --path . res://tools/fake_players.tscn -- [how many]
 ##
-## They get ready by themselves, race whenever the host starts, and stay until the room
-## closes or this is stopped.
+## They get ready by themselves, race whenever the host starts, and stay until this is
+## stopped or nobody else is left. Get on the server yourself first, as they never host.
 
 const MOST := 31
 const NAMES := ["Ada", "Bram", "Cleo", "Dax", "Edda", "Finn", "Gia", "Hugo", "Ines", "Jax", "Kira", "Leon", "Mika", "Nora", "Otto", "Pia", "Quinn", "Remy", "Suki", "Theo", "Uma", "Vito", "Wren", "Xena", "Yuri", "Zoe", "Arlo", "Bea", "Cato", "Dora", "Enzo"]
@@ -63,10 +63,9 @@ class Crew extends OnlineRacers:
 		pass
 
 
-var _code := ""
 var _lines: Array[Line] = []
 var _abouts: Array[Dictionary] = []
-## By line: the number it has in the room, 0 while it is on its way in, and -1 once it
+## By line: the number it has on the server, 0 while it is on its way in, and -1 once it
 ## is out.
 var _numbers: Array[int] = []
 var _crew: Crew
@@ -76,16 +75,15 @@ var _countdown := 0.0
 
 func _ready() -> void:
 	var said := OS.get_cmdline_user_args()
-	var server: Variant = JSON.parse_string(FileAccess.get_file_as_string(Net.SERVER))
-	if said.is_empty() or said[0].length() != 4 or not server is Dictionary:
-		_stop("Say the room's code of 4 letters. data/server.json has to say where the server is.")
+	var server := Net.address()
+	if server.is_empty():
+		_stop("data/server.json has to say where the server is.")
 		return
-	_code = said[0].to_upper()
 	Engine.max_fps = 120
-	var count := clampi(int(said[1]) if said.size() > 1 else MOST, 1, MOST)
+	var count := clampi(int(said[0]) if said else MOST, 1, MOST)
 	var ships: Array = Fleet.all().keys()
 	ships.shuffle()
-	print("%d players are joining room %s..." % [count, _code])
+	print("%d players are on their way..." % count)
 	for i in count:
 		var line := Line.new(str(server.host), int(server.port))
 		line.listens = i == 0
@@ -99,6 +97,7 @@ func _ready() -> void:
 	first.joined.connect(Net._on_told)
 	first.told.connect(Net._on_told)
 	first.left.connect(Net._on_left)
+	first.host_changed.connect(_on_host_changed)
 	first.said.connect(Net._on_said)
 	first.started.connect(_on_started)
 	first.ended.connect(_on_ended)
@@ -107,7 +106,7 @@ func _ready() -> void:
 			Net.packet.emit(from, waited, data))
 	for i in count:
 		if is_inside_tree() and _lines.size() > i:
-			_lines[i].join(_code, Net.fingerprint(), _abouts[i])
+			_lines[i].play(Net.fingerprint(), _abouts[i], {})
 			await get_tree().create_timer(APART).timeout
 
 
@@ -131,14 +130,23 @@ func _physics_process(delta: float) -> void:
 			print("GO!")
 
 
-func _on_opened(number: int, room: String, picked: Dictionary, others: Dictionary, race: Dictionary, i: int) -> void:
+func _on_opened(number: int, server: int, host: int, picked: Dictionary, others: Dictionary, race: Dictionary, i: int) -> void:
+	if i == 0 and host == number:
+		_stop("Nobody is on the server yet. Go there first with Multiplayer, Play online, and then start this again.")
+		return
+	if i > 0 and server != Net.number:
+		# Yours is full, so this one landed on the next server.
+		_lines[i].close()
+		_on_closed("busy", i)
+		return
 	_numbers[i] = number
 	if i == 0 and not race.is_empty():
 		print("They are in a race, so these players wait for the next one.")
 	if i == 0:
 		Net.link = null
 		Net.me = number
-		Net.code = room
+		Net.number = server
+		Net.host = host
 		for id: int in others:
 			Net._meet(id, others[id])
 	_on_settings(picked, i)
@@ -154,6 +162,14 @@ func _on_closed(why: String, i: int) -> void:
 		_numbers[i] = -1
 		if waited_for:
 			_say_if_in()
+
+
+func _on_host_changed(id: int) -> void:
+	Net.host = id
+	if id in _numbers:
+		_stop("Nobody else is left, so they go home.")
+		return
+	Net.host_changed.emit()
 
 
 func _say_if_in() -> void:
@@ -189,7 +205,7 @@ func _on_started(what: Dictionary) -> void:
 	_crew.over.connect(_on_over)
 	_crew.line_up()
 	for i in range(1, _lines.size()):
-		_lines[i].say({"e": "here"}, Net.HOST)
+		_lines[i].say({"e": "here"}, Net.host)
 
 
 func _on_over(ship: Ship) -> void:
@@ -199,7 +215,7 @@ func _on_over(ship: Ship) -> void:
 
 func _on_ended() -> void:
 	_clear()
-	print("Back in the room, and ready again.")
+	print("Back in the lobby, and ready again.")
 	for i in _lines.size():
 		_lines[i].tell(_abouts[i])
 

@@ -1,13 +1,17 @@
 extends Node
-## Playing with others: the room the player is in, who else is there and what they are
+## Playing with others: the server the player is on, who else is there and what they are
 ## going to race. Autoloaded as Net. How the computers reach each other is up to a
 ## NetLink, and what happens in the race itself is in OnlineRacers.
 
 ## Somebody came, left or changed something.
 signal changed
-## The room is gone. `why` is a sentence for the player.
+## The player isn't on the server any more. `why` is a sentence for them.
 signal closed(why: String)
+## The host left, and somebody else is it now.
+signal host_changed
 signal race_over
+## Somebody with the host's rights wants the race to start with those who are there.
+signal hurried
 signal player_left(id: int)
 signal heard(from: int, what: Dictionary)
 signal packet(from: int, waited: float, data: PackedByteArray)
@@ -15,31 +19,40 @@ signal packet(from: int, waited: float, data: PackedByteArray)
 ## Where the server is. That file stays out of the public code.
 const SERVER := "res://data/server.json"
 const KEPT := "user://online.cfg"
+## Whoever has this file can do what a host can, on every server. It is only on the
+## computer of whoever runs them. See Multiplayer in docs/STATS.md.
+const KEY := "user://host.key"
 const TRACKS := "res://tracks/game"
 const RACE := "res://scenes/race.tscn"
 const SCREEN := "res://scenes/online.tscn"
 ## Goes up whenever games before and after a change can't race each other any more.
 const VERSION := 1
-const HOST := 1
 const MOST_PLAYERS := Racers.PLACES
 const NAME_LENGTH := 16
 const REASONS := {
 	"no server": "The server can't be reached.",
 	"lost": "The connection was lost.",
 	"blocked": "Your network blocks the game (UDP).",
-	"host left": "The host left, so the room is closed.",
-	"no room": "There is no room with that code.",
-	"version": "That room uses another version of the game.",
-	"full": "That room is full.",
+	"version": "The server needs another version of the game.",
 	"busy": "The server is full. Try again later.",
+	"kicked": "You were kicked. You can come back.",
+	"banned": "The host banned you from that server. You can still play on another one.",
+	"barred": "You are banned from multiplayer.",
 }
 
-## Why the player isn't in the room any more, until they have read it.
+## Why the player isn't on the server any more, until they have read it.
 var news := ""
 
 var link: NetLink
+var chat_box: ChatBox
+## Whether the server knows this computer's key, so that the player can do what a host can.
+var trusted := false
 var me := 0
-var code := ""
+## Whoever has been there longest: picks what is raced, and flies the bots.
+var host := 0
+## Which of the servers it is, or 0 while the player is on none. Everybody goes to 1
+## until that is full.
+var number := 0
 ## By number: {name, look, ready, has}. `has` is the fingerprint of the track picked, as that
 ## player has it, so that nobody races on another version of it.
 var players := {}
@@ -54,40 +67,48 @@ var racing := false
 var watching := false
 ## Whether the player says they are ready. The host can start without it.
 var is_ready := false
+## Whether the race is loaded and in front of the player.
+var in_front := false
 ## What the others said while this computer was still loading the track, as [from, what,
 ## when it came].
 var early := []
+## Takes lap times to the server, while there are any to take.
+var _post: NetLink
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_post_times.call_deferred()
 
 
 func _process(delta: float) -> void:
 	if link:
 		link.poll(delta)
+	if _post:
+		_post.poll(delta)
 
 
 func is_host() -> bool:
-	return me == HOST
+	return me != 0 and me == host
 
 
-## Whether the player is in a room.
-func in_room() -> bool:
-	return code != ""
+## Whether the player picks what is raced, and when.
+func can_host() -> bool:
+	return is_host() or trusted
+
+
+## Whether the player is on a server.
+func is_on() -> bool:
+	return number != 0
 
 
 # --- Coming and going ---
 
-func host_room() -> void:
+func play() -> void:
 	if _connect():
+		# For whoever is there first.
 		settings = _with_print({"track": tracks()[0][0], "bots": true, "difficulty": Settings.of("difficulty")})
-		link.host(fingerprint(), about_me(), settings)
-
-
-func join_room(wanted: String) -> void:
-	if _connect():
-		link.join(wanted.strip_edges().to_upper(), fingerprint(), about_me())
+		link.play(fingerprint(), about_me(), settings)
 
 
 func leave() -> void:
@@ -98,45 +119,69 @@ func leave() -> void:
 
 func _connect() -> bool:
 	leave()
-	var server: Variant = JSON.parse_string(FileAccess.get_file_as_string(SERVER)) if FileAccess.file_exists(SERVER) else null
-	if not server is Dictionary:
+	var server := address()
+	if server.is_empty():
 		_say_why.call_deferred("This copy of the game has no server set up.")
 		return false
-	# For trying things out against a server somewhere else, on this computer for one.
-	var other := OS.get_environment("AGR_SERVER").rsplit(":", true, 1)
-	if other.size() == 2:
-		server = {"host": other[0], "port": other[1]}
 	link = NetRelay.new(str(server.get("host", "")), int(server.get("port", 0)))
 	link.opened.connect(_on_opened)
 	link.closed.connect(_on_closed)
 	link.joined.connect(_on_told)
 	link.told.connect(_on_told)
 	link.left.connect(_on_left)
+	link.host_changed.connect(_on_host_changed)
 	link.settings_changed.connect(_on_settings)
 	link.started.connect(_on_started)
 	link.ended.connect(_on_ended)
 	link.said.connect(_on_said)
+	link.chatted.connect(func(from: int, text: String) -> void: chat_box.hear(from, text))
+	link.noted.connect(func(text: String) -> void: chat_box.note(text))
+	link.trusted.connect(func() -> void:
+		trusted = true
+		changed.emit())
+	link.hurried.connect(hurried.emit)
 	link.packet.connect(func(from: int, waited: float, data: PackedByteArray) -> void:
 		if from != me:
 			packet.emit(from, waited, data))
 	return true
 
 
+## Where the server is, or empty if this copy of the game doesn't know.
+static func address() -> Dictionary:
+	# For trying things out against a server somewhere else, on this computer for one.
+	var other := OS.get_environment("AGR_SERVER").rsplit(":", true, 1)
+	if other.size() == 2:
+		return {"host": other[0], "port": other[1]}
+	var server: Variant = JSON.parse_string(FileAccess.get_file_as_string(SERVER)) if FileAccess.file_exists(SERVER) else null
+	return server if server is Dictionary else {}
+
+
 func _forget() -> void:
 	link = null
+	if chat_box:
+		chat_box.queue_free()
+		chat_box = null
+	trusted = false
 	me = 0
-	code = ""
+	host = 0
+	number = 0
 	players.clear()
 	settings = {}
 	race = {}
 	racing = false
 	watching = false
 	is_ready = false
+	in_front = false
 
 
-func _on_opened(number: int, room: String, picked: Dictionary, others: Dictionary, under_way: Dictionary) -> void:
-	me = number
-	code = room
+func _on_opened(mine: int, server: int, first: int, picked: Dictionary, others: Dictionary, under_way: Dictionary) -> void:
+	me = mine
+	number = server
+	host = first
+	chat_box = ChatBox.new()
+	add_child(chat_box)
+	if FileAccess.file_exists(KEY):
+		link.prove(FileAccess.get_file_as_string(KEY).strip_edges().to_utf8_buffer())
 	for id: int in others:
 		_meet(id, others[id])
 	if is_host():
@@ -165,6 +210,24 @@ func _on_left(id: int) -> void:
 	changed.emit()
 
 
+## The host left. Whoever is next keeps what was picked, as far as they have it, and if
+## the others were racing without them, that is over: nobody there could fly the bots.
+func _on_host_changed(id: int) -> void:
+	host = id
+	if is_host():
+		if not race.is_empty() and not racing:
+			link.end()
+			race = {}
+		if print_of(settings.track) == "":
+			settings.track = tracks()[0][0]
+		settings = _with_print(settings)
+		players[me].has = settings.print
+		link.set_settings(settings)
+		link.tell(about_me())
+	host_changed.emit()
+	changed.emit()
+
+
 ## Takes in what a player says about themselves, as far as it makes sense.
 func _meet(id: int, about: Dictionary) -> void:
 	players[id] = {"name": clean_name(str(about.get("name", ""))), "look": ShipBuild.clean(about.get("look")), "ready": bool(about.get("ready", false)), "has": str(about.get("has", ""))}
@@ -177,16 +240,27 @@ func _on_told(id: int, about: Dictionary) -> void:
 
 # --- The player ---
 
+## What the player typed, or else what Steam calls them.
 func my_name() -> String:
-	var config := ConfigFile.new()
-	config.load(KEPT)
-	return clean_name(str(config.get_value("online", "name", "")))
+	var typed := str(_kept("name", ""))
+	return clean_name(typed if typed else SteamName.find() if Settings.of("steam_name") else "")
 
 
+## With nothing typed it is up to Steam again.
 func set_my_name(text: String) -> void:
+	_keep("name", clean_name(text) if text.strip_edges() else "")
+
+
+static func _kept(what: String, otherwise: Variant) -> Variant:
 	var config := ConfigFile.new()
 	config.load(KEPT)
-	config.set_value("online", "name", clean_name(text))
+	return config.get_value("online", what, otherwise)
+
+
+static func _keep(what: String, value: Variant) -> void:
+	var config := ConfigFile.new()
+	config.load(KEPT)
+	config.set_value("online", what, value)
 	config.save(KEPT)
 
 
@@ -200,10 +274,10 @@ static func clean_name(text: String) -> String:
 
 
 func about_me() -> Dictionary:
-	return {"name": my_name(), "look": ShipBuild.load_choice(), "ready": is_ready, "has": print_of(str(settings.get("track", "")))}
+	return {"name": my_name(), "look": ShipBuild.load_choice(), "ready": is_ready, "racing": in_front, "has": print_of(str(settings.get("track", "")))}
 
 
-# --- The room ---
+# --- What is going to be raced ---
 
 ## The tracks there are, as [file name without ending, name].
 static func tracks() -> Array:
@@ -249,14 +323,13 @@ func change(what: String, value: Variant) -> void:
 	settings = _with_print(settings.merged({what: value}, true))
 	players[me].has = settings.print
 	link.set_settings(settings)
+	link.tell(about_me())
 	changed.emit()
 
 
 func _on_settings(picked: Dictionary) -> void:
 	settings = {"track": str(picked.get("track", "")), "bots": bool(picked.get("bots", true)), "difficulty": str(picked.get("difficulty", "medium")), "print": str(picked.get("print", ""))}
 	players[me].has = print_of(settings.track)
-	if players.has(HOST):
-		players[HOST].has = settings.print
 	link.tell(about_me())
 	changed.emit()
 
@@ -277,8 +350,12 @@ func without_track() -> Array:
 
 ## For the host: puts everybody on the grid and starts. With bots, the players are in
 ## the middle of it, as in a race alone, and the bots take all the places that are
-## left, in ships nobody else is using. Whoever doesn't have the track stays in the room.
+## left, in ships nobody else is using. Whoever doesn't have the track stays in the lobby.
 func start_race() -> void:
+	if not is_host() and players.has(host) and players[host].has != settings.print:
+		# Their computer flies the bots, and says when it goes.
+		chat_box.note("The host doesn't have this version of the track. Pick another one.")
+		return
 	var people := players.keys().filter(func(id: int) -> bool: return players[id].has == settings.print)
 	people.shuffle()
 	var grid := []
@@ -305,7 +382,7 @@ func _on_started(what: Dictionary) -> void:
 	for player: Dictionary in players.values():
 		player.ready = false
 	if not race.grid.any(func(entry: Dictionary) -> bool: return entry.get("p") == me):
-		# Without the track. The others race, and this player waits in the room.
+		# Without the track. The others race, and this player waits in the lobby.
 		changed.emit()
 		return
 	if print_of(race.track) == "":
@@ -313,6 +390,13 @@ func _on_started(what: Dictionary) -> void:
 		_say_why("That race couldn't be joined.")
 		return
 	_go_to_race(false)
+
+
+## The race is loaded. The server has to know, as only somebody who has it in front of
+## them can take over from a host who leaves.
+func race_is_up() -> void:
+	in_front = true
+	link.tell(about_me())
 
 
 func _go_to_race(only_watch: bool) -> void:
@@ -349,18 +433,42 @@ func _on_said(from: int, what: Dictionary) -> void:
 func _on_ended() -> void:
 	race = {}
 	watching = false
+	in_front = false
+	link.tell(about_me())
 	if racing:
 		racing = false
 		race_over.emit()
 	changed.emit()
 
 
-## Out of the race and back to the room. When the host does that, everybody does.
-func back_to_room() -> void:
+## Out of the race and back to the lobby. When the host does that, everybody does.
+func back_to_lobby() -> void:
 	if is_host():
 		link.end()
 		race = {}
 	racing = false
+	in_front = false
+	if link:
+		link.tell(about_me())
+
+
+## Ends the race for everybody, for whoever isn't in it.
+func end_race() -> void:
+	link.end()
+
+
+func hurry() -> void:
+	link.hurry()
+
+
+func tell_lap(number_of_it: int, seconds: float) -> void:
+	if link:
+		link.tell_lap(number_of_it, seconds)
+
+
+func chat(text: String) -> void:
+	if link:
+		link.chat(text)
 
 
 func say(what: Dictionary, to := 0) -> void:
@@ -376,3 +484,33 @@ func send(data: PackedByteArray) -> void:
 ## Seconds to the server.
 func delay() -> float:
 	return link.delay if link else 0.0
+
+
+# --- Lap times from Time Trial ---
+
+## Sends the server a best lap on one of the game's own tracks. `shape` tells apart the
+## versions of a track. Without a connection it goes along the next time.
+func send_time(track: String, shape: String, time: float) -> void:
+	if Settings.of("upload"):
+		_keep("times", _kept("times", {}).merged({track: [shape, time]}, true))
+		_post_times()
+
+
+func _post_times() -> void:
+	var times: Dictionary = _kept("times", {})
+	var server := address()
+	if _post or times.is_empty() or server.is_empty() or not Settings.of("upload"):
+		return
+	if not _kept("id", ""):
+		_keep("id", Crypto.new().generate_random_bytes(12).hex_encode())
+	_post = NetRelay.new(str(server.get("host", "")), int(server.get("port", 0)))
+	_post.closed.connect(func(_why: String) -> void: _post = null)
+	_post.posted.connect(func() -> void:
+		_post = null
+		var left: Dictionary = _kept("times", {})
+		for track: String in times:
+			if left.get(track) == times[track]:
+				left.erase(track)
+		_keep("times", left)
+		_post_times())
+	_post.post(_kept("id", ""), my_name(), times.keys().map(func(track: String) -> Dictionary: return {"track": track, "shape": times[track][0], "time": times[track][1]}))

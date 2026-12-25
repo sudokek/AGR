@@ -4,6 +4,9 @@ extends Node3D
 
 ## Seconds into the countdown sound when its first beep comes.
 const FIRST_BEEP := 0.15
+## The numbers wait this many seconds for a sound that lags, and no longer, so that a
+## sound card that hangs can't keep the race from starting.
+const MOST_WAIT := 0.25
 ## Seconds between the ship being destroyed and the menu.
 const WRECK_PAUSE := 2.6
 ## Below this share of the energy bar the slow alarm starts.
@@ -48,6 +51,8 @@ var last_lap := 0.0
 var best_lap := 0.0
 var timing := false
 var _countdown := 0.0
+## Seconds the numbers are waiting for the sound by now.
+var _waited := 0.0
 var _was_boosting := false
 var _message_left := 0.0
 var _over_left := 0.0
@@ -55,6 +60,8 @@ var _over_left := 0.0
 ## are looking at.
 var _watching := false
 var _seen_road: TrackLayout
+## The race's clock when the player's lap began, with others.
+var _lap_began := 0.0
 ## Seconds since the ship they are looking at was lost.
 var _lost_for := 0.0
 ## Whether the screen has flashed for the fall the ship is in.
@@ -114,7 +121,7 @@ func _ready() -> void:
 	if racers == null and not TrackLayout.from_editor:
 		ghost = Ghost.new()
 		add_child(ghost)
-		ghost.start(ship, _best_key(), best_lap)
+		ghost.start(ship, TrackLayout.current_path.get_file().get_basename(), _shape())
 	hud.map.start(ship, racers, ghost)
 	engine_sound.play()
 	wind_sound.play()
@@ -125,7 +132,7 @@ func _ready() -> void:
 
 
 ## What was set up when the race began goes along with a change in the settings.
-## How good the racers are waits for a restart.
+## The difficulty waits for a restart.
 func _on_setting_changed(id: String) -> void:
 	match id:
 		"shadows":
@@ -140,8 +147,6 @@ func _on_setting_changed(id: String) -> void:
 			hud.show_hints(Settings.of(id))
 		"times":
 			best_lap = _load_best()
-			if ghost:
-				ghost.start(ship, _best_key(), best_lap)
 
 
 func _add_racers(layout: TrackLayout) -> void:
@@ -150,6 +155,8 @@ func _add_racers(layout: TrackLayout) -> void:
 	racers.weather = layout.weather
 	add_child(racers)
 	racers.set_up(ship, layout, track.ground_at)
+	if Net.racing:
+		Net.race_is_up()
 	if Net.watching:
 		_watch_only()
 	racers.over.connect(_on_racer_over)
@@ -163,14 +170,15 @@ func _add_racers(layout: TrackLayout) -> void:
 	if not Net.racing:
 		results.restart_pressed.connect(restart)
 		return
-	results.restart_pressed.connect(_back_to_room)
+	results.restart_pressed.connect(_back_to_lobby)
 	pause_menu.start_pressed.connect(racers.start_now)
 	racers.only_watching.connect(_watch_only)
+	Net.hurried.connect(racers.start_now)
 	racers.starts_in.connect(func(seconds: float) -> void:
 		_countdown = seconds
 		say(""))
-	Net.race_over.connect(_go_to_room)
-	Net.closed.connect(func(_why: String) -> void: _go_to_room())
+	Net.race_over.connect(_go_to_lobby)
+	Net.closed.connect(func(_why: String) -> void: _go_to_lobby())
 
 
 ## The player isn't in this race, so they look at those who are.
@@ -207,13 +215,13 @@ func _keep_watching(delta: float) -> void:
 
 
 ## The player is done here. The others race on, unless this is the host.
-func _back_to_room() -> void:
+func _back_to_lobby() -> void:
 	Net.say({"e": "gone"})
-	Net.back_to_room()
-	_go_to_room()
+	Net.back_to_lobby()
+	_go_to_lobby()
 
 
-func _go_to_room() -> void:
+func _go_to_lobby() -> void:
 	Loader.give_back(TrackLayout.current_path, track)
 	get_tree().paused = false
 	get_tree().change_scene_to_file(Net.SCREEN)
@@ -239,12 +247,14 @@ func restart() -> void:
 		# Test laps from the editor go at once.
 		ship.held = not TrackLayout.from_editor
 		_countdown = Racers.COUNTDOWN if ship.held else 0.0
+		if not ship.held:
+			_start_clock()
 	hud.show_count("")
 	count_sound.stop()
 	camera.snap()
 	ship.reset_physics_interpolation()
 	camera.reset_physics_interpolation.call_deferred()
-	say("F5 goes back to the editor" if TrackLayout.from_editor else ("WAITING FOR THE OTHERS\nThe menu has \"Start now\"" if Net.is_host() else "WAITING FOR THE OTHERS") if Net.racing else "", 3.0 if not Net.racing else 0.0)
+	say("F5 goes back to the editor" if TrackLayout.from_editor else ("WAITING FOR THE OTHERS\nThe menu has \"Start now\"" if Net.can_host() else "WAITING FOR THE OTHERS") if Net.racing else "", 3.0 if not Net.racing else 0.0)
 
 
 static func _sound(path: String, volume: float) -> AudioStreamPlayer:
@@ -265,7 +275,7 @@ func say(text: String, seconds := 0.0, small := false) -> void:
 func leave() -> void:
 	if Net.racing:
 		Net.leave()
-		_go_to_room()
+		_go_to_lobby()
 		return
 	Loader.give_back(TrackLayout.current_path, track)
 	if TrackLayout.from_editor and ResourceLoader.exists(EDITOR_SCENE):
@@ -295,33 +305,49 @@ func _notification(what: int) -> void:
 func _physics_process(delta: float) -> void:
 	if Net.racing:
 		# The race goes on behind the menu.
-		ship.controls_enabled = not pause_menu.visible
-	if timing and ship.alive:
-		lap_time += delta
+		ship.controls_enabled = not pause_menu.visible and not ChatBox.typing
 	if _countdown > 0.0:
 		var was := ceili(_countdown)
 		_countdown -= delta
-		_follow_beeps()
+		_follow_beeps(was)
 		if _countdown <= 0.0:
 			if racers:
 				racers.go()
 			ship.held = false
+			_start_clock()
 			# Whoever comes later just sees the race.
 			if not _watching or racers.clock < 1.0:
 				hud.show_count("GO!")
 		elif ceili(_countdown) < was:
 			hud.show_count(str(ceili(_countdown)))
+	if timing and ship.alive:
+		lap_time += delta
+
+
+## Time Trial's clock starts on the tick in which the ship can first move, like that of a
+## race. So the first lap is timed from GO! and not from the start line.
+func _start_clock() -> void:
+	if racers:
+		return
+	timing = true
+	lap_time = 0.0
+	if ghost:
+		ghost.next_lap(0.0)
 
 
 ## Starts the sound so that its first beep is heard as the 3 appears. From then on the
 ## numbers go by what is heard, also when the game hangs for a moment.
-func _follow_beeps() -> void:
+## `shown` is the number on screen, which never goes back up.
+func _follow_beeps(shown: int) -> void:
 	var late := AudioServer.get_output_latency()
 	var first := FIRST_BEEP + 3.0
 	if count_sound.playing:
 		var heard := count_sound.get_playback_position() + AudioServer.get_time_since_last_mix() - late
-		_countdown = minf(_countdown, first - heard)
+		var own := minf(_countdown - _waited, first - heard)
+		_countdown = minf(minf(first - heard, own + MOST_WAIT), shown)
+		_waited = _countdown - own
 	elif _countdown <= first + late and (not _watching or _countdown > 0.2):
+		_waited = 0.0
 		count_sound.play(maxf(first + late - _countdown, 0.0))
 
 
@@ -398,24 +424,30 @@ func _end_boost_sound() -> void:
 func _on_lap_line_crossed() -> void:
 	weather.reach_lap(ship.lap)
 	if racers:
+		if Net.racing and not _watching and ship.lap > 1:
+			Net.tell_lap(ship.lap - 1, racers.clock - _lap_began)
+			_lap_began = racers.clock
 		if ship.lap == Racers.LAPS:
 			say("FINAL LAP", 2.0)
 		elif ship.lap == 2:
 			say("BOOST READY", 2.0)
 		return
-	var best := timing and (best_lap <= 0.0 or lap_time < best_lap)
+	# Off the grid and over the line: the first lap goes on, its clock is already running.
+	if ship.lap == 1:
+		return
+	var best := best_lap <= 0.0 or lap_time < best_lap
 	if ghost:
-		ghost.next_lap(best, lap_time)
-	if timing:
-		last_lap = lap_time
-		var news := "\nBOOST READY" if ship.lap == 2 else ""
-		if best:
-			best_lap = lap_time
-			_save_best()
-			say("BEST LAP  " + Hud.format_time(last_lap) + news, 2.5)
-		else:
-			say(Hud.format_time(last_lap) + news, 2.0)
-	timing = true
+		ghost.next_lap(lap_time)
+	last_lap = lap_time
+	var news := "\nBOOST READY" if ship.lap == 2 else ""
+	if best:
+		best_lap = lap_time
+		_save_best()
+		if ghost and TrackLayout.current_path.get_base_dir() == Net.TRACKS:
+			Net.send_time(TrackLayout.current_path.get_file().get_basename(), _shape(), lap_time)
+		say("BEST LAP  " + Hud.format_time(last_lap) + news, 2.5)
+	else:
+		say(Hud.format_time(last_lap) + news, 2.0)
 	lap_time = 0.0
 
 
@@ -501,7 +533,11 @@ func _on_racer_over(who: Ship) -> void:
 ## Drafts and exported tracks keep separate best times, and changing a track's
 ## shape starts a fresh one.
 func _best_key() -> String:
-	return "%s#%d" % [TrackLayout.current_path, JSON.stringify(track.layout.segments).hash()]
+	return "%s#%s" % [TrackLayout.current_path, _shape()]
+
+
+func _shape() -> String:
+	return str(JSON.stringify(track.layout.segments).hash())
 
 
 func _load_best() -> float:

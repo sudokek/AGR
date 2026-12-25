@@ -94,17 +94,23 @@ func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 	_watch()
 	for ship in crew:
 		if not ship.remote:
-			ship.died.connect(func(speed: Vector3) -> void: _tell_all("out", ship, speed))
-			ship.started_falling.connect(func(clear: bool) -> void: _tell_all("falls", ship, ship.fall_velocity, {"clear": clear}))
+			_speak_for(ship)
 	Net.heard.connect(_on_heard)
 	Net.packet.connect(_on_packet)
 	Net.player_left.connect(_on_player_left)
-	Net.say({"e": "here"}, Net.HOST)
+	Net.host_changed.connect(_on_host_changed)
+	Net.say({"e": "here"}, Net.host)
 	_catch_up.call_deferred()
 
 
 func everybody() -> Array[Ship]:
 	return crew
+
+
+## The others get to know what happens to a ship this computer flies.
+func _speak_for(ship: Ship) -> void:
+	ship.died.connect(func(speed: Vector3) -> void: _tell_all("out", ship, speed))
+	ship.started_falling.connect(func(clear: bool) -> void: _tell_all("falls", ship, ship.fall_velocity, {"clear": clear}))
 
 
 ## Whether this computer flies the ship in a place on the grid.
@@ -159,14 +165,18 @@ func _process(delta: float) -> void:
 		start_now()
 
 
-## For the host: whether somebody is still being waited for.
+## Whether somebody is still being waited for, and the player can say not to.
 func can_start_now() -> bool:
-	return Net.is_host() and not _off
+	return Net.can_host() and not _off
 
 
 ## Starts with those who have loaded. Whoever hasn't watches this one.
 func start_now() -> void:
 	if not can_start_now():
+		return
+	if not Net.is_host():
+		# The start is the host's computer's to give.
+		Net.hurry()
 		return
 	_off = true
 	_went = Time.get_ticks_msec()
@@ -194,7 +204,8 @@ func _on_go(what: Dictionary) -> void:
 		_missed = maxf(-left, 0.0)
 		_went = int(what.get("at", 0))
 		starts_in.emit(maxf(left, 0.05))
-	_leave_out(what.get("in", []).map(func(id: Variant) -> int: return int(id)))
+	_there = what.get("in", []).map(func(id: Variant) -> int: return int(id))
+	_leave_out(_there)
 	for number: String in what.get("done", {}):
 		var ship := _remote(int(number))
 		if ship:
@@ -211,6 +222,28 @@ func _on_go(what: Dictionary) -> void:
 	_rank()
 	if watching:
 		only_watching.emit()
+
+
+## The host has left. Whoever is it now flies the bots on from where they are, and
+## everybody keeps the race's clock as they had it.
+func _on_host_changed() -> void:
+	if not Net.is_host():
+		_went = 0
+		if not _off:
+			# The new one doesn't know yet who has loaded.
+			Net.say({"e": "here"}, Net.host)
+		return
+	_waited = 0.0
+	if _off:
+		_went = int(_began * 1000.0) if not is_nan(_began) else Time.get_ticks_msec() - int((clock + COUNTDOWN) * 1000.0)
+	for i in crew.size():
+		var ship := crew[i]
+		if not _grid[i].has("ai") or not ship.remote or not ship.alive:
+			continue
+		ship.take_over()
+		ship.pilot = _pilot_for(ship)
+		ship.pilot.get_ready()
+		_speak_for(ship)
 
 
 func _take_off(ship: Ship) -> void:
@@ -335,7 +368,7 @@ func _on_heard(from: int, what: Dictionary) -> void:
 			_on_player_left(from)
 			return
 		"go":
-			if from == Net.HOST and not Net.is_host():
+			if from == Net.host and not Net.is_host():
 				_on_go(what)
 			return
 	var ship := _theirs(from, int(what.get("n", -1)))
@@ -365,7 +398,7 @@ func _theirs(from: int, number: int) -> Ship:
 	if number < 0 or number >= crew.size():
 		return null
 	var entry: Dictionary = _grid[number]
-	if entry.get("p", Net.HOST) != from or not crew[number].remote:
+	if entry.get("p", Net.host) != from or not crew[number].remote:
 		return null
 	return crew[number]
 
@@ -442,7 +475,7 @@ func _on_packet(from: int, waited: float, packed: PackedByteArray) -> void:
 	if sent < _newest.get(from, 0):
 		return
 	_newest[from] = sent
-	if from == Net.HOST and _went:
+	if from == Net.host and _went:
 		_began = _went / 1000.0 + _apart[from] - trip - Net.delay()
 	var age: float = apart - _apart[from] + waited + trip + Net.delay()
 	if age > OLDEST:

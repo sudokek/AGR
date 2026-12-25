@@ -9,6 +9,11 @@ const DIR := "res://assets/parts/"
 ## The engine models run from z -3 to 3 with a radius of 1.6.
 const MODEL_LENGTH := 6.0
 const MODEL_RADIUS := 1.6
+## The mesh every flame shares, and how much wider than the flame the glow round it is.
+const FIRE_SIDES := 14
+const FIRE_RINGS := 12
+const FIRE_GLOW := 2.2
+static var _fire: ArrayMesh
 
 ## Noses end at z -3, where bodies begin.
 const NOSES := {
@@ -44,21 +49,23 @@ const COCKPITS := {
 	"wedge": {name = "Wedge"},
 }
 ## flame is the size of its fire: width and height, as shares of the engine's radius.
+## It comes out near the end of the engine, or as far along it as from says. low is how
+## far below the middle, also as a share of the radius.
 const ENGINES := {
 	"barrel": {name = "Barrel", flame = Vector2(0.7, 0.7)},
-	"spike": {name = "Spike", flame = Vector2(0.65, 0.65)},
+	"spike": {name = "Spike", flame = Vector2(0.82, 0.82), from = 0.61},
 	"cluster": {name = "Rocket cluster", flame = Vector2(0.85, 0.85)},
-	"ring": {name = "Ring", flame = Vector2(0.8, 0.8)},
+	"ring": {name = "Ring", flame = Vector2(0.84, 0.84), from = 0.87},
 	"rotor": {name = "Rotor", flame = Vector2(0.3, 0.3)},
 	"radial": {name = "Radial", flame = Vector2(0.65, 0.65)},
-	"slab": {name = "Slab", flame = Vector2(1.1, 0.35)},
+	"slab": {name = "Slab", flame = Vector2(1.15, 0.38)},
 	"cage": {name = "Glowing core", flame = Vector2(0.8, 0.8)},
 	"fan": {name = "Big fan", flame = Vector2(0.5, 0.5)},
 	"scoop": {name = "Ram scoop", flame = Vector2(0.75, 0.75)},
-	"claws": {name = "Claws", flame = Vector2(0.5, 0.5)},
+	"claws": {name = "Claws", flame = Vector2(0.5, 0.5), from = 0.61},
 	"coil": {name = "Coil stack", flame = Vector2(0.75, 0.75)},
-	"hot_rod": {name = "Hot rod", flame = Vector2(0.55, 0.55)},
-	"disc": {name = "Disc", flame = Vector2(0.8, 0.24)},
+	"hot_rod": {name = "Hot rod", flame = Vector2(0.55, 0.55), low = 0.1},
+	"disc": {name = "Disc", flame = Vector2(0.9, 0.24)},
 }
 ## Each engine: middle x and y, front z, length, radius. An x other than 0 is
 ## mirrored. Wide engines reach 1.3 times the radius, and the ship may reach 3.1.
@@ -342,39 +349,74 @@ static func _break_up(choice: Dictionary, stats: ShipStats) -> Array[Dictionary]
 	return parts
 
 
-## Its fire: a cone for each nozzle, pointing back. Their y scale is how long
-## they are.
+## Its fire: a flame for each nozzle, pointing back. Their y scale is how long they
+## are, and fire_up() says how hard the engine works.
 static func flames(choice: Dictionary) -> Array[MeshInstance3D]:
 	var spots := []
-	var own := ShipPaint.FLAME
 	if Fleet.has(choice.ship):
-		var ship: Dictionary = Fleet.all()[choice.ship]
-		spots = ship.flames
-		own = Color(ship.flame)
+		spots = Fleet.all()[choice.ship].flames
 	else:
 		for engine in _engines(choice):
-			var size: Vector2 = ENGINES[choice.engine].flame * engine[4]
-			spots.append([engine[0], engine[1], engine[2] + engine[3] * 0.96, size.x, size.y])
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	material.albedo_color = ShipPaint.color(choice, "flame", own)
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 1.0
-	cone.height = 1.0
-	cone.material = material
+			var kind: Dictionary = ENGINES[choice.engine]
+			var size: Vector2 = kind.flame * engine[4]
+			spots.append([engine[0], engine[1] - kind.get("low", 0.0) * engine[4], engine[2] + engine[3] * kind.get("from", 0.96), size.x, size.y])
+	if _fire == null:
+		_fire = _fire_mesh()
+	var color := fire_color(choice)
 	var found: Array[MeshInstance3D] = []
 	for spot: Array in spots:
 		var flame := MeshInstance3D.new()
-		flame.mesh = cone
+		flame.mesh = _fire
+		flame.set_instance_shader_parameter("color", color)
+		flame.set_instance_shader_parameter("wide", smoothstep(1.7, 2.3, spot[3] / float(spot[4])))
+		flame.set_instance_shader_parameter("phase", found.size() * 1.7 + randf() * TAU)
 		flame.rotation.x = PI / 2.0
 		flame.position = Vector3(spot[0], spot[1], spot[2])
-		# The cone lies on its side, so its own z is the flame's height.
+		# It lies on its side, so its own z is the flame's height.
 		flame.scale = Vector3(spot[3], 1.0, spot[4])
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		found.append(flame)
 	return found
+
+
+static func fire_color(choice: Dictionary) -> Color:
+	return ShipPaint.color(choice, "flame", Color(Fleet.all()[choice.ship].flame) if Fleet.has(choice.ship) else ShipPaint.FLAME)
+
+
+## 0 is letting go, 1 full throttle and 2 a boost.
+static func fire_up(flame: MeshInstance3D, power: float) -> void:
+	flame.set_instance_shader_parameter("power", power)
+
+
+## A tube of rings, which the shader gives its shape, and a disc of glow round its start.
+static func _fire_mesh() -> ArrayMesh:
+	var spots := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var add := func(i: int, along: float, wide: float, mark: float) -> void:
+		var out := Vector3(cos(TAU * i / FIRE_SIDES), 0.0, sin(TAU * i / FIRE_SIDES))
+		spots.append(out * wide + Vector3.UP * along)
+		normals.append(out)
+		uvs.append(Vector2(float(i) / FIRE_SIDES, mark))
+	for i in FIRE_SIDES:
+		for ring in FIRE_RINGS:
+			var a := float(ring) / FIRE_RINGS
+			var b := float(ring + 1) / FIRE_RINGS
+			for corner: Array in [[i, a], [i, b], [i + 1, b], [i, a], [i + 1, b], [i + 1, a]]:
+				add.call(corner[0], corner[1], 1.0, corner[1])
+		for corner: Array in [[i, 0.0], [i, 1.0], [i + 1, 1.0]]:
+			# Just under 0, where the flame begins.
+			add.call(corner[0], 0.0, corner[1] * FIRE_GLOW, -0.001 - 0.999 * corner[1])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = spots
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh := _mesh(arrays)
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/engine_fire.gdshader")
+	mesh.surface_set_material(0, material)
+	return mesh
 
 
 ## Every engine on the ship, both sides, as [x, y, front z, length, radius].

@@ -77,6 +77,9 @@ extends Resource
 @export var drift_hold := 0.5
 ## How much more it holds in a turn that is banked to 90°.
 @export var bank_hold := 0.6
+## Below 1, a little lean already gives much of that: at 0.4 a road that leans 12°
+## holds the ship as well as one that leans 32° does at 1.
+@export var bank_early := 0.4
 ## 1/s. How quickly it lets go: at twice the pull it holds, this much of the way to
 ## a full slide per second.
 @export var slip_build := 4.0

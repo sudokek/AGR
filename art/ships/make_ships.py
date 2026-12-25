@@ -8,8 +8,9 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 BODY, SHADE, DARK, ACCENT, GLASS, GLOW, METAL, LIGHT = range(8)
-# How wide and high each kind of engine burns, as shares of its radius.
-FIRE = {"turbine": (.7, .7), "barrel": (.7, .7), "spike": (.65, .65), "cluster": (.85, .85), "ring": (.8, .8), "rotor": (.3, .3), "radial": (.65, .65), "slab": (1.1, .35), "cage": (.8, .8)}
+# How wide and high each kind of engine burns, as shares of its radius, and how far
+# along the engine that starts, if not near its end.
+FIRE = {"turbine": (.7, .7), "barrel": (.7, .7), "spike": (.82, .82, .61), "cluster": (.85, .85), "ring": (.84, .84, .87), "rotor": (.3, .3), "radial": (.65, .65), "slab": (1.1, .35), "cage": (.8, .8)}
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.modules.setdefault("make_ships", sys.modules[__name__])
 
@@ -141,7 +142,8 @@ class Ship:
         kinds: turbine, barrel, spike, cluster, ring, rotor, radial, slab, cage, fan,
         scoop, claws, coil, hot_rod, disc."""
         if kind in FIRE:
-            self.fire(x, y, z0 + (z1 - z0) * .96, r * FIRE[kind][0], r * FIRE[kind][1] * squash, mirror)
+            wide, high, start = (*FIRE[kind], .96)[:3]
+            self.fire(x, y, z0 + (z1 - z0) * start, r * wide, r * high * squash, mirror)
         if kind != "turbine":
             for m in ((1, -1) if mirror else (1,)):
                 getattr(self, "_" + kind)(m * x, y, z0, z1 - z0, r, tone, band)
@@ -250,15 +252,24 @@ class Ship:
             self.spoke(x, y, 36 * i, r * .28, r * 1.08, z + l * .1, z + l * .15, r * .11, METAL, l * .05, 1.3)
 
     def _scoop(self, x, y, z, l, r, tone, band):
-        """A tall square mouth that rams the air in."""
-        def ring(top, low, w, a, b):
-            return [(x + p * w * r, y + (a if q > 0 else b) * r, z + (top if q > 0 else low) * l) for p, q in ((-.8, 1), (.8, 1), (1, .6), (1, -.6), (.8, -1), (-.8, -1), (-1, -.6), (-1, .6))]
-        look = [tone, band, tone, tone, DARK]
-        faces = self.loft([ring(-.06, .14, 1.12, 1.1, -1.0), ring(.02, .2, 1.18, 1.16, -1.06), ring(.14, .28, 1.16, 1.12, -1.04), ring(.2, .32, 1.14, 1.08, -1.0), ring(.6, .6, .9, .8, -.8), ring(.66, .66, .7, .6, -.6)], lambda i, j: look[i])
-        self.panel([faces["front"]], DARK, r * .14, -r * .7)
-        for d in (-.4, 0, .4):
-            self.box(x + d * r, y + r * .05, z + l * .13, r * .08, r * 1.7, l * .05, METAL, mirror=False)
-        self._spin(x, y, z, l, r, [(.62, .5), (.68, .82), (.78, .84), (.84, .7), (1.0, .88), (.94, .66)], [DARK, METAL, DARK, METAL, GLOW], 10)
+        """A tall open mouth that leans forward to ram the air in, narrowing to a round burner."""
+        lean = lambda b, top, low: (top + low) / 2 + (top - low) / 2 * b
+        def ring(top, low, w, h, cut, up=0.0):
+            # A box with its corners cut off. Its top is as far forward as top says, its bottom as low.
+            spots = [(-w + cut, h), (w - cut, h), (w, h - cut), (w, cut - h), (w - cut, -h), (cut - w, -h), (-w, cut - h), (-w, h - cut)]
+            return [(x + a * r, y + (b + up) * r, z + lean(b / h, top, low) * l) for a, b in spots]
+        self.loft([ring(.36, .4, .5, .5, .29), ring(.12, .27, .9, .9, .2, .06), ring(.0, .17, .98, 1.0, .2, .08), ring(.0, .17, 1.12, 1.14, .26, .08), ring(.05, .21, 1.18, 1.2, .3, .08), ring(.2, .3, 1.16, 1.18, .34, .07),
+                   ring(.25, .34, 1.13, 1.15, .36, .06), ring(.5, .52, .96, .96, .5), ring(.64, .64, .8, .8, .47), ring(.66, .66, .6, .6, .35)],
+                  lambda i, j: [DARK, DARK, METAL, METAL, tone, band, tone, tone, DARK][i], (GLOW, DARK))
+        for at in (-.32, .32):
+            # Blades that split the air.
+            blade = lambda push, thick: [(x + (at + d * thick) * r, y + (b * .93 + .07) * r, z + (lean(b, .05, .21) + push) * l) for d, b in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+            self.loft([blade(.0, .012), blade(.03, .045), blade(.16, .045)], lambda i, j: METAL, (METAL, DARK))
+        for i in range(3):
+            # Gills on both sides let out what is too much.
+            for side in (1, -1):
+                self.box(x + side * 1.0 * r, y + .02 * r, z + (.42 + i * .05) * l, r * .16, r * (.9 - i * .14), l * .022, DARK, mirror=False)
+        self._spin(x, y, z, l, r, [(.62, .5), (.66, .84), (.78, .88), (.83, .72), (1.0, .92), (1.0, .8), (.86, .6)], [DARK, METAL, DARK, METAL, METAL, GLOW], 12)
 
     def _claws(self, x, y, z, l, r, tone, band):
         """Four talons closing round the fire."""

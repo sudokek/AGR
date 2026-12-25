@@ -2,7 +2,7 @@ class_name NetRelay
 extends NetLink
 ## Through the server in server/agr_server.py, which also says what is sent how.
 
-const PROTOCOL := 1
+const PROTOCOL := 2
 ## Seconds to get through to the server.
 const PATIENCE := 8.0
 const PING_EVERY := 0.5
@@ -32,12 +32,8 @@ func _init(server: String, port: int) -> void:
 	_port = port
 
 
-func host(game: String, about: Dictionary, settings: Dictionary) -> void:
-	_open({"do": "host", "game": game, "about": about, "settings": settings})
-
-
-func join(code: String, game: String, about: Dictionary) -> void:
-	_open({"do": "join", "code": code, "game": game, "about": about})
+func play(game: String, about: Dictionary, settings: Dictionary) -> void:
+	_open({"do": "play", "game": game, "about": about, "settings": settings})
 
 
 func tell(about: Dictionary) -> void:
@@ -54,6 +50,28 @@ func start(race: Dictionary) -> void:
 
 func end() -> void:
 	_write({"do": "over"})
+
+
+func hurry() -> void:
+	_write({"do": "hurry"})
+
+
+## What is sent only works for this one visit, so nobody can use it again.
+func prove(key: PackedByteArray) -> void:
+	var words := ("agr host " + _token.hex_encode()).to_utf8_buffer()
+	_write({"do": "prove", "with": Crypto.new().hmac_digest(HashingContext.HASH_SHA256, key, words).hex_encode()})
+
+
+func chat(text: String) -> void:
+	_write({"do": "chat", "text": text})
+
+
+func tell_lap(number: int, seconds: float) -> void:
+	_write({"do": "lap", "number": number, "time": seconds})
+
+
+func post(who: String, name: String, laps: Array) -> void:
+	_open({"do": "lap times", "who": who, "name": name, "laps": laps})
 
 
 func say(what: Dictionary, to := 0) -> void:
@@ -181,11 +199,11 @@ func _hear(message: Dictionary) -> void:
 			var players := {}
 			for other: String in message.players:
 				players[int(other)] = _dict(message.players[other])
-			opened.emit(int(message.you), str(message.code), _dict(message.settings), players, _dict(message.get("race")))
+			opened.emit(int(message.you), int(message.server), int(message.host), _dict(message.settings), players, _dict(message.get("race")))
 		"refused":
 			_fail(str(message.why))
-		"closed":
-			_fail("host left")
+		"host":
+			host_changed.emit(id)
 		"joined":
 			joined.emit(id, _dict(message.about))
 		"left":
@@ -200,6 +218,17 @@ func _hear(message: Dictionary) -> void:
 			ended.emit()
 		"said":
 			said.emit(int(message.from), _dict(message.what))
+		"chat":
+			chatted.emit(int(message.get("from", 0)), str(message.get("text", "")))
+		"note":
+			noted.emit(str(message.get("text", "")))
+		"rights":
+			trusted.emit()
+		"hurry":
+			hurried.emit()
+		"thanks":
+			close()
+			posted.emit()
 
 
 func _take(data: PackedByteArray) -> void:

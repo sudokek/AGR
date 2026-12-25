@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Commands for the AGR server, for whoever runs the machine it is on. They go for all of
+its servers at once, whoever the host is. See Chat and commands in docs/STATS.md.
+
+    agr                 the chat of all servers as it happens. What you type goes to
+                        everybody, and /help, /players, /kick and so on are commands
+    agr players         one command, and its answer. The same as /players in there
+    agr help            all of them
+"""
+
+import os
+import socket
+import sys
+import threading
+
+CONSOLE = os.environ.get("AGR_CONSOLE", "/run/agr-server/console")
+
+
+def reach():
+    address, colon, port = CONSOLE.rpartition(":")
+    if colon:
+        return socket.create_connection((address, int(port)))
+    line = socket.socket(socket.AF_UNIX)
+    line.connect(CONSOLE)
+    return line
+
+
+def send_typed(line):
+    try:
+        for text in sys.stdin:
+            line.sendall(text.rstrip("\n").encode() + b"\n")
+        line.shutdown(socket.SHUT_WR)
+    except OSError:
+        pass
+
+
+def main():
+    if hasattr(os, "geteuid") and os.geteuid() != 0 and "AGR_CONSOLE" not in os.environ:
+        # Only root gets at the console.
+        me = os.path.abspath(__file__)
+        os.execvp("sudo", ["sudo", me] + sys.argv[1:])
+    try:
+        line = reach()
+    except OSError as wrong:
+        sys.exit("Can't reach the AGR server (%s). Is it running?  systemctl status agr-server" % wrong)
+    if sys.argv[1:]:
+        line.sendall(b"/" + " ".join(sys.argv[1:]).lstrip("/").replace("\n", " ").encode() + b"\n")
+        line.shutdown(socket.SHUT_WR)
+    else:
+        print("The chat of all servers. What you type goes to everybody. /help shows the commands, Ctrl+C closes this.", flush=True)
+        line.sendall(b"/watch\n")
+        threading.Thread(target=send_typed, args=(line,), daemon=True).start()
+    for text in line.makefile(encoding="utf-8", errors="replace"):
+        print(text, end="", flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, ConnectionError):
+        print()

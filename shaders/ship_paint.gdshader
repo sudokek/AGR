@@ -12,6 +12,8 @@ uniform vec3 accent_to : source_color = vec3(0.0);
 uniform bool swap = false;
 uniform float roughness = 0.6;
 uniform float metallic = 0.0;
+// How hard the engines work: 0 is letting go, 1 full throttle and 2 a boost.
+instance uniform float heat = 1.0;
 
 // Darker shades of the same color change along with it.
 vec3 swapped(vec3 color, vec3 from, vec3 to) {
@@ -29,7 +31,14 @@ vec3 painted(vec3 color) {
 
 void fragment() {
 	ALBEDO = painted(texture(paint, UV).rgb);
-	EMISSION = painted(texture(glow, UV).rgb);
+	vec3 shine = painted(texture(glow, UV).rgb);
+	// The sixth of our own models' eight tones is the inside of the engines. In a bought
+	// model's picture nothing tells that from what else glows.
+	if (swap || UV.x > 0.625 && UV.x < 0.75) {
+		float most = max(shine.r, max(shine.g, shine.b));
+		shine = mix(shine, vec3(most), 0.22 * heat) * (0.35 + 0.9 * heat);
+	}
+	EMISSION = shine;
 	ROUGHNESS = roughness;
 	METALLIC = metallic;
 }

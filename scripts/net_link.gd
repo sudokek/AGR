@@ -5,18 +5,30 @@ extends RefCounted
 ## way of doing it only has to be another NetLink. NetRelay goes through our own
 ## server. A Steam one can take its place later.
 
-## In a room, as player `me`. Player 1 is the host. `players` is what each of them
-## has said about themselves, by number, and `race` what they are racing right now, or empty.
-signal opened(me: int, code: String, settings: Dictionary, players: Dictionary, race: Dictionary)
+## On server number `server`, as player `me`. `players` is what each of them has said
+## about themselves, by number, and `race` what they are racing right now, or empty.
+signal opened(me: int, server: int, host: int, settings: Dictionary, players: Dictionary, race: Dictionary)
 ## It didn't work, or it is over. `why` is a key of Net.REASONS.
 signal closed(why: String)
 signal joined(id: int, about: Dictionary)
 signal left(id: int)
+## The host left, and this player is the next one.
+signal host_changed(id: int)
 signal told(id: int, about: Dictionary)
 signal settings_changed(settings: Dictionary)
 signal started(race: Dictionary)
 signal ended
 signal said(from: int, what: Dictionary)
+## From player number `from`, or from 0: whoever runs the server.
+signal chatted(from: int, text: String)
+## Something the server has to say, like the answer to a command.
+signal noted(text: String)
+## The server knows this player's key: they can do what a host can.
+signal trusted
+## Somebody else who can do that doesn't want the race to wait any longer.
+signal hurried
+## The lap times have arrived.
+signal posted
 ## `waited` is how many seconds it lay around on the way.
 signal packet(from: int, waited: float, data: PackedByteArray)
 
@@ -24,12 +36,9 @@ signal packet(from: int, waited: float, data: PackedByteArray)
 var delay := 0.0
 
 
-## `game` has to be the same for everybody in a room.
-func host(_game: String, _about: Dictionary, _settings: Dictionary) -> void:
-	pass
-
-
-func join(_code: String, _game: String, _about: Dictionary) -> void:
+## Goes to where the others are. `game` has to be the same for everybody there, and
+## `settings` are for whoever comes first.
+func play(_game: String, _about: Dictionary, _settings: Dictionary) -> void:
 	pass
 
 
@@ -48,6 +57,32 @@ func start(_race: Dictionary) -> void:
 
 
 func end() -> void:
+	pass
+
+
+## For whoever is trusted but isn't the host: the race should start with those who are there.
+func hurry() -> void:
+	pass
+
+
+## Shows the server the key that lets its owner do what a host can, without sending it.
+func prove(_key: PackedByteArray) -> void:
+	pass
+
+
+## To everybody, or a command if it starts with a /.
+func chat(_text: String) -> void:
+	pass
+
+
+## This player's time for a lap of the race, for the server's list.
+func tell_lap(_number: int, _seconds: float) -> void:
+	pass
+
+
+## Instead of play(): hands in lap times from Time Trial, each {track, shape, time}, and
+## goes again. `who` is the same every time from the same player.
+func post(_who: String, _name: String, _laps: Array) -> void:
 	pass
 
 

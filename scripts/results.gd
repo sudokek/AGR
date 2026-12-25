@@ -52,8 +52,8 @@ func _ready() -> void:
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 16)
 	list.add_child(buttons)
-	_again = MenuKit.button(buttons, "Back to the room" if Net.racing else "Race again", restart_pressed.emit)
-	MenuKit.button(buttons, "Leave the room" if Net.racing else "Leave race", leave_pressed.emit)
+	_again = MenuKit.button(buttons, "Back to the lobby" if Net.racing else "Race again", restart_pressed.emit)
+	MenuKit.button(buttons, "Leave the server" if Net.racing else "Leave race", leave_pressed.emit)
 
 
 func open() -> void:

@@ -1,38 +1,52 @@
 #!/usr/bin/env python3
-"""Brings AGR players together. A room has a code, and whatever one player in it sends
-goes to the others through here, so nobody needs to open a port and nobody learns where
-the others are. Rooms live in memory only: nothing is written down.
+"""Brings AGR players together. Everybody who connects comes to server 1. When that is
+full they go to the lowest-numbered one that has a place left, and only when all are full
+is another one opened. Those are all in here, and one closes when the last player leaves
+it. Whatever a player sends goes to the others through here, so nobody needs to open a
+port and nobody learns where the others are. All it writes down is who is banned
+everywhere, and the lap times that players send in from Time Trial.
 
-    python3 agr_server.py [--host ::] [--port 24680]
+The first player on a server is its host. When the host leaves, whoever has been there
+longest is the next one. Whoever has the key of --key can do what a host can, on every
+server.
+
+Whatever is said in the chat and starts with a / is a command. The host's count for their
+own server. The ones from the console, which is what `agr` next to this talks to, count
+for all of them.
+
+    python3 agr_server.py [--host ::] [--port 24680] [--keep FOLDER] [--key FILE]
+                          [--console SOCKET]
 
 Control messages are lines of JSON over TCP. Where the ships are comes over UDP on the
 same port, as it is out of date a moment later anyway:
     to the server:    8 bytes that say who it is, 1 byte kind, the rest
     from the server:  1 byte kind, the rest
 Kind 0 is a ping, which comes straight back. Kind 1 is a report, which goes to everybody
-in the room together with the others that came in just then, each as 1 byte who it is
+on that server together with the others that came in just then, each as 1 byte who it is
 from, 1 byte how many milliseconds it waited here, 2 bytes how long it is, and itself.
 It needs nothing but Python 3.8 or newer."""
 
 import argparse
 import asyncio
+import collections
+import hmac
+import itertools
 import json
+import math
+import os
 import secrets
 import socket
 import time
 
-PROTOCOL = 1
-MOST_ROOMS = 200
+PROTOCOL = 2
+MOST_SERVERS = 200
 MOST_PLAYERS = 32
-# Enough for a full room in one house.
+# Enough for a full server in one house.
 MOST_FROM_ONE_PLACE = 40
-# Letters that can't be taken for one another.
-LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ"
-CODE_LENGTH = 4
 LONGEST_LINE = 16384
 LONGEST_PACKET = 1100
 LONGEST_BUNDLE = 1200
-# Seconds reports are gathered before they go out together. In a full room that makes
+# Seconds reports are gathered before they go out together. On a full server that makes
 # 2 thousand packets a second out of 30 thousand.
 GATHER = 1 / 60
 # How much one player may send in a second, and in one go.
@@ -45,10 +59,34 @@ SILENCE = 30.0
 FIRST_WORD = 8.0
 # Bytes waiting for a player who doesn't take them.
 MOST_WAITING = 262144
+# Letters in a name and in one line of chat, and lines from one player.
+LONGEST_NAME, LONGEST_CHAT = 16, 200
+CHATS_A_SECOND, CHATS_AT_ONCE = 1.0, 6.0
+# Lines the console shows of before it was opened.
+LINES_KEPT = 50
+# Lap times sent in, by everybody together, and how many are kept: maps, shapes of one
+# map, and players for each of those.
+POSTS_A_SECOND, POSTS_AT_ONCE = 10.0, 200.0
+MOST_IN_A_POST = 50
+MOST_MAPS, MOST_SHAPES, MOST_TIMES = 100, 3, 500
+SHORTEST_LAP, LONGEST_LAP = 5.0, 3600.0
 
-rooms = {}
+# By what version of the game they are for, and number.
+servers = {}
 by_token = {}
 places = {}
+# Who may not come on any server: by address, {name, on}.
+bans = {}
+# Lap times sent in: by map, by its shape, by player, {name, time, on}.
+records = {}
+# Where those two are written down, and what proves that somebody may host anywhere.
+kept_in = None
+host_key = None
+# Everybody ever here has a number of their own for the console, as those the players see
+# start again on each server.
+serials = itertools.count(1)
+consoles = set()
+past = collections.deque(maxlen=LINES_KEPT)
 
 
 class Allowance:
@@ -72,13 +110,24 @@ class Player:
         self.writer = writer
         self.place = place
         self.id = 0
-        self.room = None
+        self.serial = next(serials)
+        self.server = None
         self.about = {}
+        self.name = "Player"
+        # Whether they have the key.
+        self.master = False
+        # Seconds for each lap of the race under way, or of the last one.
+        self.laps = []
         self.token = secrets.token_bytes(8)
         self.address = None
         self.heard = time.monotonic()
         self.lines = Allowance(LINES_A_SECOND, LINES_AT_ONCE)
         self.packets = Allowance(PACKETS_A_SECOND, PACKETS_AT_ONCE)
+        self.chats = Allowance(CHATS_A_SECOND, CHATS_AT_ONCE)
+
+    def tells_about(self, about):
+        self.about = dictionary(about)
+        self.name = self.about["name"] = clean(self.about.get("name"), LONGEST_NAME) or "Player"
 
     def tell(self, message):
         if self.writer.is_closing():
@@ -89,16 +138,23 @@ class Player:
         self.writer.write(json.dumps(message, separators=(",", ":")).encode() + b"\n")
 
 
-class Room:
-    def __init__(self, code, game):
-        self.code = code
+class Server:
+    def __init__(self, number, game):
+        self.number = number
         self.game = game
+        # By number, whoever has been here longest first.
         self.players = {}
+        # The number of the one who picks what is raced and flies the bots.
+        self.host = 0
         self.settings = {}
         # What the host said to start it, while there is one.
         self.race = None
         # The numbers of those who left during it, which nobody else gets meanwhile.
         self.gone = set()
+        # Who the host doesn't want here: names by address. It goes when the server does.
+        self.banned = {}
+        # What was raced last.
+        self.raced = ""
         self.reports = []
 
     def report(self, player, data, transport):
@@ -128,97 +184,470 @@ class Room:
 
     def add(self, player):
         player.id = next(n for n in range(1, 256) if n not in self.players and n not in self.gone)
-        player.room = self
+        player.server = self
         self.players[player.id] = player
         by_token[player.token] = player
+        self.host = self.host or player.id
+
+    def note(self, text, but=None):
+        """Something the players should know that nobody of them said."""
+        self.tell({"is": "note", "text": text}, but)
+
+    def has_rights(self, player):
+        return player.id == self.host or player.master
+
+    def has_place(self):
+        return len(self.players) < MOST_PLAYERS and len(self.players) + len(self.gone) < 255
+
+    def next_host(self):
+        """The one who has been here longest. During a race that is one of those who
+        have it in front of them, as the bots have to be flown on."""
+        longest = list(self.players.values())
+        racing = [player for player in longest if player.about.get("racing") is True] if self.race is not None else []
+        self.host = (racing or longest)[0].id
+        self.tell({"is": "host", "id": self.host})
 
 
 def dictionary(value):
     return value if isinstance(value, dict) else {}
 
 
-def new_code():
-    while True:
-        code = "".join(secrets.choice(LETTERS) for _ in range(CODE_LENGTH))
-        if code not in rooms:
-            return code
+def clean(text, longest):
+    """Only letters that show, so that nobody can mess up the chat or the console."""
+    return "".join(letter for letter in text if letter.isprintable()).strip()[:longest].strip() if isinstance(text, str) else ""
+
+
+def find_place(game, place):
+    """The lowest-numbered server with a place left, or a new one when all are full. A
+    different version of the game has servers of its own, as those two can't race. A
+    server whose host banned the player is as good as full."""
+    own = sorted((server for server in servers.values() if server.game == game), key=lambda server: server.number)
+    for server in own:
+        if server.has_place() and place not in server.banned:
+            return server
+    if len(servers) >= MOST_SERVERS:
+        return None
+    taken = {server.number for server in own}
+    server = Server(next(n for n in itertools.count(1) if n not in taken), game)
+    servers[game, server.number] = server
+    return server
 
 
 def enter(player, message):
-    """The first message: a room of one's own, or somebody else's. Returns why not."""
+    """The first message. Returns why not, if the player can't come in."""
     if message.get("protocol") != PROTOCOL:
         return "version"
-    game = str(message.get("game", ""))[:64]
-    player.about = dictionary(message.get("about"))
-    if message.get("do") == "host":
-        if len(rooms) >= MOST_ROOMS:
-            return "busy"
-        room = Room(new_code(), game)
-        room.settings = dictionary(message.get("settings"))
-        rooms[room.code] = room
-    elif message.get("do") == "join":
-        room = rooms.get(str(message.get("code", "")).upper())
-        if room is None:
-            return "no room"
-        if room.game != game:
-            return "version"
-        if len(room.players) >= MOST_PLAYERS or len(room.players) + len(room.gone) >= 255:
-            return "full"
-    else:
+    if player.place in bans:
+        return "barred"
+    if message.get("do") == "lap times":
+        return take_times(message)
+    if message.get("do") != "play":
         return "nonsense"
-    room.add(player)
-    player.tell({"is": "in", "code": room.code, "you": player.id, "token": player.token.hex(), "settings": room.settings, "race": room.race,
-                 "players": {str(n): other.about for n, other in room.players.items()}})
-    room.tell({"is": "joined", "id": player.id, "about": player.about}, player)
+    server = find_place(str(message.get("game", ""))[:64], player.place)
+    if server is None:
+        return "busy"
+    if not server.players:
+        server.settings = dictionary(message.get("settings"))
+    player.tells_about(message.get("about"))
+    server.add(player)
+    log(server, "%s came" % player.name)
+    player.tell({"is": "in", "server": server.number, "you": player.id, "host": server.host, "token": player.token.hex(), "settings": server.settings, "race": server.race,
+                 "players": {str(n): other.about for n, other in server.players.items()}})
+    server.tell({"is": "joined", "id": player.id, "about": player.about}, player)
     return ""
 
 
 def follow(player, message):
-    """Everything after that. The host is always player 1."""
-    room = player.room
+    """Everything after that."""
+    server = player.server
+    hosts = server.has_rights(player)
     do = message.get("do")
     if do == "say":
         said = {"is": "said", "from": player.id, "what": dictionary(message.get("what"))}
         to = message.get("to")
         if to is None:
-            room.tell(said, player)
-        elif isinstance(to, int) and to in room.players:
-            room.players[to].tell(said)
+            server.tell(said, player)
+        elif isinstance(to, int) and to in server.players:
+            server.players[to].tell(said)
+    elif do == "chat":
+        chat(player, clean(message.get("text"), LONGEST_CHAT))
+    elif do == "lap":
+        seconds = lap_time(message.get("time"))
+        if seconds and message.get("number") == len(player.laps) + 1:
+            player.laps.append(seconds)
+    elif do == "prove":
+        if host_key and hmac.compare_digest(str(message.get("with")).encode(), hmac.new(host_key, b"agr host " + player.token.hex().encode(), "sha256").hexdigest().encode()):
+            player.master = True
+            player.tell({"is": "rights"})
     elif do == "about":
-        player.about = dictionary(message.get("about"))
-        room.tell({"is": "about", "id": player.id, "about": player.about}, player)
-    elif player.id == 1 and do == "settings":
-        room.settings = dictionary(message.get("settings"))
-        room.tell({"is": "settings", "settings": room.settings}, player)
-    elif player.id == 1 and do == "start":
-        room.race = dictionary(message.get("race"))
-        room.gone.clear()
-        room.tell({"is": "start", "race": room.race})
-    elif player.id == 1 and do == "over":
-        room.race = None
-        room.gone.clear()
-        room.tell({"is": "over"}, player)
+        player.tells_about(message.get("about"))
+        server.tell({"is": "about", "id": player.id, "about": player.about}, player)
+    elif hosts and do == "settings":
+        server.settings = dictionary(message.get("settings"))
+        server.tell({"is": "settings", "settings": server.settings}, player)
+    elif hosts and do == "start":
+        server.race = dictionary(message.get("race"))
+        server.raced = map_name(server.race.get("track"))
+        server.gone.clear()
+        for other in server.players.values():
+            other.laps = []
+        server.tell({"is": "start", "race": server.race})
+        log(server, "a race starts on %s" % server.raced)
+    elif hosts and do == "hurry" and server.host in server.players:
+        # Whoever has the key doesn't want to wait for those still loading.
+        server.players[server.host].tell({"is": "hurry"})
+    elif hosts and do == "over":
+        server.race = None
+        server.gone.clear()
+        server.tell({"is": "over"}, player)
 
 
-def leave(player):
+def leave(player, how="left"):
     by_token.pop(player.token, None)
-    room = player.room
-    if room is None:
+    server = player.server
+    if server is None:
         return
-    player.room = None
-    room.players.pop(player.id, None)
-    if player.id == 1:
-        # Without the host there is no race.
-        rooms.pop(room.code, None)
-        for other in list(room.players.values()):
-            other.tell({"is": "closed"})
-            other.room = None
-            by_token.pop(other.token, None)
-            other.writer.close()
+    player.server = None
+    server.players.pop(player.id, None)
+    log(server, "%s %s" % (player.name, how))
+    if not server.players:
+        servers.pop((server.game, server.number), None)
+        return
+    if server.race is not None:
+        server.gone.add(player.id)
+    server.tell({"is": "left", "id": player.id})
+    if player.id == server.host:
+        server.next_host()
+
+
+# --- Chat and commands ---
+
+def chat(player, text):
+    if not text:
+        return
+    if not player.chats.take():
+        player.tell({"is": "note", "text": "That's a lot at once. Wait a moment."})
+    elif text.startswith("/"):
+        answer = command(text[1:], player.server, player)
+        if answer:
+            player.tell({"is": "note", "text": answer})
     else:
-        if room.race is not None:
-            room.gone.add(player.id)
-        room.tell({"is": "left", "id": player.id})
+        player.server.tell({"is": "chat", "from": player.id, "text": text})
+        log(player.server, "%s: %s" % (player.name, text))
+
+
+def log(server, text):
+    """For the console."""
+    line = "%s  [%s]  %s" % (time.strftime("%H:%M"), server.number if server else "all", text)
+    past.append(line)
+    for console in list(consoles):
+        if console.transport.get_write_buffer_size() > MOST_WAITING:
+            consoles.discard(console)
+            console.close()
+        else:
+            console.write(line.encode() + b"\n")
+
+
+def command(text, server=None, asker=None):
+    """Does what a command says, and returns what to answer. `server` is the one it was
+    said on. From the console it is None, and the command goes for all of them."""
+    word, _, rest = text.partition(" ")
+    word = {"list": "players", "times": "laps"}.get(word.lower(), word.lower())
+    what, who, _says = COMMANDS.get(word, (None, CONSOLE, ""))
+    if what is None or who == CONSOLE and server:
+        return "There is no /%s. /help shows what there is." % word
+    if who == HOST and server and not server.has_rights(asker):
+        return "Only the host can do that."
+    return what(rest.strip(), server, asker)
+
+
+def say_help(_rest, server, asker):
+    may = [ANYBODY] + ([HOST] if not server or server.has_rights(asker) else []) + ([] if server else [CONSOLE])
+    return "\n".join("/%s  %s" % (word, says) for word, (_what, who, says) in COMMANDS.items() if who in may)
+
+
+def all_servers():
+    return sorted(servers.values(), key=lambda server: (server.game, server.number))
+
+
+def called(server):
+    """What the console calls a server. Two versions of the game each have a server 1."""
+    more = len({other.game for other in servers.values()}) > 1
+    return "Server %d%s" % (server.number, " of version %s" % server.game[:6] if more else "")
+
+
+def list_players(_rest, server, _asker):
+    lines = []
+    for one in [server] if server else all_servers():
+        names = []
+        for player in one.players.values():
+            is_now = [word for word, yes in (("host", player.id == one.host), ("racing", player.about.get("racing") is True), ("ready", player.about.get("ready") is True)) if yes]
+            names.append("%d %s%s" % (player.id if server else player.serial, player.name, " (%s)" % ", ".join(is_now) if is_now else ""))
+        lines.append("%s%d / %d players: %s" % ("" if server else called(one) + ", ", len(names), MOST_PLAYERS, ", ".join(names)))
+    return "\n".join(lines) or "Nobody is on."
+
+
+def shown(seconds):
+    return "%d:%06.3f" % (seconds // 60, seconds % 60)
+
+
+def list_laps(_rest, server, _asker):
+    lines = []
+    for one in [server] if server else all_servers():
+        drove = sorted((player for player in one.players.values() if player.laps), key=lambda player: min(player.laps))
+        if drove:
+            lines.append("%s%s, best lap first:" % ("" if server else called(one) + ", ", one.raced))
+            lines += ["%s  %s" % (player.name, "  ".join(shown(lap) for lap in player.laps)) for player in drove]
+    return "\n".join(lines) or "No laps yet."
+
+
+def find(who, server):
+    """The player meant by a name or a number, and what to say if that isn't clear."""
+    among = [player for one in ([server] if server else all_servers()) for player in one.players.values()]
+    if not who:
+        return None, "Say who: a name, or a number from /players."
+    if who.isdecimal():
+        found = [player for player in among if str(player.id if server else player.serial) == who]
+    else:
+        found = [player for player in among if player.name.lower() == who.lower()]
+    if len(found) == 1:
+        return found[0], ""
+    if not found:
+        return None, "Nobody here is %s. /players shows who is." % who
+    return None, "There are %d of those. Use the number: %s." % (len(found), ", ".join(str(player.id if server else player.serial) for player in found))
+
+
+def throw_out(player, why, how, asker):
+    server = player.server
+    player.tell({"is": "refused", "why": why})
+    leave(player, "%s by %s" % (how, asker.name if asker else "the console"))
+    player.writer.close()
+    server.note("%s %s." % (player.name, how), asker)
+
+
+def may_not(player, server, asker):
+    """Why a player can't be sent away, if they can't."""
+    if player is asker:
+        return "That's you."
+    if server and player.master:
+        return "%s runs these servers and stays." % player.name
+    return ""
+
+
+def kick(who, server, asker):
+    player, why = find(who, server)
+    why = why or may_not(player, server, asker)
+    if why:
+        return why
+    throw_out(player, "kicked", "was kicked", asker)
+    return "%s was kicked, and can come back." % player.name
+
+
+def ban(who, server, asker):
+    """Goes by the address, as a name is changed in no time."""
+    player, why = find(who, server)
+    why = why or may_not(player, server, asker)
+    if why:
+        return why
+    if server and any(player.place == other.place for other in server.players.values() if other is asker or server.has_rights(other)):
+        return "%s has the same internet connection as you or the host, so a ban would shut you out too. /kick works." % player.name
+    there = [other.name for one in ([server] if server else all_servers()) for other in one.players.values() if other is not player and other.place == player.place]
+    if server:
+        server.banned[player.place] = player.name
+        throw_out(player, "banned", "was banned", asker)
+        said = "%s was banned from this server for as long as it is open." % player.name
+    else:
+        bans[player.place] = {"name": player.name, "on": time.strftime("%Y-%m-%d")}
+        throw_out(player, "barred", "was banned", asker)
+        said = "%s was banned everywhere.%s" % (player.name, keep("bans.json", bans))
+    return said + (" It goes for the whole internet connection, so also for %s." % ", ".join(there) if there else "")
+
+
+def all_bans(server):
+    """As (where it is written, address, name, how far it goes)."""
+    found = [] if server else [(bans, place, one["name"], "everywhere, since %s" % one["on"]) for place, one in bans.items()]
+    for one in [server] if server else all_servers():
+        found += [(one.banned, place, name, "%s, by its host" % called(one)) for place, name in one.banned.items()]
+    return found
+
+
+def list_bans(_rest, server, _asker):
+    found = all_bans(server)
+    if not found:
+        return "Nobody is banned%s." % (" from this server" if server else "")
+    if server:
+        return "Banned from this server: " + ", ".join("%d %s" % (i + 1, one[2]) for i, one in enumerate(found))
+    return "\n".join("%d %s  %s" % (i + 1, one[2], one[3]) for i, one in enumerate(found))
+
+
+def unban(who, server, _asker):
+    found = all_bans(server)
+    if not who:
+        return "Say who: a name, or a number from /bans."
+    if who.isdecimal():
+        found = [one for i, one in enumerate(found) if str(i + 1) == who]
+    else:
+        found = [one for one in found if one[2].lower() == who.lower()]
+    if not found:
+        return "%s isn't banned. /bans shows who is." % who
+    for where, place, _name, _far in found:
+        where.pop(place, None)
+    wrong = keep("bans.json", bans) if any(one[0] is bans for one in found) else ""
+    return "%s can come back.%s" % (found[0][2], wrong)
+
+
+def say(text, _server=None, _asker=None):
+    """From the console to everybody."""
+    text = clean(text, LONGEST_CHAT)
+    if not text:
+        return "Say what?"
+    heard = 0
+    for server in all_servers():
+        server.tell({"is": "chat", "from": 0, "text": text})
+        heard += len(server.players)
+    log(None, "SERVER: " + text)
+    return "%d heard it." % heard if heard else "Nobody is on to hear it."
+
+
+# --- Lap times from Time Trial ---
+
+def map_name(track):
+    return clean(track, 40).replace("_", " ").title()
+
+
+def lap_time(value):
+    """Seconds, or 0 if it can't be a lap."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return 0.0
+    return float(value) if SHORTEST_LAP <= value <= LONGEST_LAP else 0.0
+
+
+def take_times(message):
+    """Keeps each player's best on each map. A map that has changed starts afresh."""
+    who, name = clean(message.get("who"), 32), clean(message.get("name"), LONGEST_NAME) or "Player"
+    laps = message.get("laps")
+    if not who or not isinstance(laps, list):
+        return "nonsense"
+    better = False
+    for lap in laps[:MOST_IN_A_POST]:
+        lap = dictionary(lap)
+        seconds, track, shape = lap_time(lap.get("time")), clean(lap.get("track"), 40), clean(lap.get("shape"), 20)
+        if not seconds or not track or not shape:
+            continue
+        if not posts.take():
+            return "busy"
+        shapes = records.setdefault(track, {}) if track in records or len(records) < MOST_MAPS else {}
+        # The shape sent in last is the last one here, and the oldest go.
+        times = shapes[shape] = shapes.pop(shape, {})
+        while len(shapes) > MOST_SHAPES:
+            del shapes[next(iter(shapes))]
+        if who in times and times[who]["time"] <= seconds:
+            continue
+        times[who] = {"name": name, "time": round(seconds, 3), "on": time.strftime("%Y-%m-%d")}
+        if len(times) > MOST_TIMES:
+            del times[max(times, key=lambda one: times[one]["time"])]
+        better = True
+        log(None, "%s sent in %s on %s" % (name, shown(seconds), map_name(track)))
+    if better:
+        keep("records.json", records)
+    return "thanks"
+
+
+def list_records(_rest, server, _asker):
+    lines = []
+    for track in [server.settings.get("track")] if server else sorted(records):
+        shapes = records.get(track) if isinstance(track, str) else None
+        if shapes:
+            best = sorted(list(shapes.values())[-1].values(), key=lambda one: one["time"])[:10]
+            lines.append("Best laps in Time Trial on %s:" % map_name(track))
+            lines += ["%d %s  %s" % (i + 1, one["name"], shown(one["time"])) for i, one in enumerate(best)]
+    return "\n".join(lines) or "No times yet%s." % (" on this map" if server else "")
+
+
+def forget(who, _server, _asker):
+    gone = 0
+    for shapes in records.values():
+        for times in shapes.values():
+            for one in [one for one in times if times[one]["name"].lower() == who.lower()]:
+                del times[one]
+                gone += 1
+    return "%d times by %s are gone.%s" % (gone, who, keep("records.json", records)) if gone else "There are no times by %s." % (who or "nobody")
+
+
+# Who a command is for.
+ANYBODY, HOST, CONSOLE = range(3)
+COMMANDS = {
+    "players": (list_players, ANYBODY, "who is here"),
+    "laps": (list_laps, ANYBODY, "lap times of this race, or the last one"),
+    "records": (list_records, ANYBODY, "best laps sent in from Time Trial"),
+    "kick": (kick, HOST, "NAME  sends somebody away, who can come back"),
+    "ban": (ban, HOST, "NAME  sends somebody away for good"),
+    "unban": (unban, HOST, "NAME  lets them back in"),
+    "bans": (list_bans, HOST, "who is banned"),
+    "say": (say, CONSOLE, "TEXT  tells everybody on all servers"),
+    "forget": (forget, CONSOLE, "NAME  takes their times out of the records"),
+    "help": (say_help, ANYBODY, "this list"),
+}
+posts = Allowance(POSTS_A_SECOND, POSTS_AT_ONCE)
+
+
+def keep(name, what):
+    """Writes something down so that it is still there after a restart. Returns what is
+    wrong, if it can't."""
+    if kept_in is None:
+        return " It is forgotten when the server restarts."
+    path = os.path.join(kept_in, name)
+    try:
+        with open(path + ".new", "w", encoding="utf-8") as file:
+            json.dump(what, file, ensure_ascii=False, indent=1)
+        os.replace(path + ".new", path)
+    except OSError as wrong:
+        print("Can't write %s: %s" % (path, wrong), flush=True)
+        return " It can't be written down, so it is forgotten when the server restarts."
+    return ""
+
+
+def kept(name):
+    path = os.path.join(kept_in, name)
+    try:
+        with open(path, encoding="utf-8") as file:
+            return dictionary(json.load(file))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as wrong:
+        # It is put aside, so that somebody can still look at it.
+        print("Can't read %s: %s" % (path, wrong), flush=True)
+        try:
+            os.replace(path, path + ".bad")
+        except OSError:
+            pass
+        return {}
+
+
+async def console(reader, writer):
+    """Somebody on the machine itself, with `agr`. A line that starts with a / is a
+    command, and any other goes to everybody."""
+    try:
+        while True:
+            line = await reader.readline()
+            if not line.endswith(b"\n"):
+                break
+            text = clean(line.decode("utf-8", "replace"), LONGEST_CHAT + 20)
+            if text == "/watch":
+                consoles.add(writer)
+                answer = "\n".join(past)
+            elif text.startswith("/"):
+                answer = command(text[1:])
+            else:
+                answer = say(text) if text else ""
+            if answer:
+                writer.write(answer.encode() + b"\n")
+            await writer.drain()
+    except (ConnectionError, ValueError, OSError):
+        pass
+    finally:
+        consoles.discard(writer)
+        writer.close()
 
 
 async def read_line(reader, seconds):
@@ -244,11 +673,15 @@ async def serve(reader, writer):
         if message is None:
             return
         why = enter(player, message)
+        if why == "thanks":
+            player.tell({"is": "thanks"})
+            await asyncio.wait_for(writer.drain(), 5.0)
+            return
         if why:
             player.tell({"is": "refused", "why": why})
             await asyncio.wait_for(writer.drain(), 5.0)
             return
-        while player.room:
+        while player.server:
             message = await read_line(reader, SILENCE)
             if message is None or not player.lines.take():
                 break
@@ -273,30 +706,47 @@ class Ships(asyncio.DatagramProtocol):
             return
         player = by_token.get(data[:8])
         # Only from where the player's other connection comes from, so that nobody can
-        # have a room's traffic sent somewhere else.
+        # have a server's traffic sent somewhere else.
         if player is None or address[0] != player.place or not player.packets.take():
             return
         player.address = address
         if data[8] == 0:
             self.transport.sendto(b"\x00" + data[9:41], address)
         elif data[8] == 1:
-            player.room.report(player, data[9:], self.transport)
+            player.server.report(player, data[9:], self.transport)
 
     def error_received(self, _error):
         pass
 
 
 async def main():
+    global kept_in, host_key
     said = argparse.ArgumentParser(description="Brings AGR players together.")
     said.add_argument("--host", default="0.0.0.0")
     said.add_argument("--port", type=int, default=24680)
+    said.add_argument("--keep", help="the folder to write bans and lap times down in")
+    said.add_argument("--key", help="a file with what lets its owner host on every server")
+    said.add_argument("--console", help="where `agr` reaches it: a socket, or an address:port to try it out")
     said = said.parse_args()
+    if said.keep:
+        kept_in = said.keep
+        bans.update(kept("bans.json"))
+        records.update(kept("records.json"))
+    if said.key:
+        with open(said.key, "rb") as file:
+            host_key = file.read().strip() or None
+    if said.console:
+        address, colon, port = said.console.rpartition(":")
+        if colon:
+            await asyncio.start_server(console, address, int(port))
+        else:
+            await asyncio.start_unix_server(console, said.console)
     loop = asyncio.get_running_loop()
     await loop.create_datagram_endpoint(Ships, local_addr=(said.host, said.port))
-    server = await asyncio.start_server(serve, said.host, said.port, limit=LONGEST_LINE)
+    door = await asyncio.start_server(serve, said.host, said.port, limit=LONGEST_LINE)
     print("AGR server on port %d" % said.port, flush=True)
-    async with server:
-        await server.serve_forever()
+    async with door:
+        await door.serve_forever()
 
 
 if __name__ == "__main__":

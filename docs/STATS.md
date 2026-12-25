@@ -96,6 +96,7 @@ Turning, strafing, climbing and hitting walls pull it back down. A drop, a boost
 | `strafe_hold` | 1.0 | share | How much more it holds with a full strafe into the turn: 1 is twice as much |
 | `drift_hold` | 0.5 | share | How much more it holds while drifting |
 | `bank_hold` | 0.6 | share | How much more it holds in a turn banked to 90° |
+| `bank_early` | 0.4 | | How early that comes. Below 1, a little lean already gives much of it: a corner that leans 12° holds 32% better than a flat one |
 | `slip_build` | 4.0 | per s | How quickly it lets go |
 | `most_slip` | 1.7 | per s | The quickest it can let go, however hard the pull |
 | `slip_recover` | 2.5 | per s | How quickly it holds again afterwards |
@@ -245,7 +246,7 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 |---|---|---|
 | Length | m | Length along the centre line. At 1188 km/h, 150 m takes 1 s |
 | Turn | degrees | Right is positive, left is negative. The whole track must add up to 360 (or -360, or 0 for a figure of eight) |
-| Lean | degrees | How far the road leans to its side, up to 90. Right is positive, left is negative. In a turn, leaning into it means less steering, because the road carries you round. Stored as `bank`, which is positive into the turn |
+| Lean | degrees | How far the road leans to its side, up to 90. Right is positive, left is negative. In a turn, leaning into it means less steering, because the road carries you round. A new turn leans 12, like those on the game's own maps. The inside of a turn stays level and the outside goes up, over 160 m that partly come off the straights beside it. In a turn that climbs or falls, that is part of the climb. Stored as `bank`, which is positive into the turn |
 | Slope | degrees | How steep the piece is at its steepest, up to 28. Up is positive. It sets Rise |
 | Rolls | times | Corkscrews only: how often the road rolls all the way over, up to 3. Right is positive. Each roll needs at least 400 m |
 | Hill | m | Rises this much and comes back down. Negative makes a dip |
@@ -345,7 +346,13 @@ Every track has stands with a crowd and camera flashes along the start straight.
 
 ## Ghost
 
-In **Time Trial** a see-through blue ship flies your best lap on that track, from the start line, every lap. It can't be hit. It is the ship you flew that lap in, and a better lap takes its place at once. **Settings**, **Game** turns it off. Each track's ghost is a file in `ghosts` in the player's own folder: where the ship was, 30 times a second. A changed track starts without one. Laps driven from the track editor leave none. The best lap itself counts for the track, whichever ship you fly.
+In **Time Trial** a see-through blue ship flies your best lap on that track, every lap: it sets off at GO! the first time, and as you cross the line after that. It can't be hit. It is the ship you flew that lap in, and a better lap takes its place at once. **Settings**, **Game** turns it off. A changed track starts without one. Laps driven from the track editor leave none. The best lap itself counts for the track, whichever ship you fly.
+
+**Every finished lap is kept**, up to the best 20 of each map. **Settings**, **Game**, **Time Trial laps kept for each map** goes from 1 to 100, or unlimited. The ghost is always the fastest one. Each lap is a file of about 60 KB in `ghosts/<map>` in the player's own folder, named after its time, its date and the version of the map: `00.37.642 2026-12-25 15.54.38 2780750140.ghost`. When there are too many, the slowest go.
+
+Besides where the ship was, 30 times a second, a lap holds what the racers would need to learn from it, though they don't yet: which road the ship was on, how far along (`s`), to the side (`x`) and up (`h`), its heading, its speed along and across the road, its energy, and everything the player held down. `Ghost.read()` in `scripts/ghost.gd` opens one, and `drives` in it names the numbers of `drive` in order.
+
+**Best laps go to the server** by themselves, for the game's own maps, with the player's name from **Multiplayer**. Without a connection they go along the next time. **Send my best laps to the server** in the same settings turns it off. It is on while the game is being tested. The server takes a player's word for a time.
 
 ## Track map
 
@@ -362,7 +369,7 @@ Every ship is a dot in its own main color. In Time Trial the ghost is the only o
 
 ## Racing the other 31
 
-**Arcade**, then **Race**: 3 laps against the other 31 ships, each in its own colors. You start 16th. Every race, Time Trial and online ones too, starts with a countdown: 3, 2, 1, GO! A voice says each one on a beep, one a second. The numbers on screen, GO! and the start itself follow the beeps as they are heard, also when the game hangs for a moment. Nobody can move before GO! Only test laps from the track editor go at once. The boost is locked for everybody until their second lap, the same as in Time Trial.
+**Arcade**, then **Race**: 3 laps against the other 31 ships, each in its own colors. You start 16th. Every race, Time Trial and online ones too, starts with a countdown: 3, 2, 1, GO! A voice says each one on a beep, one a second. The numbers on screen, GO! and the start itself follow the beeps as they are heard, also when the game hangs for a moment. Nobody can move before GO!, and the clock starts at that same moment: the race time in a race, the lap time in Time Trial, where the first lap counts from the grid. Only test laps from the track editor go at once. The boost is locked for everybody until their second lap, the same as in Time Trial.
 
 **Faces.** Every racer has a face, next to their name in the list on the race screen and in the results. The pictures are in `assets/portraits`, one for each ship and named after it (`apollo_01.png`), 128 pixels square. You have the face that goes with the ship you took. `custom_ship.png` is the masked driver, for a ship you built yourself. To change a face, put another picture in its place and let Godot import it.
 
@@ -614,7 +621,9 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 **Saved in** `garage.cfg` in the player's own folder: the ships you made, the colors of every ship, and which one you race. Ships saved before there were noses, bodies, cockpits and colors keep their old look.
 
-**Adding a part:** model it in `art/ships/make_parts.py`, run that, then add a line to the lists at the top of `scripts/ship_build.gd`. Those lists also hold where each engine and cockpit sits, how big it is, and the size of its flame.
+**Adding a part:** model it in `art/ships/make_parts.py`, run that, then add a line to the lists at the top of `scripts/ship_build.gd`. Those lists also hold where each engine and cockpit sits, how big it is, and the size of its flame and where it starts.
+
+**Engine fire:** a flame is 0.5 long when you let go, 4.3 at full throttle and 10.8 in a boost, and shoots up further for a moment whenever you ask for more. The brake makes it smaller. In a turn the outer flames are up to 30% longer. An opening about twice as wide as high, like that of the Slab and the Disc, gives a flat sheet of fire instead of a round flame. The engines glow brighter and whiter along with it, and your own light up the road behind you. That is all looks: `_animate_flames` in `scripts/ship.gd` and `shaders/engine_fire.gdshader`.
 
 **Adding a ready-made ship:** model it in `art/ships/fleet.py` and run `make_ships.py` into `assets/ships`. That also writes `fleet.json`, with its colors and flames, and the garage lists it by itself. Give it a face in `assets/portraits`, or it gets the masked driver.
 
@@ -622,7 +631,7 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 ## Multiplayer
 
-**Multiplayer** on the main menu. One player opens a room and gets a code of 4 letters, and up to 31 others join with it. The host picks the track, whether to **Add bots** (on to begin with), and how good the bots are. Bots take every place on the grid of 32 that no player has. Without them only the players race. You race the ship you picked in the Garage.
+**Multiplayer** on the main menu, then **Play online**. There are no codes: everybody lands on server 1, which holds 32. When it is full, the next player goes to the lowest-numbered server that has a place left, and another one opens only when all are full. So with 1, 2 and 4 open and 1 and 2 full, they go to 4. A server closes when the last player leaves it. Whoever is on a server first is its host, and when the host leaves, whoever has been there longest takes over. The host picks the track, whether to **Add bots** (on to begin with), and how good the bots are. Bots take every place on the grid of 32 that no player has. Without them only the players race. You race the ship you picked in the Garage.
 
 - The players start next to each other in the middle of the grid, in a new order each time.
 - Bots only take ships that no player is using. Two players may pick the same ship.
@@ -631,25 +640,49 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 - A player's name shows over their ship within 160 m.
 - Everybody can press **Ready**, which shows next to their name. The host can start without waiting for that.
 - The countdown begins once everybody has loaded the track, or after 45 seconds. The host can begin it sooner with **Start now** in the menu. Whoever is still loading then watches this race.
-- Nobody gets into a race once its countdown has begun, but anybody can join the room. They watch from behind any ship until the next race. L1 and R1, or Q and E, go to the ship ahead or behind.
+- Nobody gets into a race once its countdown has begun, but anybody can get on the server. They watch from behind any ship until the next race. L1 and R1, or Q and E, go to the ship ahead or behind.
 - Race times go by the host's clock, so a computer that hangs for a moment gains nothing.
-- Whoever leaves is out of the race. When the host goes back to the room, the race ends for everybody, and when the host leaves, the room closes.
-- Everybody needs the same version of the game, handling numbers included, or they can't join. Whoever has another version of the track stays in the room while the others race, and the room says who that is.
+- Whoever leaves is out of the race. When the host goes back to the lobby, the race ends for everybody. When the host leaves the game, the race goes on: the next host's computer flies the bots on from where they are.
+- Only the same version of the game, handling numbers included, can race together. Another version gets servers of its own. Whoever has another version of the track stays in the lobby while the others race, and the lobby says who that is.
 
-**How it works.** Each computer flies its own player's ship, and the host's flies the bots. Your ship's place is sent 30 times a second and each bot's 15 times, and in between a ship is taken to carry on as it was. Falls, wrecks and finish times are sent apart from that, so they always arrive. `scripts/online_racers.gd` does the race, `scripts/net.gd` the room, and `scripts/net_relay.gd` the connection. Steam can take over the connection by adding another script like that last one.
+**Your name** begins as what Steam calls you, read from what Steam keeps on the computer. Nothing checks it. Type another in **Multiplayer**, or turn off **Use my Steam name until I type one** in **Settings**, **Game**.
 
-**The server** (`server/agr_server.py`) only passes messages on, so nobody has to open a port at home and nobody sees where the others are. It keeps nothing. Reports that come in within a 60th of a second go out together. A full room of 32 takes about 5% of one processor core, and each player gets about 30 KB a second. `server/agr-server.service` runs it on Linux and puts it before the machine's other servers when that is busy. One needs Python 3.8 or newer and port 24680 open for TCP and UDP. The game finds it with `data/server.json`, which isn't in the public code:
+### Chat and commands
+
+**T** opens the chat in the lobby and in a race, and **/** opens it for a command. Enter sends and Esc closes. In a race a line fades after 12 seconds. **Settings**, **Controls** can change the key.
+
+| Command | Who | What it does |
+|---|---|---|
+| `/players` | Everybody | Who is here, each with a number |
+| `/laps` | Everybody | Lap times of this race, or the last one |
+| `/records` | Everybody | Best laps sent in from Time Trial on the map that is picked |
+| `/kick NAME` | Host | Sends somebody away, who can come back |
+| `/ban NAME` | Host | Sends somebody away for as long as that server is open. They get on another one |
+| `/unban NAME`, `/bans` | Host | Lets them back in, shows who is banned |
+| `/help` | Everybody | This list |
+
+A number from `/players` works instead of a name. Bans go by internet address, so they count for everybody on that connection, and a new address gets round one.
+
+**Whoever has the key** can do what a host can on every server, also when somebody else is the host: all commands, picking the map and the bots, starting, not waiting, and ending a race. No host can kick or ban them. The key is `host.key` in the player's own folder on their computer, and next to the server. It is never in a build or in the code, and it isn't sent: the game only proves that it has it.
+
+**On the server's own machine**, `agr` shows the chat of all servers as it happens, and what you type there goes to everybody. The commands work there too, or straight away as `agr players`. There they count for all servers, and a ban is for good. Two more only work there: `agr say TEXT`, and `agr forget NAME`, which takes somebody's times out of the records. The script is `server/agr`.
+
+**How it works.** Each computer flies its own player's ship, and the host's flies the bots. Your ship's place is sent 30 times a second and each bot's 15 times, and in between a ship is taken to carry on as it was. Falls, wrecks and finish times are sent apart from that, so they always arrive. `scripts/online_racers.gd` does the race, `scripts/net.gd` the lobby, and `scripts/net_relay.gd` the connection. Steam can take over the connection by adding another script like that last one.
+
+**The server** (`server/agr_server.py`) only passes messages on, so nobody has to open a port at home and nobody sees where the others are. It writes down two things: who is banned everywhere (`bans.json`, with names and addresses) and the lap times players sent in (`records.json`, with names). Reports that come in within a 60th of a second go out together. A full server of 32 takes about 5% of one processor core, and each player gets about 30 KB a second. `server/agr-server.service` runs it on Linux and puts it before the machine's other servers when that is busy. One needs Python 3.8 or newer and port 24680 open for TCP and UDP. The game finds it with `data/server.json`, which isn't in the public code:
 
     {"host": "your.server", "port": 24680}
 
-**Trying out a full room:** open a room, double-click `Fake players.bat` and type the room's code. 31 pretend players join, get ready and race whenever you start. Each has its own connection to the server, a random ship and a random way of driving, and sends its own ship's place. All 31 share your internet connection, about 7 Mbit/s down. Closing the window sends them home. The script is `tools/fake_players.gd`, and it isn't in the builds.
+**Trying out a full server:** go to **Play online** yourself, then double-click `Fake players.bat`. 31 pretend players join, get ready and race whenever you start. Each has its own connection to the server, a random ship and a random way of driving, and sends its own ship's place. All 31 share your internet connection, about 7 Mbit/s down. Closing the window sends them home. The script is `tools/fake_players.gd`, and it isn't in the builds.
 
 | Limit | |
 |---|---|
-| Rooms | 200 |
-| Players in a room | 32 |
+| Servers open at once | 200 |
+| Players on a server | 32 |
 | Connections from one address | 40 |
 | Messages from one player | 20 a second |
+| Chat from one player | 1 a second, 6 at once, 200 letters each |
+| Best laps kept | 500 players for each map |
 | Ship reports from one player | 90 a second |
 | Without a word | Out after 30 seconds |
 
@@ -657,7 +690,7 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 Everything here is saved in `settings.cfg` in the player's own folder. The list lives in `PAGES` at the top of `scripts/settings.gd`; adding a line there adds it to the screen.
 
-**Settings** is on the main menu and in the pause menu. In a race everything takes effect at once, except how good the racers are, which waits for a restart.
+**Settings** is on the main menu and in the pause menu. In a race everything takes effect at once, except the difficulty, which waits for a restart.
 
 | Page | Options |
 |---|---|
@@ -666,7 +699,7 @@ Everything here is saved in `settings.cfg` in the player's own folder. The list 
 | Sound | Everything, music, engine, wind, effects, low energy alarm, rain and thunder, mute when in another window |
 | Camera | Starting view, field of view, widening with speed, screen shake, speed lines, screen flashes, flip look |
 | Controls | Vibration, stick dead zone, invert Y axis (on to begin with: pull the stick back to lift the nose), accelerate by itself, controller icons, and a key and a button for every action |
-| Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times, how good the racers are, track map, ghost of your best lap |
+| Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times, difficulty, track map, ghost of your best lap, laps kept for each map, send best laps to the server, use the Steam name |
 
 If a key or button is already used, the two actions swap, so nothing is left without one. **Quality** sets render scale, anti-aliasing, shadows, glow and wet road reflections together, and shows Custom once you change one of them.
 

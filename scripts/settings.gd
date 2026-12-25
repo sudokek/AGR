@@ -60,9 +60,12 @@ const PAGES := {
 		["icons", "Controller icons", "auto", [["auto", "Automatic"], ["ps5", "PS5"], ["ps4", "PS4"], ["xbox", "Xbox"]]],
 	],
 	"Game": [
-		["difficulty", "How good the racers are", "medium", [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]]],
+		["difficulty", "Difficulty", "medium", [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]]],
 		["map", "Track map", "map", [["map", "Course map"], ["bar", "Lap bar"], ["loop", "Around the screen"], ["off", "Off"]]],
 		["ghost", "Ghost of your best lap in Time Trial", true, ON_OFF],
+		["laps_kept", "Time Trial laps kept for each map", 20, [[1, "Best one"], [3, "Best 3"], [5, "Best 5"], [10, "Best 10"], [20, "Best 20"], [30, "Best 30"], [40, "Best 40"], [50, "Best 50"], [60, "Best 60"], [70, "Best 70"], [80, "Best 80"], [90, "Best 90"], [100, "Best 100"], [0, "Unlimited"]]],
+		["upload", "Send my best laps to the server", true, ON_OFF],
+		["steam_name", "Use my Steam name until I type one", true, ON_OFF],
 		["units", "Speed shown in", "km/h", [["km/h", "km/h"], ["mph", "mph"]]],
 		["hints", "Show controls on the race screen", false, ON_OFF],
 		["pause_away", "Pause when in another window", true, ON_OFF],
@@ -84,7 +87,7 @@ const ACTIONS := {
 	"accelerate": "Accelerate", "brake": "Brake", "steer_left": "Steer left", "steer_right": "Steer right",
 	"drift": "Drift", "airbrake_left": "Strafe left", "airbrake_right": "Strafe right", "boost": "Boost",
 	"nose_up": "Nose up (in the air)", "nose_down": "Nose down (in the air)", "change_view": "Change view",
-	"change_map": "Change track map", "pause": "Pause",
+	"change_map": "Change track map", "chat": "Chat in multiplayer", "pause": "Pause",
 }
 
 var _options := {}
@@ -322,6 +325,12 @@ static func event_of(code: String) -> InputEvent:
 			event.axis_value = 1.0 if code.ends_with("+") else -1.0
 	event.device = -1
 	return event
+
+
+## The first key of an action, by name.
+func key_name(action: String) -> String:
+	var keys := device_codes(action, true)
+	return OS.get_keycode_string(DisplayServer.keyboard_get_label_from_physical(int(keys[0].substr(1)))) if keys else "None"
 
 
 ## The keys, or the controller buttons, of an action.

@@ -25,7 +25,7 @@
 			"type": "turn",
 			"length": 230.0,
 			"turn": -60.008915066519,
-			"bank": 23.0
+			"bank": 6.0
 		},
 		{
 			"type": "straight",
@@ -35,7 +35,7 @@
 			"type": "turn",
 			"length": 230.0,
 			"turn": 60.008915066519,
-			"bank": 23.0
+			"bank": 6.0
 		},
 		{
 			"type": "straight",
@@ -107,7 +107,7 @@
 			"type": "turn",
 			"length": 165.0,
 			"turn": 90.0000025044782,
-			"bank": 32.0
+			"bank": 12.0
 		},
 		{
 			"type": "straight",
@@ -133,7 +133,7 @@
 			"type": "turn",
 			"length": 170.0,
 			"turn": 90.0000025044782,
-			"bank": 32.0
+			"bank": 12.0
 		},
 		{
 			"type": "straight",
@@ -152,7 +152,7 @@
 			"type": "turn",
 			"length": 165.0,
 			"turn": 90.0000025044782,
-			"bank": 32.0
+			"bank": 12.0
 		},
 		{
 			"type": "straight",
@@ -162,7 +162,7 @@
 			"type": "turn",
 			"length": 160.0,
 			"turn": -90.0000025044782,
-			"bank": 32.0
+			"bank": 12.0
 		},
 		{
 			"type": "straight",

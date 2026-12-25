@@ -54,6 +54,13 @@ const GRID_ACROSS := 4
 const GRID_FIRST := 8.0
 const GRID_STEP := 3.0
 const GRID_SPACING := 13.0
+## Metres over which the road leans over into a corner, and comes level again. What the
+## corner itself has no room for comes off the straights beside it.
+const LEAN_OVER := 160.0
+## Metres of that for each metre the middle of the road goes up by it, at the least.
+const LEAN_RAMP := 6.0
+## Metres before the start line and after it that such a lean stays out of.
+const GRID_LEVEL := 115.0
 ## Closer than this and two paths have no room for full walls between them.
 const NEAR := Track.ROAD_HALF_WIDTH + 7.1
 ## Straight road at the landing's own angle, at the least.
@@ -113,6 +120,13 @@ var errors: PackedStringArray = []
 ## The end doesn't meet the start.
 var loose := false
 
+## By piece: how far its lean reaches into the one before it and the one after it.
+var _leans := PackedVector2Array()
+## By piece: how many metres the middle of the road goes up as it leans over, and as it
+## comes level again.
+var _lifts := PackedVector2Array()
+## The same for all the pieces before each one, added up.
+var _lifted := PackedFloat64Array([0.0])
 var _pos := PackedVector3Array()
 var _basis: Array[Basis] = []
 var _turn_curve := PackedFloat32Array()
@@ -364,11 +378,12 @@ func _lay_out() -> void:
 			# The lap runs through the first path of a split.
 			var list: Array = segments[i].paths[0]
 			for k in list.size():
-				_add_road(level(list[k]) if k == 0 or k == list.size() - 1 else list[k], maxf(list[k].get("length", 100.0), 10.0))
+				_add_road(_kept_level(list[k]) if k == 0 or k == list.size() - 1 else list[k], maxf(list[k].get("length", 100.0), 10.0))
 			seg_length[i] = length - seg_start[i]
 		else:
 			var at_end := parent and (i == 0 or i == segments.size() - 1)
-			_add_road(level(segments[i]) if at_end else segments[i], seg_length[i])
+			_add_road(_kept_level(segments[i]) if at_end else segments[i], seg_length[i])
+	_spread_leans()
 
 
 ## Adds the road of one piece of the track. A straight with a jump in it is three
@@ -409,6 +424,77 @@ static func level(seg: Dictionary) -> Dictionary:
 	for key in ["hill", "rise", "climb", "bank", "tunnel", "hop", "dip"]:
 		seg.erase(key)
 	return seg
+
+
+## The same, for the road itself: the corner next to it can't lean into it either.
+static func _kept_level(seg: Dictionary) -> Dictionary:
+	return level(seg).merged({"kept_level": true})
+
+
+## Works out where the road leans and what that does to its height. On the level the
+## inside of a corner stays as high as the straight, and only the outside goes up and
+## comes down again. Where a corner climbs, the outside goes up first and the inside
+## follows as the road comes level, so that neither goes up and down on the way. What
+## the lean can't climb by itself is spread over the corner (see _slope).
+func _spread_leans() -> void:
+	_leans.clear()
+	_lifts.clear()
+	_lifted = PackedFloat64Array([0.0])
+	for i in pieces.size():
+		var reach := Vector2.ZERO
+		if pieces[i].get("turn", 0.0) and pieces[i].get("bank", 0.0):
+			var wanted := maxf(LEAN_OVER - 0.3 * piece_length[i], 0.0)
+			reach = Vector2(minf(wanted, _room_for_lean(i - 1, false)), minf(wanted, _room_for_lean(i + 1, true)))
+		_leans.append(reach)
+		var most := Track.ROAD_HALF_WIDTH * absf(sin(deg_to_rad(pieces[i].get("bank", 0.0))))
+		# A steep lean in a short corner would be a ramp, so there it stays nearer the middle.
+		most = minf(most, (minf(reach.x, reach.y) + 0.3 * piece_length[i]) / LEAN_RAMP)
+		var up: float = pieces[i].get("rise", 0.0) + pieces[i].get("climb", 0.0)
+		_lifts.append(Vector2(most, clampf(up - most, -most, most)) if up >= 0.0 else Vector2(clampf(up + most, -most, most), -most))
+		_lifted.append(_lifted[i] + _lifts[i].x + _lifts[i].y)
+
+
+## How much of a piece the corner beside it may lean into: half of a plain straight, as
+## there may be a corner at its other end. `from_start` is for a corner that comes
+## before it.
+func _room_for_lean(index: int, from_start: bool) -> float:
+	if index < 0 or index >= pieces.size():
+		return 0.0
+	var seg: Dictionary = pieces[index]
+	if seg.get("type", "straight") != "straight" or seg.get("bank", 0.0) or seg.get("turn", 0.0) or seg.has("kept_level"):
+		return 0.0
+	var room := piece_length[index] / 2.0
+	if seg.has("dip"):
+		# Up to the hollow, as another road goes over that.
+		var middle: float = seg.dip[0] if from_start else piece_length[index] - seg.dip[0]
+		room = clampf(middle - seg.dip[2] / 2.0, 0.0, room)
+	if parent == null and index in [0, pieces.size() - 1]:
+		room = clampf(piece_length[index] - GRID_LEVEL, 0.0, room)
+	return room
+
+
+## How far over the road leans because of one piece, in radians, right is positive.
+func _lean_from(index: int, s: float) -> float:
+	var seg: Dictionary = pieces[index]
+	var bank: float = seg.get("bank", 0.0)
+	if bank == 0.0:
+		return 0.0
+	var turn: float = seg.get("turn", 0.0)
+	var from := piece_start[index]
+	var size := piece_length[index]
+	var share := smoothstep(from - _leans[index].x, from + size * 0.3, s) * (1.0 - smoothstep(from + size * 0.7, from + size + _leans[index].y, s))
+	return deg_to_rad(bank) * (signf(turn) if turn else 1.0) * share
+
+
+## How much higher the middle of the road is because of the lean of one piece.
+func _lift_from(index: int, s: float) -> float:
+	var most := absf(sin(deg_to_rad(pieces[index].get("bank", 0.0))))
+	if most == 0.0:
+		return 0.0
+	var share := absf(sin(_lean_from(index, s))) / most
+	if s < piece_start[index] + piece_length[index] / 2.0:
+		return _lifts[index].x * share
+	return _lifts[index].x + _lifts[index].y * (1.0 - share)
 
 
 ## The jump that a "hop" puts into a straight.
@@ -461,11 +547,12 @@ static func _ease(t: float) -> float:
 	return (t - 0.125) / 0.75
 
 
-static func _slope(seg: Dictionary, t: float, seg_len: float) -> float:
+## `lifted` is what the lean of the piece climbs already.
+static func _slope(seg: Dictionary, t: float, seg_len: float, lifted := 0.0) -> float:
 	if seg.get("type", "") == "jump":
 		return _jump_slope(jump_shape(seg), t)
 	var up: float = seg.get("hill", 0.0) * 32.0 * t * (1.0 - t) * (1.0 - 2.0 * t)
-	up += (seg.get("rise", 0.0) + seg.get("climb", 0.0)) * 30.0 * t * t * (1.0 - t) * (1.0 - t)
+	up += (seg.get("rise", 0.0) + seg.get("climb", 0.0) - lifted) * 30.0 * t * t * (1.0 - t) * (1.0 - t)
 	if seg.has("dip"):
 		# A hollow of its own length, wherever on the piece it is needed.
 		var dip: Array = seg.dip
@@ -581,19 +668,26 @@ func _integrate() -> Vector3:
 			var tilted := heading * Basis(Vector3.RIGHT, pitch)
 			var corkscrew: bool = seg.get("type", "") == "corkscrew"
 			if half == 0:
-				var lean: float = deg_to_rad(seg.get("bank", 0.0)) * (signf(turn) if turn else 1.0)
-				lean *= smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.7, 1.0, t))
+				var first := maxi(index - 1, 0)
+				var lean := 0.0
+				_pos[k].y += _lifted[first]
+				for near in range(first, mini(index + 2, pieces.size())):
+					lean += _lean_from(near, s)
+					_pos[k].y += _lift_from(near, s)
 				_basis[k] = start.basis * tilted * Basis(Vector3.FORWARD, lean)
-				# A road standing on its edge goes up from where it was, not into the ground.
-				_pos[k].y += Track.ROAD_HALF_WIDTH * absf(sin(lean)) * smoothstep(60.0, 90.0, absf(seg.get("bank", 0.0)))
 				if corkscrew:
 					_basis[k] = start.basis * heading * Basis(Vector3.FORWARD, roll_at(seg, t))
 			elif corkscrew:
 				var along := _winding(seg, t, seg_len)
 				at += heading * Vector3(along.x, along.y, -along.z) * _ds
 			else:
-				at += (-tilted.z + heading.x * side) * _ds
-	return _pos[-1] if parent else at
+				var step := -tilted.z + heading.x * side
+				var lifted := _lifts[index].x + _lifts[index].y
+				if lifted != 0.0:
+					# Only the height is the lean's doing. The ground it covers stays as it is.
+					step.y = sin(_slope(seg, t, seg_len, lifted))
+				at += step * _ds
+	return _pos[-1] if parent else at + Vector3.UP * _lifted[-1]
 
 
 ## Spreads what little gap is left (mostly height) along the whole lap.

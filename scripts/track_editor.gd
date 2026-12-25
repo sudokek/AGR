@@ -26,8 +26,8 @@ const NO_ROOM := "There isn't room for that here. Nothing was changed."
 ## New pieces. Turns start gentle, so they fit: pull them for more.
 static var TEMPLATES := {
 	"Straight": {"type": "straight", "length": 200.0},
-	"Left": {"type": "turn", "length": 200.0, "turn": -45.0, "bank": 20.0},
-	"Right": {"type": "turn", "length": 200.0, "turn": 45.0, "bank": 20.0},
+	"Left": {"type": "turn", "length": 200.0, "turn": -45.0, "bank": 12.0},
+	"Right": {"type": "turn", "length": 200.0, "turn": 45.0, "bank": 12.0},
 	"180 left": {"type": "turn", "length": 900.0, "turn": -180.0, "bank": 90.0},
 	"180 right": {"type": "turn", "length": 900.0, "turn": 180.0, "bank": 90.0},
 	"Hill": {"type": "hill", "length": 400.0, "hill": 25.0},
@@ -718,13 +718,13 @@ func _new_track() -> void:
 	layout.track_name = "New track"
 	layout.segments = [
 		{"type": "straight", "length": 250.0},
-		{"type": "turn", "length": 360.0, "turn": 90.0, "bank": 25.0},
+		{"type": "turn", "length": 360.0, "turn": 90.0, "bank": 12.0},
 		{"type": "straight", "length": 400.0},
-		{"type": "turn", "length": 360.0, "turn": 90.0, "bank": 25.0},
+		{"type": "turn", "length": 360.0, "turn": 90.0, "bank": 12.0},
 		{"type": "straight", "length": 400.0},
-		{"type": "turn", "length": 360.0, "turn": 90.0, "bank": 25.0},
+		{"type": "turn", "length": 360.0, "turn": 90.0, "bank": 12.0},
 		{"type": "straight", "length": 400.0},
-		{"type": "turn", "length": 360.0, "turn": 90.0, "bank": 25.0},
+		{"type": "turn", "length": 360.0, "turn": 90.0, "bank": 12.0},
 		{"type": "straight", "length": 150.0},
 	]
 	draft_path = ""

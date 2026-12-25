@@ -8,17 +8,25 @@ Wants=network-online.target
 # The folder is closed to the user this runs as, so systemd reads the script and hands
 # it over. If the folder gets another name, it has to change here too.
 LoadCredential=agr_server.py:/srv/ftp/games/agr_server/agr_server.py
-ExecStart=/usr/bin/python3 ${CREDENTIALS_DIRECTORY}/agr_server.py --port 24680
+# Whoever has this key can host on every server. Only root can read the file.
+LoadCredential=host.key:/srv/ftp/games/agr_server/host.key
+ExecStart=/usr/bin/python3 ${CREDENTIALS_DIRECTORY}/agr_server.py --port 24680 --keep /var/lib/agr-server --key ${CREDENTIALS_DIRECTORY}/host.key --console /run/agr-server/console
 Restart=always
 RestartSec=3
-# It has no user of its own, can write nowhere and sees nobody's files.
+# It has no user of its own, sees nobody's files, and can write in two folders only:
+# /var/lib/agr-server for bans and lap times, and /run/agr-server for its console, which
+# the agr command talks to.
 DynamicUser=yes
+StateDirectory=agr-server
+StateDirectoryMode=0700
+RuntimeDirectory=agr-server
+RuntimeDirectoryMode=0700
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 NoNewPrivileges=yes
-RestrictAddressFamilies=AF_INET AF_INET6
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 CapabilityBoundingSet=
 MemoryMax=500M
 # Goes before the other servers on the machine when it is busy. It can't use more than

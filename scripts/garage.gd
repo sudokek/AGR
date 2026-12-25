@@ -8,7 +8,7 @@ const COLORS := {"main": "Main color", "accent": "Accent color", "flame": "Engin
 ## Under the colors, as there is no button for it.
 const SAVES := "Colors save as you pick them."
 const TURN_SPEED := 0.5
-const FLAME_LENGTH := 1.6
+const FLAME_LENGTH := 2.6
 const FACE := 256
 ## The color of a stat above and below the plain ship's.
 const BETTER := Color(0.35, 1.0, 0.6)
@@ -264,7 +264,6 @@ func _show_model() -> void:
 	var model := ShipBuild.model(ship)
 	for flame in ShipBuild.flames(ship):
 		flame.scale.y = FLAME_LENGTH
-		flame.position.z += FLAME_LENGTH * 0.5
 		model.add_child(flame)
 	# It turns around its own middle.
 	model.position.z = -model.get_child(0).mesh.get_aabb().get_center().z
