@@ -1,0 +1,221 @@
+class_name NetRelay
+extends NetLink
+## Through the server in server/agr_server.py, which also says what is sent how.
+
+const PROTOCOL := 1
+## Seconds to get through to the server.
+const PATIENCE := 8.0
+const PING_EVERY := 0.5
+const WORD_EVERY := 4.0
+const LONGEST := 1090
+const PING := 0
+const SHIPS := 1
+
+var _host := ""
+var _port := 0
+var _lines := StreamPeerTCP.new()
+var _ships := PacketPeerUDP.new()
+var _lookup := -1
+var _first := {}
+var _token := PackedByteArray()
+var _unread := PackedByteArray()
+var _state := "off"
+var _clock := 0.0
+var _ping_in := 0.0
+var _word_in := WORD_EVERY
+## The there-and-back times of the last ten seconds, in seconds.
+var _trips: Array[float] = []
+
+
+func _init(server: String, port: int) -> void:
+	_host = server
+	_port = port
+
+
+func host(game: String, about: Dictionary, settings: Dictionary) -> void:
+	_open({"do": "host", "game": game, "about": about, "settings": settings})
+
+
+func join(code: String, game: String, about: Dictionary) -> void:
+	_open({"do": "join", "code": code, "game": game, "about": about})
+
+
+func tell(about: Dictionary) -> void:
+	_write({"do": "about", "about": about})
+
+
+func set_settings(settings: Dictionary) -> void:
+	_write({"do": "settings", "settings": settings})
+
+
+func start(race: Dictionary) -> void:
+	_write({"do": "start", "race": race})
+
+
+func end() -> void:
+	_write({"do": "over"})
+
+
+func say(what: Dictionary, to := 0) -> void:
+	var message := {"do": "say", "what": what}
+	if to:
+		message.to = to
+	_write(message)
+
+
+func send(data: PackedByteArray) -> void:
+	if _state == "in" and data.size() <= LONGEST:
+		_ships.put_packet(_token + PackedByteArray([SHIPS]) + data)
+
+
+func close() -> void:
+	_state = "off"
+	_lines.disconnect_from_host()
+	_ships.close()
+
+
+func _open(first: Dictionary) -> void:
+	_first = first.merged({"protocol": PROTOCOL})
+	_clock = 0.0
+	if _host.is_valid_ip_address():
+		_reach(_host)
+	else:
+		# Looking up a name can take a while, so the game goes on meanwhile.
+		_lookup = IP.resolve_hostname_queue_item(_host, IP.TYPE_IPV4)
+		_state = "looking up"
+
+
+func _reach(address: String) -> void:
+	_state = "reaching"
+	if address == "" or _lines.connect_to_host(address, _port) != OK or _ships.connect_to_host(address, _port) != OK:
+		_fail("no server")
+
+
+func _fail(why: String) -> void:
+	close()
+	closed.emit(why)
+
+
+func _write(message: Dictionary) -> void:
+	if _state in ["reaching", "asking", "in"]:
+		_lines.put_data((JSON.stringify(message) + "\n").to_utf8_buffer())
+
+
+func poll(delta: float) -> void:
+	if _state == "off":
+		return
+	_clock += delta
+	if _state == "looking up":
+		var found := IP.get_resolve_item_status(_lookup)
+		if found == IP.RESOLVER_STATUS_DONE:
+			var address := IP.get_resolve_item_address(_lookup)
+			IP.erase_resolve_item(_lookup)
+			_reach(address)
+		elif found == IP.RESOLVER_STATUS_ERROR or _clock > PATIENCE:
+			IP.erase_resolve_item(_lookup)
+			_fail("no server")
+		return
+	_lines.poll()
+	var status := _lines.get_status()
+	if _state == "reaching":
+		if status == StreamPeerTCP.STATUS_CONNECTED:
+			_lines.set_no_delay(true)
+			_state = "asking"
+			_write(_first)
+		elif status != StreamPeerTCP.STATUS_CONNECTING or _clock > PATIENCE:
+			_fail("no server")
+		return
+	_read_lines()
+	if _state == "off":
+		return
+	if status != StreamPeerTCP.STATUS_CONNECTED:
+		_fail("lost")
+		return
+	if _state != "in":
+		if _clock > PATIENCE:
+			_fail("no server")
+		return
+	_word_in -= delta
+	if _word_in <= 0.0:
+		_word_in = WORD_EVERY
+		_write({"do": "still here"})
+	_ping_in -= delta
+	if _ping_in <= 0.0:
+		_ping_in = PING_EVERY
+		var now := PackedByteArray([0, 0, 0, 0, 0, 0, 0, 0])
+		now.encode_u64(0, Time.get_ticks_usec())
+		_ships.put_packet(_token + PackedByteArray([PING]) + now)
+		if _trips.is_empty() and _clock > PATIENCE:
+			_fail("blocked")
+			return
+	while _state == "in" and _ships.get_available_packet_count() > 0:
+		_take(_ships.get_packet())
+
+
+func _read_lines() -> void:
+	var waiting := _lines.get_available_bytes()
+	if waiting > 0:
+		_unread.append_array(_lines.get_data(waiting)[1])
+	while _state != "off":
+		var end := _unread.find(10)
+		if end < 0:
+			return
+		var message: Variant = JSON.parse_string(_unread.slice(0, end).get_string_from_utf8())
+		_unread = _unread.slice(end + 1)
+		if message is Dictionary:
+			_hear(message)
+
+
+static func _dict(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
+
+
+func _hear(message: Dictionary) -> void:
+	var id := int(message.get("id", 0))
+	match message.get("is"):
+		"in":
+			_state = "in"
+			_clock = 0.0
+			_ping_in = 0.0
+			_token = str(message.token).hex_decode()
+			var players := {}
+			for other: String in message.players:
+				players[int(other)] = _dict(message.players[other])
+			opened.emit(int(message.you), str(message.code), _dict(message.settings), players, _dict(message.get("race")))
+		"refused":
+			_fail(str(message.why))
+		"closed":
+			_fail("host left")
+		"joined":
+			joined.emit(id, _dict(message.about))
+		"left":
+			left.emit(id)
+		"about":
+			told.emit(id, _dict(message.about))
+		"settings":
+			settings_changed.emit(_dict(message.settings))
+		"start":
+			started.emit(_dict(message.race))
+		"over":
+			ended.emit()
+		"said":
+			said.emit(int(message.from), _dict(message.what))
+
+
+func _take(data: PackedByteArray) -> void:
+	if data.is_empty():
+		return
+	if data[0] == PING:
+		if data.size() < 9:
+			return
+		_trips.append((Time.get_ticks_usec() - data.decode_u64(1)) / 1e6)
+		if _trips.size() > 20:
+			_trips.pop_front()
+		# The quickest one, as OnlineRacers goes by the quickest reports too.
+		delay = _trips.min() / 2.0
+	elif data[0] == SHIPS:
+		var at := 1
+		while at + 4 <= data.size():
+			var end := at + 4 + data.decode_u16(at + 2)
+			packet.emit(int(data[at]), data[at + 1] / 1000.0, data.slice(at + 4, end))
+			at = end

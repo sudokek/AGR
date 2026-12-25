@@ -1,0 +1,196 @@
+class_name TrackMap
+extends Control
+## Where everybody is on the lap, shown in one of three ways: a map of the course, a
+## bar for the lap, or a loop around the edge of the screen. One button goes through
+## them (see Settings, "map").
+
+## The map's place in the top right corner, and the bar's.
+const MAP := Rect2(-268, 44, 240, 240)
+const BAR := Rect2(-60, 60, 12, 440)
+## How far the loop stays from the edge of the screen.
+const RIM := 11.0
+const STEP := 24.0
+const FACE := 30.0
+const YOU := Color(1.0, 0.85, 0.3)
+const GHOST := Color(0.5, 0.85, 1.0)
+const ROAD := Color(1, 1, 1, 0.75)
+const SHADE := Color(0, 0, 0, 0.5)
+
+var ship: Ship
+var racers: Racers
+var ghost: Ghost
+var _face: Texture2D
+var _lap: TrackLayout
+## The roads as lines, seen from above, before they are fitted into the map.
+var _roads: Array[PackedVector2Array] = []
+var _area := Rect2()
+## By ship: the color of its dot.
+var _colors := {}
+
+
+func start(player: Ship, others: Racers, best: Ghost) -> void:
+	ship = player
+	racers = others
+	ghost = best
+	_lap = ship.layout.lap()
+	_face = racers.portrait_of(ship) if racers else Portraits.of(ShipBuild.flying())
+	_roads.clear()
+	for road in _lap.roads():
+		var line := PackedVector2Array()
+		for i in ceili(road.length / STEP) + 1:
+			line.append(_flat(road.point(minf(i * STEP, road.length - 0.01), 0.0, 0.0)))
+		if road.parent == null:
+			line.append(line[0])
+		_roads.append(line)
+	_area = Rect2(_roads[0][0], Vector2.ZERO)
+	for line in _roads:
+		for spot in line:
+			_area = _area.expand(spot)
+
+
+static func _flat(place: Vector3) -> Vector2:
+	return Vector2(place.x, place.z)
+
+
+func _process(_delta: float) -> void:
+	if ship:
+		visible = Settings.of("map") != "off" and (not ship.finished or ship.remote)
+		queue_redraw()
+
+
+func _draw() -> void:
+	if ship == null or _roads.is_empty():
+		return
+	match Settings.of("map"):
+		"map":
+			_draw_map()
+		"bar":
+			_draw_bar()
+		"loop":
+			_draw_loop()
+
+
+## Everybody but the player who is still going, the last first, so that the leaders
+## are on top.
+func _others() -> Array[Ship]:
+	var found: Array[Ship] = []
+	if racers:
+		for other in racers.order:
+			if other != ship and other.alive:
+				found.push_front(other)
+	return found
+
+
+func _color(who: Ship) -> Color:
+	if not _colors.has(who):
+		_colors[who] = ShipPaint.main_of(who.look)
+	return _colors[who]
+
+
+func _dot(at: Vector2, color: Color, size := 4.0) -> void:
+	draw_circle(at, size + 1.5, Color(0, 0, 0, 0.8), true, -1.0, true)
+	draw_circle(at, size, color, true, -1.0, true)
+
+
+# --- The course from above ---
+
+func _on_map(place: Vector2) -> Vector2:
+	var box := Rect2(Vector2(size.x, 0) + MAP.position, MAP.size)
+	var fit := minf(box.size.x / _area.size.x, box.size.y / _area.size.y)
+	return box.get_center() + (place - _area.get_center()) * fit
+
+
+func _draw_map() -> void:
+	for pass_by: Array in [[Color(0, 0, 0, 0.55), 8.0], [ROAD, 3.0]]:
+		for line in _roads:
+			var shown := PackedVector2Array()
+			for spot in line:
+				shown.append(_on_map(spot))
+			draw_polyline(shown, pass_by[0], pass_by[1], true)
+	var start := _on_map(_flat(_lap.point(0.0, 0.0, 0.0)))
+	var across := (_on_map(_flat(_lap.point(0.0, 100.0, 0.0))) - start).normalized() * 8.0
+	draw_line(start - across, start + across, Color.WHITE, 3.0, true)
+	for other in _others():
+		_dot(_on_map(_flat(other.position)), _color(other))
+	if ghost and ghost.visible:
+		_dot(_on_map(_flat(ghost.position)), GHOST)
+	var nose := _flat(-ship.basis.z).normalized()
+	var at := _on_map(_flat(ship.position))
+	var side := nose.orthogonal()
+	draw_colored_polygon([at + nose * 14.0, at - nose * 9.0 + side * 10.0, at - nose * 9.0 - side * 10.0], Color(0, 0, 0, 0.85))
+	draw_colored_polygon([at + nose * 10.0, at - nose * 6.5 + side * 6.5, at - nose * 6.5 - side * 6.5], YOU)
+
+
+# --- The lap as a bar, from the start at the bottom to the line at the top ---
+
+func _draw_bar() -> void:
+	var box := Rect2(Vector2(size.x, 0) + BAR.position, BAR.size)
+	draw_rect(box.grow(3.0), SHADE)
+	draw_rect(box, Color(1, 1, 1, 0.22))
+	for k in range(0, 5):
+		var y := lerpf(box.end.y, box.position.y, k / 4.0)
+		draw_line(Vector2(box.position.x - 5.0, y), Vector2(box.end.x + 5.0, y), Color(1, 1, 1, 0.9 if k % 4 == 0 else 0.4), 2.0)
+	var spot := func(share: float) -> Vector2: return Vector2(box.get_center().x, lerpf(box.end.y, box.position.y, share))
+	for other in _others():
+		_dot(spot.call(_share(other.lap_s())), _color(other), 5.0)
+	if ghost and ghost.visible:
+		_dot(spot.call(_share(_nearest(ghost.position))), GHOST, 5.0)
+	_put_face(spot.call(_share(ship.lap_s())) - Vector2(BAR.size.x + FACE, 0.0), Vector2.RIGHT)
+
+
+# --- The lap around the screen, clockwise from the middle of the bottom ---
+
+func _draw_loop() -> void:
+	var box := Rect2(Vector2.ZERO, size).grow(-RIM)
+	draw_rect(box, Color(0, 0, 0, 0.35), false, 7.0)
+	draw_rect(box, Color(1, 1, 1, 0.45), false, 2.0)
+	var start := _around(box, 0.0)
+	draw_line(start - Vector2(0, 8), start + Vector2(0, 8), Color.WHITE, 4.0)
+	for other in _others():
+		_dot(_around(box, _share(other.lap_s())), _color(other), 5.0)
+	if ghost and ghost.visible:
+		_dot(_around(box, _share(_nearest(ghost.position))), GHOST, 5.0)
+	var at := _around(box, _share(ship.lap_s()))
+	var inward := Vector2.ZERO
+	if at.x <= box.position.x + 0.5 or at.x >= box.end.x - 0.5:
+		inward.x = signf(size.x * 0.5 - at.x)
+	else:
+		inward.y = signf(size.y * 0.5 - at.y)
+	_put_face(at + inward * (FACE * 0.5 + 12.0), -inward)
+
+
+static func _around(box: Rect2, share: float) -> Vector2:
+	var left := share * (box.size.x + box.size.y) * 2.0
+	var corners := [Vector2(box.get_center().x, box.end.y), Vector2(box.position.x, box.end.y), box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.get_center().x, box.end.y)]
+	for i in corners.size() - 1:
+		var side: float = corners[i].distance_to(corners[i + 1])
+		if left <= side:
+			return corners[i].move_toward(corners[i + 1], left)
+		left -= side
+	return corners[0]
+
+
+# --- Both ---
+
+func _share(s: float) -> float:
+	return fposmod(s, _lap.length) / _lap.length
+
+
+## The player's face in a frame, with a point towards the lap.
+func _put_face(at: Vector2, toward: Vector2) -> void:
+	var tip := at + toward * (FACE * 0.5 + 11.0)
+	var side := toward.orthogonal() * 7.0
+	draw_colored_polygon([tip, at + toward * FACE * 0.5 + side, at + toward * FACE * 0.5 - side], YOU)
+	var frame := Rect2(at - Vector2.ONE * FACE * 0.5, Vector2.ONE * FACE)
+	draw_rect(frame.grow(2.0), YOU)
+	draw_texture_rect(_face, frame, false)
+
+
+## How far round the lap a place is, by the nearest point of the line.
+func _nearest(place: Vector3) -> float:
+	var there := _flat(place)
+	var best := 0
+	for i in _roads[0].size():
+		if _roads[0][i].distance_squared_to(there) < _roads[0][best].distance_squared_to(there):
+			best = i
+	return best * STEP

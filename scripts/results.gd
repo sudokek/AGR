@@ -52,13 +52,13 @@ func _ready() -> void:
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 16)
 	list.add_child(buttons)
-	_again = MenuKit.button(buttons, "Race again", restart_pressed.emit)
-	MenuKit.button(buttons, "Leave race", leave_pressed.emit)
+	_again = MenuKit.button(buttons, "Back to the room" if Net.racing else "Race again", restart_pressed.emit)
+	MenuKit.button(buttons, "Leave the room" if Net.racing else "Leave race", leave_pressed.emit)
 
 
 func open() -> void:
 	visible = true
-	_title.text = "YOU WIN!" if racers.player.place == 1 else "%s PLACE" % Hud.nth(racers.player.place).to_upper()
+	_title.text = "WRECKED" if racers.outs.has(racers.player) else "YOU WIN!" if racers.player.place == 1 else "%s PLACE" % Hud.nth(racers.player.place).to_upper()
 	_fill()
 	_again.grab_focus()
 

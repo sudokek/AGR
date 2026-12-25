@@ -146,6 +146,13 @@ func follow_settings() -> void:
 	_show_look()
 
 
+## For somebody who looks at another ship, which may be on any lap.
+func look_at_ship(ship: Ship) -> void:
+	_ship = ship
+	var begun := plan.keys().filter(func(lap: int) -> bool: return lap <= maxi(ship.lap, 1))
+	reach_lap(begun.max())
+
+
 ## Brings the weather of a lap, fading if that is another kind.
 func reach_lap(lap: int) -> void:
 	if plan.has(lap) and plan[lap] != now:

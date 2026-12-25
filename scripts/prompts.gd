@@ -17,6 +17,7 @@ const HINTS := {
 	"nose": ["nose_up", "nose_down"],
 	"boost": ["boost"],
 	"view": ["change_view"],
+	"map": ["change_map"],
 	"pause": ["pause"],
 }
 ## Fixed ones, as icons: on a controller, then on the keyboard.

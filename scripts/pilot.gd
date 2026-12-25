@@ -153,7 +153,8 @@ func _my_line(road: TrackLayout, s: float) -> float:
 ## The most speed it takes a spot at: what practice has shown the corner to allow, and
 ## how much of that it dares.
 func _most(road: TrackLayout, s: float) -> float:
-	var most := _line.fastest_at(road, s, _on_line * _commit)
+	# A ship that turns quicker takes a corner faster.
+	var most := _line.fastest_at(road, s, _on_line * _commit) * ship.stats.drift_steer_rate / ShipTune.BASE.drift_steer_rate
 	if tries.is_valid():
 		return most * tries.call(road, s)
 	return most * lerpf(1.0, _line.lesson_at(road, s), _on_line * _commit) * _margin

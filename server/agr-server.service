@@ -1,0 +1,31 @@
+# Keeps the AGR server going. See Multiplayer in docs/STATS.md.
+[Unit]
+Description=AGR multiplayer server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# The folder is closed to the user this runs as, so systemd reads the script and hands
+# it over. If the folder gets another name, it has to change here too.
+LoadCredential=agr_server.py:/srv/ftp/games/agr_server/agr_server.py
+ExecStart=/usr/bin/python3 ${CREDENTIALS_DIRECTORY}/agr_server.py --port 24680
+Restart=always
+RestartSec=3
+# It has no user of its own, can write nowhere and sees nobody's files.
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=500M
+# Goes before the other servers on the machine when it is busy. It can't use more than
+# one core.
+CPUWeight=1000
+Nice=-5
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target

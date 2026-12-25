@@ -44,13 +44,18 @@ var _was_first := false
 
 
 func snap() -> void:
+	settle()
+	_shake = 0.0
+	_look = Vector2.ZERO
+	fov = _fov(slow_fov)
+
+
+## Right behind the ship, wherever it was before.
+func settle() -> void:
 	_x = ship.x
 	_along = 0.0
 	_heading = ship.heading
 	_lift = ship.lift
-	_shake = 0.0
-	_look = Vector2.ZERO
-	fov = _fov(slow_fov)
 
 
 func add_shake(amount: float) -> void:
@@ -103,11 +108,11 @@ func _physics_process(delta: float) -> void:
 	var up := ship.global_basis.y
 	var ahead := (-ship.global_basis.z).rotated(up, -yaw)
 	ahead = ahead.rotated(ahead.cross(up).normalized(), tilt)
-	if view == View.FIRST:
+	# A destroyed ship is always watched from outside, and so is somebody else's.
+	var first := view == View.FIRST and ship.alive and not ship.remote
+	if first:
 		# From the cockpit, tilting the nose tilts the view.
 		ahead = ahead.rotated(ship.global_basis.x, ship.nose_tilt)
-	# A destroyed ship is always watched from outside.
-	var first := view == View.FIRST and ship.alive
 	var eye: Vector3
 	var target: Vector3
 	if first:

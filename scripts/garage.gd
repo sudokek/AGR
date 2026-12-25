@@ -10,6 +10,10 @@ const SAVES := "Colors save as you pick them."
 const TURN_SPEED := 0.5
 const FLAME_LENGTH := 1.6
 const FACE := 256
+## The color of a stat above and below the plain ship's.
+const BETTER := Color(0.35, 1.0, 0.6)
+const WORSE := Color(1.0, 0.45, 0.35)
+const EVEN := Color(0.75, 0.85, 1.0)
 
 ## The id of the ship shown. While making a new one it is "".
 var shown := ShipBuild.flying()
@@ -31,6 +35,11 @@ var _save: Button
 ## The face of whoever flies the ship shown, and their name once they have one.
 var _face := Portraits.frame(FACE)
 var _driver := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
+## How the ship shown drives: a bar for each stat, and its points.
+var _bars := {}
+var _points := {}
+## While making a ship: the part whose row is lit up, which the note is about.
+var _slot := "body"
 
 @onready var stand: Node3D = $Stand
 
@@ -60,6 +69,8 @@ func _ready() -> void:
 	for slot: String in PARTS.merged(COLORS):
 		var row := PickRow.new(PARTS.get(slot, COLORS.get(slot)), 170)
 		row.stepped.connect(change.bind(slot))
+		if PARTS.has(slot):
+			row.value.focus_entered.connect(_explain.bind(slot))
 		list.add_child(row)
 		_rows[slot] = row
 	list.add_child(_note)
@@ -81,6 +92,7 @@ func _ready() -> void:
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(_face)
 	card.add_child(_driver)
+	_add_bars(card)
 	show_ship(shown)
 
 
@@ -188,9 +200,11 @@ func _refresh() -> void:
 		_rows[slot].value.text = picked[0]
 		_rows[slot].swatch(picked[1], ship[slot] != ShipPaint.OWN)
 	var ids := ShipBuild.everything()
-	_note.visible = not building
 	_note.text = "Ship %d of %d. You race the one shown.\n%s" % [ids.find(shown) + 1, ids.size(), SAVES]
 	_note.modulate = Color.WHITE
+	if building:
+		_explain(_slot)
+	_show_stats()
 	_create.visible = not building
 	_edit.visible = own and not building
 	_delete.visible = own and not building
@@ -199,6 +213,48 @@ func _refresh() -> void:
 	_driver.text = "" if own else str(Pilot.file().ships.get(shown, {}).get("driver", ""))
 	_driver.visible = _driver.text != ""
 	_show_model()
+
+
+## Says what the part picked in a row does to the ship.
+func _explain(slot: String) -> void:
+	_slot = slot
+	if building:
+		_note.text = "%s: %s" % [ShipBuild.SLOTS[slot][ship[slot]].name, ShipTune.words(ShipTune.part(slot, ship[slot]))]
+
+
+func _add_bars(card: Control) -> void:
+	var table := GridContainer.new()
+	table.columns = 3
+	table.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	table.add_theme_constant_override("h_separation", 8)
+	card.add_child(table)
+	for stat: String in ShipTune.STATS:
+		var title := Hud._label(17, HORIZONTAL_ALIGNMENT_LEFT)
+		title.text = ShipTune.STATS[stat]
+		table.add_child(title)
+		var bar := ProgressBar.new()
+		bar.max_value = ShipTune.MOST * 2.0 + 1.0
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(104, 12)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.add_theme_stylebox_override("fill", StyleBoxFlat.new())
+		table.add_child(bar)
+		_bars[stat] = bar
+		_points[stat] = Hud._label(17, HORIZONTAL_ALIGNMENT_RIGHT)
+		_points[stat].custom_minimum_size.x = 26
+		table.add_child(_points[stat])
+
+
+func _show_stats() -> void:
+	var points := ShipTune.points_of(ship)
+	for stat: String in points:
+		var n: int = points[stat]
+		var color := BETTER if n > 0 else WORSE if n < 0 else EVEN
+		_bars[stat].value = ShipTune.MOST + 1.0 + n
+		_bars[stat].get_theme_stylebox("fill").bg_color = color
+		_points[stat].text = "%+d" % n if n else "0"
+		_points[stat].modulate = color
 
 
 func _show_model() -> void:

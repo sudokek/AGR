@@ -61,6 +61,8 @@ const PAGES := {
 	],
 	"Game": [
 		["difficulty", "How good the racers are", "medium", [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]]],
+		["map", "Track map", "map", [["map", "Course map"], ["bar", "Lap bar"], ["loop", "Around the screen"], ["off", "Off"]]],
+		["ghost", "Ghost of your best lap in Time Trial", true, ON_OFF],
 		["units", "Speed shown in", "km/h", [["km/h", "km/h"], ["mph", "mph"]]],
 		["hints", "Show controls on the race screen", false, ON_OFF],
 		["pause_away", "Pause when in another window", true, ON_OFF],
@@ -81,7 +83,8 @@ const UP_DOWN_AXES := [JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_Y]
 const ACTIONS := {
 	"accelerate": "Accelerate", "brake": "Brake", "steer_left": "Steer left", "steer_right": "Steer right",
 	"drift": "Drift", "airbrake_left": "Strafe left", "airbrake_right": "Strafe right", "boost": "Boost",
-	"nose_up": "Nose up (in the air)", "nose_down": "Nose down (in the air)", "change_view": "Change view", "pause": "Pause",
+	"nose_up": "Nose up (in the air)", "nose_down": "Nose down (in the air)", "change_view": "Change view",
+	"change_map": "Change track map", "pause": "Pause",
 }
 
 var _options := {}

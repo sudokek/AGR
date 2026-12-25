@@ -26,18 +26,28 @@ var _names: Array[Label] = []
 var _song := _label(20, HORIZONTAL_ALIGNMENT_CENTER)
 var _song_left := 0.0
 var _message := _label(44, HORIZONTAL_ALIGNMENT_CENTER)
+var _count := _label(170, HORIZONTAL_ALIGNMENT_CENTER)
+var _count_tween: Tween
 var _wrong_way := _label(52, HORIZONTAL_ALIGNMENT_CENTER)
 var _hints := ButtonHints.new()
+## Who the player is looking at, when they aren't in the race themselves.
+var _watched := VBoxContainer.new()
+var _watched_name := _label(30, HORIZONTAL_ALIGNMENT_CENTER)
 var _lines := ColorRect.new()
 var _edges := ColorRect.new()
 var _energy_label := _label(20, HORIZONTAL_ALIGNMENT_RIGHT)
 var _flash := 0.0
+## Where everybody is on the lap.
+var map := TrackMap.new()
 
 
 func _ready() -> void:
 	_add_overlay(_lines, preload("res://shaders/speed_lines.gdshader"))
 	_add_overlay(_edges, preload("res://shaders/danger_edges.gdshader"))
 
+	add_child(map)
+	map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_put(_times, Control.PRESET_TOP_LEFT, Rect2(28, 20, 500, 120))
 	_put(_place, Control.PRESET_TOP_LEFT, Rect2(28, 8, 500, 90))
 	_put(_around, Control.PRESET_TOP_LEFT, Rect2(28, 172, 400, 160))
@@ -54,16 +64,29 @@ func _ready() -> void:
 	_put(_song, Control.PRESET_CENTER_TOP, Rect2(-400, 22, 800, 30))
 	_song.modulate.a = 0.0
 	_put(_message, Control.PRESET_CENTER, Rect2(-500, -170, 1000, 80))
+	_put(_count, Control.PRESET_CENTER, Rect2(-400, -330, 800, 240))
+	_count.pivot_offset = Vector2(400, 120)
 	_put(_wrong_way, Control.PRESET_CENTER, Rect2(-500, -260, 1000, 80))
 	_wrong_way.text = "WRONG WAY"
 	_wrong_way.modulate = Color(1.0, 0.3, 0.25)
 	_wrong_way.visible = false
 	_put(_speed, Control.PRESET_BOTTOM_RIGHT, Rect2(-460, -176, 430, 80))
 	_put(_energy, Control.PRESET_BOTTOM_RIGHT, Rect2(-470, -58, 440, 32))
+	_put(_watched, Control.PRESET_CENTER_BOTTOM, Rect2(-300, -150, 600, 0))
+	_watched.visible = false
+	_watched_name.modulate = Results.YOU
+	_watched.add_child(_watched_name)
+	var next_race := _label(20, HORIZONTAL_ALIGNMENT_CENTER)
+	next_race.text = "You're in the next race"
+	_watched.add_child(next_race)
+	var switch := ButtonHints.new()
+	switch.alignment = FlowContainer.ALIGNMENT_CENTER
+	switch.hints = [["airbrakes", "Watch somebody else"]]
+	_watched.add_child(switch)
 	_hints.visible = Settings.of("hints")
 	_hints.hints = [["accelerate", "Accelerate"], ["brake", "Brake"], ["steer", "Steer"], ["drift", "Drift"],
 			["airbrakes", "Strafe, hold both to brake"], ["boost", "Boost (from lap 2, uses energy)"],
-			["nose", "Tilt nose"], ["look", "Look"], ["view", "Change view"], ["pause", "Pause"]]
+			["nose", "Tilt nose"], ["look", "Look"], ["view", "Change view"], ["map", "Change map"], ["pause", "Pause"]]
 	# Up from the bottom edge for as many lines as it takes, clear of the energy bar.
 	_put(_hints, Control.PRESET_BOTTOM_WIDE, Rect2(28, -20, -528, 0))
 	_hints.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -74,7 +97,7 @@ func _ready() -> void:
 
 
 func show_hints(on: bool) -> void:
-	_hints.visible = on
+	_hints.visible = on and not _watched.visible
 
 
 func _add_overlay(rect: ColorRect, shader: Shader) -> void:
@@ -129,7 +152,7 @@ func show_ship(ship: Ship) -> void:
 
 func _show_danger(ship: Ship) -> void:
 	# Nothing can happen to a ship that has finished, so it gets no warnings.
-	var at_risk := ship.alive and not ship.finished
+	var at_risk := ship.alive and not ship.finished and not ship.remote
 	var critical := ship.critical and at_risk
 	var low := at_risk and ship.energy < ship.stats.max_energy * LOW_ENERGY
 	var blink := Time.get_ticks_msec() % 500 < 300
@@ -164,9 +187,10 @@ func show_race(racers: Racers) -> void:
 		var other := racers.order[from + k]
 		_faces[k].texture = racers.portrait_of(other)
 		_names[k].text = "%s %d  %s%s" % [">" if other == ship else "  ", from + k + 1, racers.name_of(other), "  OUT" if racers.outs.has(other) else ""]
-	_place.visible = not ship.finished
-	_times.visible = not ship.finished
-	_around.visible = not ship.finished
+	var shown := not ship.finished or ship.remote
+	_place.visible = shown
+	_times.visible = shown
+	_around.visible = shown
 
 
 ## 1st, 2nd, 3rd, 4th...
@@ -183,6 +207,28 @@ func _process(delta: float) -> void:
 func show_song(title: String, artist: String) -> void:
 	_song.text = "%s, by %s" % [title, artist]
 	_song_left = SONG_TIME
+
+
+## A number of the countdown, or GO!, which drops in large and fades.
+func show_count(text: String) -> void:
+	if _count_tween:
+		_count_tween.kill()
+	_count.text = text
+	_count.modulate = Results.YOU if text == "GO!" else Color.WHITE
+	_count.scale = Vector2.ONE * 1.6
+	if text == "":
+		return
+	_count_tween = create_tween()
+	_count_tween.tween_property(_count, "scale", Vector2.ONE, 0.16).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	_count_tween.tween_interval(0.45)
+	_count_tween.tween_property(_count, "modulate:a", 0.0, 0.3)
+
+
+func show_watched(who: String) -> void:
+	_watched.visible = true
+	_watched_name.text = "WATCHING  " + who
+	# Those are for flying.
+	_hints.visible = false
 
 
 func show_message(text: String, small := false) -> void:

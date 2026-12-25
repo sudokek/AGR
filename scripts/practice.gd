@@ -109,6 +109,8 @@ func start(road: TrackLayout, ground: Callable, count := CREW) -> void:
 		var ship := Ship.new()
 		ship.racer = ids[i % ids.size()]
 		ship.look = {"ship": ship.racer, "name": Fleet.all()[ship.racer].name}
+		# What they find out is for the plain ship. The others go by how they differ.
+		ship.tuned = false
 		ship.layout = road
 		ship.ground = ground
 		ship.pilot = Pilot.new(ship, _line, self, {"habits": {"skill": 1.0, "steady": 0.8, "luck": 0.0, "keep": 0.0, "boost_from": 1.0}})

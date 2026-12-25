@@ -42,6 +42,16 @@ static func color(picked: Dictionary, slot: String, own: Color) -> Color:
 	return own if id == OWN or not SLOTS[slot].has(id) else SLOTS[slot][id][1]
 
 
+## The main color of a ship as ShipBuild describes it, light enough to be seen as a dot.
+static func main_of(choice: Dictionary) -> Color:
+	var own := Color(PARTS_PAINT[BODY])
+	if Fleet.has(choice.get("ship", "")):
+		var ship: Dictionary = Fleet.all()[choice.ship]
+		own = Color(ship.paint[BODY] if ship.has("paint") else ship.to[0])
+	var shown := color(choice, "main", own)
+	return shown.lightened(0.35) if shown.get_luminance() < 0.12 else shown
+
+
 ## For our own models: their eight tones with the player's colors put in.
 static func from_tones(tones: Array, picked: Dictionary) -> ShaderMaterial:
 	var colors := tones.map(func(tone: String) -> Color: return Color(tone))

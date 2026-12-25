@@ -6,6 +6,10 @@ extends Node3D
 signal over(ship: Ship)
 
 const LAPS := 3
+## Ships on a full grid.
+const PLACES := 32
+## Seconds from the grid to GO.
+const COUNTDOWN := 3.5
 ## Where the player starts: the middle of the grid.
 const PLAYER_PLACE := 16
 ## How the racers change with the difficulty: what is added to their skill, how much
@@ -42,6 +46,11 @@ const BRAKE_CHECK_BONUS := 1.0
 const BRAKE_CHECK_RELIEF := 0.5
 ## Braking is for nothing below this share of the speed the road ahead allows.
 const NO_NEED := 0.8
+## At a crossing: how much of the speed two ships come together with is passed on, the
+## most it pushes one to the side, in m/s, and the seconds until they can hit again.
+const CROSS_PUSH := 0.5
+const CROSS_ASIDE := 32.0
+const CROSS_AGAIN := 1.0
 const LENGTH := Ship.LENGTH * 0.95
 const WIDTH := Ship.HALF_WIDTH * 2.0 - Ship.WING_GRACE
 const HEIGHT := 2.2
@@ -67,6 +76,9 @@ var _ring: Array[Ship] = []
 var _at := {}
 var _line: RaceLine
 var _sort_wait := 0.0
+## Seconds on the clock when two ships last met on a crossing.
+var _crossed := {}
+var _ticking := 0.0
 
 
 ## Makes the others. Whichever of the 32 the player flies stays out of it, or a
@@ -86,6 +98,11 @@ func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 		ship.ground = ground
 		ship.pilot = Pilot.new(ship, _line, self, Pilot.file().ships.get(id, {}))
 		add_child(ship)
+	_watch()
+
+
+## Keeps track of what happens to everybody.
+func _watch() -> void:
 	for ship in everybody():
 		ship.lap_line_crossed.connect(_on_lap.bind(ship))
 		ship.died.connect(func(_speed: Vector3) -> void: _on_out(ship))
@@ -103,10 +120,6 @@ func everybody() -> Array[Ship]:
 func line_up() -> void:
 	# It may have been changed since the last start.
 	level = LEVELS[Settings.of("difficulty")]
-	running = false
-	clock = 0.0
-	times.clear()
-	outs.clear()
 	var others := everybody()
 	others.erase(player)
 	var chance := {}
@@ -114,8 +127,17 @@ func line_up() -> void:
 		chance[ship] = ship.pilot.traits.skill + randfn(0.0, 0.2)
 	others.sort_custom(func(a: Ship, b: Ship) -> bool: return chance[a] > chance[b])
 	others.insert(PLAYER_PLACE - 1, player)
-	order = others
-	_ring = others.duplicate()
+	_to_grid(others)
+
+
+## Clears the last race and puts the ships in their places, first to last.
+func _to_grid(ships: Array[Ship]) -> void:
+	running = false
+	clock = 0.0
+	times.clear()
+	outs.clear()
+	order = ships
+	_ring = ships.duplicate()
 	player.pilot = null
 	for i in order.size():
 		var ship := order[i]
@@ -143,8 +165,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if running:
 		clock += delta
+	_ticking += delta
 	_circle()
 	_bump()
+	_cross()
 	_sort_wait -= delta
 	if _sort_wait <= 0.0:
 		_sort_wait = 0.1
@@ -200,6 +224,10 @@ func portrait_of(ship: Ship) -> Texture2D:
 func name_of(ship: Ship) -> String:
 	if ship == player:
 		return "YOU"
+	return _driver_of(ship)
+
+
+static func _driver_of(ship: Ship) -> String:
 	var driver: String = Pilot.file().ships.get(ship.racer, {}).get("driver", "")
 	return driver if driver else str(ship.look.name)
 
@@ -323,6 +351,59 @@ func _touch(a: Ship, b: Ship) -> void:
 	behind.bump_along(lerpf(behind.velocity.x, middle - apart, share), closing * share, 1.0 - BRAKE_CHECK_RELIEF if checked else 1.0, share)
 	front.bump_along(middle + apart, closing * share_front, 1.0 + (BRAKE_CHECK_BONUS if checked else REAR_BONUS), share_front)
 	_tell(a, b, closing, front if checked else behind)
+
+
+## Where the lap crosses itself on the flat, ships on the two roads can hit each other.
+func _cross() -> void:
+	for flat: Dictionary in lap.flats:
+		var one: Array[Ship] = []
+		var two: Array[Ship] = []
+		for ship in _ring:
+			if not ship.alive or ship.layout != lap or ship.airborne:
+				continue
+			if absf(ship.s - flat.a) < flat.reach:
+				one.append(ship)
+			elif absf(ship.s - flat.b) < flat.reach:
+				two.append(ship)
+		for a in one:
+			for b in two:
+				if a.position.distance_squared_to(b.position) < LENGTH * LENGTH * 1.3:
+					_clash(a, b)
+
+
+## Two boxes seen from above. They are pushed apart the shortest way.
+func _clash(a: Ship, b: Ship) -> void:
+	var pair := [a, b]
+	if _ticking - _crossed.get(pair, -INF) < CROSS_AGAIN:
+		return
+	var offset := b.position - a.position
+	var least := INF
+	var way := Vector3.ZERO
+	for axis: Vector3 in [a.basis.x, a.basis.z, b.basis.x, b.basis.z]:
+		var reach := 0.0
+		for ship: Ship in pair:
+			reach += absf(axis.dot(ship.basis.x)) * WIDTH * 0.5 + absf(axis.dot(ship.basis.z)) * LENGTH * 0.5
+		var over := reach - absf(offset.dot(axis))
+		if over <= 0.0:
+			return
+		if over < least:
+			least = over
+			way = axis * signf(offset.dot(axis))
+	var speeds: Array[Vector3] = []
+	for ship: Ship in pair:
+		var road := ship.layout.frame_at(ship.s).basis
+		speeds.append(road.x * (ship.velocity.y + ship._aside()) - road.z * ship.velocity.x)
+	var closing := (speeds[0] - speeds[1]).dot(way)
+	if closing <= 0.0:
+		return
+	_crossed[pair] = _ticking
+	for i in 2:
+		var ship: Ship = pair[i]
+		var share := _share(ship, pair[1 - i])
+		var push := way * closing * CROSS_PUSH * share * (-1.0 if i == 0 else 1.0)
+		var road := ship.layout.frame_at(ship.s).basis
+		ship.bump_across(Vector2(-push.dot(road.z), clampf(push.dot(road.x), -CROSS_ASIDE, CROSS_ASIDE)), closing * share, share)
+	_tell(a, b, closing, null)
 
 
 ## How much of a hit with `other` this ship gets: the player a little less than

@@ -23,3 +23,6 @@ assets/music/red_antennae/*
 # Notes for ourselves
 docs/RELEASE.md
 docs/button-icon-comparison.*
+
+# Where the multiplayer server is
+data/server.json

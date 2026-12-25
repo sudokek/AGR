@@ -293,7 +293,7 @@ No map has a shortcut yet.
 | **Jump over** (`jump`) | The road that comes first in the lap jumps the other one with a Small jump (it needs 356 km/h), and the later road dips 14 m under it over 260 m (170 m where there is less room). A ship that falls short blows up on the road below | A plain straight of about 300 m to jump from, crossing the other road at 50° or more. Where that doesn't fit, one road goes over instead |
 | **Flat crossing** (`flat`) | Both roads stay on the ground and the walls are left open where they meet. Racers go straight through. You can turn onto the other road, but that is the **wrong way**: WRONG WAY shows, your place in the race stands still, and the start line counts no lap until you are back where you left the lap, going forward | Two straight, level roads with walls, crossing at 40° or more, at least 400 m apart along the lap. Where that doesn't fit, one road goes over instead |
 
-At a flat crossing ships on the two roads don't touch each other yet: they pass through. The numbers are at the top of `scripts/track_layers.gd`.
+At a flat crossing ships on the two roads can hit each other, which is the risk of one. Both are shoved the way the other was going, lose speed and take damage, and the usual rules on who is hurt more apply. The same two ships can't hit again for 1 second. How hard it is: the `CROSS_` numbers at the top of `scripts/racers.gd`. Where a crossing goes and what it needs: the top of `scripts/track_layers.gd`.
 
 ## Weather
 
@@ -343,9 +343,26 @@ The first scenery you tick also picks the colors of the sky, haze and sun, of th
 
 Every track has stands with a crowd and camera flashes along the start straight. Trees sway a little, more in rain and storm. Traffic on the sky highways keeps to 60 m/s (475 km/h), at least 45 m above the highest road. Birds scatter when you come close. The numbers are at the top of `scripts/life.gd`.
 
+## Ghost
+
+In **Time Trial** a see-through blue ship flies your best lap on that track, from the start line, every lap. It can't be hit. It is the ship you flew that lap in, and a better lap takes its place at once. **Settings**, **Game** turns it off. Each track's ghost is a file in `ghosts` in the player's own folder: where the ship was, 30 times a second. A changed track starts without one. Laps driven from the track editor leave none. The best lap itself counts for the track, whichever ship you fly.
+
+## Track map
+
+Three ways to see where everybody is. **M** or Create/View goes to the next one in a race, and **Settings**, **Game** keeps it.
+
+| Style | What it shows |
+|---|---|
+| Course map | The track from above, in the top right corner, with an arrow for you |
+| Lap bar | One lap as a bar on the right, start at the bottom, with your face next to it |
+| Around the screen | One lap as a line around the edge of the screen, clockwise from the bottom middle |
+| Off | Nothing |
+
+Every ship is a dot in its own main color. In Time Trial the ghost is the only other dot.
+
 ## Racing the other 31
 
-**Arcade**, then **Race**: 3 laps against the other 31 ships, each in its own colors. You start 16th. The boost is locked for everybody until their second lap, the same as in Time Trial.
+**Arcade**, then **Race**: 3 laps against the other 31 ships, each in its own colors. You start 16th. Every race, Time Trial and online ones too, starts with a countdown: 3, 2, 1, GO! A voice says each one on a beep, one a second. The numbers on screen, GO! and the start itself follow the beeps as they are heard, also when the game hangs for a moment. Nobody can move before GO! Only test laps from the track editor go at once. The boost is locked for everybody until their second lap, the same as in Time Trial.
 
 **Faces.** Every racer has a face, next to their name in the list on the race screen and in the results. The pictures are in `assets/portraits`, one for each ship and named after it (`apollo_01.png`), 128 pixels square. You have the face that goes with the ship you took. `custom_ship.png` is the masked driver, for a ship you built yourself. To change a face, put another picture in its place and let Godot import it.
 
@@ -463,7 +480,116 @@ Pick **Arcade**, then **Garage**. What you make here is for Arcade only.
 
 **Creating a ship:** **Create a ship** opens a page with a name, six parts and three colors. Save as many as you like. **Change its parts** opens one of yours again.
 
-**Ships and parts only change the look for now.** Every ship drives exactly the same, so best times stay fair.
+**Ships and parts change how it drives.** There are six stats, shown as bars under the driver's picture. A ship's points always add up to 0: what it is better at, it pays for somewhere else. Apollo 01 has 0 in everything, and all numbers under Ship above are Apollo 01's. The most a ship can have in one stat is 5, and the least -5. While you build a ship, the line at the bottom says what the part you are on does.
+
+| Stat | One point changes |
+|---|---|
+| Top speed | 0.4% on the top speeds |
+| Acceleration | 6% more thrust and push from banked turns, and the strong start lasts 1.2% longer |
+| Boost | 5% more thrust from the boost, and it uses 5% less energy |
+| Handling | 1.5% faster turning and drifting, 3% more hold on the road, and full turning 5% sooner |
+| Strafe | 6% faster strafing, full strafing 6% sooner, and 6% less drag from it |
+| Armor | 6% less damage from walls and ships, and 6% less speed lost at walls |
+
+Over a 3-lap race 5 points of top speed, boost or handling are worth about 2 seconds, and 5 of acceleration about 1. Strafe and armor help you stay alive more than they save time. Even with -5 every jump on the built-in tracks can be made. The numbers are in `scripts/ship_tune.gd`. The guide ships in the track editor all drive like Apollo 01.
+
+**The 32 ships:**
+
+| Ship | Top speed | Acceleration | Boost | Handling | Strafe | Armor |
+|---|---|---|---|---|---|---|
+| Apollo 01 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Apollo 02 | 0 | +3 | +1 | -1 | 0 | -3 |
+| Asclepius | -2 | 0 | -3 | +1 | +1 | +3 |
+| Hephaestus | -1 | +1 | 0 | -3 | -2 | +5 |
+| Hermes 01 | -2 | +1 | 0 | +2 | +3 | -4 |
+| Hermes 02 | +1 | 0 | +5 | -1 | -2 | -3 |
+| Iris | -2 | 0 | 0 | +5 | +1 | -4 |
+| Zeus 01 | +3 | -2 | 0 | -1 | -2 | +2 |
+| Zeus 02 | +2 | 0 | +4 | -3 | 0 | -3 |
+| Aeolus | -1 | 0 | -2 | +2 | +4 | -3 |
+| Ares | +1 | 0 | +1 | -2 | -4 | +4 |
+| Artemis | +1 | -1 | -1 | +3 | 0 | -2 |
+| Athena | +1 | -2 | -2 | +2 | 0 | +1 |
+| Atlas | +3 | -4 | 0 | -2 | -2 | +5 |
+| Boreas | +2 | -2 | -3 | +2 | +1 | 0 |
+| Chronos | +1 | -1 | -2 | +1 | 0 | +1 |
+| Demeter | -3 | +2 | -1 | 0 | -1 | +3 |
+| Dionysus | 0 | -2 | +3 | +2 | +1 | -4 |
+| Eos | -3 | +5 | -1 | +1 | 0 | -2 |
+| Hades | +2 | -3 | +1 | -1 | -2 | +3 |
+| Hecate | -2 | -1 | +2 | 0 | +5 | -4 |
+| Helios | 0 | +2 | +4 | -2 | -3 | -1 |
+| Icarus | +4 | +2 | +1 | -2 | 0 | -5 |
+| Medusa | -2 | -2 | -2 | 0 | +3 | +3 |
+| Nemesis | -1 | +2 | -1 | -3 | +2 | +1 |
+| Nike | +1 | +4 | 0 | +1 | -2 | -4 |
+| Orion | +2 | 0 | -1 | +2 | -1 | -2 |
+| Pan | -4 | +3 | -2 | +1 | 0 | +2 |
+| Pegasus | +2 | +1 | -2 | 0 | +2 | -3 |
+| Poseidon | +1 | -4 | 0 | -3 | +2 | +4 |
+| Selene | +2 | -3 | -2 | +1 | +2 | 0 |
+| Triton | -1 | -2 | -3 | +2 | 0 | +4 |
+
+**The parts:**
+
+| Slot | Part | What it does |
+|---|---|---|
+| Body | Slim | +1 Top speed, -1 Armor |
+| Body | Barrel | +1 Boost, -1 Handling |
+| Body | Wide deck | +1 Strafe, -1 Top speed |
+| Body | Wasp waist | +1 Handling, -1 Armor |
+| Body | Hunchback | +1 Armor, -1 Strafe |
+| Body | Side pods | +2 Armor, -1 Acceleration, -1 Top speed |
+| Body | Twin hull | +1 Strafe, +1 Armor, -1 Boost, -1 Handling |
+| Body | Stripped frame | +2 Acceleration, -2 Armor |
+| Nose | Dart | +1 Top speed, -1 Strafe |
+| Nose | Needle | +2 Top speed, -1 Handling, -1 Armor |
+| Nose | Hammerhead | +1 Handling, -1 Top speed |
+| Nose | Shovel | +1 Armor, -1 Top speed |
+| Nose | Fork | +1 Strafe, -1 Armor |
+| Nose | Open intake | +1 Boost, -1 Armor |
+| Nose | Beak | +1 Handling, -1 Boost |
+| Nose | Bullet | +1 Armor, -1 Handling |
+| Cockpit | Bubble | +1 Handling, -1 Armor |
+| Cockpit | Visor | +1 Top speed, -1 Acceleration |
+| Cockpit | Greenhouse | +1 Handling, -1 Top speed |
+| Cockpit | Dome | +1 Strafe, -1 Boost |
+| Cockpit | Tandem | +1 Boost, -1 Acceleration |
+| Cockpit | Twin bubbles | +1 Strafe, -1 Top speed |
+| Cockpit | Armored | +2 Armor, -1 Acceleration, -1 Handling |
+| Cockpit | Wedge | +1 Acceleration, -1 Strafe |
+| Engine | Barrel | +1 Acceleration, -1 Boost |
+| Engine | Spike | +2 Top speed, -2 Acceleration |
+| Engine | Rocket cluster | +2 Boost, -2 Handling |
+| Engine | Ring | +1 Top speed, +1 Boost, -1 Acceleration, -1 Armor |
+| Engine | Rotor | +2 Acceleration, -2 Top speed |
+| Engine | Radial | +1 Armor, +1 Acceleration, -1 Boost, -1 Top speed |
+| Engine | Slab | +2 Strafe, -1 Acceleration, -1 Boost |
+| Engine | Glowing core | +2 Boost, -2 Armor |
+| Engine | Big fan | +1 Acceleration, +1 Handling, -2 Top speed |
+| Engine | Ram scoop | +1 Top speed, -1 Acceleration |
+| Engine | Claws | +2 Acceleration, -1 Strafe, -1 Armor |
+| Engine | Coil stack | +2 Boost, -1 Top speed, -1 Acceleration |
+| Engine | Hot rod | +2 Acceleration, -2 Handling |
+| Engine | Disc | +2 Handling, -1 Top speed, -1 Boost |
+| Mount | Side by side | +1 Armor, -1 Handling |
+| Mount | Straight arms | +1 Handling, -1 Armor |
+| Mount | Swept arms | +1 Top speed, -1 Handling |
+| Mount | Wingtips | +2 Strafe, -2 Armor |
+| Mount | On its back | +1 Acceleration, -1 Strafe |
+| Mount | Stacked | +2 Acceleration, -1 Top speed, -1 Handling |
+| Mount | Out front | +2 Handling, -1 Armor, -1 Boost |
+| Mount | One big one | +2 Boost, -2 Strafe |
+| Wings | Drooping | +1 Handling, -1 Acceleration |
+| Wings | Upturned | +1 Strafe, -1 Handling |
+| Wings | Swept back | +1 Top speed, -1 Strafe |
+| Wings | Swept forward | +1 Handling, +1 Strafe, -1 Top speed, -1 Armor |
+| Wings | Double | +2 Handling, -2 Top speed |
+| Wings | Box | +1 Armor, -1 Top speed |
+| Wings | Stub fins | +1 Top speed, +1 Acceleration, -2 Handling |
+| Wings | Tall tails | +1 Strafe, +1 Boost, -1 Acceleration, -1 Armor |
+
+What there is to pick from in each slot:
 
 | Body | Nose | Cockpit | Engine | Engine position | Wings |
 |---|---|---|---|---|---|
@@ -494,6 +620,39 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 **Ship shapes are written down ahead of time.** `tools/bake_shapes.gd` reads every ship model and part once and keeps its triangles next to it as a `.shape.res` file, so the game never has to fetch them back from the graphics card while it starts. `Export AGR.bat` runs it before every build. After changing a model while working on the game, run it yourself (`godot --headless --path . --script tools/bake_shapes.gd`); until then the game warns and reads the model the slow way.
 
+## Multiplayer
+
+**Multiplayer** on the main menu. One player opens a room and gets a code of 4 letters, and up to 31 others join with it. The host picks the track, whether to **Add bots** (on to begin with), and how good the bots are. Bots take every place on the grid of 32 that no player has. Without them only the players race. You race the ship you picked in the Garage.
+
+- The players start next to each other in the middle of the grid, in a new order each time.
+- Bots only take ships that no player is using. Two players may pick the same ship.
+- The race can't be paused or started again. The menu opens on top of it, and the ship rolls on without you.
+- Players are even when they hit each other. Against bots they keep the slight edge they have in a race alone.
+- A player's name shows over their ship within 160 m.
+- Everybody can press **Ready**, which shows next to their name. The host can start without waiting for that.
+- The countdown begins once everybody has loaded the track, or after 45 seconds. The host can begin it sooner with **Start now** in the menu. Whoever is still loading then watches this race.
+- Nobody gets into a race once its countdown has begun, but anybody can join the room. They watch from behind any ship until the next race. L1 and R1, or Q and E, go to the ship ahead or behind.
+- Race times go by the host's clock, so a computer that hangs for a moment gains nothing.
+- Whoever leaves is out of the race. When the host goes back to the room, the race ends for everybody, and when the host leaves, the room closes.
+- Everybody needs the same version of the game, handling numbers included, or they can't join. Whoever has another version of the track stays in the room while the others race, and the room says who that is.
+
+**How it works.** Each computer flies its own player's ship, and the host's flies the bots. Your ship's place is sent 30 times a second and each bot's 15 times, and in between a ship is taken to carry on as it was. Falls, wrecks and finish times are sent apart from that, so they always arrive. `scripts/online_racers.gd` does the race, `scripts/net.gd` the room, and `scripts/net_relay.gd` the connection. Steam can take over the connection by adding another script like that last one.
+
+**The server** (`server/agr_server.py`) only passes messages on, so nobody has to open a port at home and nobody sees where the others are. It keeps nothing. Reports that come in within a 60th of a second go out together. A full room of 32 takes about 5% of one processor core, and each player gets about 30 KB a second. `server/agr-server.service` runs it on Linux and puts it before the machine's other servers when that is busy. One needs Python 3.8 or newer and port 24680 open for TCP and UDP. The game finds it with `data/server.json`, which isn't in the public code:
+
+    {"host": "your.server", "port": 24680}
+
+**Trying out a full room:** open a room, double-click `Fake players.bat` and type the room's code. 31 pretend players join, get ready and race whenever you start. Each has its own connection to the server, a random ship and a random way of driving, and sends its own ship's place. All 31 share your internet connection, about 7 Mbit/s down. Closing the window sends them home. The script is `tools/fake_players.gd`, and it isn't in the builds.
+
+| Limit | |
+|---|---|
+| Rooms | 200 |
+| Players in a room | 32 |
+| Connections from one address | 40 |
+| Messages from one player | 20 a second |
+| Ship reports from one player | 90 a second |
+| Without a word | Out after 30 seconds |
+
 ## Settings
 
 Everything here is saved in `settings.cfg` in the player's own folder. The list lives in `PAGES` at the top of `scripts/settings.gd`; adding a line there adds it to the screen.
@@ -507,7 +666,7 @@ Everything here is saved in `settings.cfg` in the player's own folder. The list 
 | Sound | Everything, music, engine, wind, effects, low energy alarm, rain and thunder, mute when in another window |
 | Camera | Starting view, field of view, widening with speed, screen shake, speed lines, screen flashes, flip look |
 | Controls | Vibration, stick dead zone, invert Y axis (on to begin with: pull the stick back to lift the nose), accelerate by itself, controller icons, and a key and a button for every action |
-| Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times, how good the racers are |
+| Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times, how good the racers are, track map, ghost of your best lap |
 
 If a key or button is already used, the two actions swap, so nothing is left without one. **Quality** sets render scale, anti-aliasing, shadows, glow and wet road reflections together, and shows Custom once you change one of them.
 

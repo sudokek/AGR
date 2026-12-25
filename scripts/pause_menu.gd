@@ -5,6 +5,7 @@ extends CanvasLayer
 
 signal restart_pressed
 signal leave_pressed
+signal start_pressed
 
 ## How dark the race gets behind the menu, and behind the settings with their small print.
 const SHADE := 0.6
@@ -13,9 +14,12 @@ const SETTINGS_SHADE := 0.82
 var _shade := ColorRect.new()
 var _title := Hud._label(56, HORIZONTAL_ALIGNMENT_CENTER)
 var _resume := Button.new()
+var _start := Button.new()
 var _restart := Button.new()
 var _settings := Button.new()
 var _center := CenterContainer.new()
+## Whether the host can start the race without waiting for the others.
+var can_start := false
 ## The Settings screen, while it is open.
 var _screen: SettingsMenu
 
@@ -34,7 +38,7 @@ func _ready() -> void:
 	_center.add_child(list)
 	list.add_child(_title)
 	var leave := Button.new()
-	for entry in [[_resume, "Resume", close], [_restart, "Restart", restart_pressed.emit], [_settings, "Settings", _open_settings], [leave, "Back to the editor" if TrackLayout.from_editor else "Leave race", _leave]]:
+	for entry in [[_resume, "Resume", close], [_start, "Start now", _start_now], [_restart, "Restart", restart_pressed.emit], [_settings, "Settings", _open_settings], [leave, "Back to the editor" if TrackLayout.from_editor else "Leave race", _leave]]:
 		var button: Button = entry[0]
 		button.text = entry[1]
 		button.custom_minimum_size = Vector2(340, 48)
@@ -48,8 +52,11 @@ func _ready() -> void:
 func open(title: String, can_resume: bool) -> void:
 	_title.text = title
 	_resume.visible = can_resume
+	# With other people in the race it can't stop, or start again.
+	_restart.visible = not Net.racing
+	_start.visible = can_start
 	visible = true
-	get_tree().paused = true
+	get_tree().paused = not Net.racing
 	_first().grab_focus()
 
 
@@ -59,8 +66,13 @@ func close() -> void:
 	get_tree().paused = false
 
 
+func _start_now() -> void:
+	close()
+	start_pressed.emit()
+
+
 func _first() -> Button:
-	return _resume if _resume.visible else _restart
+	return _start if _start.visible else _resume if _resume.visible else _restart
 
 
 ## The same screen as from the main menu, over the race.

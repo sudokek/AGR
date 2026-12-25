@@ -177,6 +177,23 @@ static func paint(id: String, colors: Dictionary) -> void:
 	_write("colors", all)
 
 
+## A ship as another player's computer describes it, with nothing in it that this game
+## doesn't know.
+static func clean(choice: Variant) -> Dictionary:
+	var from: Dictionary = choice if choice is Dictionary else {}
+	var id := str(from.get("ship", ""))
+	if Fleet.has(id):
+		return {"ship": id, "name": Fleet.all()[id].name}.merged(_colors(from))
+	var ship := START.duplicate()
+	ship.ship = "custom"
+	ship.name = str(from.get("name", "Ship")).left(16)
+	for slot: String in SLOTS:
+		if SLOTS[slot].has(str(from.get(slot, ""))):
+			ship[slot] = str(from[slot])
+	ship.merge(_colors(from), true)
+	return ship
+
+
 static func _colors(from: Dictionary) -> Dictionary:
 	var colors := {}
 	for slot: String in ShipPaint.SLOTS:

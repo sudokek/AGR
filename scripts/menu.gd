@@ -46,7 +46,7 @@ func show_main() -> void:
 	var campaign := MenuKit.button(_list, "Campaign", func() -> void: pass)
 	campaign.disabled = true
 	campaign.focus_mode = Control.FOCUS_NONE
-	for entry in [["Arcade", show_modes], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
+	for entry in [["Arcade", show_modes], ["Multiplayer", _go.bind(Net.SCREEN)], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
 		var button := MenuKit.button(_list, entry[0], func() -> void:
 			_last = entry[0]
 			entry[1].call())

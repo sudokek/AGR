@@ -54,8 +54,9 @@ class Controls:
 		tilt = Input.get_axis("nose_down", "nose_up")
 
 
-## Every driving number lives here. See docs/STATS.md.
-@export var stats: ShipStats = preload("res://data/apollo_01.tres")
+## Every driving number lives here. See docs/STATS.md. Each ship has its own: see
+## ShipTune.
+@export var stats: ShipStats = ShipTune.BASE
 
 ## The models are built this much larger than the ships are.
 const SIZE := 0.6
@@ -99,7 +100,11 @@ var pilot: Pilot
 ## the player picked.
 var racer := ""
 var look := {}
+## Whether it drives like the ship it is, or like the plain one.
+var tuned := true
 var controls := Controls.new()
+## Flown on somebody else's computer, which says where it is: see follow().
+var remote := false
 ## Kept on its spot until the race starts.
 var held := false
 ## The lap it is on. 0 before the start line.
@@ -219,6 +224,12 @@ var _climb := 0.0
 var _lean := 0.0
 ## How far the tail has come round in a slide, -1 to 1.
 var _tail := 0.0
+## For a ship flown elsewhere: how far it has raced, by how much it is drawn away from
+## where it is now said to be, while it eases over there, and the seconds since then.
+var _raced := 0.0
+var _apart := Vector3.ZERO
+var _turned := 0.0
+var _unheard := 0.0
 var _model: Node3D
 var _flames: Array[MeshInstance3D] = []
 ## Where each flame starts, front to back.
@@ -228,6 +239,8 @@ var _flame_size := 0.0
 
 func _ready() -> void:
 	var choice := look if look else ShipBuild.load_choice()
+	if tuned:
+		stats = ShipTune.stats_for(choice)
 	_model = ShipBuild.model(choice)
 	_model.scale = Vector3.ONE * SIZE
 	_hull_box.size = Vector3(HALF_WIDTH * 2.0 - 0.6, 1.0, LENGTH - 1.0)
@@ -243,7 +256,7 @@ func _ready() -> void:
 	_fire = ShipWreck._particles(Color(1.0, 0.5, 0.12, 0.9), 90, 0.4, 0.6, 3.0, 10.0, false)
 	_fire.emitting = false
 	add_child(_fire)
-	if pilot == null:
+	if pilot == null and not remote:
 		for part: VisualInstance3D in find_children("*", "VisualInstance3D", true, false):
 			part.layers = LAYER
 	parts = ShipBuild.wreck_parts(choice, stats)
@@ -265,6 +278,9 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	place = 0
 	finished = false
 	controls.let_go()
+	_raced = (lap - 1) * layout.length + s
+	_apart = Vector3.ZERO
+	_turned = 0.0
 	alive = true
 	critical = false
 	_smoke.emitting = false
@@ -307,6 +323,8 @@ func speed() -> float:
 
 ## Metres since the start line, all laps together. Below 0 on the grid.
 func raced() -> float:
+	if remote:
+		return _raced
 	if strayed:
 		return _left_raced
 	return (lap - 1 - _owed) * layout.lap().length + lap_s()
@@ -327,6 +345,9 @@ func _physics_process(delta: float) -> void:
 			_spin_out(delta)
 		elif not fell:
 			_follow_wreck(delta)
+		return
+	if remote:
+		_carry_on(delta)
 		return
 	_grace_left = maxf(_grace_left - delta, 0.0)
 	if held or not controls_enabled and pilot == null:
@@ -555,6 +576,98 @@ func _move(delta: float) -> void:
 		if not finished:
 			energy = maxf(energy - stats.scrape_damage * delta, minf(energy, 1.0))
 		velocity.x -= velocity.x * stats.scrape_drag * delta
+
+
+# --- A ship flown on somebody else's computer ---
+
+## Where it was `age` seconds ago, as OnlineRacers has it. It is put where it must be by
+## now, and drawn easing over from where it was thought to be.
+func follow(there: Dictionary, age: float) -> void:
+	var seen := transform
+	layout = there.road
+	s = clampf(there.s, 0.0, layout.length - 0.01)
+	x = clampf(there.x, -TOO_FAR_OUT, TOO_FAR_OUT)
+	h = clampf(there.h, -5.0, 60.0)
+	heading = there.heading
+	velocity = Vector2(clampf(there.along, -600.0, 600.0), clampf(there.across, -300.0, 300.0))
+	energy = there.energy * stats.max_energy
+	lap = there.lap
+	_raced = there.raced
+	var flags: int = there.flags
+	boosting = flags & OnlineRacers.BOOSTING
+	airborne = flags & OnlineRacers.AIRBORNE
+	recharging = flags & OnlineRacers.RECHARGING
+	critical = flags & OnlineRacers.CRITICAL and not finished
+	strayed = flags & OnlineRacers.STRAYED
+	controls.throttle = float(flags & OnlineRacers.THROTTLE != 0)
+	controls.drift = flags & OnlineRacers.DRIFTING
+	strain = 1.0 if flags & OnlineRacers.SLIDING else 0.0
+	nose_tilt = there.tilt
+	turn_input = there.turn
+	_yaw_rate = turn_input
+	_strafe = there.strafe * stats.strafe_speed
+	_unheard = 0.0
+	_glide(age)
+	var now := layout.frame_at(s) * Transform3D(Basis(Vector3.UP, -heading), Vector3(x, h, 0.0))
+	_apart = seen.origin - now.origin
+	_turned = clampf((-seen.basis.z).signed_angle_to(-now.basis.z, now.basis.y), -1.0, 1.0)
+	if _apart.length() > 80.0:
+		_apart = Vector3.ZERO
+		_turned = 0.0
+
+
+## Along the road as it was going, to the side too.
+func _glide(seconds: float) -> void:
+	var step := velocity.x / maxf(1.0 - layout.turn_curve(s) * x, 0.3) * seconds
+	var was := absf(x)
+	x += velocity.y * seconds
+	if absf(x) > WALL_X and not layout.open_at(s) and not airborne:
+		x = clampf(x, -maxf(was, WALL_X), maxf(was, WALL_X))
+	_advance(step)
+	_raced += step
+
+
+func _carry_on(delta: float) -> void:
+	_unheard += delta
+	if held:
+		velocity = Vector2.ZERO
+	elif _unheard > 0.7:
+		# Its player's connection hangs.
+		velocity *= exp(-1.5 * delta)
+	_glide(delta)
+	_drift = lerpf(_drift, float(controls.drift), 1.0 - exp(-stats.drift_response * delta))
+	_apart *= exp(-9.0 * delta)
+	_turned *= exp(-9.0 * delta)
+	_place(delta)
+	position += _apart
+	rotate(basis.y.normalized(), -_turned)
+	_animate_flames(controls.throttle, delta)
+	_smoke.emitting = critical
+
+
+## It went off the road there, so it falls here too.
+func fall_there(speed: Vector3, clear: bool) -> void:
+	if not alive:
+		return
+	_fall(clear)
+	fall_velocity = speed
+
+
+## It is gone there. Here it may have blown up already, at the end of its fall.
+func end_there(speed: Vector3) -> void:
+	if not visible or not alive and not fell:
+		return
+	alive = false
+	boosting = false
+	recharging = false
+	critical = false
+	_fall_left = 0.0
+	visible = false
+	_smoke.emitting = false
+	_fire.emitting = false
+	_coast = velocity.x * 0.75
+	velocity = Vector2.ZERO
+	died.emit(speed)
 
 
 ## Moves along the road, from a path back onto the lap at either end. True if that
@@ -809,6 +922,8 @@ func _hit_scenery() -> bool:
 ## `harm` is how much more or less than usual the hit damages it, and `most` how
 ## much more or less than usual one hit can take at the most: see Racers.
 func bump_side(side: float, impact: float, overlap: float, after: float, harm := 1.0, most := 1.0) -> void:
+	if remote:
+		return
 	x -= side * overlap
 	if _aside() * side > 0.0:
 		# Like at a wall, that side is off until the button is let go.
@@ -822,8 +937,22 @@ func bump_side(side: float, impact: float, overlap: float, after: float, harm :=
 
 ## Nose to tail: from here on it goes at this speed.
 func bump_along(speed_after: float, impact: float, harm := 1.0, most := 1.0) -> void:
+	if remote:
+		return
 	velocity.x = speed_after
 	_bump(impact, harm, most)
+
+
+## A ship on the other road of a crossing: `push` is what that does to its speed along
+## and across its own road.
+func bump_across(push: Vector2, impact: float, most := 1.0) -> void:
+	if remote:
+		return
+	var before := velocity.x
+	velocity += push
+	# Even that never stops it dead.
+	velocity.x = maxf(velocity.x, before * (1.0 - stats.most_wall_loss))
+	_bump(impact, 1.0, most)
 
 
 func _bump(impact: float, harm: float, most: float) -> void:
@@ -904,6 +1033,11 @@ func _follow_wreck(delta: float) -> void:
 func show_fire() -> void:
 	_smoke.emitting = true
 	_fire.emitting = true
+
+
+## Where its model is and how it is turned, leaning and all.
+func seen_at() -> Transform3D:
+	return _model.global_transform
 
 
 func body() -> MeshInstance3D:
