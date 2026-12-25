@@ -59,7 +59,7 @@ func build(new_layout: TrackLayout, with_scenery := true) -> void:
 		add_child(scenery)
 		scenery.build(layout)
 		_scenery = scenery
-		outside.append(scenery.material)
+		outside.append_array([scenery.material, scenery.swaying])
 
 
 func _build_road() -> void:
@@ -185,7 +185,7 @@ func _build_dividers(shell: Material) -> void:
 		var x := side * ROAD_HALF_WIDTH
 		var here := func(s: float, _part: int) -> bool: return _wall(s, side) == Wall.THIN
 		_build_ribbon(PackedVector2Array([Vector2(x, -2.0), Vector2(x, 4.3)]), shell, here)
-		_build_ribbon(PackedVector2Array([Vector2(x - 0.35, 4.3), Vector2(x + 0.35, 4.3)]), _light(Color(0.1, 0.75, 1.0), 2.5), here)
+		_build_ribbon(PackedVector2Array([Vector2(x - 0.35, 4.3), Vector2(x + 0.35, 4.3)]), _light(_look().posts, 2.5), here)
 		if not layout.parent and layout.splits.is_empty():
 			continue
 		var piece := layout.length / _piece_count()
@@ -206,6 +206,11 @@ func _build_dividers(shell: Material) -> void:
 		var box := BoxMesh.new()
 		box.material = _light(Color(1.0, 0.5, 0.08), 2.5)
 		Scenery.scatter(self, box, points)
+
+
+## The colors that go with the scenery. A split's paths don't know it themselves.
+func _look() -> Dictionary:
+	return Scenery.look_of(layout.lap().scenery)
 
 
 static func _light(color: Color, strength: float) -> StandardMaterial3D:
@@ -453,6 +458,7 @@ func _build_surface() -> void:
 	material.shader = SURFACE_SHADER
 	material.set_shader_parameter("track_length", layout.length)
 	material.set_shader_parameter("widen", WIDEN)
+	material.set_shader_parameter("lines", _look().posts)
 	material.set_shader_parameter("energy", ENERGY / WIDEN)
 	_build_ribbon(PackedVector2Array([Vector2(-ROAD_HALF_WIDTH, 0.06), Vector2(ROAD_HALF_WIDTH, 0.06)]), material)
 
@@ -470,7 +476,7 @@ func _shell_material() -> StandardMaterial3D:
 func _build_posts() -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3(0.5, 7.0, 0.9)
-	box.material = _light(Color(0.1, 0.75, 1.0), 2.5)
+	box.material = _light(_look().posts, 2.5)
 	var spots: Array[Transform3D] = []
 	var count := int(layout.length / POST_SPACING)
 	for i in count:
@@ -496,7 +502,7 @@ func _build_gantries() -> void:
 		for x in [_across(-20.2), _across(20.2)]:
 			bars.append(frame * Transform3D(Basis.from_scale(Vector3(0.9, 14.0, 1.4)), Vector3(x, 10.0, 0.0)))
 	var box := BoxMesh.new()
-	box.material = _light(Color(1.0, 0.35, 0.75), 1.8)
+	box.material = _light(_look().bars, 1.8)
 	Scenery.scatter(self, box, bars)
 
 

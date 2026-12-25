@@ -18,8 +18,8 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `thrust` | 104 | m/s² | Push from a standstill, fading with speed |
 | `punch_until` | 0.6 | share | How far up to `fast_speed` the hard launch lasts |
 | `coast_drag` | 0.0246 | per s | Share of speed lost per second off the throttle, on top of air resistance |
-| `boost_thrust` | 104 | m/s² | Extra push from boosting. Past `fast_speed` it soon weakens |
-| `boost_fade` | 0.9 | per s | How quickly the speed a boost gave you is lost once it stops |
+| `boost_thrust` | 90 | m/s² | Extra push from boosting. Past `fast_speed` it soon weakens |
+| `boost_fade` | 0.2 | per s | How quickly the speed a boost gave you is lost once it stops. At 0.2 most of it is still there a few seconds later |
 | `brake_force` | 120 | m/s² | Strength of the normal brake |
 | `steer_rate` | 1.05 | rad/s | Turning speed from steering alone (60° a second) |
 | `pivot_rate` | 1.6 | rad/s | Turning speed when standing still, for turning right round (92° a second) |
@@ -28,7 +28,8 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `strafe_build_time` | 0.3 | s | How long a strafe takes to reach full speed. It starts gently, then surges, so a tap is a nudge |
 | `strafe_stop_time` | 0.12 | s | How long a full strafe takes to stop after letting go |
 | `steer_response` | 28 | 1/s | How quickly steering reacts. Higher is snappier |
-| `swing_time` | 0.2 | s | How long it takes to swing from full turn one way to full turn the other. Turning in from straight ahead is instant |
+| `turn_build_time` | 0.22 | s | How long a turn takes to build up from straight ahead to full, like strafing does |
+| `turn_stop_time` | 0.1 | s | How long it takes to go from full turn back to straight |
 | `grip` | 11 | 1/s | How quickly a slide is pulled straight. Higher sticks, lower drifts |
 | `turn_drag` | 0.04 | per s | Slowdown from turning: 4% of speed per second at full steering, less for gentle turns. Keep it below `airbrake_drag` |
 | `turn_speed_kept` | 0.97 | share | How much of the speed lost to sliding in a turn comes back. 1 means only `turn_drag` costs speed |
@@ -86,6 +87,21 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | On to 190 m/s | 1505 km/h | 14 s more |
 
 Turning, strafing, climbing and hitting walls pull it back down. A drop, a boost or a banked 180 gets you past what a flat road allows.
+
+**Turning too hard:** at speed, a hard turn pulls the ship to the side. If that is more than it can hold, it lies right over into the turn, slides wide and loses a little extra speed. You can steer all the while. Strafing into the turn holds it, and drifting, a banked road, slowing down or turning less all help. In a tight 90° at full steering it holds at 870 km/h, starts to slide after 0.7 s at 1190 km/h, and slides all the way after 0.8 s at 1500 km/h.
+
+| Stat | Default | Unit | What it changes |
+|---|---|---|---|
+| `hold` | 125 | m/s² | The hardest pull (turning speed x speed) it holds. 125 is full steering at 943 km/h |
+| `strafe_hold` | 1.0 | share | How much more it holds with a full strafe into the turn: 1 is twice as much |
+| `drift_hold` | 0.5 | share | How much more it holds while drifting |
+| `bank_hold` | 0.6 | share | How much more it holds in a turn banked to 90° |
+| `slip_build` | 4.0 | per s | How quickly it lets go |
+| `most_slip` | 1.7 | per s | The quickest it can let go, however hard the pull |
+| `slip_recover` | 2.5 | per s | How quickly it holds again afterwards |
+| `slide_grip` | 2.8 | 1/s | Grip in a full slide. Lower slides wider |
+| `slide_drag` | 0.12 | per s | Share of speed lost in a full slide |
+| `slide_bank` | 48 | degrees | How much further over the ship lies |
 
 **Drift:** hold Square (X on Xbox, Space on a keyboard) while steering. The ship turns much sharper, slides, and loses more speed than in a normal turn. Letting go grips again.
 
@@ -247,7 +263,7 @@ The road is 60 m wide, room for five ships side by side, and the ship is stopped
 
 Everything beside the track is scaled by `BIGGER` (1.4) at the top of `scripts/scenery.gd`: buildings, rocks, trees, hills, how far away they stand and the drop below the road.
 
-**Banked 180s** (**180 left** and **180 right** in the editor) stand the road on its edge. They are 900 m long, take about 6 seconds, and you gain some 260 km/h through one instead of losing speed. You only steer on the way in and out. Any turn can be banked that far. Track 01, Thunderhead, Whiteout and Scorch have one each. Downpour and Ghost Line have flatter turns only.
+**Banked 180s** (**180 left** and **180 right** in the editor) stand the road on its edge. They are 900 m long, take about 6 seconds, and you gain some 260 km/h through one instead of losing speed. You only steer on the way in and out. Any turn can be banked that far. Track 01, Scorch and Whiteout have one each. Downpour, Ghost Line and Thunderhead have flatter turns only.
 
 **Jumps** come in four sizes. Their length follows from the two angles, so it can't be set by hand. They end level with where they started.
 
@@ -264,8 +280,8 @@ The ground drops 45 m deeper under a gap. The sizes are in `JUMPS` at the top of
 
 | Map | Split |
 |---|---|
-| Downpour, Thunderhead, Whiteout, Ghost Line, Scorch | One each, two paths of 880 m, so neither side is faster |
-| Track 01 | None: it would make the lap 600 m longer |
+| Downpour, Ghost Line, Whiteout | One each, two paths of 880 m, so neither side is faster |
+| Track 01, Scorch, Thunderhead | None |
 
 No map has a shortcut yet.
 
@@ -285,11 +301,11 @@ Picked per track with **Weather** at the top of the track editor, and saved with
 
 | Weather | Arcade map | What you see and hear |
 |---|---|---|
-| Clear | Track 01 | The dusk sky, as before |
+| Clear | Track 01 | The sky and sun that go with the scenery, see Scenery below |
 | Rain | Downpour | 2,600 drops falling at 32 m/s, wet road with puddles and reflections, rain sound |
 | Lightning storm | Thunderhead | 4,200 slanted drops, a bolt and flash every 4 to 11 s, thunder 0.4 to 2 s after |
 | Snow | Whiteout | 3,000 flakes, snow on the road, deepest by the walls |
-| Thick fog | Ghost Line | Haze about 12 times thicker than on a clear track |
+| Thick fog | Ghost Line | Haze about 5 times thicker than on a clear track |
 | Extreme heat | Scorch | Harsh low sun, baked road, embers, and far things ripple in the hot air |
 
 The numbers for each are in `KINDS` at the top of `scripts/weather.gd`. The player can turn weather off in Settings, and **Screen flashes** also turns the lightning down.
@@ -301,13 +317,31 @@ Picked per track with **Scenery** at the top of the track editor. Tick more than
 | Map | Scenery |
 |---|---|
 | Track 01 | City |
-| Downpour | City + Neon city |
+| Downpour | Neon city |
 | Thunderhead | Open sea + Crystal fields |
-| Whiteout | Snowy mountains + Forest |
+| Whiteout | Snowy mountains |
 | Ghost Line | Ancient ruins + Forest |
 | Scorch | Desert canyon + Refinery |
 
 What stands in each, how many per km, and their sizes are in `KINDS` at the top of `scripts/scenery.gd`. The 60 models are in `assets/scenery` and are built by `art/scenery/make_scenery.py`.
+
+The first scenery you tick also picks the colors of the sky, haze and sun, of the lights on the walls and the lines on the road, and of the frames over the road. Those are in `LOOKS` at the top of `scripts/scenery.gd`. Weather keeps them and only changes how thick the air is and how bright the sun.
+
+**What moves.** Every scenery brings its own life, on custom tracks too. None of it is ever on the road.
+
+| Scenery | What lives there |
+|---|---|
+| City | Two sky highways, blimps, drones, birds, a tower with turning rings of light |
+| Neon city | Busier sky highways, blimps, drones, 44 changing signs |
+| Snowy mountains | Northern lights, birds |
+| Forest | Fireflies, birds, one giant tree |
+| Desert canyon | Birds, a giant skeleton |
+| Refinery | Sky highways with mostly freighters, steam, flames on the flares |
+| Ancient ruins | Drifting lanterns, birds |
+| Open sea | Boats, leaping whales, gulls |
+| Crystal fields | Glowing dust |
+
+Every track has stands with a crowd and camera flashes along the start straight. Trees sway a little, more in rain and storm. Traffic on the sky highways keeps to 60 m/s (475 km/h), at least 45 m above the highest road. Birds scatter when you come close. The numbers are at the top of `scripts/life.gd`.
 
 ## Racing the other 31
 
@@ -317,15 +351,32 @@ What stands in each, how many per km, and their sizes are in `KINDS` at the top 
 
 **The others play by your rules.** Each racer holds the same buttons you do, and its ship has the same speed, energy, boost lock and damage. A ship that is destroyed is out for good. The one bit of help: on Easy and Medium, those far ahead of you let off the throttle a little.
 
-| | Skill | Mistakes | Letting off when far ahead |
+| | Skill | Energy kept back | Mistakes | Letting off when far ahead |
+|---|---|---|---|---|
+| Easy | -0.45 | x1.2 | x1.5 | up to 10% |
+| Medium | -0.2 | x1 | x1 | up to 6% |
+| Hard | +0.3 | x0.4 | x0.5 | never |
+
+Energy kept back is how much of the energy they like to save they do save when nobody is within 45 m. In a crowd everybody saves as usual, because a hit costs energy too.
+
+Winning and 5th place times in test races without you. One racer who gets away early can be 5 seconds quicker or slower than this, so now and then the winner on Medium beats the one on Hard. The field behind is always quicker on Hard:
+
+| | Easy | Medium | Hard |
 |---|---|---|---|
-| Easy | -0.45 | x1.5 | up to 10% |
-| Medium | -0.2 | x1 | up to 6% |
-| Hard | +0.1 | x0.5 | never |
+| Thunderhead | 2:19 / 2:27 | 2:09 / 2:24 | 2:05 / 2:10 |
+| Whiteout | 2:33 / 2:49 | 2:23 / 2:40 | 2:21 / 2:28 |
 
 These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your place on the grid.
 
-**Crashing:** racers get corners wrong and run wide into the wall. How often comes from `steady`: on Medium from about 0.2 mistakes a minute (Chronos) to about 2 (Icarus, Pan), and some are caught in time. That makes about 1.7 wall crashes per racer in a race. With those and the hits between ships, about 8 of the 32 don't finish. Close to dying they take more care, except the daring.
+**Their line.** The game works out the quickest line round a track from its pieces: how much of the road can be used everywhere, with walls, open edges, splits and jumps, and how fast each corner can be taken. It does so every time a track is loaded, in about 20 ms, so a track you changed in the editor always has one (`scripts/race_line.gd`).
+
+**In the track editor** you see it on the road, and it is made again all the time while you pull a part. The colored part is the road racers use: green where even a boost isn't too fast (1940 km/h and up), yellow to red where they have to slow down (red is 1230 km/h or less). The white line is the way they aim for. **Show where racers can go** turns it off (`scripts/track_lane.gd`). A track you change has no practice laps yet, so its corners look slower until it has been driven.
+
+ No two racers drive it the same. Each turns in earlier or later, uses more or less of the road and keeps a bit to one side, by its driving tags and a part of its own, and that changes a little every lap.
+
+**Practice.** How fast a corner can really be taken is learned by driving it. On the game's own six tracks 31 racers have practised, at all kinds of speeds, and what they learned is in `data/lessons` (`tools/teach_racers.gd` does it again). On any other track, 8 racers you can't see practise while you drive a time trial or a test lap there. After five minutes they know it, and until then racers go by the worked out speeds. What they learn is kept in `lessons` in the game's save folder. A track whose road changes is learned afresh (`scripts/practice.gd`).
+
+**Crashing:** racers get corners wrong. They run wide, or turn in too late, pull hard to make up for it and slide. The bold more often do the second. How often comes from `steady`: on Medium from about 0.2 mistakes a minute (Chronos) to about 2 (Icarus, Pan), and some are caught in time. That makes about 1.5 wall crashes per racer in a race. With those and the hits between ships, 1 to 12 of the 32 don't finish, and up to 14 on Scorch. Close to dying they take more care, except the daring.
 
 **Ships hitting each other** are shoved apart and both take damage like from a wall (`hit_damage`, 0.3 energy per m/s they come together with):
 
@@ -379,26 +430,28 @@ It is all in `data/drivers.json`: who they are, their tags, and `habits`, which 
 | `keep` | 0.4 | Share of its energy it won't spend on boosting |
 | `start`, `finish` | 0 | Extra effort in the first and the last lap |
 | `flair` | 0 | How easily it drifts |
+| `late` | 0 | Seconds it turns into corners later than the quickest line does (less than 0 is earlier) |
+| `wide` | 0 | How much more of the road it uses than usual (less than 0 is less) |
 
 | Driving tag | What it shifts |
 |---|---|
 | all-rounder | Nothing: it is the plain driver |
 | fair | `push` -0.12, `room` +1.5 |
-| ruthless | `push` +0.55, `room` -0.8 |
-| vengeful | `grudge` +12, `push` +0.1 |
-| blocker | `block` +0.8 |
-| sneaky | `tail` +0.8, `room` -0.8 |
-| showoff | `flair` +0.6, `keep` -0.1 |
-| reckless | `nerve` +0.4, `steady` -0.3, `keep` -0.1 |
-| daredevil | `nerve` +0.35, `steady` -0.05 |
-| careful | `nerve` -0.3, `steady` +0.2, `room` +2, `keep` +0.2 |
-| patient | `boost_from` +1, `start` -0.06, `finish` +0.12 |
-| fast starter | `start` +0.18, `finish` -0.1 |
-| booster | `keep` -0.28 |
+| ruthless | `push` +0.55, `room` -0.8, `late` +0.04 |
+| vengeful | `grudge` +12, `push` +0.1, `late` +0.03 |
+| blocker | `block` +0.8, `wide` -0.25 |
+| sneaky | `tail` +0.8, `room` -0.8, `late` -0.05, `wide` -0.08 |
+| showoff | `flair` +0.6, `keep` -0.1, `late` +0.05, `wide` +0.12 |
+| reckless | `nerve` +0.4, `steady` -0.3, `keep` -0.1, `late` +0.12, `wide` +0.1 |
+| daredevil | `nerve` +0.35, `steady` -0.05, `late` +0.08, `wide` +0.12 |
+| careful | `nerve` -0.3, `steady` +0.2, `room` +2, `keep` +0.2, `late` -0.1, `wide` -0.2 |
+| patient | `boost_from` +1, `start` -0.06, `finish` +0.12, `late` +0.05, `wide` +0.05 |
+| fast starter | `start` +0.18, `finish` -0.1, `late` -0.04 |
+| booster | `keep` -0.28, `wide` +0.08 |
 | precise | `steady` +0.25, `nerve` +0.1 |
 | consistent | `steady` +0.35 |
-| gambler | `luck` +0.12, `steady` -0.15, `keep` -0.15 |
-| nimble | `nerve` +0.15, `steady` +0.05 |
+| gambler | `luck` +0.12, `steady` -0.15, `keep` -0.15, `late` +0.06 |
+| nimble | `nerve` +0.15, `steady` +0.05, `late` +0.06, `wide` -0.12 |
 
 The other habits belong to one or two racers each, such as `hates_passing` (Zeus 01), `daydream` (Eos), `studies` (Athena) or `respect` (Ares). `scripts/pilot.gd` has them all.
 
@@ -445,16 +498,40 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 Everything here is saved in `settings.cfg` in the player's own folder. The list lives in `PAGES` at the top of `scripts/settings.gd`; adding a line there adds it to the screen.
 
+**Settings** is on the main menu and in the pause menu. In a race everything takes effect at once, except how good the racers are, which waits for a restart.
+
 | Page | Options |
 |---|---|
 | Display | Window, window size, monitor (with two or more), V-Sync, frame rate limit (starts at the monitor's refresh rate), brightness, menu and HUD size, show frame rate |
 | Graphics | Quality (Low, Medium, High, Ultra), render scale, anti-aliasing, shadows, glow, distance haze, weather effects, wet road reflections |
-| Sound | Everything, engine, wind, effects, low energy alarm, rain and thunder, mute when in another window |
+| Sound | Everything, music, engine, wind, effects, low energy alarm, rain and thunder, mute when in another window |
 | Camera | Starting view, field of view, widening with speed, screen shake, speed lines, screen flashes, flip look |
 | Controls | Vibration, stick dead zone, invert Y axis (on to begin with: pull the stick back to lift the nose), accelerate by itself, controller icons, and a key and a button for every action |
 | Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times, how good the racers are |
 
 If a key or button is already used, the two actions swap, so nothing is left without one. **Quality** sets render scale, anti-aliasing, shadows, glow and wet road reflections together, and shows Custom once you change one of them.
+
+## Music
+
+Six fast songs for races and four slower ones for the menus, the garage and the track editor, in `assets/music`.
+
+| By | Races | Menus |
+|---|---|---|
+| Of Far Different Nature | Another Step Back | Jellyfish, Control, Temples, Evolution |
+| Red Antennae | Cloud Ride, Tree, Adrenaline Hillbilly | |
+| Rephix | Klock Theory, OverKlocked | |
+
+Each race gets one song that loops without a gap until you leave, and every song has its turn before one comes round again. A restart or another test lap keeps the song. It gets going right at GO, and goes back to where it kicks in (Klock Theory goes back to 2 seconds in, as its maker says). The menu songs play one after another, and go on where they were left. Music plays more quietly while paused. The name of a song shows at the top of the race screen for 6 seconds.
+
+To add or change one, see `LISTS` at the top of `scripts/music.gd`.
+
+The licenses ask for the credit on the main menu, so that has to stay.
+
+## Loading screen
+
+The game starts with a picture of one of its maps, a tip and a bar, and goes on to the main menu once every file is loaded, every ship and map is built and everything has been drawn once out of sight. That takes about 6 seconds, and longer the very first time. After that no race on the game's own maps has to wait.
+
+The tips are `TIPS` at the top of `scripts/loading.gd`. The pictures are in `assets/loading`, one for each map, and `tools/loading_pictures.gd` takes them again after a map has changed.
 
 ## Builds
 

@@ -33,6 +33,23 @@ const KINDS := {
 	"crystal": {"name": "Crystal fields", "things": [
 		["great_crystal", 4, 0.6, 1.3, 420], ["ribs", 3, 0.9, 1.4, 220], ["floating_rock", 7, 0.7, 1.4, 320], ["crystals_mint", 16, 0.5, 1.2, 260], ["crystals_rose", 16, 0.5, 1.2, 260], ["glow_plants", 32, 0.6, 1.3, 150]]},
 }
+## What the air and the lights are like with each kind, going by the first one a track
+## names. clear and cloudy: the top of the sky, the horizon, the haze and the sun.
+## Bad weather uses cloudy, with its own thickness. low: how high the sun stands and
+## where, in degrees. posts and bars: the lights on the walls and over the road.
+const LOOKS := {
+	"city": {"clear": [Color("2a2460"), Color("ff9355"), Color("d0785c"), Color("ffb873")], "cloudy": [Color("23263c"), Color("70616c"), Color("5a5060"), Color("d8b8a0")], "bright": 1.5, "low": Vector2(-13, 150), "posts": Color(0.1, 0.75, 1.0), "bars": Color(1.0, 0.35, 0.75)},
+	"neon": {"clear": [Color("05030f"), Color("3d1258"), Color("2a1040"), Color("b8a0ff")], "cloudy": [Color("07050f"), Color("341050"), Color("241038"), Color("a890ff")], "bright": 0.5, "low": Vector2(-50, 120), "posts": Color(1.0, 0.08, 0.65), "bars": Color(0.05, 1.0, 0.8)},
+	"peaks": {"clear": [Color("071a3a"), Color("5fb0c8"), Color("6fa8bc"), Color("cfe6ff")], "cloudy": [Color("0a1c3c"), Color("5a94b0"), Color("5f8ea8"), Color("c0dcff")], "bright": 0.9, "low": Vector2(-32, 200), "posts": Color(0.55, 0.85, 1.0), "bars": Color(0.15, 1.0, 0.45)},
+	"forest": {"clear": [Color("2f74b8"), Color("cfe8c0"), Color("a8c8a0"), Color("fff0c8")], "cloudy": [Color("4a6460"), Color("a8b8a0"), Color("8a9c86"), Color("e8f0d8")], "bright": 1.5, "low": Vector2(-42, 60), "posts": Color(1.0, 0.95, 0.55), "bars": Color(0.35, 1.0, 0.25)},
+	"canyon": {"clear": [Color("7a3418"), Color("ffb45a"), Color("e08a48"), Color("ffd89a")], "cloudy": [Color("7a3a1c"), Color("f0a050"), Color("d08044"), Color("ffdca0")], "bright": 2.0, "low": Vector2(-24, 130), "posts": Color(1.0, 0.32, 0.04), "bars": Color(1.0, 0.8, 0.12)},
+	"refinery": {"clear": [Color("2c2430"), Color("d8662a"), Color("9a5030"), Color("ffb080")], "cloudy": [Color("2c2628"), Color("8a5a40"), Color("6e4a38"), Color("e8b090")], "bright": 1.2, "low": Vector2(-18, 100), "posts": Color(1.0, 0.7, 0.05), "bars": Color(1.0, 0.12, 0.05)},
+	"ruins": {"clear": [Color("1a3a44"), Color("d8c878"), Color("8a9a70"), Color("ffe8a8")], "cloudy": [Color("0c1a18"), Color("4f6a50"), Color("38503c"), Color("b8d8a0")], "bright": 1.1, "low": Vector2(-26, 40), "posts": Color(0.95, 1.0, 0.35), "bars": Color(1.0, 0.55, 0.1)},
+	"sea": {"clear": [Color("0c3a78"), Color("9ad0e0"), Color("78a8bc"), Color("fff4e0")], "cloudy": [Color("04080f"), Color("1c3a48"), Color("14303c"), Color("90b8d0")], "bright": 1.4, "low": Vector2(-40, 170), "posts": Color(0.12, 0.3, 1.0), "bars": Color(0.85, 0.95, 1.0)},
+	"crystal": {"clear": [Color("120828"), Color("8a4ab8"), Color("5a3888"), Color("e0b8ff")], "cloudy": [Color("0e0820"), Color("4a2c70"), Color("342050"), Color("c0a0f0")], "bright": 0.9, "low": Vector2(-30, 220), "posts": Color(0.65, 0.2, 1.0), "bars": Color(0.2, 1.0, 0.7)},
+}
+## What the wind moves.
+const SWAYING := ["giant_tree", "round_tree", "tall_tree", "cone_tree", "kenney_oak", "kenney_pine", "pine_tall", "pine_mid", "pine_wide", "dead_tree", "glow_plants"]
 ## Models that live in another kind's file.
 const BORROWED := {"ruins": ["forest"]}
 ## The physics layer that the scenery is solid on.
@@ -59,6 +76,17 @@ const CHASM := 45.0
 const RISE := 1.1
 
 var material := ShaderMaterial.new()
+## The same paint for what the wind moves.
+var swaying := ShaderMaterial.new()
+## The sky highways over this track, see Life.
+var highways: Array[Dictionary] = []
+## Where the stands are: frames beside the road, with X pointing away from it.
+var stands: Array[Transform3D] = []
+## Where every model ended up, by name: {spots, top}. top is how tall one is.
+var placed := {}
+var bounds: Rect2:
+	get:
+		return _bounds
 var layout: TrackLayout
 var kinds: Array = []
 
@@ -75,6 +103,10 @@ var _shares: Array[PackedFloat32Array] = []
 var _first := Vector2i.ZERO
 var _has_sea := false
 var _placed := PackedVector3Array()
+## The big things that were there first, which the city's blocks keep clear of too.
+var _reserved: Array[Vector3] = []
+## Points along the sky highways.
+var _lanes := PackedVector3Array()
 ## Everything that can be hit, by model: {faces, spots, reach}. A spot leaves the
 ## list once it is solid.
 var _solids: Array[Dictionary] = []
@@ -86,16 +118,31 @@ static func kinds_of(wanted: Array) -> Array:
 	return known if not known.is_empty() else ["city"]
 
 
+## The look of a track with these kinds. See LOOKS.
+static func look_of(wanted: Array) -> Dictionary:
+	return LOOKS[kinds_of(wanted)[0]]
+
+
 func build(new_layout: TrackLayout) -> void:
 	layout = new_layout
 	kinds = kinds_of(layout.scenery)
 	material.shader = SHADER
+	swaying.shader = SHADER
+	swaying.set_shader_parameter("sway", 1.0)
 	_has_sea = kinds.any(func(id): return KINDS[id].has("sea"))
 	_rng.seed = 7
 	_noise.seed = 7
 	_noise.fractal_octaves = 2
 	_noise.frequency = 1.0
 	_trace_road()
+	var highest := 0.0
+	for p in _line:
+		highest = maxf(highest, p.y)
+	highways = Life.highways(kinds, _bounds, highest)
+	for road in highways:
+		for i in 128:
+			_lanes.append(Vector3(road.middle.x + cos(TAU * i / 128.0) * road.wide.x, road.up, road.middle.y + sin(TAU * i / 128.0) * road.wide.y))
+	_find_stands()
 	if kinds.all(func(id): return id in ["city", "neon"]):
 		_add_plain()
 	else:
@@ -105,6 +152,9 @@ func build(new_layout: TrackLayout) -> void:
 	for id: String in kinds:
 		if KINDS[id].has("things"):
 			_add_things(id)
+	var life := Life.new()
+	add_child(life)
+	life.build(self)
 
 
 func _trace_road() -> void:
@@ -262,7 +312,7 @@ func _add_land() -> void:
 					p.append(Vector3(_xs[i % wide], _heights[i], _zs[i / wide]))
 				var normal := (p[2] - p[0]).cross(p[1] - p[0]).normalized()
 				var middle := (p[0] + p[1] + p[2]) / 3.0
-				var water: bool = corners.all(func(i): return _heights[i] <= SEA) and corners.any(func(i): return waves[i] > 0.0)
+				var water: bool = corners.all(func(i): return _heights[i] <= SEA + 0.01) and corners.any(func(i): return waves[i] > 0.0)
 				var color := Color("14506e").lerp(Color("1f6f86"), _bumps(middle.x, middle.z, 90.0) * 0.5 + 0.5)
 				if not water:
 					var patch := _bumps(middle.z, middle.x, 150.0) * 0.5 + 0.5
@@ -288,6 +338,98 @@ func _add_land() -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	add_child(node)
+
+
+## Straight, level road round the start line has room for people beside it.
+func _find_stands() -> void:
+	for s: float in [36.0, 98.0, 160.0, layout.length - 36.0, layout.length - 98.0]:
+		var frame := layout.frame_at(s)
+		if [-30.0, 30.0].any(func(more: float) -> bool: return layout.frame_at(fposmod(s + more, layout.length)).basis.z.dot(frame.basis.z) < 0.9999):
+			continue
+		for turn: float in [0.0, PI]:
+			var stand := frame * Transform3D(Basis(Vector3.UP, turn), Vector3((ROAD_EDGE + 6.0) * cos(turn), 0.0, 0.0))
+			var middle := stand * Vector3(14.0, 0.0, 0.0)
+			# Another road may come by here.
+			if _look(middle.x, middle.z).away > ROAD_EDGE + 12.0:
+				stands.append(stand)
+				_placed.append(Vector3(middle.x, middle.z, 52.0))
+				_reserved.append(_placed[-1])
+
+
+## How high something may be here: under the sky highways there is a limit.
+func _headroom(x: float, z: float, around: float) -> float:
+	var room := INF
+	for lane in _lanes:
+		var reach := around + 55.0
+		if absf(lane.x - x) < reach and absf(lane.z - z) < reach:
+			room = minf(room, lane.y - Life.LANE)
+	return room
+
+
+## A spot near the road, between `near` and `far` metres from the middle of it, at the
+## height of the road. INF if there is no room. With an id, only in that kind.
+func beside_road(rng: RandomNumberGenerator, near: float, far: float, id := "") -> Vector3:
+	for attempt in 8:
+		var from := _line[rng.randi() % _line.size()]
+		var off := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(near, far)
+		var here := _look(from.x + off.x, from.z + off.y)
+		if here.away >= near and (id == "" or here.share[kinds.find(id)] > 0.5):
+			return Vector3(from.x + off.x, from.y, from.z + off.y)
+	return Vector3.INF
+
+
+## Whether a spot is this far from every road, with nothing standing there.
+func is_free(at: Vector3, room: float) -> bool:
+	return _look(at.x, at.z).away >= room and not _taken(Vector2(at.x, at.z), 12.0) and _headroom(at.x, at.z, 15.0) == INF
+
+
+## Open water with this much room round it, or INF.
+func open_water(rng: RandomNumberGenerator, near: float, far: float, room: float) -> Vector3:
+	for attempt in 120:
+		var at := beside_road(rng, near, far, "sea")
+		if at == Vector3.INF or _taken(Vector2(at.x, at.z), room):
+			continue
+		var wet := func(turn: float) -> bool: return ground_at(at.x + cos(turn) * room, at.z + sin(turn) * room) <= SEA + 0.5
+		if ground_at(at.x, at.z) <= SEA + 0.5 and range(8).all(func(i: int) -> bool: return wet.call(i * TAU / 8.0)) and _look(at.x, at.z).away > KEEP_OUT + room:
+			_placed.append(Vector3(at.x, at.z, room))
+			return Vector3(at.x, SEA, at.z)
+	return Vector3.INF
+
+
+## Room for something big that is seen from the start: as near the road as it fits.
+## Taken from then on. With an id, only in that kind.
+func landmark_spot(reach: float, id := "") -> Vector3:
+	var best := INF
+	var found := Vector3.INF
+	var seen := layout.point(minf(layout.length * 0.5, 900.0), 0.0, 0.0)
+	var area := _bounds.grow(reach + KEEP_OUT + 200.0)
+	for x in range(int(area.position.x), int(area.end.x), 80):
+		for z in range(int(area.position.y), int(area.end.y), 80):
+			var here := _look(x, z)
+			if here.away < reach + KEEP_OUT + 10.0 or _headroom(x, z, reach) != INF or _taken(Vector2(x, z), reach) or id != "" and here.share[kinds.find(id)] < 0.6:
+				continue
+			var cost: float = here.away + 0.2 * Vector2(x - seen.x, z - seen.z).length()
+			if cost < best:
+				best = cost
+				found = Vector3(x, 0.0, z)
+	if found != Vector3.INF:
+		_placed.append(Vector3(found.x, found.z, reach))
+		_reserved.append(_placed[-1])
+	return found
+
+
+## Lets ships hit something that Life put here.
+func add_solid(mesh: PrimitiveMesh, spots: Array[Transform3D], reach: float) -> void:
+	_solids.append({faces = _faces_of(mesh), spots = spots, reach = reach})
+
+
+## The corners of a simple shape: get_faces() would fetch them back from the graphics card.
+static func _faces_of(mesh: PrimitiveMesh) -> PackedVector3Array:
+	var corners := mesh.get_mesh_arrays()
+	var faces := PackedVector3Array()
+	for index: int in corners[Mesh.ARRAY_INDEX]:
+		faces.append(corners[Mesh.ARRAY_VERTEX][index])
+	return faces
 
 
 ## The height of the ground as drawn. Cities stand on a plain.
@@ -317,10 +459,18 @@ func _add_things(id: String) -> void:
 	for thing: Array in KINDS[id].things:
 		var mesh: Mesh = models[thing[0]]
 		var reach := 0.0
+		var top := 0.0
 		var faces := mesh.get_faces()
 		for point in faces:
 			reach = maxf(reach, Vector2(point.x, point.z).length())
+			top = maxf(top, point.y)
 		var spots: Array[Transform3D] = []
+		if Life.LANDMARKS.get(id, [""])[0] == thing[0]:
+			var size: float = Life.LANDMARKS[id][1] * BIGGER
+			var at := landmark_spot(reach * size, id)
+			if at != Vector3.INF:
+				at.y = ground_at(at.x, at.z)
+				spots.append(Transform3D(Basis(Vector3.UP, 0.6).scaled(Vector3.ONE * size), at))
 		for i in roundi(thing[1] * layout.length / 1000.0):
 			var size := _rng.randf_range(thing[2], thing[3]) * BIGGER
 			var around := reach * size
@@ -333,6 +483,8 @@ func _add_things(id: String) -> void:
 				if here.away < KEEP_OUT + around or here.share[mine] < _rng.randf_range(0.3, 0.7) or _taken(at, around):
 					continue
 				var ground := ground_at(at.x, at.y)
+				if ground + top * size > _headroom(at.x, at.y, around):
+					continue
 				if at_sea != (_has_sea and ground <= SEA + 0.5):
 					continue
 				var turn := _rng.randf() * TAU
@@ -346,7 +498,9 @@ func _add_things(id: String) -> void:
 				_placed.append(Vector3(at.x, at.y, around))
 				break
 		if not spots.is_empty():
-			scatter(self, mesh, spots, material)
+			scatter(self, mesh, spots, swaying if thing[0] in SWAYING else material)
+			# A copy, as spots leave the list below once they are solid.
+			placed[thing[0]] = {"spots": spots.duplicate(), "top": top}
 			_solids.append({faces = faces, spots = spots, reach = reach})
 
 
@@ -402,16 +556,14 @@ func _add_city() -> void:
 		var here := _look(at.x, at.y)
 		if here.away < ROAD_EDGE + 50.0 * BIGGER:
 			size.y = rng.randf_range(20, 75) * BIGGER
-		if here.share[mine] > 0.5:
+		var room := _headroom(at.x, at.y, maxf(size.x, size.z) * 0.5) - CITY_GROUND
+		size.y = minf(size.y, room)
+		var in_the_way := _reserved.any(func(other: Vector3) -> bool: return Vector2(other.x, other.y).distance_to(at) < other.z + 40.0)
+		if here.share[mine] > 0.5 and not in_the_way:
 			spots.append(Transform3D(Basis.from_scale(size), Vector3(at.x, size.y * 0.5 + CITY_GROUND, at.y)))
 			_placed.append(Vector3(at.x, at.y, maxf(size.x, size.z) * 0.5))
 	scatter(self, box, spots)
-	# The box's own corners: get_faces() would fetch them back from the graphics card.
-	var corners := box.get_mesh_arrays()
-	var faces := PackedVector3Array()
-	for index: int in corners[Mesh.ARRAY_INDEX]:
-		faces.append(corners[Mesh.ARRAY_VERTEX][index])
-	_solids.append({faces = faces, spots = spots, reach = 0.71})
+	_solids.append({faces = _faces_of(box), spots = spots, reach = 0.71})
 
 
 func _add_plain() -> void:

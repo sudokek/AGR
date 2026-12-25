@@ -5,86 +5,55 @@
 		"3": "storm"
 	},
 	"scenery": [
-		"city",
 		"neon"
 	],
+	"crossings": "flat",
 	"segments": [
 		{
 			"type": "straight",
-			"length": 204.552
+			"length": 722.780715942383
 		},
 		{
 			"type": "turn",
-			"length": 433.906,
-			"turn": 125.3132,
-			"bank": 25.0
+			"length": 160.0,
+			"turn": 90.0000025044782,
+			"bank": 32.0
 		},
 		{
 			"type": "straight",
-			"length": 97.672,
+			"length": 365.561431884765
+		},
+		{
+			"type": "turn",
+			"length": 160.0,
+			"turn": 90.0000025044782,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 199.485229492187
+		},
+		{
+			"type": "turn",
+			"length": 170.0,
+			"turn": 90.0000025044782,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 996.447128295898
+		},
+		{
+			"type": "turn",
+			"length": 165.0,
+			"turn": -90.0000025044782,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 121.717002868652,
 			"recharge": "left",
 			"open": true
-		},
-		{
-			"type": "jump",
-			"size": "medium",
-			"launch": 13.0,
-			"land": 18.0,
-			"length": 616.0,
-			"open": true
-		},
-		{
-			"type": "straight",
-			"length": 89.834,
-			"recharge": "left",
-			"open": true
-		},
-		{
-			"type": "turn",
-			"length": 164.853,
-			"turn": -50.2161,
-			"bank": 20.0
-		},
-		{
-			"type": "turn",
-			"length": 259.114,
-			"turn": 78.7539,
-			"bank": 20.0
-		},
-		{
-			"type": "hill",
-			"length": 219.327,
-			"hill": 20.0
-		},
-		{
-			"type": "turn",
-			"length": 488.334,
-			"turn": 105.6877,
-			"bank": 30.0
-		},
-		{
-			"type": "straight",
-			"length": 133.405,
-			"open": true
-		},
-		{
-			"type": "jump",
-			"size": "small",
-			"launch": 9.0,
-			"land": 6.0,
-			"length": 323.0,
-			"open": true
-		},
-		{
-			"type": "straight",
-			"length": 65.796,
-			"open": true
-		},
-		{
-			"type": "turn",
-			"length": 121.496,
-			"turn": 59.1635,
-			"bank": 25.0
 		},
 		{
 			"type": "split",
@@ -145,15 +114,70 @@
 			]
 		},
 		{
+			"type": "straight",
+			"length": 121.717002868652,
+			"recharge": "left",
+			"open": true
+		},
+		{
 			"type": "turn",
-			"length": 88.778,
-			"turn": 41.2977,
-			"bank": 15.0,
+			"length": 170.0,
+			"turn": -90.0000025044782,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 129.485229492187
+		},
+		{
+			"type": "turn",
+			"length": 160.0,
+			"turn": 90.0000025044782,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 115.561431884765
+		},
+		{
+			"type": "turn",
+			"length": 160.0,
+			"turn": -90.0000025044782,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 115.561431884765
+		},
+		{
+			"type": "turn",
+			"length": 160.0,
+			"turn": -90.0000025044782,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 142.181968053182,
+			"recharge": "right",
+			"open": true
+		},
+		{
+			"type": "jump",
+			"size": "medium",
+			"launch": 13.0,
+			"land": 18.0,
+			"length": 616.0,
 			"open": true
 		},
 		{
 			"type": "straight",
-			"length": 112.0
+			"length": 142.181968053182,
+			"recharge": "right",
+			"open": true
+		},
+		{
+			"type": "straight",
+			"length": 203.117097218831
 		}
 	]
 }

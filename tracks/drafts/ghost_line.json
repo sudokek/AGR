@@ -8,72 +8,100 @@
 		"ruins",
 		"forest"
 	],
+	"crossings": "stack",
 	"segments": [
 		{
 			"type": "straight",
-			"length": 75.935
+			"length": 542.561
 		},
 		{
 			"type": "turn",
-			"length": 263.406,
-			"turn": 79.2637,
-			"bank": 20.0
-		},
-		{
-			"type": "turn",
-			"length": 154.532,
-			"turn": -46.4033,
-			"bank": 15.0
+			"length": 159.932,
+			"turn": -89.9835,
+			"bank": 32.0
 		},
 		{
 			"type": "straight",
-			"length": 242.166,
+			"length": 356.555,
 			"tunnel": true
 		},
 		{
 			"type": "turn",
-			"length": 420.316,
-			"turn": 122.4362,
-			"bank": 30.0
+			"length": 174.932,
+			"turn": 90.0528,
+			"bank": 32.0
 		},
 		{
 			"type": "straight",
-			"length": 134.064,
+			"length": 210.152
+		},
+		{
+			"type": "turn",
+			"length": 169.801,
+			"turn": 90.0648,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 84.05,
 			"recharge": "right",
 			"open": true
 		},
 		{
 			"type": "jump",
-			"size": "small",
-			"launch": 8.0,
-			"land": 11.0,
-			"length": 369.0,
+			"size": "medium",
+			"launch": 12.0,
+			"land": 20.0,
+			"length": 678.0,
 			"open": true
 		},
 		{
 			"type": "straight",
-			"length": 145.262,
+			"length": 84.05,
 			"recharge": "right",
 			"open": true
 		},
 		{
 			"type": "turn",
-			"length": 248.948,
-			"turn": 44.5351,
-			"bank": 15.0
+			"length": 170.068,
+			"turn": 89.9979,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 139.342
+		},
+		{
+			"type": "hill",
+			"length": 260.222,
+			"hill": 18.0
+		},
+		{
+			"type": "straight",
+			"length": 139.342
 		},
 		{
 			"type": "turn",
-			"length": 207.801,
-			"turn": -66.6256,
-			"bank": 10.0
+			"length": 200.203,
+			"turn": 89.975,
+			"bank": 32.0,
+			"climb": 30.0
+		},
+		{
+			"type": "straight",
+			"length": 567.06,
+			"layer": 1
 		},
 		{
 			"type": "turn",
-			"length": 310.597,
-			"turn": 121.7025,
-			"bank": 30.0,
-			"open": true
+			"length": 200.203,
+			"turn": -89.9771,
+			"bank": 32.0,
+			"climb": -30.0
+		},
+		{
+			"type": "straight",
+			"length": 61.303
 		},
 		{
 			"type": "split",
@@ -135,31 +163,47 @@
 		},
 		{
 			"type": "straight",
-			"length": 45.471,
-			"tunnel": true
+			"length": 61.303
 		},
 		{
 			"type": "turn",
-			"length": 183.946,
-			"turn": 105.0915,
-			"bank": 25.0
+			"length": 170.068,
+			"turn": -90.0149,
+			"bank": 32.0
 		},
 		{
 			"type": "straight",
-			"length": 84.689,
-			"open": true
+			"length": 429.377
 		},
 		{
-			"type": "jump",
-			"size": "medium",
-			"launch": 12.0,
-			"land": 20.0,
-			"length": 678.0,
-			"open": true
+			"type": "turn",
+			"length": 159.801,
+			"turn": -90.0539,
+			"bank": 32.0
 		},
 		{
 			"type": "straight",
-			"length": 112.0
+			"length": 288.38
+		},
+		{
+			"type": "turn",
+			"length": 155.069,
+			"turn": -90.0398,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 111.745
+		},
+		{
+			"type": "turn",
+			"length": 155.0,
+			"turn": 89.9788,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 325.599
 		}
 	]
 }

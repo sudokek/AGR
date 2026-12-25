@@ -5,36 +5,32 @@ extends Node3D
 ## another kind on a later lap, by fading.
 
 ## fall: how many flakes, how they move (m/s), how wide they are, how long a
-## streak (seconds of movement) and their colour. haze is how thick the air is.
+## streak (seconds of movement) and their colour. haze is how thick the air is, and sun
+## how bright it still is. The colors come from the scenery.
 const KINDS := {
 	"clear": {"name": "Clear"},
 	"rain": {
 		"name": "Rain", "wet": 0.85, "rain_sound": 0.15,
-		"sky": [Color(0.07, 0.09, 0.15), Color(0.3, 0.33, 0.42)], "haze": [Color(0.2, 0.23, 0.31), 0.0014],
-		"sun": [Color(0.7, 0.8, 1.0), 0.45],
+		"haze": 0.0014, "sun": 0.45,
 		"fall": {"count": 2600, "speed": Vector3(4, -32, 2), "width": 0.03, "shutter": 0.022, "color": Color(0.75, 0.87, 1.0, 0.42)},
 	},
 	"storm": {
 		"name": "Lightning storm", "wet": 1.0, "rain_sound": 0.2, "lightning": true,
-		"sky": [Color(0.02, 0.025, 0.05), Color(0.13, 0.13, 0.22)], "haze": [Color(0.09, 0.1, 0.17), 0.002],
-		"sun": [Color(0.6, 0.7, 1.0), 0.35],
+		"haze": 0.002, "sun": 0.35,
 		"fall": {"count": 4200, "speed": Vector3(14, -38, 6), "width": 0.03, "shutter": 0.026, "color": Color(0.72, 0.82, 1.0, 0.46)},
 	},
 	"snow": {
 		"name": "Snow", "snow": 1.0,
-		"sky": [Color(0.3, 0.36, 0.5), Color(0.68, 0.72, 0.82)], "haze": [Color(0.6, 0.65, 0.76), 0.0022],
-		"sun": [Color(0.85, 0.9, 1.0), 0.7],
+		"haze": 0.0016, "sun": 0.7,
 		"fall": {"count": 3000, "speed": Vector3(3, -5, 2), "width": 0.11, "shutter": 0.007, "color": Color(1, 1, 1, 0.85), "round": 1.0, "flutter": 0.7},
 	},
 	"fog": {
 		"name": "Thick fog", "wet": 0.35,
-		"sky": [Color(0.2, 0.22, 0.28), Color(0.4, 0.42, 0.48)], "haze": [Color(0.38, 0.4, 0.46), 0.0058],
-		"sun": [Color(0.9, 0.92, 1.0), 0.35],
+		"haze": 0.0024, "sun": 0.6,
 	},
 	"heat": {
 		"name": "Extreme heat", "heat": 1.0, "sun_shows": true,
-		"sky": [Color(0.55, 0.3, 0.14), Color(1.0, 0.66, 0.3)], "haze": [Color(0.85, 0.5, 0.24), 0.0011],
-		"sun": [Color(1.0, 0.86, 0.6), 2.1],
+		"haze": 0.0011, "sun": 2.1,
 		"fall": {"count": 700, "speed": Vector3(9, 1.5, 4), "width": 0.07, "shutter": 0.006, "color": Color(1.0, 0.5, 0.15, 0.9), "round": 1.0, "flutter": 1.2, "shine": 2.2},
 	},
 }
@@ -61,6 +57,8 @@ var _outside: Array[ShaderMaterial] = []
 ## How the sky, the air, the sun and the road look: with nothing falling, now, and
 ## when the fade began.
 var _clear := {}
+## The colors that go with the scenery, see Scenery.LOOKS.
+var _air := {}
 var _look := {}
 var _from := {}
 var _fade := 1.0
@@ -96,8 +94,9 @@ static func plan_of(layout: TrackLayout) -> Dictionary:
 	return laps
 
 
-func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, camera: Camera3D, ship: Ship, outside: Array[ShaderMaterial]) -> void:
+func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, camera: Camera3D, ship: Ship, outside: Array[ShaderMaterial], air: Dictionary) -> void:
 	plan = laps
+	_air = air
 	now = plan[1]
 	_camera = camera
 	_ship = ship
@@ -110,17 +109,41 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 		for state in ["wet", "snow", "heat"]:
 			for material in outside:
 				material.set_shader_parameter(state, 0.0)
-		return
 	# A copy, as every other scene shares the original.
 	_sky = world.environment.duplicate(true)
 	world.environment = _sky
 	_clear = _read_look()
+	_sun.rotation_degrees = Vector3(air.low.x, air.low.y, 0.0)
 	_sky.fog_enabled = true
 	for id: String in plan.values():
 		if not _share.has(id):
 			_share[id] = 0.0
 			_add_kind(id)
 	turn_to(plan[1], 0.0)
+
+
+## Another plan in the middle of a race, as when the player turns weather off.
+func change_plan(laps: Dictionary, lap: int) -> void:
+	plan = laps
+	for id: String in plan.values():
+		if not _share.has(id):
+			_share[id] = 0.0
+			_add_kind(id)
+	var since := 1
+	for from: int in plan:
+		if from <= lap:
+			since = maxi(since, from)
+	set_process(true)
+	turn_to(plan[since], 0.0)
+
+
+## Takes over the glow, haze, brightness and reflections the player picked.
+func follow_settings() -> void:
+	_sky.glow_enabled = Settings.world.glow_enabled
+	_sky.adjustment_enabled = Settings.world.adjustment_enabled
+	_sky.adjustment_brightness = Settings.world.adjustment_brightness
+	_clear.thick = Settings.world.fog_density if Settings.world.fog_enabled else 0.0
+	_show_look()
 
 
 ## Brings the weather of a lap, fading if that is another kind.
@@ -164,13 +187,13 @@ func _add_kind(id: String) -> void:
 		_add_lightning()
 
 
-## How it looks with nothing falling: whatever the scene started with.
+## How it looks with nothing falling: the scenery's own colors.
 func _read_look() -> Dictionary:
 	var paint: ProceduralSkyMaterial = _sky.sky.sky_material
 	return {
-		"top": paint.sky_top_color, "horizon": paint.sky_horizon_color, "land": paint.ground_horizon_color, "below": paint.ground_bottom_color,
-		"haze": _sky.fog_light_color, "thick": _sky.fog_density if _sky.fog_enabled else 0.0, "over_sky": _sky.fog_sky_affect,
-		"sun": _sun.light_color, "bright": _sun.light_energy, "shine": _sun.light_specular, "disc": paint.sun_angle_max,
+		"top": _air.clear[0], "horizon": _air.clear[1], "land": _air.clear[1].darkened(0.3), "below": _air.clear[0].darkened(0.5),
+		"haze": _air.clear[2], "thick": _sky.fog_density if _sky.fog_enabled else 0.0, "over_sky": _sky.fog_sky_affect,
+		"sun": _air.clear[3], "bright": _air.bright, "shine": _sun.light_specular, "disc": paint.sun_angle_max,
 		"wet": 0.0, "snow": 0.0, "heat": 0.0,
 	}
 
@@ -182,9 +205,9 @@ func _look_of(id: String) -> Dictionary:
 	# Behind the clouds the sun still lights the scene, softly.
 	var out: bool = kind.get("sun_shows", false)
 	return {
-		"top": kind.sky[0], "horizon": kind.sky[1], "land": kind.sky[1].darkened(0.3), "below": kind.sky[0].darkened(0.5),
-		"haze": kind.haze[0], "thick": kind.haze[1], "over_sky": clampf(kind.haze[1] * 200.0, 0.0, 0.9),
-		"sun": kind.sun[0], "bright": kind.sun[1], "shine": _clear.shine if out else 0.0, "disc": _clear.disc if out else 0.0,
+		"top": _air.cloudy[0], "horizon": _air.cloudy[1], "land": _air.cloudy[1].darkened(0.3), "below": _air.cloudy[0].darkened(0.5),
+		"haze": _air.cloudy[2], "thick": kind.haze, "over_sky": clampf(kind.haze * 200.0, 0.0, 0.9),
+		"sun": _air.cloudy[3], "bright": kind.sun, "shine": _clear.shine if out else 0.0, "disc": _clear.disc if out else 0.0,
 		"wet": kind.get("wet", 0.0), "snow": kind.get("snow", 0.0), "heat": kind.get("heat", 0.0),
 	}
 

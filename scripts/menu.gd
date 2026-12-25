@@ -19,20 +19,17 @@ static var from_garage := false
 var _first: Button
 ## Where the back button goes, if anywhere.
 var _back := Callable()
-var _busy := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
 @onready var _list: VBoxContainer = $Center/List
 
 
 func _ready() -> void:
 	TrackLayout.from_editor = false
 	Loader.resume()
+	Music.play("menu")
 	var legal := Hud._label(13, HORIZONTAL_ALIGNMENT_CENTER)
-	legal.text = LEGAL
+	legal.text = "%s\n%s" % [Music.CREDIT, LEGAL]
 	add_child(legal)
 	legal.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 14)
-	_busy.text = "Getting the game ready..."
-	add_child(_busy)
-	_busy.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 24)
 	if _in_arcade:
 		show_arcade()
 	elif from_garage:
@@ -40,10 +37,6 @@ func _ready() -> void:
 		show_modes()
 	else:
 		show_main()
-
-
-func _process(_delta: float) -> void:
-	_busy.visible = Loader.busy()
 
 
 func show_main() -> void:

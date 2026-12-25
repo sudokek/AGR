@@ -1,5 +1,5 @@
 extends Node
-## Gets the game ready in the background while a menu shows. Every file a race
+## Gets the game ready in the background while the loading screen shows. Every file a race
 ## needs stays loaded, each map is built ahead, and WarmUp draws everything once
 ## out of sight. After a race its map is kept for the next one.
 
@@ -7,6 +7,12 @@ const MAPS := "res://tracks/game"
 ## What a race looks like comes first, as WarmUp needs it.
 const FOLDERS: Array[String] = ["res://assets/track", "res://assets/scenery", "res://assets/ships", "res://assets/parts", "res://assets/audio", "res://assets/prompts/keys", "res://assets/prompts/ps4", "res://assets/prompts/ps5", "res://assets/prompts/xbox"]
 const SCENES: Array[String] = ["res://scenes/race.tscn", "res://scenes/garage.tscn", "res://scenes/settings.tscn"]
+
+## How much of the wait each part is.
+const PART_FILES := 0.08
+const PART_SHIPS := 0.17
+const PART_MAPS := 0.45
+const PART_DRAWN := 0.3
 
 var _warm_up: WarmUp
 var _task := -1
@@ -20,6 +26,8 @@ var _to_build: Array[String] = []
 var _maps := {}
 var _made_from := {}
 var _pause := false
+## How many files, ships and maps there were to begin with.
+var _total := Vector3i.ZERO
 
 
 func _ready() -> void:
@@ -38,6 +46,7 @@ func _ready() -> void:
 	if Fleet.has(ship):
 		_to_make.erase(ship)
 		_to_make.push_front(ship)
+	_total = Vector3i(_to_load.size(), _to_make.size(), _to_build.size())
 	_warm_up = WarmUp.new()
 	add_child(_warm_up)
 
@@ -62,6 +71,23 @@ func busy() -> bool:
 	if _task >= 0 and not WorkerThreadPool.is_task_completed(_task):
 		return true
 	return not _to_build.is_empty() or _warm_up.drawn() < _made_from.size()
+
+
+## How far along it is, 0 to 1, going by how long each part takes.
+func progress() -> float:
+	_lock.lock()
+	var left := Vector3i(_to_load.size(), _to_make.size(), _to_build.size())
+	_lock.unlock()
+	var done := Vector3.ONE - Vector3(left) / Vector3(_total.max(Vector3i.ONE))
+	return done.x * PART_FILES + done.y * PART_SHIPS + done.z * PART_MAPS + float(_warm_up.drawn()) / maxi(_total.z, 1) * PART_DRAWN
+
+
+## What it is busy with, in words.
+func doing() -> String:
+	_lock.lock()
+	var text := "Loading models and sounds" if _to_load else "Building the ships" if _to_make else "Building the tracks" if _to_build else "Getting the graphics ready"
+	_lock.unlock()
+	return text
 
 
 ## The finished map for a track file, or null if it has to be built on the spot.

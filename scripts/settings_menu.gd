@@ -1,11 +1,17 @@
+class_name SettingsMenu
 extends Control
-## The Settings screen, drawn from Settings.PAGES.
+## The Settings screen, drawn from Settings.PAGES. It is a screen of its own from the
+## main menu, and lies over a paused race.
+
+## Only during a race: the player is done here.
+signal closed
 
 const MENU_SCENE := "res://scenes/menu.tscn"
 ## Race keeps the best laps here.
 const TIMES_PATH := "user://best_laps.cfg"
 
 var page := "Display"
+var in_race := false
 var _tabs := {}
 var _list := VBoxContainer.new()
 var _scroll := ScrollContainer.new()
@@ -159,6 +165,8 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
+		# Handled here, or the pause menu behind would see the same press.
+		get_viewport().set_input_as_handled()
 		leave()
 		return
 	var by := 0
@@ -176,9 +184,13 @@ func _ask_clear() -> void:
 
 
 func leave() -> void:
-	get_tree().change_scene_to_file(MENU_SCENE)
+	if in_race:
+		closed.emit()
+	else:
+		get_tree().change_scene_to_file(MENU_SCENE)
 
 
 func _clear_times() -> void:
 	if FileAccess.file_exists(TIMES_PATH):
 		DirAccess.remove_absolute(TIMES_PATH)
+	Settings.changed.emit("times")

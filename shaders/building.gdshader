@@ -1,4 +1,5 @@
 shader_type spatial;
+uniform vec3 wall : source_color = vec3(0.2, 0.21, 0.3);
 varying vec3 world;
 varying vec3 world_normal;
 
@@ -19,7 +20,7 @@ void fragment() {
 	float seed = hash(floor(cell));
 	float lit = window * step(0.72, seed) * step(abs(world_normal.y), 0.5);
 	lit *= 1.0 - smoothstep(0.3, 0.9, max(fwidth(cell.x), fwidth(cell.y)));
-	ALBEDO = vec3(0.035, 0.04, 0.075);
+	ALBEDO = wall;
 	EMISSION = mix(vec3(1.0, 0.55, 0.25), vec3(0.3, 0.6, 1.0), step(0.86, seed)) * lit * 0.8;
 	ROUGHNESS = 0.7;
 }

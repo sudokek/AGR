@@ -1,0 +1,8 @@
+Of Far Different Nature (https://fardifferent.bandcamp.com/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), not changed, CREDIT REQUIRED:
+  another_step_back: "Another Step Back [v2]" from Loop Box #4, https://fardifferent.itch.io/loops
+  jellyfish, control, temples, evolution: "Escape", https://fardifferent.itch.io/escape
+Rephix, CC BY 4.0, turned from .wav into .ogg, CREDIT REQUIRED:
+  klock_theory, overklocked: https://rephix.itch.io/indie-game-style-music
+Red Antennae, free to use in commercial projects, asks for credit. The page doesn't say the files may be handed out, so they stay out of the public repository:
+  red_antennae/*: "Adrenaline Junkie - Refueled", https://redantennae.itch.io/adrenaline-junkie-refueled
+The game gives the credit on the main menu, and with each song's name as it starts in a race.

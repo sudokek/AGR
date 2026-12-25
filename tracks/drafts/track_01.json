@@ -5,39 +5,21 @@
 	"scenery": [
 		"city"
 	],
+	"crossings": "stack",
 	"segments": [
 		{
 			"type": "straight",
-			"length": 600.0,
-			"auto": true
+			"length": 899.743
 		},
 		{
 			"type": "turn",
-			"length": 462.0,
-			"turn": 110.0,
-			"bank": 25.0
-		},
-		{
-			"type": "hill",
-			"length": 640.0,
-			"hill": 30.0
-		},
-		{
-			"type": "turn",
-			"length": 280.0,
-			"turn": -70.0,
-			"bank": 20.0
-		},
-		{
-			"type": "turn",
-			"length": 900.0,
-			"turn": 180.0,
+			"length": 1141.978,
+			"turn": 180.0723,
 			"bank": 90.0
 		},
 		{
 			"type": "straight",
-			"length": 240.0,
-			"recharge": "right"
+			"length": 184.66
 		},
 		{
 			"type": "loop",
@@ -46,38 +28,77 @@
 		},
 		{
 			"type": "straight",
-			"length": 600.0,
-			"auto": true
+			"length": 184.66
 		},
 		{
 			"type": "turn",
-			"length": 210.0,
-			"turn": 90.0,
-			"bank": 30.0
-		},
-		{
-			"type": "turn",
-			"length": 240.0,
-			"turn": -60.0,
-			"bank": 20.0,
-			"tunnel": true
-		},
-		{
-			"type": "turn",
-			"length": 240.0,
-			"turn": 60.0,
-			"bank": 20.0,
-			"tunnel": true
-		},
-		{
-			"type": "turn",
-			"length": 200.0,
-			"turn": 50.0,
-			"bank": 15.0
+			"length": 190.344,
+			"turn": 89.9777,
+			"bank": 32.0,
+			"climb": 30.0
 		},
 		{
 			"type": "straight",
-			"length": 200.0
+			"length": 570.368,
+			"layer": 1
+		},
+		{
+			"type": "straight",
+			"length": 285.336,
+			"recharge": "right",
+			"open": true,
+			"climb": -30.0
+		},
+		{
+			"type": "turn",
+			"length": 190.337,
+			"turn": -89.9475,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 241.513
+		},
+		{
+			"type": "turn",
+			"length": 169.974,
+			"turn": -89.9839,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 99.187
+		},
+		{
+			"type": "turn",
+			"length": 159.974,
+			"turn": 89.9913,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 205.818,
+			"tunnel": true
+		},
+		{
+			"type": "turn",
+			"length": 159.974,
+			"turn": -90.0452,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 105.263
+		},
+		{
+			"type": "turn",
+			"length": 159.663,
+			"turn": -90.0646,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 462.524
 		}
 	]
 }

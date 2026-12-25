@@ -34,6 +34,7 @@ const PAGES := {
 	],
 	"Sound": [
 		["Master", "Everything", 100, {from = 0, to = 100, step = 5, unit = "%"}],
+		["Music", "Music", 100, {from = 0, to = 100, step = 5, unit = "%"}],
 		["Engine", "Engine", 100, {from = 0, to = 100, step = 5, unit = "%"}],
 		["Wind", "Wind", 100, {from = 0, to = 100, step = 5, unit = "%"}],
 		["Effects", "Boost, crashes and explosions", 100, {from = 0, to = 100, step = 5, unit = "%"}],
@@ -71,7 +72,7 @@ const PRESETS := {
 	"high": {render = 100, smoothing = "msaa4", shadows = 4096, glow = true, reflections = true},
 	"ultra": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true},
 }
-const BUSES := ["Engine", "Wind", "Effects", "Alarm", "Weather"]
+const BUSES := ["Music", "Engine", "Wind", "Effects", "Alarm", "Weather"]
 ## These touch the window, so they are left alone until they are changed.
 const WINDOW_OPTIONS := ["window", "size", "monitor", "vsync"]
 ## The stick axes that go up and down. "invert_y" is about these.
@@ -238,7 +239,7 @@ func _apply(id: String) -> void:
 			world.glow_enabled = value
 		"fog":
 			world.fog_enabled = value
-		"Master", "Engine", "Wind", "Effects", "Alarm", "Weather":
+		"Master", "Music", "Engine", "Wind", "Effects", "Alarm", "Weather":
 			AudioServer.set_bus_volume_db(AudioServer.get_bus_index(id), linear_to_db(maxf(share(id), 0.0001)))
 		"dead_zone":
 			for action in ["steer_left", "steer_right", "look_left", "look_right", "look_up", "look_down", "nose_up", "nose_down"]:

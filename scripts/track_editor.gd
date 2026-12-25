@@ -171,6 +171,9 @@ var _clip := []
 var _select_button: Button
 var _point_button: Button
 var _whole_road := CheckBox.new()
+## What racers make of the track, and whether to show it.
+var _lane := TrackLane.new()
+static var _lane_on := true
 var _tools_box := VBoxContainer.new()
 var _picked_label := Label.new()
 var _lift := SpinBox.new()
@@ -181,6 +184,7 @@ var _same := SpinBox.new()
 
 
 func _ready() -> void:
+	Music.play("menu")
 	theme = _looks()
 	_build_floor()
 	add_child(view)
@@ -201,6 +205,8 @@ func _ready() -> void:
 	_preview_material.vertex_color_use_as_albedo = true
 	_preview_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	add_child(_preview)
+	add_child(_lane)
+	_lane.visible = _lane_on
 	add_child(_end_view)
 	DirAccess.make_dir_recursive_absolute(DRAFT_DIR)
 	_build_panel()
@@ -425,6 +431,14 @@ func _build_panel() -> void:
 
 	var foot: VBoxContainer = $Panel/Frame/Foot
 	foot.add_child(HSeparator.new())
+	var lane_box := CheckBox.new()
+	lane_box.text = "Show where racers can go"
+	lane_box.tooltip_text = "Made by itself while you change the track.\nThe colored part is the road racers use: green is flat out, red is a slow corner.\nThe white line is the way they aim for. Each racer strays from it in their own way."
+	lane_box.button_pressed = _lane_on
+	lane_box.toggled.connect(func(on: bool) -> void:
+		_lane_on = on
+		_lane.visible = on)
+	foot.add_child(lane_box)
 	row = _row(foot)
 	_light.text = "●"
 	_light.size_flags_vertical = SIZE_SHRINK_BEGIN
@@ -1410,6 +1424,7 @@ func _pull(by: Vector3) -> void:
 		_good = pieces
 		layout.segments = _good
 		layout.rebuild()
+		_lane.show_for(layout)
 		view.road = _road()
 		view.selected = selected
 		view.point = _point
@@ -1517,7 +1532,7 @@ func _on_pull_ended() -> void:
 func _draw_preview() -> void:
 	track.visible = false
 	_highlight.visible = false
-	_preview.mesh = _ribbon(layout, Vector3i(inside, way, selected), Color(1, 0.8, 0.1), Color(0.55, 0.6, 0.8), 1.0)
+	_preview.mesh = _ribbon(layout, Vector3i(inside, way, selected), Color(1, 0.8, 0.1), Color(0.05, 0.06, 0.1) if _lane.visible else Color(0.55, 0.6, 0.8), 1.0)
 
 
 ## The road as a plain ribbon, from a distance along the lap on, with one piece
@@ -2130,6 +2145,7 @@ func _rebuild() -> void:
 	_loose = layout.loose
 	_find_ending()
 	track.build(layout, false)
+	_lane.show_for(layout)
 	view.layout = layout
 	view.road = _road()
 	view.selected = selected

@@ -86,6 +86,8 @@ const MOST_DIVE := 10.0
 const EASE_OFF := 0.35
 ## The nose has its full effect in the air from this angle on (45°).
 const FULL_TILT := PI / 4.0
+## From this much strain on the ship slides wide.
+const SLIDES_FROM := 0.3
 ## Higher up than this the ship clears the walls.
 const WALL_TOP := 3.0
 ## Seconds a fall can last, if there is no ground to hit before then.
@@ -156,8 +158,9 @@ var nose := 0.0
 var nose_tilt := 0.0
 ## What the ship touches things with while it falls, a little smaller than it looks.
 var _hull_box := BoxShape3D.new()
-## Whether it is on its way from a turn one way to one the other way.
-var _swinging := false
+## How far the ship has lost its hold in a hard turn: 0 is none at all, from
+## SLIDES_FROM on it slides, and at 1 it can't slide any further.
+var strain := 0.0
 ## The share of the gap after which a jump that is too slow gives out, or INF if
 ## this one gets across.
 var _drop_at := INF
@@ -214,6 +217,8 @@ var _drift := 0.0
 var _yaw_rate := 0.0
 var _climb := 0.0
 var _lean := 0.0
+## How far the tail has come round in a slide, -1 to 1.
+var _tail := 0.0
 var _model: Node3D
 var _flames: Array[MeshInstance3D] = []
 ## Where each flame starts, front to back.
@@ -286,7 +291,8 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	nose_tilt = 0.0
 	_trim = 0.0
 	_weight = 0.0
-	_swinging = false
+	strain = 0.0
+	_tail = 0.0
 	_nose_speed = 0.0
 	fell = false
 	_fall_left = 0.0
@@ -346,6 +352,7 @@ func _physics_process(delta: float) -> void:
 	_trim = lerpf(_trim, 0.0 if airborne else tilt, 1.0 - exp(-stats.trim_response * delta))
 	_steer(steer, delta)
 	_slide(right - left, delta)
+	_strain(delta)
 	_push(throttle, brake, left, right, delta)
 	_move(delta)
 	_fly(tilt, throttle, delta)
@@ -360,20 +367,36 @@ func _physics_process(delta: float) -> void:
 	_smoke.emitting = critical
 
 
-## The ship has some weight to throw across, so a turn has to run out before the
-## opposite one builds up, even if the stick is let go for a moment in between.
+## The ship has some weight to throw into a turn, so turning builds up like a
+## strafe does. A turn has to run out before the opposite one builds up.
 func _swing(wanted: float, delta: float) -> float:
-	var step := 2.0 * delta / stats.swing_time
 	if wanted * _weight < 0.0:
-		_swinging = true
-		_weight = move_toward(_weight, wanted, step)
-		return _weight if wanted * _weight > 0.0 else move_toward(turn_input, 0.0, step)
-	if absf(wanted) <= absf(_weight):
-		_swinging = false
-		_weight = move_toward(_weight, wanted, step)
-		return wanted
-	_weight = move_toward(_weight, wanted, step) if _swinging else wanted
+		_weight = move_toward(_weight, 0.0, delta / stats.turn_stop_time)
+	else:
+		var building := absf(wanted) > absf(_weight)
+		_weight = move_toward(_weight, wanted, delta / (stats.turn_build_time if building else stats.turn_stop_time))
 	return _weight
+
+
+## Turning hard at speed pulls the ship to the side. More than it can hold, and it
+## lies right over and slides wide, the more so the longer the turn goes on. It can
+## be steered all the while. Strafing into the turn holds it, and so do drifting, a
+## banked road, and simply turning less or slowing down.
+func _strain(delta: float) -> void:
+	var way := signf(_yaw_rate)
+	var into := maxf(_strafe_build * way, 0.0)
+	var banked := maxf(-layout.frame_at(s).basis.x.y * way * cos(heading), 0.0)
+	var held_on := stats.hold * (1.0 + into * stats.strafe_hold + _drift * stats.drift_hold + banked * stats.bank_hold)
+	var over := absf(_yaw_rate) * speed() / held_on - 1.0
+	if over <= 0.0 or airborne or finished:
+		strain = maxf(strain - stats.slip_recover * delta, 0.0)
+		return
+	strain = minf(strain + minf(over * stats.slip_build, stats.most_slip) * delta, 1.0)
+
+
+## How much of its hold the ship has lost by now, from 0 to 1.
+func sliding() -> float:
+	return smoothstep(SLIDES_FROM, 1.0, strain)
 
 
 func _steer(steer: float, delta: float) -> void:
@@ -462,11 +485,13 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 		own.x -= faded
 		_boosted -= faded
 	own.x -= own.x * (absf(turn_input) * (stats.turn_drag + _drift * stats.drift_drag) + one * stats.airbrake_drag + both * both_drag) * delta
+	own.x -= own.x * sliding() * stats.slide_drag * delta
 	own.x = maxf(own.x - brake * stats.brake_force * delta, 0.0)
 	_boosted = clampf(_boosted, 0.0, maxf(own.x - stats.fast_speed * stats.punch_until, 0.0))
 	# Grip swings the slide round to where the nose points, keeping most of the speed.
 	var before := own.length()
-	own.y *= exp(-lerpf(stats.grip, stats.drift_grip, _drift) * delta)
+	var grip := lerpf(stats.grip, stats.drift_grip, _drift)
+	own.y *= exp(-lerpf(grip, minf(stats.slide_grip, grip), sliding()) * delta)
 	if own.x > 1.0:
 		own.x = lerpf(own.x, sqrt(maxf(before * before - own.y * own.y, 0.0)), stats.turn_speed_kept)
 	velocity = own.rotated(heading)
@@ -916,6 +941,11 @@ func _place(delta: float) -> void:
 	_lean = lerpf(_lean, turn_input, 1.0 - exp(-16.0 * delta))
 	_model.rotation = Vector3(clampf(_climb * 0.015, -0.15, 0.15) + nose_tilt + _trim * deg_to_rad(stats.trim_angle), -_lean * (0.12 + _drift * 0.3), -_lean * (0.5 + _drift * 0.15) - _strafe / stats.strafe_speed * 0.35
 			- signf(x * cos(heading)) * 0.6 * minf(_off_edge / stats.edge_grace, 1.0))
+	# Turned too hard, the ship lies right over into the turn, before it even slides,
+	# and shivers with its tail out.
+	_tail = lerpf(_tail, minf(strain * 1.8, 1.0) * signf(_yaw_rate), 1.0 - exp(-12.0 * delta))
+	_model.rotation.z -= _tail * deg_to_rad(stats.slide_bank) + randf_range(-0.03, 0.03) * absf(_tail)
+	_model.rotation.y -= _tail * 0.22
 
 
 func _animate_flames(throttle: float, delta: float) -> void:

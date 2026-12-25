@@ -8,13 +8,14 @@ signal over(ship: Ship)
 const LAPS := 3
 ## Where the player starts: the middle of the grid.
 const PLAYER_PLACE := 16
-## How the racers change with the difficulty: what is added to their skill, how
-## often they make mistakes, and how much a leader eases off when the player is far
-## behind. Nobody is ever given more speed than their ship has.
+## How the racers change with the difficulty: what is added to their skill, how much
+## of the energy they like to keep they do keep when nobody is close, how often they
+## make mistakes, and how much a leader eases off when the player is far behind.
+## Nobody is ever given more speed than their ship has.
 const LEVELS := {
-	"easy": {skill = -0.45, slips = 1.5, ease = 0.1},
-	"medium": {skill = -0.2, slips = 1.0, ease = 0.06},
-	"hard": {skill = 0.1, slips = 0.5, ease = 0.0},
+	"easy": {skill = -0.45, saves = 1.2, slips = 1.5, ease = 0.1},
+	"medium": {skill = -0.2, saves = 1.0, slips = 1.0, ease = 0.06},
+	"hard": {skill = 0.3, saves = 0.4, slips = 0.5, ease = 0.0},
 }
 ## Metres ahead of the player from where a leader starts to ease off, and where it
 ## does so the most.
@@ -100,6 +101,8 @@ func everybody() -> Array[Ship]:
 
 ## Everybody to the grid. The better ones tend to start further up.
 func line_up() -> void:
+	# It may have been changed since the last start.
+	level = LEVELS[Settings.of("difficulty")]
 	running = false
 	clock = 0.0
 	times.clear()

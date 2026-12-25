@@ -22,9 +22,10 @@ extends Resource
 ## Fraction of speed lost per second off the throttle, on top of air resistance.
 @export var coast_drag := 0.0246
 ## m/s². Extra push from boosting, up to fast_speed. Above that it soon weakens.
-@export var boost_thrust := 104.0
-## 1/s. How quickly the speed gained by a boost is lost again once it stops.
-@export var boost_fade := 0.9
+@export var boost_thrust := 90.0
+## 1/s. How quickly the speed gained by a boost is lost again once it stops. Much
+## more than this feels like a brake.
+@export var boost_fade := 0.2
 ## m/s². How hard the brake slows the ship.
 @export var brake_force := 120.0
 
@@ -37,9 +38,11 @@ extends Resource
 @export var pivot_rate := 1.6
 ## m/s. Below this speed the ship starts turning quicker, up to pivot_rate.
 @export var pivot_below := 45.0
-## s. How long the ship takes to swing from full turn one way to full turn the
-## other. Turning in from straight ahead stays at once.
-@export var swing_time := 0.2
+## s. How long a turn takes to build up to full steering, from straight ahead.
+@export var turn_build_time := 0.22
+## s. How long a full turn takes to run out when the stick is let go or pushed the
+## other way. The turn the other way builds up after that.
+@export var turn_stop_time := 0.1
 ## 1/s. How quickly a slide is pulled straight. Higher sticks, lower drifts.
 @export var grip := 11.0
 ## m/s. Sideways speed from holding one airbrake. The nose stays put.
@@ -63,6 +66,30 @@ extends Resource
 ## Share of the speed lost to sliding in a turn that comes back as forward
 ## speed (1 = turning costs nothing).
 @export_range(0.0, 1.0) var turn_speed_kept := 0.97
+
+@export_group("Sliding")
+## m/s². The hardest pull to the side (turning speed x speed) the ship holds for as
+## long as you like. Beyond that it starts to slide. 125 is full steering at 943 km/h.
+@export var hold := 125.0
+## How much more it holds with a full strafe into the turn: 1 is twice as much.
+@export var strafe_hold := 1.0
+## How much more it holds while drifting, which is a slide with the ship under control.
+@export var drift_hold := 0.5
+## How much more it holds in a turn that is banked to 90°.
+@export var bank_hold := 0.6
+## 1/s. How quickly it lets go: at twice the pull it holds, this much of the way to
+## a full slide per second.
+@export var slip_build := 4.0
+## 1/s. The most of the way it lets go per second, however hard the pull.
+@export var most_slip := 1.7
+## 1/s. How quickly it holds again once the pull is gone.
+@export var slip_recover := 2.5
+## 1/s. Grip in a full slide. Lower slides wider.
+@export var slide_grip := 2.8
+## Fraction of speed lost per second in a full slide.
+@export var slide_drag := 0.12
+## Degrees. How much further over the ship lies when a turn is too hard for it.
+@export var slide_bank := 48.0
 
 @export_group("Drift")
 ## radians/s. Turning speed while drifting.

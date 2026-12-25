@@ -1,7 +1,9 @@
 class_name RaceLine
 extends RefCounted
-## What every racer knows about a track: how fast each spot can be taken, which
-## side of the road is the short way round, and which side leads to which path.
+## What every racer knows about a track: how much of the road there is to use, the
+## racing line, how fast each spot can be taken on it and away from it, which side
+## leads to which path, and what practice laps have taught them (see Practice). All of
+## it is made from the track's pieces, so any track has it without any work.
 
 const STEP := 8.0
 ## How fast a drifting ship can keep turning, in radians per second.
@@ -12,6 +14,24 @@ const BRAKING := 70.0
 const INSIDE := 16.0
 ## The line looks this many steps ahead and back, so it swings over in good time.
 const SMOOTH := 9
+## How far to the side a racer goes by itself: on a road with walls, on one without,
+## and around a gap. The boldest go this much further out where there is no wall.
+const ROOM := Track.ROAD_HALF_WIDTH - 5.0
+const ROOM_OPEN := 17.0
+const ROOM_GAP := 14.0
+const BOLD := 5.0
+## How quickly the road to use gets narrower towards such a place, in metres per metre.
+const FUNNEL := 0.15
+## The racing line stays this far inside of that.
+const LINE_ROOM := 4.0
+## Below this speed (m/s) on the racing line a bend is a corner to learn. Two bends
+## with less than this many metres between them are one.
+const CORNER_BELOW := 230.0
+const CORNER_APART := 60.0
+## The line is worked out in steps this long, in metres, the longest first, and gone
+## over this often each time.
+const LINE_STEPS := [64.0, 32.0, 16.0]
+const LINE_ROUNDS := 60
 ## How far to the side to be when a road splits, and for how long.
 const FORK_X := 9.0
 const FORK_BEFORE := 150.0
@@ -21,6 +41,16 @@ var _lap: TrackLayout
 ## By road: the lap itself, and each other path through a split.
 var _fastest := {}
 var _best := {}
+## The same for the racing line: how fast it can be taken, and where it goes.
+var _line_fastest := {}
+var _line_x := {}
+## By road: how far to the side there is road to use.
+var _room := {}
+## By road: which corner each spot is in or comes before, whether it is in it, and how
+## much more or less speed than worked out it takes, from practice.
+var _corner := {}
+var _bends := {}
+var _lesson := {}
 ## By split: where across the road each of its paths starts and ends.
 var _forks := {}
 
@@ -29,6 +59,7 @@ func _init(lap: TrackLayout) -> void:
 	_lap = lap
 	for road in lap.roads():
 		_survey(road)
+	learn(Practice.tallies_of(lap))
 	for split: int in lap.splits:
 		_forks[split] = _sort_paths(lap.splits[split])
 
@@ -48,15 +79,160 @@ func _survey(road: TrackLayout) -> void:
 		# The inside is the tighter way round.
 		var tight := absf(curve[i]) / maxf(1.0 - curve[i] * best[i], 0.3)
 		fastest.append(minf(TURNING / maxf(tight, 0.0001), 500.0))
-	# From the far end back, so that there is always time to brake. The lap needs a
-	# second round, as its end leads into its start.
+	_leave_room_to_brake(road, fastest, _fastest)
+	_fastest[road] = fastest
+	_best[road] = best
+	_room[road] = _measure_room(road, n)
+	# What is left of the bend for a ship on the racing line.
+	var line := _straightest(road, curve)
+	var line_fastest := PackedFloat32Array()
+	for i in n:
+		var before := line[maxi(i - 2, 0) if road.parent else posmod(i - 2, n)]
+		var after := line[mini(i + 2, n - 1) if road.parent else (i + 2) % n]
+		var bend := absf(curve[i] / maxf(1.0 - curve[i] * line[i], 0.3) + (before - 2.0 * line[i] + after) / pow(2.0 * STEP, 2.0))
+		line_fastest.append(minf(TURNING / maxf(bend, 0.0001), 500.0))
+	_number_corners(road, line_fastest)
+	_leave_room_to_brake(road, line_fastest, _line_fastest)
+	_line_fastest[road] = line_fastest
+	_line_x[road] = line
+
+
+## Goes from the far end back, so that there is always time to brake. The lap needs
+## a second round, as its end leads into its start.
+func _leave_room_to_brake(road: TrackLayout, fastest: PackedFloat32Array, known: Dictionary) -> void:
+	var n := fastest.size()
 	if road.parent:
-		fastest[-1] = minf(fastest[-1], fastest_at(_lap, road.to_s))
+		fastest[-1] = minf(fastest[-1], _value(known, _lap, road.to_s))
 	for i in range(n - 2 if road.parent else n * 2 - 1, -1, -1):
 		var next := fastest[(i + 1) % n]
 		fastest[i % n] = minf(fastest[i % n], sqrt(next * next + 2.0 * BRAKING * STEP))
-	_fastest[road] = fastest
-	_best[road] = best
+
+
+## How far to the side there is road to use all along it, narrowing in good time.
+func _measure_room(road: TrackLayout, n: int) -> PackedFloat32Array:
+	var room := PackedFloat32Array()
+	for i in n:
+		var s := i * STEP
+		room.append(ROOM_GAP if road.gap_at(s) != Vector2.ZERO else ROOM_OPEN if road.open_at(s) else ROOM)
+	for way: int in [1, -1]:
+		for k in n * (1 if road.parent else 2):
+			var i := k % n if way > 0 else n - 1 - k % n
+			if road.parent and (i - way < 0 or i - way >= n):
+				continue
+			room[i] = minf(room[i], room[posmod(i - way, n)] + STEP * FUNNEL)
+	return room
+
+
+func _number_corners(road: TrackLayout, fastest: PackedFloat32Array) -> void:
+	var n := fastest.size()
+	var bends := PackedByteArray()
+	var last := -INF
+	for i in n:
+		bends.append(int(fastest[i] < CORNER_BELOW))
+		if bends[i]:
+			if (i - last) * STEP < CORNER_APART:
+				for k in range(int(last), i):
+					bends[k] = 1
+			last = i
+	var corner := PackedInt32Array()
+	corner.resize(n)
+	var count := 0
+	for i in n:
+		if bends[i] and (i == 0 or not bends[i - 1]):
+			count += 1
+		corner[i] = count - 1 if bends[i] else count
+	for i in n:
+		# After the last corner comes the first one again.
+		corner[i] = corner[i] % maxi(count, 1)
+	_corner[road] = corner
+	_bends[road] = bends
+	var lesson := PackedFloat32Array()
+	lesson.resize(count)
+	lesson.fill(1.0)
+	_lesson[road] = lesson
+
+
+## Takes in what practice says about each corner.
+func learn(tallies: Array) -> void:
+	var roads := _lap.roads()
+	for r in mini(roads.size(), tallies.size()):
+		var lesson: PackedFloat32Array = _lesson[roads[r]]
+		for corner in mini(lesson.size(), tallies[r].size()):
+			lesson[corner] = Practice.lesson_from(tallies[r][corner])
+		_lesson[roads[r]] = lesson
+
+
+func corners(road: TrackLayout) -> int:
+	return _lesson[road].size()
+
+
+## The corner a spot is in, or else the next one.
+func corner_at(road: TrackLayout, s: float) -> int:
+	return int(_value(_corner, road, s))
+
+
+func in_corner(road: TrackLayout, s: float) -> bool:
+	return _value(_bends, road, s) > 0.0
+
+
+## How much of the speed worked out for a corner it can really be taken at.
+func lesson_at(road: TrackLayout, s: float) -> float:
+	if road.parent and s >= road.length:
+		s = road.to_s + s - road.length
+		road = road.parent
+	var lesson: PackedFloat32Array = _lesson[road]
+	return lesson[corner_at(road, s)] if lesson else 1.0
+
+
+## How far to the side there is road to use for somebody this bold, 0 to 1.
+func room_at(road: TrackLayout, s: float, nerve: float) -> float:
+	return minf(_value(_room, road, s) + BOLD * nerve, ROOM)
+
+
+## The way along a road that bends the least: wide into a corner, over to the inside
+## and wide again. Every point is moved to where the line round it is smoothest,
+## first in long steps for the whole of it, then in shorter ones.
+func _straightest(road: TrackLayout, curve: PackedFloat32Array) -> PackedFloat32Array:
+	var around := road.parent == null
+	var line := PackedFloat32Array([0.0, 0.0])
+	for step: float in LINE_STEPS:
+		var n := maxi(roundi(road.length / step), 8)
+		var long := road.length / n
+		var bend := PackedFloat32Array()
+		var most := PackedFloat32Array()
+		var next := PackedFloat32Array()
+		for i in n:
+			var sum := 0.0
+			var share := maxi(roundi(long / STEP), 1)
+			for k in share:
+				sum += curve[mini(int((i + (k + 0.5) / share - 0.5) * long / STEP) if i > 0 else 0, curve.size() - 1)]
+			bend.append(sum / share * long * long)
+			most.append(_value(_room, road, i * long) - LINE_ROOM)
+			next.append(_between(line, float(i) / n, around))
+		line = next
+		for round in LINE_ROUNDS:
+			for i in n:
+				if not around and (i < 2 or i > n - 3):
+					continue
+				var a := line[(i - 2 + n) % n]
+				var b := line[(i - 1 + n) % n]
+				var c := line[i]
+				var d := line[(i + 1) % n]
+				var e := line[(i + 2) % n]
+				var off := (bend[(i - 1 + n) % n] + a - 2.0 * b + c) - 2.0 * (bend[i] + b - 2.0 * c + d) + (bend[(i + 1) % n] + c - 2.0 * d + e)
+				line[i] = clampf(c - off / 6.0 * 1.5, -most[i], most[i])
+	var fine := PackedFloat32Array()
+	for i in curve.size():
+		fine.append(_between(line, float(i) / curve.size(), around))
+	return fine
+
+
+## A value from a list, by how far along it is, 0 to 1.
+static func _between(values: PackedFloat32Array, share: float, around: bool) -> float:
+	var n := values.size()
+	var at := share * n
+	var i := int(at)
+	return lerpf(values[mini(i, n - 1)], values[(i + 1) % n if around else mini(i + 1, n - 1)], at - i)
 
 
 func _sort_paths(paths: Array) -> Array[float]:
@@ -71,22 +247,23 @@ func _sort_paths(paths: Array) -> Array[float]:
 	return places
 
 
-## The most speed a spot can be taken at, with the corners after it in mind.
-func fastest_at(road: TrackLayout, s: float) -> float:
-	return _value(_fastest, road, s)
+## The most speed a spot can be taken at, with the corners after it in mind: for a
+## ship that stays where it is on the road, up to one right on the racing line (1).
+func fastest_at(road: TrackLayout, s: float, on_line := 0.0) -> float:
+	return lerpf(_value(_fastest, road, s), _value(_line_fastest, road, s), on_line)
 
 
-## Where across the road the quickest way round goes.
-func best_x(road: TrackLayout, s: float) -> float:
-	return _value(_best, road, s)
+## Where across the road to go: just to the inside of the corners, up to the racing
+## line (1).
+func best_x(road: TrackLayout, s: float, on_line := 0.0) -> float:
+	return lerpf(_value(_best, road, s) * 0.5, _value(_line_x, road, s), on_line)
 
 
 func _value(of: Dictionary, road: TrackLayout, s: float) -> float:
 	if road.parent and (s < 0.0 or s >= road.length):
 		s = road.from_s + s if s < 0.0 else road.to_s + s - road.length
 		road = road.parent
-	var values: PackedFloat32Array = of[road]
-	return values[mini(int((s if road.parent else fposmod(s, road.length)) / STEP), values.size() - 1)]
+	return of[road][mini(int((s if road.parent else fposmod(s, road.length)) / STEP), of[road].size() - 1)]
 
 
 ## The split that is just ahead or being left, or -1.

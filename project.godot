@@ -11,7 +11,9 @@ config_version=5
 [application]
 
 config/name="AGR"
-run/main_scene="res://scenes/menu.tscn"
+run/main_scene="res://scenes/loading.tscn"
+boot_splash/bg_color=Color(0.02, 0.02, 0.05, 1)
+boot_splash/show_image=false
 config/features=PackedStringArray("4.9", "Forward Plus")
 
 [autoload]
@@ -19,6 +21,7 @@ config/features=PackedStringArray("4.9", "Forward Plus")
 Settings="*res://scripts/settings.gd"
 Prompts="*res://scripts/prompts.gd"
 Loader="*res://scripts/loader.gd"
+Music="*res://scripts/music.gd"
 
 [display]
 

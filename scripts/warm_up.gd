@@ -2,7 +2,7 @@ class_name WarmUp
 extends SubViewport
 ## Draws a little of everything a race can show, in a tiny picture nobody sees.
 ## A graphics card stalls the first time it draws a new kind of thing, and this
-## way that happens behind the menu instead of in a race. What it drew stays here
+## way that happens behind the loading screen instead of in a race. What it drew stays here
 ## for as long as the game runs, as the preparations go when the last user does.
 
 const SHIP_AT := 40.0
@@ -84,7 +84,7 @@ func _show(path: String) -> void:
 	_weather = Weather.new()
 	_weather.silent = true
 	add_child(_weather)
-	_weather.start(Weather.plan_of(layout), _world, _sun, _camera, _ship, _map.outside)
+	_weather.start(Weather.plan_of(layout), _world, _sun, _camera, _ship, _map.outside, Scenery.look_of(layout.scenery))
 	if not await _settle():
 		return
 	process_mode = Node.PROCESS_MODE_ALWAYS

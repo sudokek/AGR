@@ -9,6 +9,8 @@ uniform float widen = 1.0;
 // Where an energy strip starts and ends, from the middle, before widening.
 uniform vec2 energy = vec2(2.58, 13.02);
 // Weather, 0 to 1.
+// The color of the lines, which goes with the scenery.
+uniform vec3 lines = vec3(0.1, 0.7, 1.0);
 uniform float wet = 0.0;
 uniform float snow = 0.0;
 uniform float heat = 0.0;
@@ -45,12 +47,12 @@ void fragment() {
 
 	// Lane dashes and edge lines.
 	float dash = band(mod(s, 30.0), 15.0, 6.0);
-	glow += vec3(0.5, 0.8, 1.0) * dash * (band(x, -5.0, 0.18) + band(x, 5.0, 0.18)) * 0.9;
-	glow += vec3(0.1, 0.7, 1.0) * band(abs(x), 14.4, 0.25) * 1.6;
+	glow += mix(lines, vec3(1.0), 0.45) * dash * (band(x, -5.0, 0.18) + band(x, 5.0, 0.18)) * 0.9;
+	glow += lines * band(abs(x), 14.4, 0.25) * 1.6;
 
 	// Close-set ticks by the edges and faint bars across, to rush past underneath.
-	glow += vec3(0.1, 0.7, 1.0) * band(mod(s, 10.0), 5.0, 0.6) * band(abs(x), 13.0, 0.9) * 1.1;
-	glow += vec3(0.3, 0.55, 0.9) * band(mod(s, 20.0), 10.0, 0.35) * step(abs(x), 11.5) * 0.22;
+	glow += lines * band(mod(s, 10.0), 5.0, 0.6) * band(abs(x), 13.0, 0.9) * 1.1;
+	glow += mix(lines, vec3(0.7), 0.4) * band(mod(s, 20.0), 10.0, 0.35) * step(abs(x), 11.5) * 0.22;
 
 	// Chevrons on the outside of corners, pointing the way the road goes.
 	float curve = info.b - 0.5;

@@ -67,7 +67,7 @@ func _ready() -> void:
 		track.build(layout)
 	ship.layout = layout
 	add_child(weather)
-	weather.start(Weather.plan_of(layout), $WorldEnvironment, $Sun, camera, ship, track.outside)
+	weather.start(Weather.plan_of(layout), $WorldEnvironment, $Sun, camera, ship, track.outside, Scenery.look_of(layout.scenery))
 	camera.ship = ship
 	ship.lap_line_crossed.connect(_on_lap_line_crossed)
 	ship.hit_wall.connect(_on_hit)
@@ -93,11 +93,38 @@ func _ready() -> void:
 	pause_menu.restart_pressed.connect(restart)
 	pause_menu.leave_pressed.connect(leave)
 	best_lap = _load_best()
+	Settings.changed.connect(_on_setting_changed)
 	if Racers.wanted and not TrackLayout.from_editor:
 		_add_racers(layout)
+	elif Practice.needed(layout):
+		# On a track the racers don't know yet, a few learn it meanwhile, unseen.
+		var practice := Practice.new()
+		add_child(practice)
+		practice.start(layout, track.ground_at)
 	engine_sound.play()
 	wind_sound.play()
+	Music.started.connect(hud.show_song)
+	# Test laps are short, so there the last song goes on.
+	Music.play("race", not TrackLayout.from_editor)
 	restart()
+
+
+## What was set up when the race began goes along with a change in the settings.
+## How good the racers are waits for a restart.
+func _on_setting_changed(id: String) -> void:
+	match id:
+		"shadows":
+			$Sun.shadow_enabled = Settings.of(id) > 0
+		"glow", "fog", "brightness", "reflections":
+			weather.follow_settings()
+		"weather":
+			weather.change_plan(Weather.plan_of(ship.layout.lap()), ship.lap)
+		"view":
+			camera.view = Settings.of(id)
+		"hints":
+			hud.show_hints(Settings.of(id))
+		"times":
+			best_lap = _load_best()
 
 
 func _add_racers(layout: TrackLayout) -> void:
@@ -146,6 +173,9 @@ static func _sound(path: String, volume: float) -> AudioStreamPlayer:
 
 
 func say(text: String, seconds := 0.0, small := false) -> void:
+	# The list of who came in where is up by then.
+	if racers and ship.finished and text:
+		return
 	hud.show_message(text, small)
 	_message_left = seconds
 
@@ -215,6 +245,11 @@ func _update_sound(delta: float) -> void:
 	elif not ship.boosting and boost_sound.playing and _was_boosting:
 		create_tween().tween_property(boost_sound, "volume_db", -40.0, 0.4).finished.connect(_end_boost_sound)
 	_was_boosting = ship.boosting
+	# A slide can be felt.
+	var sliding := ship.sliding() if ship.alive else 0.0
+	if sliding > 0.0:
+		camera.add_shake(sliding * 2.4 * delta)
+		Prompts.rumble(0.25 + sliding * 0.6, sliding * 0.5, 0.1)
 
 
 ## Beeps at half speed when energy is nearly gone, and at full speed when the

@@ -5,12 +5,20 @@ shader_type spatial;
 uniform float wet = 0.0;
 uniform float snow = 0.0;
 uniform float heat = 0.0;
+// How much it sways in the wind, for trees. More in bad weather.
+uniform float sway = 0.0;
 varying vec3 world;
 varying vec3 world_normal;
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	if (sway > 0.0) {
+		vec2 root = MODEL_MATRIX[3].xz;
+		float gust = TIME * 1.2 + root.x * 0.013 + root.y * 0.017;
+		float lean = (sin(gust) + 0.4 * sin(gust * 2.7 + root.x)) * max(VERTEX.y, 0.0) * 0.022 * sway * (1.0 + wet);
+		VERTEX.xz += vec2(lean, lean * 0.6 * sin(gust * 0.4));
+	}
 	if (UV.x > 0.6) {
 		VERTEX.y += UV.y * (sin(world.x * 0.021 + TIME * 1.1) + sin(world.z * 0.027 - TIME * 0.9 + world.x * 0.008)) * (2.0 + 2.5 * wet);
 	}

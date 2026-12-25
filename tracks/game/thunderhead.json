@@ -6,90 +6,64 @@
 		"sea",
 		"crystal"
 	],
+	"crossings": "jump",
 	"segments": [
 		{
 			"type": "straight",
-			"length": 278.94
+			"length": 833.05
 		},
 		{
 			"type": "turn",
-			"length": 154.903,
-			"turn": 50.9816,
-			"bank": 25.0,
-			"open": true
-		},
-		{
-			"type": "split",
-			"length": 880.0,
-			"paths": [
-				[
-					{
-						"type": "turn",
-						"length": 180.0,
-						"turn": -26.0
-					},
-					{
-						"type": "turn",
-						"length": 180.0,
-						"turn": 26.0
-					},
-					{
-						"type": "straight",
-						"length": 160.0
-					},
-					{
-						"type": "turn",
-						"length": 180.0,
-						"turn": 26.0
-					},
-					{
-						"type": "turn",
-						"length": 180.0,
-						"turn": -26.0
-					}
-				],
-				[
-					{
-						"type": "turn",
-						"length": 180.0,
-						"turn": 26.0
-					},
-					{
-						"type": "turn",
-						"length": 180.0,
-						"turn": -26.0
-					},
-					{
-						"type": "straight",
-						"length": 160.0
-					},
-					{
-						"type": "turn",
-						"length": 180.0,
-						"turn": -26.0
-					},
-					{
-						"type": "turn",
-						"length": 180.0,
-						"turn": 26.0
-					}
-				]
-			]
+			"length": 379.825,
+			"turn": 135.0433,
+			"bank": 32.0
 		},
 		{
 			"type": "straight",
-			"length": 172.323,
-			"rise": 40.0
+			"length": 100.626
+		},
+		{
+			"type": "hill",
+			"length": 240.02,
+			"hill": 18.0
+		},
+		{
+			"type": "straight",
+			"length": 100.626
 		},
 		{
 			"type": "turn",
-			"length": 374.946,
-			"turn": 142.7501,
-			"bank": 25.0
+			"length": 380.187,
+			"turn": 134.9831,
+			"bank": 32.0,
+			"climb": 30.0
 		},
 		{
 			"type": "straight",
-			"length": 155.064,
+			"length": 477.764,
+			"layer": 1
+		},
+		{
+			"type": "corkscrew",
+			"length": 560.0,
+			"rolls": 1,
+			"layer": 1
+		},
+		{
+			"type": "straight",
+			"length": 92.03,
+			"climb": -15.31
+		},
+		{
+			"type": "turn",
+			"length": 170.241,
+			"turn": -89.9403,
+			"bank": 32.0,
+			"climb": -14.69
+		},
+		{
+			"type": "straight",
+			"length": 93.849,
 			"recharge": "right",
 			"open": true
 		},
@@ -103,59 +77,49 @@
 		},
 		{
 			"type": "straight",
-			"length": 116.746,
+			"length": 93.849,
 			"recharge": "right",
 			"open": true
 		},
 		{
-			"type": "loop",
-			"length": 520.0,
-			"drift": 84.0
+			"type": "turn",
+			"length": 175.017,
+			"turn": -90.009,
+			"bank": 32.0
 		},
 		{
 			"type": "straight",
-			"length": 106.415
+			"length": 236.264
 		},
 		{
 			"type": "turn",
-			"length": 228.016,
-			"turn": -88.6647,
-			"bank": 25.0
+			"length": 159.76,
+			"turn": -90.0342,
+			"bank": 32.0
+		},
+		{
+			"type": "straight",
+			"length": 268.388
 		},
 		{
 			"type": "turn",
-			"length": 899.758,
-			"turn": 180.371,
-			"bank": 90.0
+			"length": 155.0,
+			"turn": 89.985,
+			"bank": 32.0
 		},
 		{
 			"type": "straight",
-			"length": 415.333,
-			"rise": -40.0,
-			"tunnel": true
+			"length": 111.454
 		},
 		{
 			"type": "turn",
-			"length": 438.97,
-			"turn": 74.5619,
-			"bank": 25.0
+			"length": 155.048,
+			"turn": -90.0278,
+			"bank": 32.0
 		},
 		{
 			"type": "straight",
-			"length": 128.644,
-			"open": true
-		},
-		{
-			"type": "jump",
-			"size": "small",
-			"launch": 10.0,
-			"land": 12.0,
-			"length": 346.0,
-			"open": true
-		},
-		{
-			"type": "straight",
-			"length": 112.0
+			"length": 345.607
 		}
 	]
 }
