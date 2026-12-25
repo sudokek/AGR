@@ -3,10 +3,11 @@ rem Builds the game in the Builds folder: a folder to play from and a .zip of it
 rem send. Each build gets the next number (0.1, 0.2, 0.3 ...), so older ones are
 rem never overwritten.
 rem
-rem A build looks on GitHub for a newer one when somebody goes online, and updates
-rem itself. For Steam, or anywhere else that keeps the game up to date, run it as
+rem A build looks for a newer one, and gets that if the player says so. For Steam, or anywhere else that keeps the game up to date, run it as
 rem     "Export AGR.bat" noupdates
-rem For a build that is already made, open its data\build.json and set "updates" to false.
+rem
+rem When a build is out, run "tools\Set version on the server.bat". From then on nobody gets
+rem on the server with another version.
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 set "GODOT=%~dp0..\Godot\Binaries\Godot_v4.9-dev1_win64_console.exe"
@@ -58,6 +59,13 @@ if not exist "Builds\%NAME%\project.binary" (
     if not "%1"=="quiet" pause
     exit /b 1
 )
+rem The data folder goes into one file.
+"%GODOT%" --headless --path . --script tools/pack_data.gd -- "Builds\%NAME%" >> Builds\last_export.log 2>&1
+if errorlevel 1 (
+    echo The data folder couldn't be packed. Builds\last_export.log says why.
+    if not "%1"=="quiet" pause
+    exit /b 1
+)
 rem For a PC where the game stops with a graphics error: the same game on Direct3D 12.
 > "Builds\%NAME%\Start with Direct3D 12.bat" (
     echo @echo off
@@ -67,6 +75,10 @@ rem For a PC where the game stops with a graphics error: the same game on Direct
 rem Opens the folder with the ships, settings, best times and ghosts of whoever is logged in.
 copy /y "tools\Saves and replays.lnk" "Builds\%NAME%\" >nul
 copy /y "docs\Credits.txt" "Builds\%NAME%\" >nul
+rem Where players put their own songs.
+mkdir "Builds\%NAME%\music\menu" "Builds\%NAME%\music\race"
+> "Builds\%NAME%\music\menu\Songs for the menus go here.txt" echo Put .mp3, .ogg or .wav files in this folder. They play along with the game's own songs.
+> "Builds\%NAME%\music\race\Songs for races go here.txt" echo Put .mp3, .ogg or .wav files in this folder. They play along with the game's own songs, and go round until the race is over.
 rem What belongs to this build, so that an update can take away what is no longer in it.
 powershell -NoProfile -Command "$r = (Resolve-Path -LiteralPath 'Builds\%NAME%').Path; $f = Get-ChildItem -LiteralPath $r -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($r.Length + 1) }; $f + 'files.txt' | Set-Content -LiteralPath (Join-Path $r 'files.txt') -Encoding ascii"
 powershell -NoProfile -Command "Compress-Archive -Path 'Builds\%NAME%' -DestinationPath 'Builds\0.%NEXT%.zip'"

@@ -35,14 +35,19 @@ func _ready() -> void:
 	var small := Hud._label(UploadLine.FONT, HORIZONTAL_ALIGNMENT_CENTER)
 	small.text = SMALL_PRINT
 	small.modulate.a = 0.7
-	add_child(small)
-	small.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 10)
-	var upload := UploadLine.new()
-	upload.let_go.connect(func() -> void: _first.grab_focus())
-	add_child(upload)
-	upload.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	upload.offset_bottom = small.offset_top
-	upload.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var update := UpdateLine.new()
+	update.wanted.connect(func() -> void:
+		Updater.go_now = true
+		_go(Net.SCREEN))
+	var bottom := VBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 0)
+	add_child(bottom)
+	for line: Control in [update, UploadLine.new(), small]:
+		bottom.add_child(line)
+		if line.has_signal("let_go"):
+			line.connect("let_go", func() -> void: _first.grab_focus())
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 10)
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	if _in_arcade:
 		show_arcade()
 	elif from_garage:
@@ -114,7 +119,7 @@ func show_arcade() -> void:
 	if Racers.wanted:
 		_add_levels()
 	var tracks := []
-	for file in DirAccess.get_files_at(GAME_DIR):
+	for file in DirAccess.get_files_at(DataPack.on_disk(GAME_DIR)):
 		if not file.ends_with(".json"):
 			continue
 		var path := GAME_DIR.path_join(file)

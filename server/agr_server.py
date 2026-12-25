@@ -78,6 +78,9 @@ BIGGEST_GHOST, SLOWEST_GHOST, MOST_GHOSTS, ROOM_FOR_GHOSTS, BLOCK = 2000000, 30.
 GHOST_KINDS = ("3lap", "best lap")
 GHOST_FILE = re.compile(r"ghost(\d+) \[(\d+)\.(\d\d)\.(\d\d\d)\] (.+)\.ghost")
 
+# Seconds between two looks whether there is a newer version for those in a lobby.
+LOOK_EVERY = 3.0
+
 # By what version of the game they are for, and number.
 servers = {}
 by_token = {}
@@ -90,6 +93,10 @@ records = {}
 ghost_bytes = 0
 # Where those are written down, and what proves that somebody may host anywhere.
 kept_in = None
+# With --open, ghosts and lap times go in folders in there, for whoever runs the server to
+# look at. The rest stays in the closed one, as the bans have people's addresses.
+open_in = None
+OPEN = {"ghosts": "ghosts", "records.json": os.path.join("lap_times", "records.json")}
 host_key = None
 # Everybody ever here has a number of their own for the console, as those the players see
 # start again on each server.
@@ -123,6 +130,10 @@ class Player:
         self.server = None
         self.about = {}
         self.name = "Player"
+        # One sum of all the files of their game, and whether they still have to show the
+        # key, as they have none.
+        self.files = ""
+        self.unproven = False
         # Whether they have the key.
         self.master = False
         # Seconds for each lap of the race under way, or of the last one.
@@ -134,8 +145,11 @@ class Player:
         self.packets = Allowance(PACKETS_A_SECOND, PACKETS_AT_ONCE)
         self.chats = Allowance(CHATS_A_SECOND, CHATS_AT_ONCE)
 
-    def tells_about(self, about):
+    def tells_about(self, about, hosts=False):
         self.about = dictionary(about)
+        if not hosts:
+            # Only those with a host's rights have a say in what the others hear.
+            self.about.pop("sync", None)
         self.name = self.about["name"] = clean(self.about.get("name"), LONGEST_NAME) or "Player"
 
     def tell(self, message):
@@ -252,6 +266,14 @@ def enter(player, message):
         return take_times(message)
     if message.get("do") != "play":
         return "nonsense"
+    player.files = clean(message.get("files"), 64)
+    known = newest()
+    if known and player.files != known["sum"]:
+        # Another version, or somebody changed a file. The project itself isn't a build and
+        # has no files to show, so it says that with "", and needs the key.
+        if message.get("files") != "" or not host_key:
+            return "version"
+        player.unproven = True
     server = find_place(str(message.get("game", ""))[:64], player.place)
     if server is None:
         return "busy"
@@ -287,14 +309,18 @@ def follow(player, message):
     elif do == "prove":
         if host_key and hmac.compare_digest(str(message.get("with")).encode(), hmac.new(host_key, b"agr host " + player.token.hex().encode(), "sha256").hexdigest().encode()):
             player.master = True
+            player.unproven = False
             player.tell({"is": "rights"})
     elif do == "about":
-        player.tells_about(message.get("about"))
+        player.tells_about(message.get("about"), hosts)
         server.tell({"is": "about", "id": player.id, "about": player.about}, player)
     elif hosts and do == "settings":
         server.settings = dictionary(message.get("settings"))
         server.tell({"is": "settings", "settings": server.settings}, player)
     elif hosts and do == "start":
+        send_out_old(server)
+        if player.server is None:
+            return
         server.race = dictionary(message.get("race"))
         server.raced = map_name(server.race.get("track"))
         server.gone.clear()
@@ -309,6 +335,30 @@ def follow(player, message):
         server.race = None
         server.gone.clear()
         server.tell({"is": "over"}, player)
+
+
+def refusal(why):
+    return {"is": "refused", "why": why, "version": newest().get("version", "")}
+
+
+def send_out_old(server):
+    """Whoever has another version than the newest one has to get that first. Nobody is
+    taken out of a race for it."""
+    known = newest()
+    if not known or server.race is not None:
+        return
+    for player in list(server.players.values()):
+        if player.files and player.files != known["sum"]:
+            player.tell(refusal("version"))
+            leave(player, "needs the new version")
+            player.writer.close()
+
+
+async def look_for_newer():
+    while True:
+        await asyncio.sleep(LOOK_EVERY)
+        for server in list(servers.values()):
+            send_out_old(server)
 
 
 def leave(player, how="left"):
@@ -598,7 +648,7 @@ def keep_ghost(data, kind, name, track, game, seconds):
         return "thanks"
     if ghost_bytes + block(len(data)) > ROOM_FOR_GHOSTS:
         return "busy"
-    folder = os.path.join(kept_in, "ghosts", kind, as_folder(name), as_folder(track))
+    folder = os.path.join(place_of("ghosts"), kind, as_folder(name), as_folder(track))
     thousandths = round(seconds * 1000)
     try:
         os.makedirs(folder, exist_ok=True)
@@ -632,6 +682,23 @@ def keep_ghost(data, kind, name, track, game, seconds):
         return "busy"
     log(None, "%s sent in a ghost: %s on %s" % (name, shown(seconds), map_name(track)))
     return "thanks"
+
+
+# --- The newest version of the game ---
+
+def newest():
+    """Its version, and one sum of all its files, which a game has to show to get in.
+    "tools/Set version on the server.bat" puts it here. Without it anybody gets in."""
+    path = os.path.join(kept_in or "", "newest.json")
+    try:
+        at = os.stat(path).st_mtime_ns
+        if newest_known.get("at") != at:
+            with open(path, "rb") as file:
+                what = dictionary(json.load(file))
+            newest_known.update(at=at, version=clean(what.get("version"), 10), sum=clean(what.get("sum"), 64))
+    except (OSError, ValueError):
+        newest_known.clear()
+    return newest_known if kept_in and newest_known.get("sum") else {}
 
 
 def list_records(_rest, server, _asker):
@@ -670,6 +737,12 @@ COMMANDS = {
     "help": (say_help, ANYBODY, "this list"),
 }
 posts = Allowance(POSTS_A_SECOND, POSTS_AT_ONCE)
+# What the newest version is, and when that was written down.
+newest_known = {}
+
+
+def place_of(name):
+    return os.path.join(open_in, OPEN[name]) if open_in and name in OPEN else os.path.join(kept_in, name)
 
 
 def keep(name, what):
@@ -677,7 +750,7 @@ def keep(name, what):
     wrong, if it can't."""
     if kept_in is None:
         return " It is forgotten when the server restarts."
-    path = os.path.join(kept_in, name)
+    path = place_of(name)
     try:
         with open(path + ".new", "w", encoding="utf-8") as file:
             json.dump(what, file, ensure_ascii=False, indent=1)
@@ -689,7 +762,7 @@ def keep(name, what):
 
 
 def kept(name):
-    path = os.path.join(kept_in, name)
+    path = place_of(name)
     try:
         with open(path, encoding="utf-8") as file:
             return dictionary(json.load(file))
@@ -762,7 +835,7 @@ async def serve(reader, writer):
             await asyncio.wait_for(writer.drain(), 5.0)
             return
         if why:
-            player.tell({"is": "refused", "why": why})
+            player.tell(refusal(why))
             await asyncio.wait_for(writer.drain(), 5.0)
             return
         while player.server:
@@ -770,6 +843,10 @@ async def serve(reader, writer):
             if message is None or not player.lines.take():
                 break
             follow(player, message)
+            if player.unproven:
+                # That should have been the key.
+                player.tell(refusal("version"))
+                break
     except (asyncio.TimeoutError, ConnectionError, EOFError, ValueError, OSError):
         # Silent, gone, or a line that never ends. A ghost that stops halfway is an
         # IncompleteReadError, which is an EOFError.
@@ -805,19 +882,20 @@ class Ships(asyncio.DatagramProtocol):
 
 
 async def main():
-    global kept_in, host_key, ghost_bytes
+    global kept_in, open_in, host_key, ghost_bytes
     said = argparse.ArgumentParser(description="Brings AGR players together.")
     said.add_argument("--host", default="0.0.0.0")
     said.add_argument("--port", type=int, default=24680)
     said.add_argument("--keep", help="the folder to write bans, lap times and ghosts down in")
+    said.add_argument("--open", help="the folder with folders called ghosts and lap_times, to keep those apart from the rest")
     said.add_argument("--key", help="a file with what lets its owner host on every server")
     said.add_argument("--console", help="where `agr` reaches it: a socket, or an address:port to try it out")
     said = said.parse_args()
     if said.keep:
-        kept_in = said.keep
+        kept_in, open_in = said.keep, said.open
         bans.update(kept("bans.json"))
         records.update(kept("records.json"))
-        for folder, _folders, files in os.walk(os.path.join(kept_in, "ghosts")):
+        for folder, _folders, files in os.walk(place_of("ghosts")):
             ghost_bytes += sum(block(os.path.getsize(os.path.join(folder, file))) for file in files)
     if said.key:
         with open(said.key, "rb") as file:
@@ -832,8 +910,9 @@ async def main():
     await loop.create_datagram_endpoint(Ships, local_addr=(said.host, said.port))
     door = await asyncio.start_server(serve, said.host, said.port, limit=LONGEST_LINE)
     print("AGR server on port %d" % said.port, flush=True)
+    looking = asyncio.create_task(look_for_newer())
     async with door:
-        await door.serve_forever()
+        await asyncio.gather(door.serve_forever(), looking)
 
 
 if __name__ == "__main__":

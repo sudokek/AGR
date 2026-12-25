@@ -80,7 +80,7 @@ const PAGES := {
 		["garage_spin", "Ship spins in the garage", true, ON_OFF],
 		["upload", "Send my best laps and ghosts to the server", true, ON_OFF],
 		["steam_name", "Use my Steam name until I type one", true, ON_OFF],
-		["menu_show", "Behind the main menu", "all", [["all", "Tracks and my ghosts"], ["tracks", "Tracks"], ["off", "Nothing"]]],
+		["menu_show", "Behind the main menu", "all", [["all", "Tracks and my ghosts"], ["ghosts", "Only my ghosts"], ["tracks", "Tracks"], ["off", "Nothing"]]],
 		["units", "Speed shown in", "km/h", [["km/h", "km/h"], ["mph", "mph"]]],
 		["hints", "Show controls on the race screen", false, ON_OFF],
 		["pause_away", "Pause when in another window", true, ON_OFF],

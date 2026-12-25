@@ -16,6 +16,8 @@ var _shows_lobby := false
 var _stale := false
 ## Looks for a newer version of the game, and gets it.
 var _updater: Updater
+## Out of the way in a corner of the lobby: whether hosts may send their own tracks.
+var _custom: Button
 @onready var _list: VBoxContainer = $Center/List
 
 
@@ -27,12 +29,26 @@ func _ready() -> void:
 	Net.closed.connect(_on_closed)
 	if Net.is_on():
 		_show_lobby()
+	elif Updater.go_now:
+		Updater.go_now = false
+		_updater = Updater.new()
+		add_child(_updater)
+		_get_update()
 	else:
 		_show_door()
+		_ask_after_refusal()
 
 
 func _on_closed(_why: String) -> void:
 	_show_door()
+	_ask_after_refusal()
+
+
+## The server only lets in the newest version, so the player is asked right away.
+func _ask_after_refusal() -> void:
+	if Net.needs_newest and Updater.is_wanted():
+		_look(true)
+	Net.needs_newest = false
 
 
 ## Draws the lobby again, once however much changed in this frame.
@@ -84,16 +100,25 @@ func _field(title: String, text: String, longest: int) -> LineEdit:
 func _join() -> void:
 	if Net.link or _updater:
 		return
-	if not Updater.is_wanted():
+	if Updater.is_wanted():
+		_look(false)
+	else:
 		_connect_now()
-		return
+
+
+## Goes online if there is no newer version. Not if that is what the server just refused.
+func _look(was_refused: bool) -> void:
+	var before := _note.text
 	_note.text = "Looking for a newer version..."
 	_updater = Updater.new()
 	_updater.looked.connect(func(newer: String) -> void:
-		if newer:
+		if newer or was_refused and Updater.is_changed():
 			_show_update()
+			return
+		_drop_updater()
+		if was_refused:
+			_note.text = before
 		else:
-			_drop_updater()
 			_connect_now())
 	add_child(_updater)
 	_updater.look()
@@ -112,41 +137,56 @@ func _drop_updater() -> void:
 
 # --- A newer version ---
 
+## Asks first. Without it there is no going online, as only the same version can race.
 func _show_update(problem := "") -> void:
-	_clear("NEW VERSION")
+	var odd := PackedStringArray() if Updater.newer() else Updater.strangers(Updater.home())
+	if odd:
+		# Those might be something the player wants to keep, so that is up to them.
+		_start_update_page("%s%s\nTo play online, take them out of its folder." % [", ".join(odd.slice(0, 3)), " and %d more" % (odd.size() - 3) if odd.size() > 3 else ""], "These files aren't part of the game:\n")
+		_first = MenuKit.button(_list, "Back", _back)
+		_finish()
+		return
+	_start_update_page("You need it to play online." if Updater.newer() else "To play online, they have to be like in version %s again." % Updater.version())
+	_note.text = problem
+	if problem or _updater.can_fetch():
+		_first = MenuKit.button(_list, "Try again" if problem else "Update now" if Updater.newer() else "Put them back", _get_update)
+	if problem or _first == null:
+		var page := MenuKit.button(_list, "Open the download page", func() -> void: OS.shell_open(Updater.PAGE))
+		if _first == null:
+			_first = page
+	MenuKit.button(_list, "Not now", _back)
+	_finish()
+
+
+func _start_update_page(more: String, changed := "Some files of this game were changed.\n") -> void:
+	_clear("NEW VERSION" if Updater.newer() else "CHANGED FILES")
 	var about := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
-	var by_itself := problem == "" and _updater.can_fetch()
-	about.text = "Version %s is out, and this is %s.\n%s" % [_updater.newest.version, Updater.version(), "Updating, so you can play online." if by_itself else "Download it to play online."]
+	about.text = ("Version %s is out, and this is %s.\n" % [Updater.newer(), Updater.version()] if Updater.newer() else changed) + more
 	_list.add_child(about)
 	_note = Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
 	_note.modulate = WAITING
-	_note.text = problem
 	_list.add_child(_note)
-	if by_itself:
-		var bar := ProgressBar.new()
-		bar.max_value = 1.0
-		bar.step = 0.001
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(340, 14)
-		_list.add_child(bar)
-		var after := Hud._label(16, HORIZONTAL_ALIGNMENT_CENTER)
-		after.text = "The game restarts by itself when it's done."
-		_list.add_child(after)
-		_first = MenuKit.button(_list, "Cancel", _back)
-		for old in _updater.moved.get_connections() + _updater.failed.get_connections():
-			old.signal.disconnect(old.callable)
-		_updater.moved.connect(func(doing: String, share: float) -> void:
-			_note.text = doing
-			bar.value = share)
-		_updater.failed.connect(func(why: String) -> void: _show_update(why))
-		_updater.fetch()
-	else:
-		if problem:
-			_first = MenuKit.button(_list, "Try again", _show_update)
-		var page := MenuKit.button(_list, "Open the download page", func() -> void: OS.shell_open(Updater.PAGE))
-		if not problem:
-			_first = page
-		MenuKit.button(_list, "Back", _back)
+
+
+func _get_update() -> void:
+	if not _updater.can_fetch():
+		_show_update("It can't be put in place by itself here.")
+		return
+	_start_update_page("The game restarts by itself when it's done.")
+	var bar := ProgressBar.new()
+	bar.max_value = 1.0
+	bar.step = 0.001
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(340, 14)
+	_list.add_child(bar)
+	_first = MenuKit.button(_list, "Cancel", _back)
+	for old in _updater.moved.get_connections() + _updater.failed.get_connections():
+		old.signal.disconnect(old.callable)
+	_updater.moved.connect(func(doing: String, share: float) -> void:
+		_note.text = doing
+		bar.value = share)
+	_updater.failed.connect(func(why: String) -> void: _show_update(why))
+	_updater.fetch()
 	_finish()
 
 
@@ -179,7 +219,7 @@ func _show_lobby() -> void:
 		var both := VBoxContainer.new()
 		both.add_theme_constant_override("separation", -4)
 		cell.add_child(both)
-		for line: Array in [[player.name + ("  (host)" if id == Net.host else ""), 18, 1.0], [player.look.name + ("  -  ready" if player.ready else ""), 13, 1.0 if player.ready else 0.7]]:
+		for line: Array in [[player.name + ("  (host)" if id == Net.host else ""), 18, 1.0], [player.look.name + ("  -  ready" if player.ready else "") + ("" if player.takes else "  -  no custom tracks"), 13, 1.0 if player.ready else 0.7]]:
 			var label := Hud._label(line[1], HORIZONTAL_ALIGNMENT_LEFT)
 			label.text = line[0]
 			label.custom_minimum_size.x = 235
@@ -187,18 +227,20 @@ func _show_lobby() -> void:
 			both.add_child(label)
 	if Net.can_host():
 		var tracks := Net.tracks()
-		_row("Track", Net.name_of_track(Net.settings.track), func(by: int) -> void:
+		_row("Track", _track(), func(by: int) -> void:
 			var at := tracks.find_custom(func(track: Array) -> bool: return track[0] == Net.settings.track)
 			Net.change("track", tracks[posmod(at + by, tracks.size())][0]))
 		_row("Add bots", "On" if Net.settings.bots else "Off", func(_by: int) -> void:
 			Net.change("bots", not Net.settings.bots))
+		_row("Sync music", "On" if Net.syncs_music() else "Off", func(_by: int) -> void:
+			Net.set_syncs_music(not Net.syncs_music()))
 		var levels := Racers.LEVELS.keys()
 		if Net.settings.bots:
 			_row("Bot difficulty", str(Net.settings.difficulty).capitalize(), func(by: int) -> void:
 				Net.change("difficulty", levels[posmod(levels.find(Net.settings.difficulty) + by, levels.size())]))
 	else:
 		var plan := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
-		plan.text = "%s, %d laps, %s bots" % [Net.name_of_track(Net.settings.track), Racers.LAPS, Net.settings.difficulty if Net.settings.bots else "no"]
+		plan.text = "%s, %d laps, %s bots" % [_track(), Racers.LAPS, Net.settings.difficulty if Net.settings.bots else "no"]
 		_list.add_child(plan)
 	_note = Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
 	_note.modulate = WAITING
@@ -207,7 +249,9 @@ func _show_lobby() -> void:
 	if not Net.race.is_empty():
 		_note.text = "The others are still racing."
 	elif not without.is_empty():
-		_note.text = "On another version of this track, so they stay in the lobby: " + ", ".join(without.slice(0, 4)) + (" and %d more" % (without.size() - 4) if without.size() > 4 else "")
+		var off := without.filter(func(player: Dictionary) -> bool: return not player.takes)
+		var names := (off if off else without).map(func(player: Dictionary) -> String: return player.name)
+		_note.text = ("Custom tracks are off, so they stay in the lobby: " if off else "The track is on its way to ") + ", ".join(names.slice(0, 4)) + (" and %d more" % (names.size() - 4) if names.size() > 4 else "")
 	elif not Net.can_host():
 		_note.text = "Waiting for the host to start."
 	elif Net.players.size() == 1:
@@ -225,7 +269,16 @@ func _show_lobby() -> void:
 		_first.set_meta("id", "ready")
 	var leave := MenuKit.button(_list, "Leave the server", _back)
 	leave.set_meta("id", "leave")
+	_custom = MenuKit.small_button(self, "Custom tracks from hosts: %s" % ("on" if Net.takes_tracks() else "off"), func() -> void: Net.set_takes_tracks(not Net.takes_tracks()))
+	_custom.set_meta("id", "custom")
+	_custom.modulate.a = 0.7
+	_custom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 10)
 	_finish(had)
+
+
+## What the track is called where it was picked.
+func _track() -> String:
+	return Net.settings.name if Net.settings.get("name") else Net.name_of_track(Net.settings.track)
 
 
 func _row(title: String, value: String, stepped: Callable) -> void:
@@ -240,6 +293,10 @@ func _row(title: String, value: String, stepped: Callable) -> void:
 
 func _clear(title: String) -> void:
 	_first = null
+	if _custom:
+		remove_child(_custom)
+		_custom.queue_free()
+		_custom = null
 	for old in _list.get_children():
 		if old.name != "Title":
 			_list.remove_child(old)
@@ -254,7 +311,7 @@ func _finish(had := "") -> void:
 	_list.add_child(line)
 	var to := _first
 	if had:
-		for button: Control in _list.find_children("*", "Button", true, false):
+		for button: Control in find_children("*", "Button", true, false):
 			if button.get_meta("id", "") == had:
 				to = button
 	if not ChatBox.typing:
@@ -264,10 +321,7 @@ func _finish(had := "") -> void:
 func _back() -> void:
 	if _updater and _updater.swapping:
 		return
-	if _updater and _updater.newest and $Center/List/Title.text == "NEW VERSION":
-		_drop_updater()
-		_show_door()
-	elif Net.link:
+	if Net.link:
 		Net.leave()
 		_show_door()
 	else:

@@ -31,7 +31,7 @@ var _total := Vector3i.ZERO
 
 
 func _ready() -> void:
-	for file in DirAccess.get_files_at(MAPS):
+	for file in DirAccess.get_files_at(DataPack.on_disk(MAPS)):
 		if file.ends_with(".json"):
 			_to_build.append(MAPS.path_join(file))
 	_to_load.assign(SCENES)

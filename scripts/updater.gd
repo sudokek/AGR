@@ -1,9 +1,9 @@
 class_name Updater
 extends Node
-## Looks on GitHub for a newer version when the player goes online, and puts it in
-## place of this one.
+## Looks on GitHub for a newer version, on the main menu and when the player goes online,
+## and puts it in place of this one if the player says so.
 ##
-## Whether it looks at all is up to data/build.json, which Export AGR.bat writes into
+## Whether it looks at all is up to data/build.json, which Export AGR.bat puts into
 ## each build. With "updates" set to false there it does nothing, for builds that
 ## something else keeps up to date, such as Steam. The game itself doesn't show it.
 
@@ -20,6 +20,14 @@ const PAGE := "https://github.com/sudokek/AGR/releases"
 const GAME := "AGR.exe"
 ## Lists the files of a build, so that the next version can take away what it no longer has.
 const OWN_FILES := "files.txt"
+## What a player may change or put in and still play online: looks and sounds. Of the
+## models that is only the road and the arch over the start. The others say how big a ship
+## is and where the scenery can be hit.
+const FREE: Array[String] = ["ctex", "png", "jpg", "jpeg", "webp", "gdshader", "gdshaderinc", "sample", "oggvorbisstr", "mp3str", "wav", "ogg", "mp3"]
+## Of the files that come with the game, the notes and the shortcut to the saves may be
+## changed or thrown away. Windows changes a shortcut by itself.
+const NOTES: Array[String] = ["txt", "lnk"]
+const FREE_MODELS: Array[String] = ["track", "tunnel_trackpiece", "starting_line"]
 ## Everything is made ready in here, next to the game, and only then swapped in.
 const WORKSHOP := ".update"
 ## Seconds to wait for the list of versions before going online without it.
@@ -27,12 +35,17 @@ const PATIENCE := 6.0
 ## Seconds without a byte before a download counts as stuck.
 const STUCK := 20.0
 
-## {version, url, size, sum} of the newest one there is.
-var newest := {}
+## {version, url, size, sum} of the newest one there is, as far as is known.
+static var newest := {}
+static var has_looked := false
+## Said yes to it on the main menu, so the multiplayer screen gets it at once.
+static var go_now := false
+## The version the server wanted when it last sent the player away.
+static var on_server := ""
 ## Whether files are changing places. From here on the game has to start again.
 var swapping := false
 
-var _home := OS.get_executable_path().get_base_dir()
+var _home := home()
 var _shop := _home.path_join(WORKSHOP)
 var _download: HTTPRequest
 var _got := 0
@@ -80,7 +93,7 @@ func _exit_tree() -> void:
 ## running then.
 static func tidy() -> void:
 	if is_wanted():
-		_clean_up(OS.get_executable_path().get_base_dir().path_join(WORKSHOP))
+		_clean_up(home().path_join(WORKSHOP))
 
 
 # --- Looking ---
@@ -93,10 +106,82 @@ func look() -> void:
 	web.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 		web.queue_free()
 		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+			has_looked = true
+			newest = {}
 			_read(JSON.parse_string(body.get_string_from_utf8()))
-		looked.emit(newest.version if newest and is_newer(newest.version, version()) else ""))
+		looked.emit(newer()))
 	if web.request(RELEASES) != OK:
 		looked.emit.call_deferred("")
+
+
+## The version to get, or nothing if this is the newest one.
+static func newer() -> String:
+	return newest.version if newest and is_newer(newest.version, version()) else ""
+
+
+## Whether the server wants this very version, so that it sent the player away for files
+## that aren't like they came. Getting the version again puts them right.
+static func is_changed() -> bool:
+	return on_server != "" and on_server == version() and newest.get("version", "") == version()
+
+
+## One sum of all the files of a build, to show the server that they are the ones it knows
+## and that nothing was put in with them. It takes a moment, so it belongs on a thread. The
+## project itself isn't a build and has none.
+static func sum_of_files(build := "") -> String:
+	if build == "":
+		if version() == "":
+			return ""
+		build = home()
+	var lines := PackedStringArray()
+	var files := Array(_files_of(build)).filter(func(file: String) -> bool: return not file.get_extension().to_lower() in NOTES)
+	for file: String in files + Array(strangers(build)):
+		if _is_free(file):
+			continue
+		lines.append(file + " " + FileAccess.get_sha256(build.path_join(file)))
+	lines.sort()
+	return "\n".join(lines).sha256_text()
+
+
+static func home() -> String:
+	return OS.get_executable_path().get_base_dir()
+
+
+static func _files_of(build: String) -> PackedStringArray:
+	var files := PackedStringArray()
+	for file in FileAccess.get_file_as_string(build.path_join(OWN_FILES)).split("\n", false):
+		files.append(file.strip_edges().replace("\\", "/"))
+	return files
+
+
+static func _is_free(file: String) -> bool:
+	var kind := file.get_extension().to_lower()
+	return kind in FREE or kind == "scn" and FREE_MODELS.any(func(model: String) -> bool: return file.begins_with(".godot/imported/%s.glb-" % model))
+
+
+## Files in a build's folder that didn't come with it, as the engine loads some of those on
+## top of the game. Tracks that the player put in are fine, and so are looks, sounds and
+## what Windows leaves.
+static func strangers(build: String) -> PackedStringArray:
+	var own := {}
+	for file in _files_of(build):
+		own[file.to_lower()] = true
+	var found := PackedStringArray()
+	var folders := [""]
+	while folders:
+		var folder: String = folders.pop_back()
+		var there := DirAccess.open(build.path_join(folder))
+		if there == null:
+			continue
+		there.include_hidden = true
+		for inner in there.get_directories():
+			if folder.path_join(inner) != WORKSHOP:
+				folders.append(folder.path_join(inner))
+		for file in there.get_files():
+			var is_track := folder == "tracks/game" and file.get_extension() == "json"
+			if not own.has(folder.path_join(file).to_lower()) and not is_track and not _is_free(folder.path_join(file)) and not file.to_lower() in ["desktop.ini", "thumbs.db"]:
+				found.append(folder.path_join(file))
+	return found
 
 
 func _read(releases: Variant) -> void:

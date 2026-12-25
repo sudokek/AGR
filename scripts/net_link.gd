@@ -37,8 +37,8 @@ var delay := 0.0
 
 
 ## Goes to where the others are. `game` has to be the same for everybody there, and
-## `settings` are for whoever comes first.
-func play(_game: String, _about: Dictionary, _settings: Dictionary) -> void:
+## `settings` are for whoever comes first. `files` is what Updater.sum_of_files says.
+func play(_game: String, _about: Dictionary, _settings: Dictionary, _files := "") -> void:
 	pass
 
 

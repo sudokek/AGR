@@ -878,10 +878,14 @@ func _game_path() -> String:
 	return GAME_DIR.path_join(draft_path.get_file()) if draft_path != "" else ""
 
 
+func _is_in_game() -> bool:
+	return draft_path != "" and FileAccess.file_exists(DataPack.on_disk(_game_path()))
+
+
 func _on_export_pressed() -> void:
 	if not save():
 		return
-	if FileAccess.file_exists(_game_path()):
+	if _is_in_game():
 		_ask("Replace the version of this track that's in the game?", export_to_game)
 	else:
 		export_to_game()
@@ -899,7 +903,7 @@ func _on_unexport_pressed() -> void:
 
 
 func remove_from_game() -> void:
-	DirAccess.open(GAME_DIR).remove(_game_path().get_file())
+	DirAccess.remove_absolute(DataPack.on_disk(_game_path()))
 	_update_status()
 
 
@@ -2295,7 +2299,7 @@ func _update_status() -> void:
 		_status.text = "Ready to race. %.1f km, about %d s a lap." % [layout.length / 1000.0, roundi(layout.length / USUAL_SPEED)]
 		if not layout.flats.is_empty():
 			_status.text += " 1 flat crossing." if layout.flats.size() == 1 else " %d flat crossings." % layout.flats.size()
-	var in_game := draft_path != "" and FileAccess.file_exists(_game_path())
+	var in_game := _is_in_game()
 	_status.text += "\nNot saved yet" if draft_path == "" else "\nSaving" if _unsaved else "\nSaved"
 	if _export.visible:
 		_status.text += ". In the game." if in_game else ". Not in the game."

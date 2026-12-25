@@ -1,14 +1,16 @@
 class_name MenuShow
 extends Node3D
 ## What goes on behind the main menu: a flight along one of the game's own maps, without
-## any racers, and after a while along another. If the player has ghosts, every other one
-## follows a lap of theirs. The maps are the ones Loader keeps ready, so stop() has to
+## any racers, and after a while along another. If the player has ghosts, it follows a lap
+## of theirs a little more often than not. The maps are the ones Loader keeps ready, so stop() has to
 ## be called before a race wants one.
 
 ## Seconds a map is shown, the fade at both ends included.
 const TIME := 15.0
 ## The same for one of the player's ghosts.
 const GHOST_TIME := 30.0
+## How often it is a ghost, if there are any.
+const GHOST_SHARE := 0.6
 const FADE := 0.6
 ## How dark it stays, so that the menu is easy to read.
 const SHADE := 0.4
@@ -17,6 +19,9 @@ const DARK := Color(0.02, 0.02, 0.05)
 const PACE := 95.0
 const LOW := 5.0
 const HIGH := 30.0
+## Where the camera is from a ghost, in metres.
+const BEHIND := 13.0
+const ABOVE := 4.0
 
 var _camera := Camera3D.new()
 var _sun := DirectionalLight3D.new()
@@ -34,7 +39,6 @@ var _left := 0.0
 var _time := TIME
 var _high := false
 var _aside := 0.0
-var _was_ghost := false
 ## Which way the camera looks, and what is up for it.
 var _way := Vector3.ZERO
 var _up := Vector3.UP
@@ -100,18 +104,19 @@ func _process(delta: float) -> void:
 
 func _begin() -> void:
 	var ready_now: Array[String] = []
-	for file in DirAccess.get_files_at(Loader.MAPS):
+	for file in DirAccess.get_files_at(DataPack.on_disk(Loader.MAPS)):
 		var path: String = Loader.MAPS.path_join(file)
 		if Loader.map_ready(path):
 			ready_now.append(path)
 	if ready_now.is_empty():
 		return
 	ready_now.shuffle()
-	# Not the same map twice in a row.
-	if ready_now[0] == _path:
-		ready_now.append(ready_now.pop_front())
-	var lap := {} if _was_ghost or Settings.of("menu_show") == "tracks" else _find_lap(ready_now)
-	_was_ghost = not lap.is_empty()
+	# Not the same map twice in a row, if there is another.
+	if _path in ready_now:
+		ready_now.erase(_path)
+		ready_now.append(_path)
+	var kind: String = Settings.of("menu_show")
+	var lap := _find_lap(ready_now) if kind == "ghosts" or kind == "all" and randf() < GHOST_SHARE else {}
 	_path = lap.path if lap else ready_now[0]
 	_map = Loader.lend(_path)
 	add_child(_map)
@@ -144,8 +149,6 @@ func _begin() -> void:
 ## One of the player's laps on one of these maps, or empty without any.
 func _find_lap(paths: Array[String]) -> Dictionary:
 	for path in paths:
-		if path == _path and paths.size() > 1:
-			continue
 		var runs: Array[Dictionary] = []
 		for three: bool in Ghost.KINDS:
 			runs.append_array(Ghost.runs_of(path.get_file().get_basename(), Loader.layout_of(path).shape(), three))
@@ -173,7 +176,23 @@ func _follow_ghost(delta: float) -> void:
 		return
 	var there := _ghost.get_global_transform_interpolated()
 	_ship.s = _ghost.along()
-	_see(there.origin + there.basis.z * 13.0 + there.basis.y * 4.0, there.origin - there.basis.z * 18.0 + there.basis.y, there.basis.y, delta, 12.0)
+	# Behind it on the road it is on, and always above that, however the ship leans or
+	# points.
+	var road: TrackLayout
+	var spot := Vector2.ZERO
+	var nearest := INF
+	for one in _map.layout.roads():
+		var at := one.locate(there.origin, _ship.s)
+		var off := there.origin.distance_to(one.point(at.x, 0.0, 0.0))
+		if off < nearest and (one.parent == null or at.x >= 0.0 and at.x <= one.length):
+			nearest = off
+			road = one
+			spot = at
+	var above := (there.origin - road.point(spot.x, spot.y, 0.0)).dot(road.frame_at(spot.x).basis.y)
+	var behind := road.frame_at(spot.x - BEHIND)
+	# The camera itself is that much further to the side.
+	var side := clampf(spot.y + _camera.h_offset, -Track.ROAD_HALF_WIDTH, Track.ROAD_HALF_WIDTH) - _camera.h_offset
+	_see(behind * Vector3(side, maxf(above, 0.0) + ABOVE, 0.0), there.origin - there.basis.z * 18.0 + there.basis.y, behind.basis.y, delta, 12.0)
 
 
 ## Puts the camera there. It turns smoothly.

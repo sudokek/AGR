@@ -12,7 +12,7 @@ set "GODOT=%~dp0..\..\Godot\Binaries\Godot_v4.9-dev1_win64_console.exe"
 if not exist ghosts mkdir ghosts
 if not exist ghosts\.gdignore type nul > ghosts\.gdignore
 if "%~1"=="local" goto learn
-ssh -o BatchMode=yes -o ConnectTimeout=10 vps "sudo tar -C /var/lib/agr-server -cf - ghosts" > ghosts\new.tar
+ssh -o BatchMode=yes -o ConnectTimeout=10 vps "sudo tar -C /srv/ftp/games/agr_server -cf - ghosts" > ghosts\new.tar
 if errorlevel 1 (
     del ghosts\new.tar
     echo Couldn't get the ghosts from the server.

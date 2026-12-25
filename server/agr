@@ -6,14 +6,32 @@ its servers at once, whoever the host is. See Chat and commands in docs/STATS.md
                         everybody, and /help, /players, /kick and so on are commands
     agr players         one command, and its answer. The same as /players in there
     agr help            all of them
+
+And for the server itself, the same as with zomboid:
+
+    agr status          whether it is running
+    agr log             what it logs, as it happens. Ctrl+C closes this
+    agr start, agr restart, agr stop
 """
 
 import os
 import socket
+import subprocess
 import sys
 import threading
 
 CONSOLE = os.environ.get("AGR_CONSOLE", "/run/agr-server/console")
+
+
+SERVICE = "agr-server"
+ITSELF = {
+    "status": ["systemctl", "status", SERVICE, "--no-pager"],
+    "log": ["journalctl", "-u", SERVICE, "-n", "50", "-f", "-o", "cat"],
+    "start": ["systemctl", "start", SERVICE],
+    "restart": ["systemctl", "restart", SERVICE],
+    "stop": ["systemctl", "stop", SERVICE],
+}
+SAME = {"logs": "log", "shutdown": "stop", "users": "players", "online": "players"}
 
 
 def reach():
@@ -39,12 +57,19 @@ def main():
         # Only root gets at the console.
         me = os.path.abspath(__file__)
         os.execvp("sudo", ["sudo", me] + sys.argv[1:])
+    said = sys.argv[1:]
+    if said:
+        said[0] = SAME.get(said[0], said[0])
+        if said[0] == "cmd":
+            said = said[1:]
+    if len(said) == 1 and said[0] in ITSELF:
+        sys.exit(subprocess.call(ITSELF[said[0]]))
     try:
         line = reach()
     except OSError as wrong:
-        sys.exit("Can't reach the AGR server (%s). Is it running?  systemctl status agr-server" % wrong)
-    if sys.argv[1:]:
-        line.sendall(b"/" + " ".join(sys.argv[1:]).lstrip("/").replace("\n", " ").encode() + b"\n")
+        sys.exit("Can't reach the AGR server (%s). Is it running?  agr status" % wrong)
+    if said:
+        line.sendall(b"/" + " ".join(said).lstrip("/").replace("\n", " ").encode() + b"\n")
         line.shutdown(socket.SHUT_WR)
     else:
         print("The chat of all servers. What you type goes to everybody. /help shows the commands, Ctrl+C closes this.", flush=True)
@@ -52,6 +77,8 @@ def main():
         threading.Thread(target=send_typed, args=(line,), daemon=True).start()
     for text in line.makefile(encoding="utf-8", errors="replace"):
         print(text, end="", flush=True)
+    if said == ["help"]:
+        print("For the server itself: agr status, agr log, agr start, agr restart, agr stop")
 
 
 if __name__ == "__main__":

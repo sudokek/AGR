@@ -36,6 +36,11 @@ extends RefCounted
 ##             the roads run into each other there.
 
 const STEP := 3.0
+## What a track that somebody sends may have at most: pieces, and metres in one of them and
+## in all.
+const MOST_PIECES := 1000
+const LONGEST_PIECE := 20000.0
+const FARTHEST := 100000.0
 ## Without auto straights, how far the end may miss the start and still be joined.
 const JOIN_GAP := 3.0
 ## Jumps, by size: how steep the ramp and the landing are (degrees), and the
@@ -135,6 +140,40 @@ var _ds := STEP
 ## How far left and right it is to the line where the next path takes over.
 var _left := PackedFloat32Array()
 var _right := PackedFloat32Array()
+
+
+## Whether what somebody sent is a track, and not one that would take forever to build.
+static func is_track(data: Variant) -> bool:
+	if not data is Dictionary or not data.get("segments") is Array or not data.get("name", "") is String or not data.get("scenery", []) is Array or not data.get("weather_on_lap", {}) is Dictionary:
+		return false
+	for kind: Variant in [data.get("weather", "clear")] + data.get("weather_on_lap", {}).values():
+		if not Weather.KINDS.has(kind):
+			return false
+	var pieces: Array = data.segments.duplicate()
+	var far := 0.0
+	var i := 0
+	while i < pieces.size():
+		if not pieces[i] is Dictionary or pieces.size() > MOST_PIECES:
+			return false
+		for what: String in pieces[i]:
+			var value: Variant = pieces[i][what]
+			if what == "paths" and value is Array:
+				for path: Variant in value:
+					if not path is Array:
+						return false
+					pieces.append_array(path)
+			elif value is float or value is Array:
+				for number: Variant in value if value is Array else [value]:
+					if not number is float or not absf(number) <= LONGEST_PIECE:
+						return false
+			elif not value is String and not value is bool:
+				return false
+		if pieces[i].has("length"):
+			if not pieces[i].length is float:
+				return false
+			far += pieces[i].length
+		i += 1
+	return far <= FARTHEST
 
 
 static func load_file(path: String) -> TrackLayout:

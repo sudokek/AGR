@@ -152,7 +152,7 @@ func _ready() -> void:
 	engine_sound.play()
 	wind_sound.play()
 	# Test laps are short, so there the last song goes on.
-	Music.play("race", not TrackLayout.from_editor, Net.race.get("song", "") if Net.racing else "")
+	Music.play("race", not TrackLayout.from_editor, Net.race_song())
 	restart()
 
 

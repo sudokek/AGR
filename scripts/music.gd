@@ -1,13 +1,17 @@
 extends Node
 ## Plays the music. A race has one fast song that goes round and round, and the next race
 ## another. Everywhere else the calmer ones play one after another, never the same one
-## twice in a row. On a server everybody hears what the host hears. Autoloaded as Music. To
-## move a song to the other list, move its line.
+## twice in a row. Songs that the player put in the music folder next to the game play along
+## with them. On a server everybody hears what the host hears, and then the host's own are
+## left out, unless the host turns Sync music off. Autoloaded as Music. To move a song to the other list, move its line.
 
 ## The name of a song that begins.
 signal started(title: String, artist: String)
 
 const FOLDER := "res://assets/music"
+## Has a folder for each list, for the player's own songs.
+const OWN := "res://music"
+const KINDS: Array[String] = ["mp3", "ogg", "wav"]
 const NATURE := "Of Far Different Nature"
 const REPHIX := "Rephix"
 const ANTENNAE := "Red Antennae"
@@ -55,6 +59,10 @@ var _host := {}
 ## Whether it was off the last time too. A single late message doesn't count.
 var _was_off := true
 var _skipped := 0
+## One of the player's own songs that is read ahead: its file, the task, and what came out.
+var _ahead := {}
+## Those that can't be played.
+var _bad := {}
 
 
 func _ready() -> void:
@@ -85,7 +93,7 @@ func skip(by: int) -> void:
 	if not _song or Time.get_ticks_msec() - _skipped < SKIP * 1000.0:
 		return
 	_skipped = Time.get_ticks_msec()
-	var songs: Array = LISTS[_list]
+	var songs := _songs(_list)
 	var song: Array = songs[posmod(songs.find(_song) + by, songs.size())]
 	_start(song, song[2])
 
@@ -95,10 +103,40 @@ func title() -> String:
 	return _song[1] if _song else ""
 
 
-## The file of the song that comes next in a list.
+## The file of the song that comes next in a list, for the others on a server. Nothing if
+## it is one of the player's own, as they don't have that.
 func next_in(list: String) -> String:
 	_fill(list)
-	return _coming[list][0][0]
+	return "" if _is_own(_coming[list][0]) else _coming[list][0][0]
+
+
+## The songs of a list, those that the player put in the music folder included. They have
+## the whole path for a file, and in a race they go round from the start.
+func _songs(list: String) -> Array:
+	var songs: Array = LISTS[list].duplicate()
+	var folder := DataPack.on_disk(OWN.path_join(list))
+	if not _leads() and DirAccess.dir_exists_absolute(folder):
+		for file in DirAccess.get_files_at(folder):
+			if file.get_extension().to_lower() in KINDS and not _bad.has(folder.path_join(file)):
+				var song := [folder.path_join(file), file.get_basename().left(30), 0.0, 0.0, ""]
+				songs.append(song + [0.0] if list == "race" else song)
+	return songs
+
+
+## Whether the others hear what plays here, so that it has to be a song everybody has.
+func _leads() -> bool:
+	return Net.is_on() and Net.music_from() == Net.me
+
+
+## Who hears whom has changed.
+func look_again() -> void:
+	_coming.clear()
+	if _leads() and _song and _is_own(_song):
+		_next()
+
+
+static func _is_own(song: Array) -> bool:
+	return song[0].is_absolute_path()
 
 
 func _next() -> void:
@@ -120,7 +158,7 @@ func _on_finished() -> void:
 ## Every song has its turn before any comes round again.
 func _fill(list: String) -> void:
 	if _coming.get(list, []).is_empty():
-		var songs: Array = LISTS[list].duplicate()
+		var songs := _songs(list)
 		songs.shuffle()
 		if songs[0] == _song:
 			songs.append(songs.pop_front())
@@ -138,12 +176,12 @@ static func _find(list: String, file: String) -> Array:
 
 ## Whether the player hears what the host hears.
 func _follows() -> bool:
-	return Net.is_on() and not Net.is_host()
+	return Net.hears_others()
 
 
 ## What the others need to know to play along: which song, and the second it is at.
 func now() -> Dictionary:
-	return {"list": _list, "file": _song[0], "at": _place()} if _song else {}
+	return {"list": _list, "file": "" if _is_own(_song) else _song[0], "at": _place()} if _song else {}
 
 
 ## Word from the host. `at` is the second its song is at by now.
@@ -187,6 +225,13 @@ func _between(one: float, other: float) -> float:
 
 
 func _start(song: Array, from: float) -> void:
+	var stream := _read(song)
+	if stream == null:
+		_bad[song[0]] = true
+		for list: String in _coming:
+			_coming[list].erase(song)
+		_next()
+		return
 	var is_new := song != _song
 	if _player:
 		var old := _player
@@ -202,12 +247,13 @@ func _start(song: Array, from: float) -> void:
 	# The first word from the host counts at once.
 	_was_off = true
 	add_child(_player)
-	var path := _path(song)
-	var waiting := ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE
-	_player.stream = ResourceLoader.load_threaded_get(path) if waiting else load(path)
-	if song.size() > 5:
-		_player.stream.loop = true
-		_player.stream.loop_offset = song[5]
+	_player.stream = stream
+	if song.size() > 5 and stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_end = int(stream.get_length() * stream.mix_rate)
+	elif song.size() > 5:
+		stream.loop = true
+		stream.loop_offset = song[5]
 	_player.play(from)
 	if is_new:
 		started.emit(song[1], song[4])
@@ -215,11 +261,49 @@ func _start(song: Array, from: float) -> void:
 	if _coming.has(_list):
 		_coming[_list].erase(song)
 	_fill(_list)
-	ResourceLoader.load_threaded_request(_path(_coming[_list][0]))
+	_read_ahead(_coming[_list][0])
 
 
-func _path(song: Array) -> String:
-	return FOLDER.path_join(song[0])
+func _read_ahead(song: Array) -> void:
+	if not _is_own(song):
+		ResourceLoader.load_threaded_request(FOLDER.path_join(song[0]))
+	elif _ahead.get("file") != song[0]:
+		_drop_ahead()
+		var next := {"file": song[0], "stream": null}
+		next.task = WorkerThreadPool.add_task(func() -> void: next.stream = _open(song[0]))
+		_ahead = next
+
+
+func _drop_ahead() -> void:
+	if _ahead:
+		WorkerThreadPool.wait_for_task_completion(_ahead.task)
+	_ahead = {}
+
+
+func _exit_tree() -> void:
+	_drop_ahead()
+
+
+func _read(song: Array) -> AudioStream:
+	if _is_own(song):
+		if _ahead.get("file") != song[0]:
+			return _open(song[0])
+		var next := _ahead
+		_drop_ahead()
+		return next.stream
+	var path := FOLDER.path_join(song[0])
+	var waiting := ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE
+	return ResourceLoader.load_threaded_get(path) if waiting else load(path)
+
+
+## One of the player's own songs, or null if it can't be played.
+static func _open(path: String) -> AudioStream:
+	var stream: AudioStream
+	match path.get_extension().to_lower():
+		"mp3": stream = AudioStreamMP3.load_from_file(path)
+		"ogg": stream = AudioStreamOggVorbis.load_from_file(path)
+		"wav": stream = AudioStreamWAV.load_from_file(path)
+	return stream if stream and stream.get_length() > 0.0 else null
 
 
 func _process(delta: float) -> void:

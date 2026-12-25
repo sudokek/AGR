@@ -131,6 +131,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_opened(number: int, server: int, host: int, picked: Dictionary, others: Dictionary, race: Dictionary, i: int) -> void:
+	# They aren't a build, so the server wants to see the key.
+	if FileAccess.file_exists(Net.KEY):
+		_lines[i].prove(FileAccess.get_file_as_string(Net.KEY).strip_edges().to_utf8_buffer())
 	if i == 0 and host == number:
 		_stop("Nobody is on the server yet. Go there first with Multiplayer, Play online, and then start this again.")
 		return

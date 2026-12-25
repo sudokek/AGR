@@ -44,7 +44,7 @@ func resume() -> void:
 	_running = true
 	while _running and is_inside_tree():
 		var next := ""
-		for file in DirAccess.get_files_at(Loader.MAPS):
+		for file in DirAccess.get_files_at(DataPack.on_disk(Loader.MAPS)):
 			var path: String = Loader.MAPS.path_join(file)
 			if not _done.has(path) and Loader.map_ready(path):
 				next = path

@@ -15,9 +15,9 @@ const BEFORE := 2.0
 const AFTER := 1.5
 
 var _text := Hud._label(FONT, HORIZONTAL_ALIGNMENT_LEFT)
-var _stop := Button.new()
+var _stop: Button
 var _bar := ProgressBar.new()
-var _send := Button.new()
+var _send: Button
 var _wait := 0.0
 
 
@@ -34,15 +34,8 @@ func _ready() -> void:
 	_bar.add_theme_stylebox_override("background", _flat(Color(1, 1, 1, 0.25)))
 	_bar.add_theme_stylebox_override("fill", _flat(Color.WHITE))
 	add_child(_bar)
-	_stop.text = "[X]"
-	_stop.pressed.connect(_cancel)
-	_send.pressed.connect(_begin)
-	for button: Button in [_stop, _send]:
-		button.flat = true
-		button.add_theme_font_size_override("font_size", FONT)
-		button.add_theme_constant_override("outline_size", 8)
-		button.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-		add_child(button)
+	_stop = MenuKit.small_button(self, "[X]", _cancel)
+	_send = MenuKit.small_button(self, "", _begin)
 	Net.uploaded.connect(_on_uploaded)
 	_rest()
 	if Settings.of("upload") and _send.text:

@@ -34,8 +34,8 @@ func _init(server: String, port: int) -> void:
 	_port = port
 
 
-func play(game: String, about: Dictionary, settings: Dictionary) -> void:
-	_open({"do": "play", "game": game, "about": about, "settings": settings})
+func play(game: String, about: Dictionary, settings: Dictionary, files := "") -> void:
+	_open({"do": "play", "game": game, "about": about, "settings": settings, "files": files})
 
 
 func tell(about: Dictionary) -> void:
@@ -217,6 +217,7 @@ func _hear(message: Dictionary) -> void:
 				players[int(other)] = _dict(message.players[other])
 			opened.emit(int(message.you), int(message.server), int(message.host), _dict(message.settings), players, _dict(message.get("race")))
 		"refused":
+			Updater.on_server = str(message.get("version", ""))
 			_fail(str(message.why))
 		"host":
 			host_changed.emit(id)

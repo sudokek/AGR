@@ -27,6 +27,13 @@ const KEY := "user://host.key"
 const TRACKS := "res://tracks/game"
 const RACE := "res://scenes/race.tscn"
 const SCREEN := "res://scenes/online.tscn"
+## Tracks that hosts sent, each named by its fingerprint. The player's own stay as they are.
+const SENT := "user://tracks_from_others"
+## Bytes of a track, and letters of it in the one message it has to fit in.
+const LONGEST_TRACK := 400000
+const LONGEST_SENT := 15000
+## Seconds before a track goes out, so that those who want it all get it at once.
+const GATHER := 0.5
 ## Goes up whenever games before and after a change can't race each other any more.
 const VERSION := 1
 const MOST_PLAYERS := Racers.PLACES
@@ -37,7 +44,7 @@ const REASONS := {
 	"no server": "The server can't be reached.",
 	"lost": "The connection was lost.",
 	"blocked": "Your network blocks the game (UDP).",
-	"version": "The server needs another version of the game.",
+	"version": "The server needs the newest version of the game, with none of its files changed.",
 	"busy": "The server is full. Try again later.",
 	"kicked": "You were kicked. You can come back.",
 	"banned": "The host banned you from that server. You can still play on another one.",
@@ -57,18 +64,26 @@ var host := 0
 ## Which of the servers it is, or 0 while the player is on none. Everybody goes to 1
 ## until that is full.
 var number := 0
-## By number: {name, look, ready, has}. `has` is the fingerprint of the track picked, as that
-## player has it, so that nobody races on another version of it.
+## By number: {name, look, ready, has, takes}. `has` is the fingerprint of the track picked,
+## as that player has it, so that nobody races on another version of it. `takes` is whether
+## they let hosts send them tracks, and `sync` whether the others are to hear their music.
 var players := {}
-## {track, bots, difficulty, print}. `bots` is whether they fill the grid, and the
-## difficulty is theirs.
+## {track, name, print, from, bots, difficulty}. `from` is who picked the track and can send
+## it. `bots` is whether they fill the grid, and the difficulty is theirs.
 var settings := {}
-## The race under way: {track, difficulty, grid}. The grid has {p: a player} or {ai: a
+## The race under way: {track, print, difficulty, grid}. The grid has {p: a player} or {ai: a
 ## bot} for each place, first to last. Its order also numbers the ships.
 var race := {}
 var racing := false
 ## Whether the player came in the middle of it, and only watches.
 var watching := false
+## Whether the server sent the player away as it needs the newest version, until the
+## multiplayer screen has seen it.
+var needs_newest := false
+## The track asked for last, and the one to send, with the seconds until then.
+var _asked := ""
+var _to_send := ""
+var _send_in := 0.0
 ## Whether the player says they are ready. The host can start without it.
 var is_ready := false
 ## Whether the race is loaded and in front of the player.
@@ -96,8 +111,12 @@ func _process(delta: float) -> void:
 		link.poll(delta)
 	if _post:
 		_post.poll(delta)
+	if _to_send and link:
+		_send_in -= delta
+		if _send_in <= 0.0:
+			_send_track()
 	_music_in -= delta
-	if _music_in <= 0.0 and is_host() and players.size() > 1:
+	if _music_in <= 0.0 and me and music_from() == me and players.size() > 1:
 		_music_in = MUSIC_EVERY
 		var playing := Music.now()
 		if playing:
@@ -126,7 +145,14 @@ func play() -> void:
 	if _connect():
 		# For whoever is there first.
 		settings = _with_print({"track": tracks()[0][0], "bots": true, "difficulty": Settings.of("difficulty")})
-		link.play(fingerprint(), about_me(), settings)
+		var mine := link
+		var sum := [""]
+		var task := WorkerThreadPool.add_task(func() -> void: sum[0] = Updater.sum_of_files())
+		while not WorkerThreadPool.is_task_completed(task):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(task)
+		if link == mine:
+			link.play(fingerprint(), about_me(), settings, sum[0])
 
 
 func leave() -> void:
@@ -156,6 +182,7 @@ func _connect() -> bool:
 	link.noted.connect(func(text: String) -> void: chat_box.note(text))
 	link.trusted.connect(func() -> void:
 		trusted = true
+		_tell_sync()
 		changed.emit())
 	link.hurried.connect(hurried.emit)
 	link.packet.connect(func(from: int, waited: float, data: PackedByteArray) -> void:
@@ -190,6 +217,8 @@ func _forget() -> void:
 	watching = false
 	is_ready = false
 	in_front = false
+	_asked = ""
+	_to_send = ""
 
 
 func _on_opened(mine: int, server: int, first: int, picked: Dictionary, others: Dictionary, under_way: Dictionary) -> void:
@@ -203,17 +232,19 @@ func _on_opened(mine: int, server: int, first: int, picked: Dictionary, others: 
 	for id: int in others:
 		_meet(id, others[id])
 	if is_host():
+		_tell_sync()
 		changed.emit()
 		return
 	if not under_way.is_empty():
 		race = read_race(under_way)
 	_on_settings(picked)
-	if race and race.track == settings.track and players[me].has == settings.print and settings.print:
+	if race and file_of(race.track, race.print):
 		_go_to_race(true)
 
 
 func _on_closed(why: String) -> void:
 	_forget()
+	needs_newest = why == "version"
 	_say_why(REASONS.get(why, "That didn't work."))
 
 
@@ -236,19 +267,20 @@ func _on_host_changed(id: int) -> void:
 		if not race.is_empty() and not racing:
 			link.end()
 			race = {}
-		if print_of(settings.track) == "":
+		if file_of(settings.track, settings.print) == "":
 			settings.track = tracks()[0][0]
-		settings = _with_print(settings)
+			settings = _with_print(settings)
+		settings.from = me
 		players[me].has = settings.print
 		link.set_settings(settings)
-		link.tell(about_me())
+		_tell_sync()
 	host_changed.emit()
 	changed.emit()
 
 
 ## Takes in what a player says about themselves, as far as it makes sense.
 func _meet(id: int, about: Dictionary) -> void:
-	players[id] = {"name": clean_name(str(about.get("name", ""))), "look": ShipBuild.clean(about.get("look")), "ready": bool(about.get("ready", false)), "has": str(about.get("has", ""))}
+	players[id] = {"name": clean_name(str(about.get("name", ""))), "look": ShipBuild.clean(about.get("look")), "ready": bool(about.get("ready", false)), "has": str(about.get("has", "")), "takes": bool(about.get("takes", true)), "sync": bool(about.get("sync", false))}
 
 
 func _on_told(id: int, about: Dictionary) -> void:
@@ -292,7 +324,7 @@ static func clean_name(text: String) -> String:
 
 
 func about_me() -> Dictionary:
-	return {"name": my_name(), "look": ShipBuild.load_choice(), "ready": is_ready, "racing": in_front, "has": print_of(str(settings.get("track", "")))}
+	return {"name": my_name(), "look": ShipBuild.load_choice(), "ready": is_ready, "racing": in_front, "has": _what_i_have(), "takes": takes_tracks(), "sync": can_host() and syncs_music()}
 
 
 # --- What is going to be raced ---
@@ -300,7 +332,7 @@ func about_me() -> Dictionary:
 ## The tracks there are, as [file name without ending, name].
 static func tracks() -> Array:
 	var found := []
-	for file in DirAccess.get_files_at(TRACKS):
+	for file in DirAccess.get_files_at(DataPack.on_disk(TRACKS)):
 		if file.ends_with(".json"):
 			var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(TRACKS.path_join(file)))
 			if data is Dictionary:
@@ -320,7 +352,29 @@ static func path_of(track: String) -> String:
 
 
 static func print_of(track: String) -> String:
-	return FileAccess.get_md5(path_of(track)) if track and FileAccess.file_exists(path_of(track)) else ""
+	var path := DataPack.on_disk(path_of(track))
+	return FileAccess.get_md5(path) if track and FileAccess.file_exists(path) else ""
+
+
+## Where this computer has a track exactly like the host does: in the game, or as somebody
+## sent it. Empty without it.
+static func file_of(track: String, printed: String) -> String:
+	if printed == "":
+		return ""
+	if print_of(track) == printed:
+		return path_of(track)
+	var sent := SENT.path_join(printed + ".json")
+	return sent if FileAccess.file_exists(sent) and FileAccess.get_md5(sent) == printed else ""
+
+
+func _what_i_have() -> String:
+	var printed: String = settings.get("print", "")
+	return printed if file_of(settings.get("track", ""), printed) else ""
+
+
+## A fingerprint that came from somebody else, or nothing if it can't be one.
+static func _clean_print(text: Variant) -> String:
+	return text if text is String and text.length() == 32 and text.is_valid_hex_number() else ""
 
 
 ## Everything that decides how ships drive. It has to be the same for everybody.
@@ -333,23 +387,123 @@ static func fingerprint() -> String:
 
 
 static func _with_print(picked: Dictionary) -> Dictionary:
-	return picked.merged({"print": print_of(picked.track)}, true)
+	return picked.merged({"print": print_of(picked.track), "name": name_of_track(picked.track)}, true)
 
 
 ## For the host.
 func change(what: String, value: Variant) -> void:
-	settings = _with_print(settings.merged({what: value}, true))
-	players[me].has = settings.print
+	settings = settings.merged({what: value}, true)
+	if what == "track":
+		settings = _with_print(settings).merged({"from": me}, true)
+	players[me].has = _what_i_have()
 	link.set_settings(settings)
 	link.tell(about_me())
 	changed.emit()
 
 
 func _on_settings(picked: Dictionary) -> void:
-	settings = {"track": str(picked.get("track", "")), "bots": bool(picked.get("bots", true)), "difficulty": str(picked.get("difficulty", "medium")), "print": str(picked.get("print", ""))}
-	players[me].has = print_of(settings.track)
+	settings = {"track": str(picked.get("track", "")), "bots": bool(picked.get("bots", true)), "difficulty": str(picked.get("difficulty", "medium")), "print": _clean_print(picked.get("print")), "name": str(picked.get("name", "")).left(60), "from": int(picked.get("from", 0))}
+	players[me].has = _what_i_have()
+	link.tell(about_me())
+	_ask_for_track()
+	changed.emit()
+
+
+# --- Music ---
+
+static func syncs_music() -> bool:
+	return _kept("sync_music", true) == true
+
+
+## For the host, and whoever else can do what a host can.
+func set_syncs_music(now: bool) -> void:
+	_keep("sync_music", now)
+	_tell_sync()
+	changed.emit()
+
+
+func _tell_sync() -> void:
+	players[me].sync = can_host() and syncs_music()
+	link.tell(about_me())
+	Music.look_again()
+
+
+## Whose music everybody hears: the host's, or if the host has Sync music off, that of
+## somebody else with a host's rights who has it on. The host never hears another's. 0 is
+## nobody, and then everybody has their own.
+func music_from() -> int:
+	if players.has(host) and players[host].sync:
+		return host
+	var others := players.keys().filter(func(id: int) -> bool: return players[id].sync)
+	return others.min() if others else 0
+
+
+func hears_others() -> bool:
+	return is_on() and not is_host() and not music_from() in [0, me]
+
+
+## The song a race starts with, if somebody else says so.
+func race_song() -> String:
+	return race.get("song", "") if racing and (hears_others() or music_from() == me) else ""
+
+
+# --- Tracks from others ---
+
+static func takes_tracks() -> bool:
+	return _kept("take_tracks", true) == true
+
+
+func set_takes_tracks(now: bool) -> void:
+	_keep("take_tracks", now)
+	players[me].takes = now
+	link.tell(about_me())
+	_asked = ""
+	_ask_for_track()
+	changed.emit()
+
+
+## Asks whoever picked the track for it, if this computer doesn't have it.
+func _ask_for_track() -> void:
+	if settings.print == "" or settings.print == _asked or players[me].has == settings.print or not takes_tracks():
+		return
+	_asked = settings.print
+	say({"want": settings.print}, settings.from if players.has(settings.from) else host)
+
+
+## To everybody at once, however many asked.
+func _send_track() -> void:
+	var path := file_of(settings.track, _to_send)
+	var printed := _to_send
+	_to_send = ""
+	if path == "":
+		return
+	var data := FileAccess.get_file_as_bytes(path)
+	var packed := Marshalls.raw_to_base64(data.compress(FileAccess.COMPRESSION_DEFLATE))
+	if data.size() > LONGEST_TRACK or packed.length() > LONGEST_SENT:
+		chat_box.note("This track is too big to send to the others.")
+		return
+	say({"track": packed, "print": printed, "size": data.size()})
+
+
+## Keeps a track that was sent, if it is the one that is picked and really a track.
+func _take_track(what: Dictionary) -> void:
+	var size := int(what.get("size", 0))
+	if not takes_tracks() or settings.print == "" or players[me].has == settings.print or str(what.get("print")) != settings.print or size <= 0 or size > LONGEST_TRACK:
+		return
+	var packed := Marshalls.base64_to_raw(str(what.track))
+	var data := packed.decompress(size, FileAccess.COMPRESSION_DEFLATE) if packed else PackedByteArray()
+	if data.is_empty() or not TrackLayout.is_track(JSON.parse_string(data.get_string_from_utf8())):
+		return
+	DirAccess.make_dir_recursive_absolute(SENT)
+	var file := FileAccess.open(SENT.path_join(settings.print + ".json"), FileAccess.WRITE)
+	if file:
+		file.store_buffer(data)
+		file.close()
+	players[me].has = _what_i_have()
 	link.tell(about_me())
 	changed.emit()
+	if race and not racing and file_of(race.track, race.print):
+		_go_to_race(true)
 
 
 func set_ready(now: bool) -> void:
@@ -361,7 +515,7 @@ func set_ready(now: bool) -> void:
 
 ## Who can't race the track that is picked, as they don't have it like the host does.
 func without_track() -> Array:
-	return players.values().filter(func(player: Dictionary) -> bool: return player.has != settings.get("print")).map(func(player: Dictionary) -> String: return player.name)
+	return players.values().filter(func(player: Dictionary) -> bool: return player.has != settings.get("print"))
 
 
 # --- The race ---
@@ -391,7 +545,7 @@ func start_race() -> void:
 	var from := mini(Racers.PLAYER_PLACE - 1 - people.size() / 2, grid.size())
 	for id: int in people:
 		grid.insert(maxi(from, 0), {"p": id})
-	link.start({"track": settings.track, "difficulty": settings.difficulty, "grid": grid, "song": Music.next_in("race")})
+	link.start({"track": settings.track, "print": settings.print, "difficulty": settings.difficulty, "grid": grid, "song": Music.next_in("race") if music_from() else ""})
 
 
 func _on_started(what: Dictionary) -> void:
@@ -403,7 +557,7 @@ func _on_started(what: Dictionary) -> void:
 		# Without the track. The others race, and this player waits in the lobby.
 		changed.emit()
 		return
-	if print_of(race.track) == "":
+	if file_of(race.track, race.print) == "":
 		leave()
 		_say_why("That race couldn't be joined.")
 		return
@@ -422,7 +576,7 @@ func _go_to_race(only_watch: bool) -> void:
 	watching = only_watch
 	early.clear()
 	TrackLayout.from_editor = false
-	TrackLayout.current_path = path_of(race.track)
+	TrackLayout.current_path = file_of(race.track, race.print)
 	Racers.wanted = true
 	get_tree().paused = false
 	get_tree().change_scene_to_file(RACE)
@@ -438,13 +592,21 @@ func read_race(what: Dictionary) -> Dictionary:
 		elif entry is Dictionary and Fleet.has(str(entry.get("ai", ""))):
 			grid.append({"ai": str(entry.ai)})
 	var level := str(what.get("difficulty", ""))
-	return {"track": str(what.get("track", "")), "difficulty": level if Racers.LEVELS.has(level) else "medium", "grid": grid.slice(0, Racers.PLACES), "song": str(what.get("song", ""))}
+	return {"track": str(what.get("track", "")), "print": _clean_print(what.get("print")), "difficulty": level if Racers.LEVELS.has(level) else "medium", "grid": grid.slice(0, Racers.PLACES), "song": str(what.get("song", ""))}
 
 
 func _on_said(from: int, what: Dictionary) -> void:
 	if what.get("music") is Dictionary:
-		if from == host and not is_host():
+		if from == music_from() and not is_host():
 			Music.follow(str(what.music.get("list", "")), str(what.music.get("file", "")), float(what.music.get("at", 0.0)) + delay())
+		return
+	if what.has("want"):
+		if str(what.want) == settings.print and _to_send == "":
+			_to_send = settings.print
+			_send_in = GATHER
+		return
+	if what.get("track") is String:
+		_take_track(what)
 		return
 	if racing and heard.get_connections().is_empty():
 		early.append([from, what, Time.get_ticks_msec()])

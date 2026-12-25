@@ -409,7 +409,7 @@ or `ghosts/best lap/...` in the same way. The number counts up, and after it com
 
 The first line of a file is JSON: whose run it is, the map and its version, the time and the date. The rest is the run, 30 times a second: which road the ship was on, how far along (`s`), to the side (`x`) and up (`h`), its heading, its speed along and across the road, its energy, and everything the player held down. `Ghost.read()` in `scripts/ghost.gd` opens one, and `drives` in it names the numbers of `drive` in order.
 
-**Best times and ghosts go to the server** from the main menu, three laps apart from single ones, for the game's own maps, with the player's name from **Multiplayer**. A small line above the small print says so, with a bar. It is there for 2 seconds before anything goes. Its **[X]** stops it and turns uploading by itself off, the same as **Send my best laps and ghosts to the server** in the settings. With that off, a small button in its place sends what is waiting by hand. Leaving the menu stops it too, and whatever didn't get there goes along the next time (`scripts/upload_line.gd`). It is on while the game is being tested. The server takes a player's word for a time. It keeps the ghosts in the same folders as the game, in `/var/lib/agr-server/ghosts`: the 20 fastest of each player for each map and version of the game, and 2 GB in all.
+**Best times and ghosts go to the server** from the main menu, three laps apart from single ones, for the game's own maps, with the player's name from **Multiplayer**. A small line above the small print says so, with a bar. It is there for 2 seconds before anything goes. Its **[X]** stops it and turns uploading by itself off, the same as **Send my best laps and ghosts to the server** in the settings. With that off, a small button in its place sends what is waiting by hand. Leaving the menu stops it too, and whatever didn't get there goes along the next time (`scripts/upload_line.gd`). It is on while the game is being tested. The server takes a player's word for a time. It keeps the ghosts in the same folders as the game, in `ghosts` next to the server's script, and the times in `lap_times`, so both show on the FTP: the 20 fastest of each player for each map and version of the game, and 2 GB in all.
 
 ## Track map
 
@@ -706,9 +706,13 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 - Nobody gets into a race once its countdown has begun, but anybody can get on the server. They watch from behind any ship until the next race. L1 and R1, or Q and E, go to the ship ahead or behind.
 - Race times go by the host's clock, so a computer that hangs for a moment gains nothing.
 - Whoever leaves is out of the race. When the host goes back to the lobby, the race ends for everybody. When the host leaves the game, the race goes on: the next host's computer flies the bots on from where they are.
-- Only the same version of the game, handling numbers included, can race together. Another version gets servers of its own. Whoever has another version of the track stays in the lobby while the others race, and the lobby says who that is.
+- Only the same version of the game, handling numbers included, can race together. Everybody races on exactly the same track: see Custom tracks.
 
-**A newer version:** going online first looks on GitHub for a newer release. If there is one, the game says so, downloads it, puts it in its own folder and starts again. Ships, settings and times stay. If that can't be done, it opens the page to download it from. Without an answer within 6 seconds it goes online as it is. Versions up to 0.16 don't have this yet. A version from Steam shouldn't do this: see Builds.
+**Only the newest version gets on the server**, with every file as it came that decides how the game plays. The game shows the server one sum of those files, and the server compares that with the newest build. When a new version comes out, whoever has an older one is sent out of the lobby and asked to update. A race is always finished first. Those are `AGR.exe`, all scripts (ship handling and netcode included), `data.pak`, the game's own tracks, scenes, and the models of ships, parts and scenery, as those decide what gets hit. Textures, shaders, sounds, music and the models of the road and the start arch can be changed. Files that were added count too, as the engine would load some of them on top of the game. Only textures, shaders, sounds, music and new tracks can be added. The text files and the shortcut to the saves may be changed or thrown away. None of this matters for playing alone. A changed copy of the game could still send the right sum, so it keeps out mistakes and simple edits, not somebody who is set on it.
+
+**A newer version:** the main menu looks for one once each time the game is started, and going online looks again. If there is one, a line above the small print says so, with **[Update]** and an **[X]** that closes it until the next start. Going online asks: **Update now**, or **Not now**, which goes back to the main menu. Nothing is downloaded before you say so. The game then gets the new one from GitHub, checks it, puts it in its own folder and starts again. Ships, settings and times stay. If that can't be done, it opens the page to download it from. If a file was changed, going online offers to put it back the same way. If one was added, it says which, and taking it out is up to you. Versions up to 0.16 don't have this yet. A version from Steam shouldn't do this: see Builds.
+
+**Custom tracks:** the host can pick any track in their game, their own ones too. Whoever doesn't have exactly the same one gets it from the host by itself. It is kept in `tracks_from_others` next to their saves, only for playing online, and never replaces a track of theirs. **Custom tracks from hosts**, a small button in the lower right corner of the lobby, turns that off and on. It is on at first. With it off, the lobby shows **no custom tracks** next to the player, and they sit out races on tracks they don't have. A track can have up to 1,000 pieces and 100 km of road, and has to fit in 15,000 letters once it is packed. The game's own ones take about 1,000.
 
 **Your name** begins as what Steam calls you, read from what Steam keeps on the computer. Nothing checks it. Type another in **Multiplayer**, or turn off **Use my Steam name until I type one** in **Settings**, **Game**.
 
@@ -730,11 +734,11 @@ A number from `/players` works instead of a name. Bans go by internet address, s
 
 **Whoever has the key** can do what a host can on every server, also when somebody else is the host: all commands, picking the map and the bots, starting, not waiting, and ending a race. No host can kick or ban them. The key is `host.key` in the player's own folder on their computer, and next to the server. It is never in a build or in the code, and it isn't sent: the game only proves that it has it.
 
-**On the server's own machine**, `agr` shows the chat of all servers as it happens, and what you type there goes to everybody. The commands work there too, or straight away as `agr players`. There they count for all servers, and a ban is for good. Two more only work there: `agr say TEXT`, and `agr forget NAME`, which takes somebody's times out of the records. The script is `server/agr`.
+**On the server's own machine**, `agr` shows the chat of all servers as it happens, and what you type there goes to everybody. The commands work there too, or straight away as `agr players`. There they count for all servers, and a ban is for good. Two more only work there: `agr say TEXT`, and `agr forget NAME`, which takes somebody's times out of the records. The script is `server/agr`. As with `zomboid`, `agr status`, `agr log`, `agr start`, `agr restart` and `agr stop` are for the server itself.
 
 **How it works.** Each computer flies its own player's ship, and the host's flies the bots. Your ship's place is sent 30 times a second and each bot's 15 times, and in between a ship is taken to carry on as it was. Falls, wrecks and finish times are sent apart from that, so they always arrive. `scripts/online_racers.gd` does the race, `scripts/net.gd` the lobby, and `scripts/net_relay.gd` the connection. Steam can take over the connection by adding another script like that last one.
 
-**The server** (`server/agr_server.py`) only passes messages on, so nobody has to open a port at home and nobody sees where the others are. It writes down three things: who is banned everywhere (`bans.json`, with names and addresses), the lap times players sent in (`records.json`, with names) and their ghosts (`ghosts`, with names). Reports that come in within a 60th of a second go out together. A full server of 32 takes about 5% of one processor core, and each player gets about 30 KB a second. `server/agr-server.service` runs it on Linux and puts it before the machine's other servers when that is busy. One needs Python 3.8 or newer and port 24680 open for TCP and UDP. The game finds it with `data/server.json`, which isn't in the public code:
+**The server** (`server/agr_server.py`) only passes messages on, so nobody has to open a port at home and nobody sees where the others are. It writes down three things: who is banned everywhere (`bans.json`, with names and addresses), the lap times players sent in (`records.json`, with names) and their ghosts (`ghosts`, with names). Which version it lets in is in `newest.json`. Without that file it lets in any. Reports that come in within a 60th of a second go out together. A full server of 32 takes about 5% of one processor core, and each player gets about 30 KB a second. `server/agr-server.service` runs it on Linux and puts it before the machine's other servers when that is busy. One needs Python 3.8 or newer and port 24680 open for TCP and UDP. The game finds it with `data/server.json`, which isn't in the public code:
 
     {"host": "your.server", "port": 24680}
 
@@ -774,7 +778,7 @@ If a key or button is already used, the two actions swap, so nothing is left wit
 
 **Typing with a controller in hand:** go to a text box and type. It doesn't have to be clicked or picked first.
 
-**Behind the main menu** the game's own tracks go by, 15 seconds each, in a random order. If you have ghosts, every other clip is one of them flying its run, for 30 seconds. `scripts/menu_show.gd` does it, and **Behind the main menu**, in **Settings**, **Game**, leaves out the ghosts or all of it.
+**Behind the main menu** the game's own tracks go by, 15 seconds each, in a random order. If you have ghosts, 6 out of 10 clips are one of them flying its run, for 30 seconds, with the camera always above the road. `scripts/menu_show.gd` does it, and **Behind the main menu**, in **Settings**, **Game**, can show only your ghosts, only tracks, or nothing. Without any ghosts it shows tracks.
 
 ## Music
 
@@ -788,7 +792,11 @@ Six fast songs for races and four slower ones for the menus, the garage and the 
 
 Each race gets one song that loops without a gap until you leave, and every song has its turn before one comes round again. A restart or another test lap keeps the song. It gets going right at GO, and goes back to where it kicks in (Klock Theory goes back to 2 seconds in, as its maker says). The game starts with a random menu song. They play one after another in a mixed order, never the same one twice in a row, and go on where they were left. **Music** on the main menu goes to the next or the last one. On a server everybody hears what the host hears, at the same place in the song. Music plays more quietly while paused.
 
-To add or change one, see `LISTS` at the top of `scripts/music.gd`.
+**Your own songs:** put `.mp3`, `.ogg` or `.wav` files in `music\menu` or `music\race` in the game's folder. They play along with the game's own, shown by their file name, and one in a race goes round from its start. An update leaves them there.
+
+**Sync music** in the lobby is for the host, and for whoever has the host key. On, which it is at first, everybody hears what they hear, and their own songs are left out, as the others don't have those. Off, everybody has their own music. If the host has it off and somebody with the host key has it on, the others hear that one's music and the host keeps their own. If both have it on, the host's counts.
+
+To add or change one of the game's, see `LISTS` at the top of `scripts/music.gd`.
 
 The licenses ask for a credit. It is in `docs/Credits.txt`, along with the trademarks and everybody else whose work is in the game, and every build has it as `Credits.txt`. A new song goes in there too.
 
@@ -804,4 +812,8 @@ Double-click `Export AGR.bat` to make a build for a friend. It goes in `Builds` 
 
 Every build also has `Start with Direct3D 12.bat` next to `AGR.exe`. On a PC where the game stops with a graphics error, it starts the same game on Direct3D 12 instead of Vulkan. `Saves and replays` opens the folder with the ships, settings, best times and ghosts of whoever is logged in, on any PC. The folder is there once the game has been started.
 
-**Updating by itself** is for builds people download. For Steam, build with `"Export AGR.bat" noupdates`, or set `"updates"` to `false` in `data\build.json` of a finished build. It isn't in any menu.
+**The data folder** (handling numbers, how the drivers drive, where the server is, which version it is) is one file in a build, `data.pak`. Everything else stays as loose files.
+
+**When a build is out:** once the .zip is on GitHub, double-click `tools\Set version on the server.bat`. It tells the server that the newest build in `Builds` is the one to have, and everybody with another one gets asked to update. The project itself, started without a build, only gets on the server on a computer with `host.key`.
+
+**Updating by itself** is for builds people download. For Steam, build with `"Export AGR.bat" noupdates`. It isn't in any menu. Such a build has another `data.pak`, so the server only takes it if it was told about that build.
