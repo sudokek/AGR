@@ -2,7 +2,7 @@ class_name TrackFinish
 extends RefCounted
 ## Auto-complete for the track editor. Finds roads that lead from the loose end of
 ## a half-built lap back to its start, best one first. What was built already
-## stays as it is, unless a bridge has to go into it. Editor only.
+## stays as it is, apart from what keeps crossing roads apart. Editor only.
 ##
 ## Each way back is a straight, a turn, a straight or another turn, one more turn
 ## and a straight up to the start line. They are drawn with plain circles first,
@@ -26,18 +26,27 @@ const GENTLE := 6.0
 const NEARLY := 250.0
 ## Longer straights come in several pieces, so there is something to grab.
 const LONGEST := 900.0
+## One look for a way back stops after the idea that takes it past this many
+## milliseconds. The next look carries on from there.
+const PATIENCE := 500
 
 var _built: Array
+## What the track does where roads cross: one of TrackLayout.CROSSINGS.
+var _how: String
 var _end: Vector3
 var _height := 0.0
 var _taken := {}
 ## Ways still to be tried: {cost, turns, straights, middle}, best first.
 var _ideas := []
 var _shown := PackedVector2Array()
+## The two built pieces that ran into each other when a way back last came to
+## nothing because of them, each as (split, path, place in that row), or [].
+var blocked := []
 
 
-func _init(pieces: Array) -> void:
+func _init(pieces: Array, how := "stack") -> void:
 	_built = pieces
+	_how = how
 	_end = TrackShaper.walk(pieces, false)
 	for seg: Dictionary in pieces:
 		for piece: Dictionary in seg.paths[0] if seg.has("paths") else [seg]:
@@ -53,19 +62,33 @@ func _init(pieces: Array) -> void:
 		_ideas.push_front({"middle": Vector2.INF})
 
 
-## The next best whole lap, or [] when there are no more.
+## The next best whole lap, or [] when there are no more or none came up in
+## time: `more` says which.
 func next() -> Array:
+	var began := Time.get_ticks_msec()
+	blocked = []
 	while not _ideas.is_empty():
 		var idea: Dictionary = _ideas.pop_front()
 		if Array(_shown).any(func(spot: Vector2) -> bool: return spot.distance_to(idea.middle) < SAME):
 			continue
 		var lap := _fit(idea)
 		if not lap.is_empty():
-			lap = TrackSketch.uncross(lap)
+			var made := TrackLayers.tried(lap, _how)
+			lap = made.pieces if made.solved else []
+			# The way back comes after what was built, in the lap's own row.
+			if not made.stuck.is_empty() and made.stuck.all(func(at: Vector3i) -> bool: return (at.x if at.x >= 0 else at.z) < _built.size()):
+				blocked = made.stuck
 		if not lap.is_empty():
 			_shown.append(idea.middle)
 			return lap
+		if Time.get_ticks_msec() - began > PATIENCE:
+			break
 	return []
+
+
+## Whether there are ways back that haven't been tried yet.
+func more() -> bool:
+	return not _ideas.is_empty()
 
 
 ## Marks the squares of the map that have road on or next to them.

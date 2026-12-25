@@ -9,6 +9,7 @@ const COLORS := {"main": "Main color", "accent": "Accent color", "flame": "Engin
 const SAVES := "Colors save as you pick them."
 const TURN_SPEED := 0.5
 const FLAME_LENGTH := 1.6
+const FACE := 256
 
 ## The id of the ship shown. While making a new one it is "".
 var shown := ShipBuild.flying()
@@ -27,6 +28,9 @@ var _create: Button
 var _edit: Button
 var _delete: Button
 var _save: Button
+## The face of whoever flies the ship shown, and their name once they have one.
+var _face := Portraits.frame(FACE)
+var _driver := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
 
 @onready var stand: Node3D = $Stand
 
@@ -67,6 +71,16 @@ func _ready() -> void:
 	var hints := ButtonHints.new()
 	hints.hints = [["change", "Change"], ["select", "Select"], ["back", "Back"]]
 	list.add_child(hints)
+	var card := VBoxContainer.new()
+	$Ui.add_child(card)
+	# In the corner the ship never reaches.
+	card.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	card.offset_left = -60 - FACE
+	card.offset_right = -60
+	card.offset_top = 50
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(_face)
+	card.add_child(_driver)
 	show_ship(shown)
 
 
@@ -181,6 +195,9 @@ func _refresh() -> void:
 	_edit.visible = own and not building
 	_delete.visible = own and not building
 	_save.visible = building
+	_face.texture = Portraits.of(Portraits.MASKED if own else shown)
+	_driver.text = "" if own else str(Pilot.file().ships.get(shown, {}).get("driver", ""))
+	_driver.visible = _driver.text != ""
 	_show_model()
 
 

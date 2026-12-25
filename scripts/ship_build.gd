@@ -101,7 +101,12 @@ const START := {"name": "", "body": "slim", "nose": "dart", "cockpit": "bubble",
 static var _models := {}
 static var _meshes := {}
 static var _wrecks := {}
+## What is written down about each model file, or null where there is nothing.
+static var _shapes := {}
 static var _lock := Mutex.new()
+## How often a model had to be asked for its triangles, which the graphics card
+## has to hand back. With every model's ShipShape in place this stays 0.
+static var fetched := 0
 
 
 ## The player's own ships by id, each {name, a part per slot, a color per slot},
@@ -213,8 +218,8 @@ static func model(choice: Dictionary) -> Node3D:
 	var paint: Material
 	if Fleet.has(choice.ship):
 		var ship: Dictionary = Fleet.all()[choice.ship]
-		mesh = _keep(_meshes, choice.ship, func() -> ArrayMesh: return _mesh(_arrays(_model_of(choice.ship))))
-		paint = ShipPaint.from_tones(ship.paint, choice) if ship.has("paint") else ShipPaint.from_picture(_material(_model_of(choice.ship)), ship, choice)
+		mesh = _fleet_mesh(choice.ship)
+		paint = ShipPaint.from_tones(ship.paint, choice) if ship.has("paint") else ShipPaint.from_picture(_pictures(ship.file), ship, choice)
 	else:
 		mesh = _mesh(_joined(_pieces(choice)))
 		paint = ShipPaint.from_tones(ShipPaint.PARTS_PAINT, choice)
@@ -232,8 +237,41 @@ static func _mesh(arrays: Array) -> ArrayMesh:
 	return mesh
 
 
-static func _model_of(id: String) -> PackedScene:
-	return _keep(_models, id, func() -> PackedScene: return load(Fleet.all()[id].file))
+## A ready-made ship's mesh. Every ship of its kind shares it.
+static func _fleet_mesh(id: String) -> ArrayMesh:
+	return _keep(_meshes, id, func() -> ArrayMesh: return _mesh(_arrays(Fleet.all()[id].file)))
+
+
+static func _model_of(file: String) -> PackedScene:
+	return _keep(_models, file, func() -> PackedScene: return load(file))
+
+
+## Whether a model file's ShipShape is there and can be used, so the model isn't needed.
+static func has_shape(file: String) -> bool:
+	return _shape(file) != null
+
+
+## What is written down about a model file, or null. See ShipShape.
+static func _shape(file: String) -> ShipShape:
+	_lock.lock()
+	var known := _shapes.has(file)
+	var shape: ShipShape = _shapes.get(file)
+	_lock.unlock()
+	if not known:
+		shape = ShipShape.of(file)
+		_lock.lock()
+		_shapes[file] = shape
+		_lock.unlock()
+	return shape
+
+
+## The pictures a bought model is painted with: its colors, then what glows.
+static func _pictures(file: String) -> Array:
+	var shape := _shape(file)
+	if shape and shape.paint:
+		return [shape.paint, shape.glow]
+	var material := _material(_model_of(file))
+	return [material.albedo_texture, material.emission_texture]
 
 
 ## What was worked out before under this name, or else works it out now.
@@ -251,7 +289,10 @@ static func _keep(kept: Dictionary, id: String, make: Callable) -> Variant:
 
 ## Does the slow work for a ready-made ship before anybody needs it.
 static func make_ahead(id: String) -> void:
-	model({"ship": id}).free()
+	var ship: Dictionary = Fleet.all()[id]
+	_fleet_mesh(id)
+	if not ship.has("paint"):
+		_pictures(ship.file)
 	wreck_parts({"ship": id}, preload("res://data/apollo_01.tres"))
 
 
@@ -265,7 +306,7 @@ static func wreck_parts(choice: Dictionary, stats: ShipStats) -> Array[Dictionar
 
 static func _break_up(choice: Dictionary, stats: ShipStats) -> Array[Dictionary]:
 	if Fleet.has(choice.ship):
-		var arrays := _arrays(_model_of(choice.ship))
+		var arrays := _arrays(Fleet.all()[choice.ship].file)
 		var ahead := INF
 		var behind := -INF
 		for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
@@ -278,7 +319,7 @@ static func _break_up(choice: Dictionary, stats: ShipStats) -> Array[Dictionary]
 	var parts: Array[Dictionary] = []
 	for piece in _pieces(choice):
 		if piece.kind == "body":
-			parts.append_array(ShipParts.split(_arrays(load(DIR + "body_%s.glb" % choice.body)), stats.wing_line, BODY_BREAKS))
+			parts.append_array(ShipParts.split(_arrays(DIR + "body_%s.glb" % choice.body), stats.wing_line, BODY_BREAKS))
 		else:
 			parts.append(ShipParts._finish(piece.tris, piece.caps, piece.kind))
 	return parts
@@ -388,8 +429,19 @@ static func _mesh_arrays(points: PackedVector3Array, normals: PackedVector3Array
 
 
 ## A model's points, normals, picture places and triangles. Every ship is drawn
-## from just these, so that they are all the same kind of thing to draw.
-static func _arrays(scene: PackedScene) -> Array:
+## from just these, so that they are all the same kind of thing to draw. They come
+## from the model's ShipShape where it has one.
+static func _arrays(file: String) -> Array:
+	var shape := _shape(file)
+	if shape:
+		return shape.arrays()
+	return arrays_of_model(_model_of(file))
+
+
+## The same, asked of the model itself. The graphics card has to hand them back for
+## this, so the game only does it for a model nothing is written down about.
+static func arrays_of_model(scene: PackedScene) -> Array:
+	fetched += 1
 	var root := scene.instantiate()
 	var from: MeshInstance3D = root.find_children("*", "MeshInstance3D", true, false)[0]
 	var full := from.mesh.surface_get_arrays(0)
@@ -409,7 +461,7 @@ static func _material(scene: PackedScene) -> BaseMaterial3D:
 
 ## A part's triangles, each three [point, normal, uv], as ShipParts uses them.
 static func _tris(part: String, place := Transform3D.IDENTITY) -> Array:
-	var arrays := _arrays(load(DIR + part + ".glb"))
+	var arrays := _arrays(DIR + part + ".glb")
 	var turned := place.basis.inverse().transposed()
 	var points: PackedVector3Array = place * arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]

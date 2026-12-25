@@ -54,6 +54,7 @@ const PAGES := {
 	"Controls": [
 		["vibration", "Vibration", 100, {from = 0, to = 100, step = 10, unit = "%"}],
 		["dead_zone", "Stick dead zone", 15, {from = 5, to = 40, step = 5, unit = "%"}],
+		["invert_y", "Invert Y axis (pull back to lift the nose)", true, ON_OFF],
 		["auto_throttle", "Accelerate by itself", false, ON_OFF],
 		["icons", "Controller icons", "auto", [["auto", "Automatic"], ["ps5", "PS5"], ["ps4", "PS4"], ["xbox", "Xbox"]]],
 	],
@@ -73,6 +74,8 @@ const PRESETS := {
 const BUSES := ["Engine", "Wind", "Effects", "Alarm", "Weather"]
 ## These touch the window, so they are left alone until they are changed.
 const WINDOW_OPTIONS := ["window", "size", "monitor", "vsync"]
+## The stick axes that go up and down. "invert_y" is about these.
+const UP_DOWN_AXES := [JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_Y]
 ## The controls that can be changed, in the order they are shown.
 const ACTIONS := {
 	"accelerate": "Accelerate", "brake": "Brake", "steer_left": "Steer left", "steer_right": "Steer right",
@@ -120,6 +123,12 @@ func of(id: String) -> Variant:
 			if PRESETS[preset].keys().all(func(part: String) -> bool: return of(part) == PRESETS[preset][part]):
 				return preset
 		return "custom"
+	if id == "invert_y":
+		# Not kept by itself: it says how the stick is set up to tip the nose.
+		for action: String in ["nose_up", "nose_down"]:
+			for event in InputMap.action_get_events(action):
+				if event is InputEventJoypadMotion and event.axis in UP_DOWN_AXES:
+					return (event.axis_value > 0.0) == (action == "nose_up")
 	return _values.get(id, _options[id][2])
 
 
@@ -132,6 +141,10 @@ func set_value(id: String, value: Variant) -> void:
 	if id == "preset":
 		for part: String in PRESETS[value]:
 			set_value(part, PRESETS[value][part])
+	elif id == "invert_y":
+		_point_nose(value)
+		save()
+		changed.emit("controls")
 	else:
 		_values[id] = value
 		_apply(id)
@@ -261,6 +274,19 @@ func _notification(what: int) -> void:
 
 # --- Controls ---
 
+## Sets which way the stick tips the nose: pulled back to lift it if `inverted`, as
+## in a plane, or pushed forward to lift it. Keys and buttons stay as they are.
+func _point_nose(inverted: bool) -> void:
+	var found: Array[InputEventJoypadMotion] = []
+	for action: String in ["nose_up", "nose_down"]:
+		for event in InputMap.action_get_events(action):
+			if event is InputEventJoypadMotion and event.axis in UP_DOWN_AXES:
+				found.append(event)
+				InputMap.action_erase_event(action, event)
+	for event in found:
+		InputMap.action_add_event("nose_up" if (event.axis_value > 0.0) == inverted else "nose_down", event)
+
+
 ## An action's keys and buttons in short: "k87" is a key, "b0" a controller
 ## button, "a5+" a stick or trigger with the way it is pushed.
 func codes(action: String) -> Array:
@@ -341,7 +367,8 @@ func _load() -> void:
 		var saved = config.get_value("options", id) if config.has_section_key("options", id) else null
 		if saved != null and choices(id).any(func(choice: Array) -> bool: return typeof(choice[0]) == typeof(saved) and choice[0] == saved):
 			_values[id] = saved
-		if id != "preset" and (id not in WINDOW_OPTIONS or of(id) != _options[id][2]):
+		# The nose's way comes with the controls, below.
+		if id not in ["preset", "invert_y"] and (id not in WINDOW_OPTIONS or of(id) != _options[id][2]):
 			_apply(id)
 	for action: String in ACTIONS:
 		var saved = config.get_value("controls", action) if config.has_section_key("controls", action) else null

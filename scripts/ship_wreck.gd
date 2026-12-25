@@ -385,10 +385,17 @@ func _build_road(layout: TrackLayout, s: float, watched: bool) -> void:
 			# No walls where there are none to see: open edges, and between two paths.
 			if i != 1 and (layout.open_at(from) or layout.seam_at(from, i - 1.0) < Track.ROAD_HALF_WIDTH):
 				continue
-			var a := layout.point(from, profile[i].x, profile[i].y)
-			var b := layout.point(from, profile[i + 1].x, profile[i + 1].y)
-			var c := layout.point(to, profile[i].x, profile[i].y)
-			var d := layout.point(to, profile[i + 1].x, profile[i + 1].y)
+			var inner: Vector2 = profile[i]
+			var outer: Vector2 = profile[i + 1]
+			if i != 1 and layout.flat_through(from, i - 1.0):
+				# Another road crosses here on the same ground: its surface carries on
+				# from this edge, where a wall would be.
+				inner = Vector2((i - 1.0) * Track.ROAD_HALF_WIDTH, 0.0)
+				outer = Vector2((i - 1.0) * (Track.ROAD_HALF_WIDTH + 60.0), 0.0)
+			var a := layout.point(from, inner.x, inner.y)
+			var b := layout.point(from, outer.x, outer.y)
+			var c := layout.point(to, inner.x, inner.y)
+			var d := layout.point(to, outer.x, outer.y)
 			faces.append_array([a, b, c, b, d, c])
 		if layout.piece_at(from).get("tunnel", false):
 			var a := layout.point(from, -Track.ROAD_HALF_WIDTH, TUNNEL_ROOF)

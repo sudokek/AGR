@@ -27,6 +27,9 @@ var ship: Ship
 var view: View = Settings.of("view")
 var _x := 0.0
 var _heading := 0.0
+## How far along the road it is from where it belongs, right after the ship went
+## over to a road that points another way.
+var _along := 0.0
 ## Follows the ship's height above its jump a little late, so climbing shows.
 var _lift := 0.0
 var _shake := 0.0
@@ -42,6 +45,7 @@ var _was_first := false
 
 func snap() -> void:
 	_x = ship.x
+	_along = 0.0
 	_heading = ship.heading
 	_lift = ship.lift
 	_shake = 0.0
@@ -55,8 +59,14 @@ func add_shake(amount: float) -> void:
 
 ## The ship went over to another path, which it is somewhere else across.
 func change_road(aside: float, turned: float) -> void:
-	_x += aside
+	# What it lagged behind by to the side is partly along the new road.
+	var behind := _x - ship.x
+	_x = ship.x + aside + behind * cos(turned)
+	_along -= behind * sin(turned)
 	_heading += turned
+	# Seen from the new road the camera may be further out than its walls allow. It
+	# stays where it is and is eased back in from there.
+	_room = maxf(_room, 40.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -78,6 +88,7 @@ func _physics_process(delta: float) -> void:
 	fov = lerpf(fov, _fov(target_fov), 1.0 - exp(-4.0 * delta))
 	_pull_back = lerpf(_pull_back, 2.5 if ship.boosting else 0.0, 1.0 - exp(-5.0 * delta))
 	_x = lerpf(_x, ship.x, 1.0 - exp(-20.0 * delta))
+	_along = lerpf(_along, 0.0, 1.0 - exp(-20.0 * delta))
 	_heading = lerp_angle(_heading, ship.heading, 1.0 - exp(-14.0 * delta))
 	_lift = lerpf(_lift, ship.lift, 1.0 - exp(-12.0 * delta))
 	_shake = maxf(_shake - delta * 2.0, 0.0)
@@ -153,4 +164,4 @@ func _orbit(yaw: float, tilt: float) -> Vector3:
 	# Looking up drops the camera and looking down lifts it. When a wall leaves
 	# no room beside the ship it goes over the top instead of into the hull.
 	rise += -tilt * back * 0.4 + absf(wanted - side) * absf(sin(angle)) * 0.4
-	return ship.layout.point(ship.s - cos(angle) * back, side, clampf(rise, 1.2, 9.5) + _lift)
+	return ship.layout.point(ship.s - cos(angle) * back + _along, side, clampf(rise, 1.2, 9.5) + _lift)

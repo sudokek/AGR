@@ -141,7 +141,7 @@ static func _fit(points: PackedVector2Array) -> Dictionary:
 	var shaper := TrackShaper.new(pieces)
 	if not shaper.join():
 		return {}
-	var done := uncross(shaper.segments)
+	var done := TrackLayers.uncross(shaper.segments)
 	return {} if done.is_empty() else {"segments": done, "turn": Vector2(0, -1).angle_to(points[(from + 1) % n] - points[from])}
 
 
@@ -166,62 +166,6 @@ static func _merge(runs: Array) -> Array:
 			before.length += after.length
 			before.turn += after.turn
 	return runs
-
-
-## Where the lap runs into itself, takes one of the roads over the other. Gives
-## back the pieces, or [] if that can't be done.
-static func uncross(pieces: Array) -> Array:
-	for attempt in 8:
-		var hit := crossing(pieces)
-		if hit.is_empty():
-			return pieces
-		var better := []
-		for index: int in [hit[1], hit[0]]:
-			for height: float in [30.0, 45.0, -30.0]:
-				if better.is_empty() and index != 0 and index != pieces.size() - 1:
-					var next := _lift(pieces, index, height)
-					if not next.is_empty() and crossing(next) != hit:
-						better = next
-		if better.is_empty():
-			return []
-		pieces = better
-	return []
-
-
-## Puts bridges where roads cross, and takes away the ones that aren't needed any
-## more. Gives the pieces back as they were if it can't.
-static func settle(pieces: Array) -> Array:
-	if pieces.any(func(seg: Dictionary) -> bool: return seg.has("bridge")):
-		var shaper := TrackShaper.new(pieces)
-		for seg: Dictionary in shaper.segments:
-			if seg.erase("bridge"):
-				seg.erase("hill")
-				if seg.type == "hill":
-					seg["type"] = "straight"
-		if shaper.join() and crossing(shaper.segments).is_empty():
-			return shaper.segments
-	var better := uncross(pieces)
-	return pieces if better.is_empty() else better
-
-
-## The two pieces that run into each other, or [].
-static func crossing(pieces: Array) -> Array:
-	var layout := TrackLayout.new()
-	layout.segments = pieces
-	layout.rebuild()
-	return layout.find_overlap(Track.CLEARANCE) if layout.errors.is_empty() else [0, 0]
-
-
-static func _lift(pieces: Array, index: int, height: float) -> Array:
-	var seg: Dictionary = pieces[index]
-	if TrackLayout.keeps_shape(seg) or seg.has("rise") or seg.length < absf(height) * 6.0:
-		return []
-	var shaper := TrackShaper.new(pieces)
-	shaper.segments[index]["hill"] = height
-	shaper.segments[index]["bridge"] = true
-	if seg.type == "straight":
-		shaper.segments[index]["type"] = "hill"
-	return shaper.segments if shaper.join() else []
 
 
 ## A whole track made up on the spot: {weather, segments, turn}.
@@ -264,11 +208,12 @@ static func random_scenery(rng: RandomNumberGenerator) -> Array:
 
 ## The lap with a piece added on one of its straights, or as it was if none has room.
 static func _with(pieces: Array, piece: Dictionary, rng: RandomNumberGenerator) -> Array:
-	var spots := range(1, pieces.size() - 1).filter(func(i: int) -> bool: return pieces[i].type == "straight")
+	# Plain ones only: a straight that climbs to another level would do so twice once cut in two.
+	var spots := range(1, pieces.size() - 1).filter(func(i: int) -> bool: return pieces[i].type == "straight" and TrackShaper.is_plain(pieces[i]))
 	while not spots.is_empty():
 		var i: int = spots.pop_at(rng.randi() % spots.size())
 		var shaper := TrackShaper.new(pieces)
-		if shaper.insert(i + 1, piece, pieces[i].length / 2.0) and crossing(shaper.segments).is_empty():
+		if shaper.insert(i + 1, piece, pieces[i].length / 2.0) and TrackLayers.crossing(shaper.segments, "stack").is_empty():
 			return shaper.segments
 	return pieces
 

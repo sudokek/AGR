@@ -16,6 +16,9 @@ assets/audio/rain.wav
 assets/audio/thunder.wav
 !*.import
 
+# Made from the ship models by tools/bake_shapes.gd, also for the ones from packs
+*.shape.res
+
 # Notes for ourselves
 docs/RELEASE.md
 docs/button-icon-comparison.*

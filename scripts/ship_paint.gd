@@ -64,10 +64,10 @@ static func from_tones(tones: Array, picked: Dictionary) -> ShaderMaterial:
 	return material
 
 
-## For a bought model: its picture, with its main and accent color swapped. `own`
-## is what Fleet says about the ship.
-static func from_picture(old: BaseMaterial3D, own: Dictionary, picked: Dictionary) -> ShaderMaterial:
-	var material := _material(old.albedo_texture, old.emission_texture)
+## For a bought model: its pictures (its colors, then what glows), with its main
+## and accent color swapped. `own` is what Fleet says about the ship.
+static func from_picture(pictures: Array, own: Dictionary, picked: Dictionary) -> ShaderMaterial:
+	var material := _material(pictures[0], pictures[1])
 	material.set_shader_parameter("swap", true)
 	for i in 2:
 		var slot: String = ["main", "accent"][i]

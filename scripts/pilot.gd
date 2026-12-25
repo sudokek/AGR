@@ -49,6 +49,8 @@ var _margin := 1.0
 var _think_in := 0.0
 var _skill := 0.6
 var _nervous := 0.0
+## Seconds left in which it is still gathering itself after a hit.
+var _dazed := 0.0
 var _slip := ""
 var _slip_left := 0.0
 ## A mistake waiting for the next corner, and where to it takes the ship then.
@@ -113,6 +115,7 @@ func get_ready() -> void:
 	_skill = traits.skill + _race.level.skill + randfn(0.0, traits.luck) + traits.weather.get(_race.weather, 0.0)
 	_think_in = randf() * THINK
 	_nervous = 0.0
+	_dazed = 0.0
 	_slip = ""
 	_slip_left = 0.0
 	_slip_due = false
@@ -146,7 +149,8 @@ func fly(delta: float) -> void:
 	var road := ship.layout
 	var v := maxf(ship.velocity.x, 1.0)
 	var bend := road.turn_curve(ship.s + v * 0.15)
-	var off := _want_x - ship.x
+	_dazed = maxf(_dazed - delta, 0.0)
+	var off := 0.0 if _dazed > 0.0 else _want_x - ship.x
 	# The nose points a bit into a corner, as the ship slides out of it.
 	var aim := clampf(off * 0.02, -0.25, 0.25) + bend * v / ship.stats.grip
 	var turn := bend * v + wrapf(aim - ship.heading, -PI, PI) * 6.0
@@ -160,8 +164,8 @@ func fly(delta: float) -> void:
 	hold.left = maxf(-strafe, 0.0)
 	var fastest := _line.fastest_at(road, ship.s + v * 0.05) * _margin
 	hold.brake = 1.0 if v > fastest else 0.5 if v > _match + 12.0 else 0.0
-	hold.throttle = 0.0 if hold.brake > 0.0 or v > _match else _throttle
-	hold.boost = _boost and hold.brake == 0.0
+	hold.throttle = 0.0 if hold.brake > 0.0 or v > _match or _dazed > 0.0 else _throttle
+	hold.boost = _boost and hold.brake == 0.0 and _dazed <= 0.0
 	hold.tilt = _tilt(road) if ship.airborne else 0.0
 
 
@@ -213,6 +217,7 @@ func _think() -> void:
 		want = _follow(want)
 		want = _cover(want)
 		_want_x = _lane(want, v)
+		_match = minf(_match, _in_front(road, v))
 	_boost = _wants_boost(road, v)
 	_last_place = ship.place
 
@@ -268,9 +273,14 @@ func _passed() -> void:
 				_angry[other.ship] = traits.hates_passing
 
 
-## Another ship and this one have hit each other.
-func bumped(other: Ship) -> void:
+## Another ship and this one have hit each other, at `impact` m/s. `went_in` if it
+## was this one that went into the other.
+func bumped(other: Ship, impact: float, went_in: bool) -> void:
 	_nervous = maxf(_nervous, traits.shaken)
+	# A hit throws it off for a moment: until that passes it neither steers back to
+	# its line nor pushes on. Whoever went in was ready for it.
+	var daze: float = clampf(0.2 + impact * 0.04, 0.25, 0.8) * lerpf(1.4, 0.7, traits.steady) * sqrt(_race.level.slips)
+	_dazed = maxf(_dazed, daze * (0.5 if went_in or other == _foe else 1.0))
 	if other == _foe:
 		# That was on purpose.
 		_hit_before[other] = true
@@ -327,8 +337,9 @@ func _line_x(road: TrackLayout, v: float) -> float:
 
 # --- Everybody else ---
 
+## Nobody goes for a ship that has finished: nothing can happen to it any more.
 func _dislikes(other: Ship) -> bool:
-	return other.alive and not _spared.has(other) and other.racer not in traits.friends
+	return other.alive and not other.finished and not _spared.has(other) and other.racer not in traits.friends
 
 
 func _spot(who: Ship) -> Dictionary:
@@ -341,7 +352,7 @@ func _spot(who: Ship) -> Dictionary:
 ## Looks for somebody to run into, if it is the type.
 func _pick_fight(road: TrackLayout) -> void:
 	_foe_left -= THINK
-	if _foe and (_foe_left <= 0.0 or not _foe.alive or _spot(_foe).is_empty()):
+	if _foe and (_foe_left <= 0.0 or not _foe.alive or _foe.finished or _spot(_foe).is_empty()):
 		_foe = null
 		_calm = randf_range(2.0, 5.0)
 	if _foe or _calm > 0.0 or ship.critical and traits.nerve < 0.8:
@@ -368,13 +379,16 @@ func _pick_fight(road: TrackLayout) -> void:
 			return
 
 
-## Pulls up beside the other one, then goes sideways into them.
+## Pulls up beside the other one, then goes sideways into them. From a little
+## ahead that hurts them more (see Racers.AHEAD_BONUS), so the cool-headed hold off
+## until they are, for as long as there is time.
 func _attack() -> float:
 	var there := _spot(_foe)
-	if absf(there.gap) < Ship.LENGTH * 0.8:
+	var ahead: bool = there.gap < -Racers.AHEAD_BY
+	if absf(there.gap) < Ship.LENGTH * 0.8 and (ahead or _foe_left < 0.8 or traits.steady < 0.5):
 		_quick = true
 		return there.x
-	if there.gap > 0.0:
+	if not ahead:
 		_throttle = 1.0
 	elif there.gap > -40.0:
 		_match = maxf(_foe.velocity.x - 8.0, 20.0)
@@ -484,6 +498,19 @@ func _lane(want: float, v: float) -> float:
 	if slowest < INF:
 		_quick = v - slowest > 25.0
 	return best
+
+
+## The speed to keep to for a slower ship right in front that it would be on within
+## half a second, which is too late to steer round it, or INF. Not where lifting
+## could drop it short on a jump, and not for the one who moves for nobody.
+func _in_front(road: TrackLayout, v: float) -> float:
+	if traits.stubborn > 0.0 or ship.airborne or road.piece_at(ship.s + v * 0.8).get("type", "") == "jump":
+		return INF
+	for other in _near:
+		var closing: float = v - other.ship.velocity.x
+		if other.gap > 0.0 and closing > 0.0 and absf(other.x - ship.x) < WIDTH and (other.gap - Ship.LENGTH) / closing < 0.5:
+			return maxf(other.ship.velocity.x, 10.0)
+	return INF
 
 
 func _wants_boost(road: TrackLayout, v: float) -> bool:

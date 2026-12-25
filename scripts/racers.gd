@@ -20,6 +20,27 @@ const LEVELS := {
 ## does so the most.
 const EASE_FROM := 150.0
 const EASE_FULL := 900.0
+## How much less a hit with another ship costs the player than it costs that ship:
+## in speed, in energy and in how far it is shoved.
+const PLAYER_EDGE := 0.15
+## The share of the speed two ships come together with that one of them has to
+## bring for it to count as ramming the other.
+const RAMMED_FROM := 0.65
+## A ship that is rammed from the side takes this much more damage than the hit
+## would do by itself.
+const RAM_BONUS := 0.5
+## And this much more again if the one that rammed it was ahead of it.
+const AHEAD_BONUS := 0.5
+## How far ahead, in metres, that one's middle has to be for that.
+const AHEAD_BY := Ship.LENGTH * 0.2
+## A ship that is run into from behind takes this much more damage.
+const REAR_BONUS := 0.5
+## Unless it braked for nothing right in front of the other one. Then it takes this
+## much more, and the one that ran into it this much less.
+const BRAKE_CHECK_BONUS := 1.0
+const BRAKE_CHECK_RELIEF := 0.5
+## Braking is for nothing below this share of the speed the road ahead allows.
+const NO_NEED := 0.8
 const LENGTH := Ship.LENGTH * 0.95
 const WIDTH := Ship.HALF_WIDTH * 2.0 - Ship.WING_GRACE
 const HEIGHT := 2.2
@@ -67,6 +88,8 @@ func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 	for ship in everybody():
 		ship.lap_line_crossed.connect(_on_lap.bind(ship))
 		ship.died.connect(func(_speed: Vector3) -> void: _on_out(ship))
+		# Every face is fetched now, so that none has to be in the middle of the race.
+		portrait_of(ship)
 
 
 func everybody() -> Array[Ship]:
@@ -164,6 +187,12 @@ func take_over() -> void:
 	player.pilot.get_ready()
 
 
+## The face of whoever flies a ship. The player has the face of the racer whose
+## ship they took, or the masked driver in a ship of their own.
+func portrait_of(ship: Ship) -> Texture2D:
+	return Portraits.of(ShipBuild.flying() if ship == player else ship.racer)
+
+
 ## Names what a ship is called in lists.
 func name_of(ship: Ship) -> String:
 	if ship == player:
@@ -259,9 +288,23 @@ func _touch(a: Ship, b: Ship) -> void:
 			return
 		var middle := (speed_a + speed_b) * 0.5
 		var apart := way * closing * a.stats.ship_bounce * 0.5
-		a.bump_side(way, closing, across * 0.5, middle - apart)
-		b.bump_side(-way, closing, across * 0.5, middle + apart)
-		_tell(a, b, closing)
+		# Whoever brought most of that speed rammed the other one, which hurts the
+		# other one more: the most from a little ahead of it.
+		var from_a := speed_a * way / closing
+		var harm_a := 1.0
+		var harm_b := 1.0
+		var rammer: Ship = null
+		if from_a >= RAMMED_FROM:
+			rammer = a
+			harm_b += RAM_BONUS + (AHEAD_BONUS if ahead < -AHEAD_BY else 0.0)
+		elif from_a <= 1.0 - RAMMED_FROM:
+			rammer = b
+			harm_a += RAM_BONUS + (AHEAD_BONUS if ahead > AHEAD_BY else 0.0)
+		var share_a := _share(a, b)
+		var share_b := _share(b, a)
+		a.bump_side(way, closing * share_a, across * 0.5, lerpf(speed_a, middle - apart, share_a), harm_a, share_a)
+		b.bump_side(-way, closing * share_b, across * 0.5, lerpf(speed_b, middle + apart, share_b), harm_b, share_b)
+		_tell(a, b, closing, rammer)
 		return
 	var behind := a if ahead >= 0.0 else b
 	var front := b if ahead >= 0.0 else a
@@ -270,15 +313,58 @@ func _touch(a: Ship, b: Ship) -> void:
 		return
 	var middle := (behind.velocity.x + front.velocity.x) * 0.5
 	var apart := maxf(closing * a.stats.ship_bounce * 0.5, 1.5)
-	behind.bump_along(middle - apart, closing)
-	front.bump_along(middle + apart, closing)
-	_tell(a, b, closing)
+	# Being run into hurts the ship in front more, unless it asked for it.
+	var checked := brakes_for_nothing(front)
+	var share := _share(behind, front)
+	var share_front := _share(front, behind)
+	behind.bump_along(lerpf(behind.velocity.x, middle - apart, share), closing * share, 1.0 - BRAKE_CHECK_RELIEF if checked else 1.0, share)
+	front.bump_along(middle + apart, closing * share_front, 1.0 + (BRAKE_CHECK_BONUS if checked else REAR_BONUS), share_front)
+	_tell(a, b, closing, front if checked else behind)
 
 
-func _tell(a: Ship, b: Ship, impact: float) -> void:
+## How much of a hit with `other` this ship gets: the player a little less than
+## whoever they hit, and that one a little more.
+func _share(ship: Ship, other: Ship) -> float:
+	if ship == player:
+		return 1.0 - PLAYER_EDGE
+	return 1.0 + PLAYER_EDGE if other == player else 1.0
+
+
+## Whether a ship is on the brakes with nothing to slow down for. Something to slow
+## down for is, within the road a gentle stop would take: a corner it couldn't take
+## at this speed without drifting, a jump it would fly too far over, or a slower
+## ship in its way.
+func brakes_for_nothing(ship: Ship) -> bool:
+	var hold := ship.controls
+	var v := ship.velocity.x
+	# A ship that stands still, as on the grid, isn't braking either.
+	if ship.airborne or v < 1.0 or maxf(hold.brake, minf(hold.left, hold.right)) < 0.5:
+		return false
+	var reach := maxf(v * v / 100.0, 60.0)
+	for step in range(0, int(reach), 8):
+		var road := ship.layout
+		var at := ship.s + step
+		if road.parent and at > road.length:
+			# Past the end of a path, which is back on the lap.
+			at += road.to_s - road.length
+			road = road.parent
+		if v > ship.stats.overshoot_speed * NO_NEED and road.gap_at(at) != Vector2.ZERO:
+			return false
+		# The inside is the tighter way round, as in RaceLine.
+		var bend := absf(road.turn_curve(at))
+		if bend / maxf(1.0 - bend * RaceLine.INSIDE, 0.3) * v > ship.stats.steer_rate * NO_NEED:
+			return false
+	for other in near(ship, reach):
+		if other.gap > 0.0 and absf(other.x - ship.x) < WIDTH + 1.0 and other.ship.velocity.x < v:
+			return false
+	return true
+
+
+## `rammer` is the one that went into the other, if either did.
+func _tell(a: Ship, b: Ship, impact: float, rammer: Ship) -> void:
 	if impact < 2.0:
 		return
 	if a.pilot:
-		a.pilot.bumped(b)
+		a.pilot.bumped(b, impact, rammer == a)
 	if b.pilot:
-		b.pilot.bumped(a)
+		b.pilot.bumped(a, impact, rammer == b)

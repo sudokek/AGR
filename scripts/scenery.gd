@@ -406,7 +406,12 @@ func _add_city() -> void:
 			spots.append(Transform3D(Basis.from_scale(size), Vector3(at.x, size.y * 0.5 + CITY_GROUND, at.y)))
 			_placed.append(Vector3(at.x, at.y, maxf(size.x, size.z) * 0.5))
 	scatter(self, box, spots)
-	_solids.append({faces = box.get_faces(), spots = spots, reach = 0.71})
+	# The box's own corners: get_faces() would fetch them back from the graphics card.
+	var corners := box.get_mesh_arrays()
+	var faces := PackedVector3Array()
+	for index: int in corners[Mesh.ARRAY_INDEX]:
+		faces.append(corners[Mesh.ARRAY_VERTEX][index])
+	_solids.append({faces = faces, spots = spots, reach = 0.71})
 
 
 func _add_plain() -> void:

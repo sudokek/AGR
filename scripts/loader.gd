@@ -29,8 +29,9 @@ func _ready() -> void:
 	_to_load.assign(SCENES)
 	for folder in FOLDERS:
 		for file in ResourceLoader.list_directory(folder):
-			if not file.ends_with("/") and not file.ends_with(".txt"):
-				_to_load.append(folder.path_join(file))
+			if file.ends_with("/") or file.ends_with(".txt"):
+				continue
+			_to_load.append(folder.path_join(file))
 	# The player's ship first, in case they are quick to start.
 	_to_make.assign(Fleet.all().keys())
 	var ship := ShipBuild.flying()
@@ -131,6 +132,9 @@ func _work() -> void:
 		var path := _next(_to_load)
 		if path == "":
 			break
+		# A ship model with its ShipShape written down is never needed itself.
+		if path.ends_with(".glb") and ResourceLoader.exists(ShipShape.path_for(path)) and ShipBuild.has_shape(path):
+			continue
 		var file := load(path)
 		_lock.lock()
 		_files.append(file)

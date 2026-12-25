@@ -18,8 +18,15 @@ signal piece_dropped(piece: Dictionary, at: Vector3i, split_at: float)
 signal piece_hovered(piece: Dictionary, at: Vector3i, split_at: float)
 ## A lap was drawn, as (x, z) places on the map.
 signal drawn(line: PackedVector2Array)
+## The road was double-clicked, `along` metres into a piece: a point is wanted there.
+signal point_wanted(piece: Vector3i, along: float)
+## A joint was clicked without being dragged. As (split, path, joint).
+signal point_picked(joint: Vector3i)
+## A box was dragged round these pieces of the road being worked on.
+signal boxed(pieces: Array)
 
 ## Spots along a straight, in metres, that a held piece snaps to.
+const NO_POINT := Vector3i(-9, 0, 0)
 const SNAP := 20.0
 const GRAB := 15.0
 const DRAG_START := 5.0
@@ -46,6 +53,15 @@ var ending: TrackLayout
 ## Dragging draws a line instead.
 var drawing := false
 var selected := 0
+## Picking several pieces: a click ticks a piece, and a drag over empty ground
+## draws a box round some.
+var selecting := false
+## The ticked pieces of the road being worked on, by their place in it.
+var ticked: Array = []
+## The joint that was picked, as (split, path, joint), or NO_POINT.
+var point := NO_POINT
+## True while a piece is picked because a drag on it has begun, not a click.
+var grabbing := false
 ## Shown next to the mouse during a drag.
 var note := ""
 var pulling := ""
@@ -57,6 +73,8 @@ var _press := Vector2.ZERO
 var _armed := {}
 ## The left button went down on the map. Carrying a new piece over it must not turn it.
 var _pressed := false
+## The box being dragged in select mode, from where the button went down.
+var _boxing := false
 var _from := Vector3.ZERO
 var _scale := 1.0
 var _last_angle := 0.0
@@ -192,6 +210,8 @@ func _draw() -> void:
 				_draw_end(at, hot)
 			"joint":
 				var near: bool = handle.piece in [Vector3i(road.split, road.way, selected), Vector3i(road.split, road.way, selected + 1)]
+				if handle.piece == point:
+					draw_arc(at, big + 9.0, 0, TAU, 32, Color(0.4, 1, 0.5), 3.0, true)
 				draw_circle(at, big + 2.0, Color(0, 0, 0, 0.7))
 				draw_circle(at, big if near or hot else 4.5, Color(1, 0.8, 0.1) if near else color)
 			"twist":
@@ -204,6 +224,13 @@ func _draw() -> void:
 				for way in [-1, 1]:
 					var tip := at + Vector2(0, way * (big + 8.0))
 					draw_colored_polygon(PackedVector2Array([tip, at + Vector2(-big - 1, way * 3), at + Vector2(big + 1, way * 3)]), color)
+	_draw_levels()
+	if selecting:
+		_draw_ticks()
+	if _boxing:
+		var box := Rect2(_press, _mouse - _press).abs()
+		draw_rect(box, Color(1, 0.8, 0.1, 0.15))
+		draw_rect(box, PieceTile.GOLD, false, 2.0)
 	if not _drop.is_empty():
 		var on := layout.road(_drop.piece.x, _drop.piece.y)
 		var spot := camera.unproject_position(on.point(_drop.s, 0.0, 1.0))
@@ -221,6 +248,46 @@ func _draw() -> void:
 		var at := _mouse + Vector2(18, -14)
 		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, Color.BLACK)
 		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
+
+
+## The level of every piece of the road being worked on that isn't on the ground,
+## or that was put on its level by hand. Those are gold.
+func _draw_levels() -> void:
+	var font := get_theme_default_font()
+	for i in road.segments.size():
+		var seg: Dictionary = road.segments[i]
+		var by_hand: bool = seg.get("layer_set", false)
+		# A third of the way along, clear of the handles in the middle, and apart
+		# from the others where roads cross at their middles.
+		var world := road.point(road.seg_start[i] + road.seg_length[i] / 3.0, 0.0, 1.0)
+		if (seg.get("layer", 0) <= 0 and not by_hand) or camera.is_position_behind(world):
+			continue
+		var text := "Layer %d" % seg.get("layer", 0)
+		var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		var at := camera.unproject_position(world) + Vector2(-wide / 2.0, -16.0)
+		draw_rect(Rect2(at + Vector2(-6, -17), Vector2(wide + 12, 23)), Color(0, 0, 0, 0.75))
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, PieceTile.GOLD if by_hand else Color(0.6, 0.9, 1.0))
+
+
+## A check box on every piece of the road being worked on.
+func _draw_ticks() -> void:
+	var font := get_theme_default_font()
+	for i in road.segments.size():
+		var world := _middle(i)
+		if camera.is_position_behind(world):
+			continue
+		var at := camera.unproject_position(world)
+		var box := Rect2(at - Vector2(11, 11), Vector2(22, 22))
+		draw_rect(box.grow(2.0), Color(0, 0, 0, 0.75))
+		if i in ticked:
+			draw_rect(box, PieceTile.GOLD)
+			draw_polyline(PackedVector2Array([at + Vector2(-6, 0), at + Vector2(-2, 5), at + Vector2(7, -6)]), Color.BLACK, 3.0, true)
+		else:
+			draw_rect(box, Color(1, 1, 1, 0.9), false, 2.0)
+		# How long each piece is, next to its box.
+		var text := "%d m" % roundi(road.seg_length[i])
+		draw_string_outline(font, at + Vector2(17, 6), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color.BLACK)
+		draw_string(font, at + Vector2(17, 6), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PieceTile.GOLD if i in ticked else Color.WHITE)
 
 
 ## An arrow at the loose end, pointing the way the road is going.
@@ -249,16 +316,31 @@ func _gui_input(event: InputEvent) -> void:
 			if event.pressed:
 				_press = event.position
 				_armed = _handle_at(event.position)
-				if _armed.is_empty():
+				var box := _box_at(event.position) if _armed.is_empty() and selecting else -1
+				if box >= 0:
+					# A check box is its own piece's, whichever road runs under it.
+					_armed = {"kind": "piece", "index": box, "piece": Vector3i(road.split if road.parent else -1, road.way if road.parent else 0, box)}
+				elif _armed.is_empty():
 					var under := road_at(event.position)
 					if not under.is_empty():
 						_armed = {"kind": "piece", "index": under.piece.z, "piece": under.piece}
+						if event.double_click:
+							# A point goes in right where the road was clicked.
+							var on := layout.road(under.piece.x, under.piece.y)
+							_armed = {}
+							_pressed = false
+							point_wanted.emit(under.piece, under.s - on.seg_start[under.piece.z])
 			else:
 				if pulling:
 					pulling = ""
 					pull_ended.emit()
+				elif _boxing:
+					_boxing = false
+					boxed.emit(_in_box(Rect2(_press, event.position - _press).abs()))
 				elif _armed.get("kind", "") == "piece":
 					piece_clicked.emit(_armed.piece)
+				elif _armed.get("kind", "") == "joint":
+					point_picked.emit(_armed.piece)
 				_armed = {}
 				queue_redraw()
 		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -269,6 +351,8 @@ func _gui_input(event: InputEvent) -> void:
 		if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			if not _pressed:
 				pass
+			elif _armed.is_empty() and selecting:
+				_boxing = _boxing or event.position.distance_to(_press) > DRAG_START
 			elif _armed.is_empty():
 				_angle.x -= event.relative.x * 0.006
 				_angle.y = clampf(_angle.y + event.relative.y * 0.006, 0.05, PI / 2.0)
@@ -284,6 +368,25 @@ func _gui_input(event: InputEvent) -> void:
 		else:
 			_hover = _handle_at(event.position)
 		queue_redraw()
+
+
+## The check box under the mouse, as its piece's place in the row, or -1.
+func _box_at(at: Vector2) -> int:
+	for i in road.segments.size():
+		var world := _middle(i)
+		if not camera.is_position_behind(world) and Rect2(camera.unproject_position(world) - Vector2(13, 13), Vector2(26, 26)).has_point(at):
+			return i
+	return -1
+
+
+## The pieces of the road being worked on whose middles are inside a box on screen.
+func _in_box(box: Rect2) -> Array:
+	var found := []
+	for i in road.segments.size():
+		var world := _middle(i)
+		if not camera.is_position_behind(world) and box.has_point(camera.unproject_position(world)):
+			found.append(i)
+	return found
 
 
 ## Starts a new drawing, seen from straight above.
@@ -316,7 +419,9 @@ func _start_pull() -> void:
 	# Moving the first or last piece would mean moving the start line, or the
 	# place where a split begins or ends.
 	if kind == "piece":
+		grabbing = true
 		piece_clicked.emit(_armed.piece)
+		grabbing = false
 		if not road.loose and (_armed.index == 0 or _armed.index == road.segments.size() - 1):
 			_armed = {}
 			return

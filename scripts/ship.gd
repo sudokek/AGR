@@ -104,8 +104,13 @@ var held := false
 var lap := 0
 ## Where it is in the race, 1 being the lead. 0 when there is no race.
 var place := 0
-## Done with the race, so nothing can happen to it any more.
-var finished := false
+## Done with the race. From then on nothing hurts or destroys it: see take_hit(),
+## _lost() and _gets_across().
+var finished := false:
+	set(value):
+		finished = value
+		if value:
+			critical = false
 var layout: TrackLayout
 var s := 0.0
 var x := 0.0
@@ -174,6 +179,16 @@ var _fall_left := 0.0
 var _off_edge := 0.0
 ## How often it went back over the start line. Those laps have to be made up first.
 var _owed := 0
+## It left a flat crossing by the other road. That is the wrong way, and it gets
+## no further in the race until it is back on the road it left, pointing along it.
+var strayed := false
+## How long that has been, in seconds.
+var strayed_for := 0.0
+## Where on the lap it left, how far the crossing reaches from there, and how far
+## it had raced by then.
+var _left_at := 0.0
+var _left_reach := 0.0
+var _left_raced := 0.0
 ## Where the walls stop the ship. After an open stretch or a jump it starts from
 ## where the ship is, so it gets eased back between them.
 var _wall := WALL_X
@@ -266,6 +281,8 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	_way = 1.0
 	_gap = Vector2.ZERO
 	_owed = 0
+	strayed = false
+	strayed_for = 0.0
 	nose_tilt = 0.0
 	_trim = 0.0
 	_weight = 0.0
@@ -284,6 +301,8 @@ func speed() -> float:
 
 ## Metres since the start line, all laps together. Below 0 on the grid.
 func raced() -> float:
+	if strayed:
+		return _left_raced
 	return (lap - 1 - _owed) * layout.lap().length + lap_s()
 
 
@@ -473,6 +492,15 @@ func _move(delta: float) -> void:
 		seam = layout.seam_at(s, x)
 	var over_walls := airborne and (lift > WALL_TOP or over_gap)
 	var limit := _wall_limit()
+	if not layout.flats.is_empty() and pilot == null and not finished:
+		strayed = strayed and not _is_back()
+		strayed_for = strayed_for + delta if strayed else 0.0
+		# Where the lap crosses itself on the flat, the way onto the other road is open.
+		if layout.flat_through(s, x):
+			if absf(x) > Track.ROAD_HALF_WIDTH:
+				_stray()
+			_wall = clampf(absf(x), limit, Track.ROAD_HALF_WIDTH + LANDING_SLACK)
+			return
 	if over_walls or layout.open_at(s) or seam < Track.ROAD_HALF_WIDTH:
 		_wall = clampf(absf(x), limit, Track.ROAD_HALF_WIDTH + LANDING_SLACK)
 		return
@@ -498,8 +526,9 @@ func _move(delta: float) -> void:
 				take_hit(impact)
 				if not alive:
 					return
-		# Scraping wears energy down but can't kill.
-		energy = maxf(energy - stats.scrape_damage * delta, minf(energy, 1.0))
+		# Scraping wears energy down but can't kill. A finished ship loses none.
+		if not finished:
+			energy = maxf(energy - stats.scrape_damage * delta, minf(energy, 1.0))
 		velocity.x -= velocity.x * stats.scrape_drag * delta
 
 
@@ -520,15 +549,39 @@ func _advance(step: float) -> bool:
 		_owed -= 1
 		if _owed < 0:
 			_owed = 0
-			return true
+			# Not for a ship that came the wrong way round.
+			return not strayed
 	return false
 
 
 ## Goes over to the path beside this one, if that is nearer.
 func _change_road() -> void:
 	var next := layout.neighbour(s, x)
-	if next.is_empty():
-		return
+	if not next.is_empty():
+		_go_over(next)
+
+
+## Over the edge of the road in a flat crossing, and on to the road that crosses.
+func _stray() -> void:
+	var flat := layout.flat_at(s)
+	var there := layout.across_flat(s, x)
+	if not strayed:
+		# It stays where the crossing begins, as far as the race goes.
+		_left_raced = (lap - 1 - _owed) * layout.length + flat.at - flat.reach
+		_left_at = flat.at
+		_left_reach = flat.reach
+		strayed = true
+	_go_over({"road": layout, "s": there.x, "x": there.y})
+
+
+## Whether a ship that strayed is where it left the lap again, going along it.
+func _is_back() -> bool:
+	var ahead := wrapf(s - _left_at, -layout.length / 2.0, layout.length / 2.0)
+	return not layout.parent and velocity.x > 1.0 and ahead > -_left_reach and ahead < _left_reach + 60.0
+
+
+## Carries on from a spot on another road, {road, s, x}, as it is going.
+func _go_over(next: Dictionary) -> void:
 	var here := layout.frame_at(s).basis
 	var there: Basis = next.road.frame_at(next.s).basis
 	var ahead := here * Vector3(sin(heading), 0.0, -cos(heading))
@@ -599,7 +652,7 @@ func _gets_across(tilt: float, throttle: float, delta: float) -> bool:
 	var done := inverse_lerp(_gap.x, _gap.y, s)
 	if _way < 0.0:
 		done = 1.0 - done
-	if done >= _drop_at:
+	if done >= _drop_at and not finished:
 		_fall(done > KNOWN_BY)
 		return false
 	var along := velocity.x * _way
@@ -662,6 +715,13 @@ func _land() -> void:
 ## Whether there is no saving the ship: too far out over a gap, past the end of a
 ## wall, or off the edge for longer than the moment it gets to steer back.
 func _lost(delta: float) -> bool:
+	if finished:
+		# Its race is over, and nothing takes it off the road any more.
+		if absf(x) > WALL_X:
+			x = clampf(x, -WALL_X, WALL_X)
+			velocity.y = 0.0
+		_off_edge = 0.0
+		return false
 	if airborne:
 		return absf(x) > TOO_FAR_OUT
 	if absf(x) <= Track.ROAD_HALF_WIDTH:
@@ -721,7 +781,9 @@ func _hit_scenery() -> bool:
 
 ## Another ship ran into this one's side, or this one into theirs. `side` is where
 ## the other one is, 1 for the right, and `after` its new speed across the road.
-func bump_side(side: float, impact: float, overlap: float, after: float) -> void:
+## `harm` is how much more or less than usual the hit damages it, and `most` how
+## much more or less than usual one hit can take at the most: see Racers.
+func bump_side(side: float, impact: float, overlap: float, after: float, harm := 1.0, most := 1.0) -> void:
 	x -= side * overlap
 	if _aside() * side > 0.0:
 		# Like at a wall, that side is off until the button is let go.
@@ -730,32 +792,33 @@ func bump_side(side: float, impact: float, overlap: float, after: float) -> void
 		_strafe_build = 0.0
 	velocity.y = after - _aside()
 	velocity.x *= 1.0 - minf(impact * stats.ship_speed_loss, stats.most_wall_loss)
-	_bump(impact)
+	_bump(impact, harm, most)
 
 
 ## Nose to tail: from here on it goes at this speed.
-func bump_along(speed_after: float, impact: float) -> void:
+func bump_along(speed_after: float, impact: float, harm := 1.0, most := 1.0) -> void:
 	velocity.x = speed_after
-	_bump(impact)
+	_bump(impact, harm, most)
 
 
-func _bump(impact: float) -> void:
+func _bump(impact: float, harm: float, most: float) -> void:
 	if impact > 2.0:
 		hit_ship.emit(impact)
-		take_hit(impact)
+		take_hit(impact * harm, most)
 
 
 ## Damage from a wall or another ship, by how hard the hit was in m/s.
 ## It always takes several: one hit can only do so much, a hit that empties the
 ## bar leaves the ship critical, and only another one after that kills it.
-func take_hit(strength: float) -> void:
+## `most` moves how much one hit can do: the player's edge holds in the hardest hits too.
+func take_hit(strength: float, most := 1.0) -> void:
 	if _grace_left > 0.0 or finished:
 		return
 	_grace_left = stats.hit_grace
 	if critical:
 		_die()
 		return
-	energy -= minf(strength * stats.hit_damage, stats.max_hit_damage)
+	energy -= minf(strength * stats.hit_damage, stats.max_hit_damage * most)
 	if energy <= 0.0:
 		energy = 0.0
 		critical = true

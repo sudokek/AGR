@@ -107,7 +107,7 @@
 		"look": ["king", "gray beard"],
 		"person": "Nine-time champion who thinks the track is theirs and you are renting.",
 		"on_the_track": "Sits right in front of you. Get past and they come after you.",
-		"knows": {"zeus_02": "parent and kid, not on speaking terms", "nike_01": "the old champion against the new one"},
+		"knows": {"zeus_02": "parent and kid, not on speaking terms", "nike_01": "the champion and the one who wants the title most"},
 		"habits": {"skill": 0.84, "block": 1.0, "hates_passing": 15, "rivals": ["nike_01"]}
 	},
 	"zeus_02": {
@@ -167,7 +167,7 @@
 	"boreas_01": {
 		"driver": "",
 		"driving": ["daredevil", "precise"],
-		"look": ["winter", "masked"],
+		"look": ["winter", "fur hood"],
 		"person": "From the far north. Says about ten words a season.",
 		"on_the_track": "Ice-cold on the biggest jumps, and at their best in snow.",
 		"knows": {"aeolus_01": "comfortable saying nothing together"},
@@ -258,7 +258,7 @@
 		"driver": "",
 		"driving": ["vengeful", "sneaky"],
 		"look": ["silent", "masked"],
-		"person": "Nobody knows who is under the mask. Keeps a list.",
+		"person": "Never says a word to anyone. Keeps a list.",
 		"on_the_track": "Ignores you completely until you hit them. After that, you're on the list.",
 		"knows": {"medusa_01": "did the tattoo nobody else has seen"},
 		"habits": {"skill": 0.7, "push": 0, "grudge": 600, "friends": ["medusa_01"]}
@@ -266,10 +266,10 @@
 	"nike_01": {
 		"driver": "",
 		"driving": ["fast starter", "precise"],
-		"look": ["champion", "medals"],
-		"person": "The reigning champion. Wears every medal, and is terrified of second place.",
+		"look": ["contender", "medals"],
+		"person": "A shelf full of medals and not one title yet. Terrified of coming second again.",
 		"on_the_track": "Leads early and drives perfectly. Falls apart a little once passed.",
-		"knows": {"zeus_01": "the old champion against the new one"},
+		"knows": {"zeus_01": "the champion and the one who wants the title most"},
 		"habits": {"skill": 0.9, "rattled": 6, "rivals": ["zeus_01"]}
 	},
 	"orion_01": {
@@ -320,7 +320,7 @@
 	"triton_01": {
 		"driver": "",
 		"driving": ["careful", "blocker"],
-		"look": ["deep-sea diver", "quiet"],
+		"look": ["glowing freckles", "quiet"],
 		"person": "Spent years alone on the sea floor. Crowds make them nervous.",
 		"on_the_track": "Only wants empty road, so they keep the whole pack behind them.",
 		"knows": {"poseidon_01": "once the same crew"},

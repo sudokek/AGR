@@ -17,6 +17,14 @@ extends RefCounted
 ##             carries the ship round without steering
 ##   hill      metres up (or down, if negative) and back again
 ##   rise      metres of lasting height change; these should add up to 0
+##   layer     which level the piece is on: 0 is the ground, 1 is one road up
+##   layer_set true if that level was picked by hand, so the editor leaves it be
+##   climb     metres of height change that lead to a layer. The editor works it out
+##   hop       for a straight: metres from its start to a small jump, which takes it
+##             over a road that crosses below. The editor works it out
+##   dip       a hollow that takes the road under such a jump: [metres from the
+##             piece's start to its lowest point, how deep, how long]. The editor
+##             works it out
 ##   drift     metres a loop moves sideways, so its exit misses its entry
 ##   rolls     how often a corkscrew rolls all the way over, right is positive
 ##   tunnel    true to roof it over
@@ -51,6 +59,9 @@ const NEAR := Track.ROAD_HALF_WIDTH + 7.1
 ## Straight road at the landing's own angle, at the least.
 const LANDING := 25.0
 const DEFAULT_PATH := "res://tracks/game/track_01.json"
+## What a track does where its road crosses itself: one road goes over the other,
+## the earlier one jumps over the later one, or they cross on the same ground.
+const CROSSINGS := ["stack", "jump", "flat"]
 
 ## The track the race and the editor open. Kept between scenes.
 static var current_path := DEFAULT_PATH
@@ -67,6 +78,13 @@ var weather := "clear"
 var weather_on_lap := {}
 ## Some of Scenery.KINDS, in the order they come along the lap.
 var scenery: Array = ["city"]
+## One of CROSSINGS.
+var crossings := "stack"
+## Where the lap crosses itself on the flat, if `crossings` lets it: for each,
+## {a, b: how far along the lap the two roads meet, turn: how far to the right of
+## the first one the second one points (radians), reach: how far from the middle
+## the walls may be missing}.
+var flats: Array[Dictionary] = []
 var segments: Array = []
 ## Solved lengths and the start distance of each segment.
 var seg_length := PackedFloat64Array()
@@ -115,6 +133,7 @@ static func load_file(path: String) -> TrackLayout:
 		for lap: String in data.get("weather_on_lap", {}):
 			layout.weather_on_lap[lap.to_int()] = data.weather_on_lap[lap]
 		layout.scenery = Scenery.kinds_of(data.get("scenery", []))
+		layout.crossings = data.get("crossings", "stack") if data.get("crossings", "stack") in CROSSINGS else "stack"
 		layout.segments = data.get("segments", [])
 	else:
 		push_error("Could not read track file: " + path)
@@ -126,7 +145,7 @@ func save_file(path: String) -> Error:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify({"name": track_name, "weather": weather, "weather_on_lap": weather_on_lap, "scenery": scenery, "segments": segments}, "\t", false))
+	file.store_string(JSON.stringify({"name": track_name, "weather": weather, "weather_on_lap": weather_on_lap, "scenery": scenery, "crossings": crossings, "segments": segments}, "\t", false))
 	return OK
 
 
@@ -162,6 +181,7 @@ func rebuild() -> void:
 	for i in segments.size():
 		if segments[i].has("paths"):
 			_build_split(i)
+	_find_flats()
 
 
 ## The lap this is a path of, or this itself.
@@ -341,14 +361,39 @@ func _lay_out() -> void:
 	for i in segments.size():
 		seg_start.append(length)
 		if segments[i].has("paths"):
+			# The lap runs through the first path of a split.
 			var list: Array = segments[i].paths[0]
-			seg_length[i] = 0.0
 			for k in list.size():
-				_add_piece(level(list[k]) if k == 0 or k == list.size() - 1 else list[k], maxf(list[k].get("length", 100.0), 10.0))
-				seg_length[i] += piece_length[-1]
+				_add_road(level(list[k]) if k == 0 or k == list.size() - 1 else list[k], maxf(list[k].get("length", 100.0), 10.0))
+			seg_length[i] = length - seg_start[i]
 		else:
 			var at_end := parent and (i == 0 or i == segments.size() - 1)
-			_add_piece(level(segments[i]) if at_end else segments[i], seg_length[i])
+			_add_road(level(segments[i]) if at_end else segments[i], seg_length[i])
+
+
+## Adds the road of one piece of the track. A straight with a jump in it is three
+## pieces of road: the straight up to the jump, the jump, and the rest of it.
+func _add_road(seg: Dictionary, size: float) -> void:
+	var over := hop_piece()
+	var before: float = seg.get("hop", -1.0)
+	var after: float = size - before - over.length
+	if before < 0.0 or after < -0.5 or seg.get("type", "") != "straight":
+		_add_piece(seg, size)
+		return
+	if seg.get("open", false):
+		over["open"] = true
+	var parts := [before if before > 0.5 else 0.0, after if after > 0.5 else 0.0]
+	for k in 2:
+		if k == 1:
+			_add_piece(over, size - parts[0] - parts[1])
+		if parts[k] > 0.0:
+			var plain := seg.duplicate()
+			plain.erase("hop")
+			# What the whole straight climbs is shared out over the road beside the jump.
+			for key: String in ["rise", "climb"]:
+				if plain.get(key, 0.0) != 0.0:
+					plain[key] = plain[key] * parts[k] / (parts[0] + parts[1])
+			_add_piece(plain, parts[k])
 
 
 func _add_piece(piece: Dictionary, size: float) -> void:
@@ -361,9 +406,14 @@ func _add_piece(piece: Dictionary, size: float) -> void:
 ## A piece as it can be where paths meet: with nothing that lifts or tilts it.
 static func level(seg: Dictionary) -> Dictionary:
 	seg = seg.duplicate()
-	for key in ["hill", "rise", "bank", "tunnel"]:
+	for key in ["hill", "rise", "climb", "bank", "tunnel", "hop", "dip"]:
 		seg.erase(key)
 	return seg
+
+
+## The jump that a "hop" puts into a straight.
+static func hop_piece() -> Dictionary:
+	return jump("small")
 
 
 ## Picks the two auto straights' lengths so that the end meets the start.
@@ -415,7 +465,13 @@ static func _slope(seg: Dictionary, t: float, seg_len: float) -> float:
 	if seg.get("type", "") == "jump":
 		return _jump_slope(jump_shape(seg), t)
 	var up: float = seg.get("hill", 0.0) * 32.0 * t * (1.0 - t) * (1.0 - 2.0 * t)
-	up += seg.get("rise", 0.0) * 30.0 * t * t * (1.0 - t) * (1.0 - t)
+	up += (seg.get("rise", 0.0) + seg.get("climb", 0.0)) * 30.0 * t * t * (1.0 - t) * (1.0 - t)
+	if seg.has("dip"):
+		# A hollow of its own length, wherever on the piece it is needed.
+		var dip: Array = seg.dip
+		var u: float = (t * seg_len - dip[0]) / dip[2] + 0.5
+		if u > 0.0 and u < 1.0:
+			up -= dip[1] * 32.0 * u * (1.0 - u) * (1.0 - 2.0 * u) * seg_len / dip[2]
 	return asin(clampf(up / seg_len, -0.7, 0.7))
 
 
@@ -698,15 +754,27 @@ func recharge_side(s: float) -> int:
 	return 0
 
 
-## The segments of the first place where two stretches of road collide, or [].
-func find_overlap(clearance: float) -> Array[int]:
+## The first place where two stretches of road collide, as [road, how far along
+## it, the other road, how far along that one], or [].
+func find_meeting(clearance: float) -> Array:
 	var all := roads()
 	for a in all.size():
 		for b in range(a, all.size()):
 			var spot := all[a]._meets(all[b], clearance)
 			if not spot.is_empty():
-				return [all[a].split if all[a].parent else segment_index(spot[0]), all[b].split if all[b].parent else segment_index(spot[1])]
+				return [all[a], spot[0], all[b], spot[1]]
 	return []
+
+
+## The segments of the first place where two stretches of road collide, or [].
+func find_overlap(clearance: float) -> Array[int]:
+	var met := find_meeting(clearance)
+	var found: Array[int] = []
+	if not met.is_empty():
+		for k: int in [0, 2]:
+			var road: TrackLayout = met[k]
+			found.append(road.split if road.parent else segment_index(met[k + 1]))
+	return found
 
 
 ## Where this road and another (or itself) come too close, or [].
@@ -722,10 +790,126 @@ func _meets(other: TrackLayout, clearance: float) -> Array:
 			if other == self:
 				if not parent and length - (j - i) * _ds < skip:
 					break
+				if _in_flat(i * _ds, j * _ds):
+					continue
 			elif _may_touch(i * _ds, other, j * other._ds):
 				continue
 			return [i * _ds, j * other._ds]
 	return []
+
+
+## Finds where the lap crosses itself on straight, level road: there the two
+## roads may share the ground.
+func _find_flats() -> void:
+	flats.clear()
+	if crossings != "flat" or parent or not errors.is_empty():
+		return
+	var n := _pos.size()
+	var stride := maxi(int(30.0 / _ds), 1)
+	var skip := int(150.0 / _ds)
+	for i in range(0, n - stride, stride):
+		var from := Vector2(_pos[i].x, _pos[i].z)
+		var along := Vector2(_pos[i + stride].x, _pos[i + stride].z) - from
+		for j in range(i + skip, n - stride, stride):
+			if n - (j - i) < skip:
+				break
+			var start := Vector2(_pos[j].x, _pos[j].z) - from
+			if start.length_squared() > 8100.0:
+				continue
+			var other := Vector2(_pos[j + stride].x, _pos[j + stride].z) - from - start
+			var both := along.cross(other)
+			if absf(both) < 0.001:
+				continue
+			var u := start.cross(other) / both
+			var v := start.cross(along) / both
+			if u < 0.0 or u >= 1.0 or v < 0.0 or v >= 1.0:
+				continue
+			var flat := _flat((i + u * stride) * _ds, (j + v * stride) * _ds)
+			if not flat.is_empty() and not _beside_flat(flat):
+				flats.append(flat)
+
+
+## Whether a crossing shares a stretch of road with one that is there already. Each
+## stretch opens its walls for one other road only, so here one road has to go over.
+func _beside_flat(flat: Dictionary) -> bool:
+	for other: Dictionary in flats:
+		for s: float in [flat.a, flat.b]:
+			for s_other: float in [other.a, other.b]:
+				if absf(s - s_other) < flat.reach + other.reach:
+					return true
+	return false
+
+
+## The crossing of two spots on the lap, or {} if the road isn't straight, level
+## and plain all the way through it for both.
+func _flat(s_a: float, s_b: float) -> Dictionary:
+	var first := frame_at(s_a)
+	var second := frame_at(s_b)
+	var turn := atan2(-first.basis.z.cross(second.basis.z).y, first.basis.z.dot(second.basis.z))
+	if absf(sin(turn)) < 0.64 or absf(first.origin.y - second.origin.y) > 0.5:
+		return {}
+	# Far enough apart along the lap that a ship is plainly on one road or the other.
+	if minf(absf(s_b - s_a), length - absf(s_b - s_a)) < 400.0:
+		return {}
+	var reach := (Track.ROAD_HALF_WIDTH + 7.5) * (1.0 + absf(cos(turn))) / absf(sin(turn)) + 12.0
+	for pair: Array in [[s_a, first], [s_b, second]]:
+		# Every 10 m or so, so that no piece is short enough to lie between two spots.
+		var spots := ceili(reach / 10.0)
+		for k in range(-spots, spots + 1):
+			var s: float = pair[0] + reach * k / spots
+			# The start line and the grid stay clear of it.
+			if s < 60.0 or s > length - 140.0:
+				return {}
+			var frame := frame_at(s)
+			var middle: Transform3D = pair[1]
+			if frame.basis.y.y < 0.9995 or frame.basis.z.dot(middle.basis.z) < 0.9995 or absf(frame.origin.y - middle.origin.y) > 0.3:
+				return {}
+			var seg := piece_at(s)
+			if keeps_shape(seg) or seg.get("tunnel", false) or seg.get("open", false) or own_way(s) != null:
+				return {}
+	return {"a": s_a, "b": s_b, "turn": turn, "reach": reach}
+
+
+## Whether two spots on the lap are where it crosses itself on the flat.
+func _in_flat(s: float, s_other: float) -> bool:
+	for flat: Dictionary in flats:
+		var near: float = Track.CLEARANCE / absf(sin(flat.turn)) + 15.0
+		if absf(s - flat.a) < near and absf(s_other - flat.b) < near:
+			return true
+	return false
+
+
+## The flat crossing a spot is in, seen from the road it is on: {at: its middle on
+## this road, to: its middle on the other road, turn: how far to the right the
+## other road points, reach}. {} if it is in none.
+func flat_at(s: float) -> Dictionary:
+	if parent or flats.is_empty():
+		return {}
+	s = fposmod(s, length)
+	for flat: Dictionary in flats:
+		if absf(s - flat.a) < flat.reach:
+			return {"at": flat.a, "to": flat.b, "turn": flat.turn, "reach": flat.reach}
+		if absf(s - flat.b) < flat.reach:
+			return {"at": flat.b, "to": flat.a, "turn": -flat.turn, "reach": flat.reach}
+	return {}
+
+
+## The same spot, as the other road of a flat crossing sees it: (s, x). INF if
+## it isn't in one.
+func across_flat(s: float, x: float) -> Vector2:
+	var flat := flat_at(s)
+	if flat.is_empty():
+		return Vector2.INF
+	var along: float = fposmod(s, length) - flat.at
+	var turn: float = flat.turn
+	return Vector2(flat.to + x * sin(turn) + along * cos(turn), x * cos(turn) - along * sin(turn))
+
+
+## Whether the edge on x's side is part of the other road at a flat crossing, so
+## that there is no wall and a ship can drive across.
+func flat_through(s: float, x: float) -> bool:
+	var there := across_flat(s, signf(x) * Track.ROAD_HALF_WIDTH)
+	return there != Vector2.INF and absf(there.y) < Track.ROAD_HALF_WIDTH - 2.0
 
 
 ## Two roads of the same split run side by side near its ends, and all roads run

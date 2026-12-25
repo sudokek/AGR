@@ -7,6 +7,8 @@ signal restart_pressed
 signal leave_pressed
 
 const ROWS := 16
+## How big the faces in the table are.
+const FACE := 30
 const YOU := Color(1.0, 0.85, 0.3)
 const OUT := Color(1.0, 1.0, 1.0, 0.45)
 
@@ -14,6 +16,7 @@ var racers: Racers
 var _title := Hud._label(56, HORIZONTAL_ALIGNMENT_CENTER)
 var _table := GridContainer.new()
 var _cells: Array[Label] = []
+var _faces: Array[TextureRect] = []
 var _again: Button
 var _wait := 0.0
 
@@ -32,11 +35,15 @@ func _ready() -> void:
 	list.add_theme_constant_override("separation", 14)
 	center.add_child(list)
 	list.add_child(_title)
-	_table.columns = 6
-	_table.add_theme_constant_override("h_separation", 18)
+	# Place, face, name and time, twice across.
+	_table.columns = 8
+	_table.add_theme_constant_override("h_separation", 14)
 	_table.add_theme_constant_override("v_separation", 0)
 	list.add_child(_table)
 	for i in ROWS * 6:
+		if i % 3 == 1:
+			_faces.append(Portraits.frame(FACE))
+			_table.add_child(_faces[-1])
 		var cell := Hud._label(18, HORIZONTAL_ALIGNMENT_LEFT if i % 3 == 1 else HORIZONTAL_ALIGNMENT_RIGHT)
 		cell.custom_minimum_size.x = [44, 190, 130][i % 3]
 		_table.add_child(cell)
@@ -73,6 +80,9 @@ func _fill() -> void:
 		var first := (i % ROWS) * 6 + (i / ROWS) * 3
 		var time := "OUT" if racers.outs.has(ship) else "racing" if not racers.times.has(ship) else Hud.format_time(racers.times[ship])
 		var texts := [str(i + 1), racers.name_of(ship), time]
+		var face := _faces[first / 3]
+		face.texture = racers.portrait_of(ship)
+		face.modulate = Color.WHITE if racers.times.has(ship) or ship == racers.player else OUT
 		for k in 3:
 			_cells[first + k].text = texts[k]
 			_cells[first + k].modulate = YOU if ship == racers.player else Color.WHITE if racers.times.has(ship) else OUT

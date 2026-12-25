@@ -97,7 +97,7 @@ Turning, strafing, climbing and hitting walls pull it back down. A drop, a boost
 
 **Size:** ships are about 6.5 m long and 3.7 m wide, a bit bigger than an F1 car. The models are built larger and shrunk by `SIZE` (0.6) at the top of `scripts/ship.gd`. The road is 60 m wide (`ROAD_HALF_WIDTH` in `scripts/track.gd`).
 
-**Nose:** on the road, left stick forward (F on a keyboard) dips the nose: a little faster, but wider turns. Back (R) lifts it: tighter turns, but a little slower. The tilt carries into a jump.
+**Nose:** on the road, left stick forward (F on a keyboard) dips the nose: a little faster, but wider turns. Back (R) lifts it: tighter turns, but a little slower. The tilt carries into a jump. That is with **Invert Y axis** on, as it is to begin with. Turned off in the settings, the stick works the other way round: forward lifts the nose. The keys stay as they are.
 
 **Starting grid:** 32 places in rows of four. Each place is 3 m further back than the one before it, starting 8 m before the line, and 13 m to the side of its neighbor (`GRID_...` in `scripts/track_layout.gd`). The last one is 101 m back, so keep that stretch free of jumps and splits. In a time trial you start from first place.
 
@@ -211,11 +211,19 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | Split the road | Drag in **Split** (two equal paths) or **Shortcut** (a long way round, and a jump without walls that saves about a second) |
 | Change one path | Click it. Pieces can be dragged onto it like anywhere else, and the split grows if it needs room |
 | Add or remove a path | The buttons that show up while a split is selected. Three paths fit in the standard split |
+| Make the paths of a split equally long | Select the split, type a length next to **Same length** and press it. Every path gets that long, or as close as it can |
+| A second road beside a stretch | **Pick several**, tick the stretch, **Road alongside**: it becomes a split with a road running next to the old one |
+| Bend the road at any spot | Double-click the road. A point shows up there that you can drag. Click a point and press Delete, or **Delete point**, to take it out. With **Pull whole road** ticked the whole lap gives way a little, instead of only the road next to the point |
+| Change several pieces at once | **Pick several**, then tick pieces on the map or drag a box round them. Every piece shows how long it is. **Lift** raises or lowers them by the height you type, **Same length** makes each as long as you type, **Mirror** turns them left to right, **Copy mirrored** adds their mirror image right after them. With nothing ticked the buttons work on the gold piece |
+| Move or repeat a stretch | **Snip** takes the ticked stretch out and remembers it, **Copy** only remembers it, **Paste** puts it in after the gold piece |
+| Pull the road about freely | **Cut the lap here** opens the lap after the gold piece. **Finish the lap** joins it up again |
+| Put a piece on another layer | Type it in the **Layer** box. 0 is the ground, every layer is 30 m up, and the road before and after climbs to it. **Automatic** hands the piece back to the editor. With **Pick several** on it sets every ticked piece, and the box shows the ticked pieces: Automatic is only ticked while all of them are. The first and the last piece of the lap have no Layer box, as the start line and the grid stay on the ground, and the piece next to them can only be kept on layer 0: the road needs a piece to climb on. The same goes for the ends of a split's path |
+| Choose what happens where the road crosses itself | **Crossings**, under Scenery: **One goes over**, **Jump over** or **Flat crossing**. See Crossings below |
 | Type exact numbers, reorder pieces, delete the track | Press **Advanced** at the top of the panel. **Simple** puts it away again |
 | Undo, redo, delete a piece | Ctrl+Z, Ctrl+Y, Delete |
 | Look around | Drag empty space to turn, right-drag to move, wheel to zoom |
 
-**You can't break it.** Once it's a lap, it always stays joined: the pieces around a change stretch and bend by as little as possible. If there is no room, nothing changes. Where two roads cross, one gets a bridge by itself, and loses it when it's no longer needed. Every change is saved. The light above **Drive it** is green when the track can be raced, and **Fix it for me** shows up when it can't. The start line never moves.
+**You can't break it.** Once it's a lap, it always stays joined: the pieces around a change stretch and bend by as little as possible. If there is no room, nothing changes. Where roads cross, the editor puts one of them on a higher layer by itself, however many pile up in one spot, and brings it back down when it's no longer needed. Every change is saved. The light above **Drive it** is green when the track can be raced, and **Fix it for me** shows up when it can't. The start line never moves.
 
 | Setting | Unit | What it does |
 |---|---|---|
@@ -261,6 +269,16 @@ The ground drops 45 m deeper under a gap. The sizes are in `JUMPS` at the top of
 
 No map has a shortcut yet.
 
+**Crossings.** A lap may cross itself as often as you like. Every piece is on a **layer**: 0 is the ground and each layer is 30 m higher, up to 6. The editor picks the layers so that roads that cross clear each other, and a road climbs to its layer over the pieces before and after: gently where there is room (a piece climbs a sixth of its length at most, about 18° at its steepest), steeper where there isn't (a quarter, about 28°, the most the Slope box allows). A piece you gave a layer by hand keeps it, and the others work round it. If a later change leaves the road next to it too short to climb there, that piece goes back to Automatic and the editor says so. Raised pieces show their layer on the map. The **Crossings** menu says what a crossing becomes, for the whole track, and it is kept in the track file as `crossings`:
+
+| Crossings | What you get | What it needs |
+|---|---|---|
+| **One goes over** (`stack`) | One road passes over the other, a layer up. This is how every track starts | Room to climb. Where there is none, **Fix it for me** shows up |
+| **Jump over** (`jump`) | The road that comes first in the lap jumps the other one with a Small jump (it needs 356 km/h), and the later road dips 14 m under it over 260 m (170 m where there is less room). A ship that falls short blows up on the road below | A plain straight of about 300 m to jump from, crossing the other road at 50° or more. Where that doesn't fit, one road goes over instead |
+| **Flat crossing** (`flat`) | Both roads stay on the ground and the walls are left open where they meet. Racers go straight through. You can turn onto the other road, but that is the **wrong way**: WRONG WAY shows, your place in the race stands still, and the start line counts no lap until you are back where you left the lap, going forward | Two straight, level roads with walls, crossing at 40° or more, at least 400 m apart along the lap. Where that doesn't fit, one road goes over instead |
+
+At a flat crossing ships on the two roads don't touch each other yet: they pass through. The numbers are at the top of `scripts/track_layers.gd`.
+
 ## Weather
 
 Picked per track with **Weather** at the top of the track editor, and saved with the track. **Lap 2** and **Lap 3** under it pick what it turns into: the weather starts to change as that lap starts and takes 15 seconds (`FADE` in `scripts/weather.gd`). In a track file, `weather_on_lap` can do that for any lap. Downpour turns into a storm on lap 3, and the fog on Ghost Line lifts on lap 3. It changes looks and sound only: the ship handles the same in all of them. Nothing falls inside tunnels and the road stays dry there.
@@ -295,6 +313,8 @@ What stands in each, how many per km, and their sizes are in `KINDS` at the top 
 
 **Arcade**, then **Race**: 3 laps against the other 31 ships, each in its own colors. You start 16th. The boost is locked for everybody until their second lap, the same as in Time Trial.
 
+**Faces.** Every racer has a face, next to their name in the list on the race screen and in the results. The pictures are in `assets/portraits`, one for each ship and named after it (`apollo_01.png`), 128 pixels square. You have the face that goes with the ship you took. `custom_ship.png` is the masked driver, for a ship you built yourself. To change a face, put another picture in its place and let Godot import it.
+
 **The others play by your rules.** Each racer holds the same buttons you do, and its ship has the same speed, energy, boost lock and damage. A ship that is destroyed is out for good. The one bit of help: on Easy and Medium, those far ahead of you let off the throttle a little.
 
 | | Skill | Mistakes | Letting off when far ahead |
@@ -305,14 +325,38 @@ What stands in each, how many per km, and their sizes are in `KINDS` at the top 
 
 These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your place on the grid.
 
-**Crashing:** racers get corners wrong and run wide into the wall. How often comes from `steady`: on Medium from about 0.2 mistakes a minute (Chronos) to about 2 (Icarus, Pan), and some are caught in time. That makes about 1.7 wall crashes per racer in a race, and about 4 ships that don't finish. Close to dying they take more care, except the daring.
+**Crashing:** racers get corners wrong and run wide into the wall. How often comes from `steady`: on Medium from about 0.2 mistakes a minute (Chronos) to about 2 (Icarus, Pan), and some are caught in time. That makes about 1.7 wall crashes per racer in a race. With those and the hits between ships, about 8 of the 32 don't finish. Close to dying they take more care, except the daring.
 
-**Ships hitting each other** are shoved apart and both take damage like from a wall (`hit_damage`):
+**Ships hitting each other** are shoved apart and both take damage like from a wall (`hit_damage`, 0.3 energy per m/s they come together with):
 
 | Stat | Default | Unit | What it changes |
 |---|---|---|---|
 | `ship_bounce` | 0.6 | share | How much of the speed they hit each other with throws them apart again |
 | `ship_speed_loss` | 0.003 | share per m/s | Forward speed lost when hit from the side |
+
+**Ramming pays.** Who did what decides who is hurt more. These rules are the same for every ship, yours included, and the numbers are at the top of `scripts/racers.gd`:
+
+| What happened | Who takes what | Number |
+|---|---|---|
+| One ship goes sideways into another (it brings 65% or more of the speed they meet with) | The one that was rammed takes 50% more damage | `RAM_BONUS` 0.5, `RAMMED_FROM` 0.65 |
+| The same, with the rammer at least 1.3 m ahead of the other | The one that was rammed takes 100% more | `AHEAD_BONUS` 0.5 on top, `AHEAD_BY` |
+| Both steer into each other | Both take the plain damage | |
+| One ship runs into the back of another | The one in front takes 50% more | `REAR_BONUS` 0.5 |
+| Brake check: the one in front was on the brakes (half or more) with nothing to slow down for | The one that braked takes 100% more, the one that ran into it 50% less | `BRAKE_CHECK_BONUS` 1.0, `BRAKE_CHECK_RELIEF` 0.5, `NO_NEED` 0.8 |
+
+**What counts as something to slow down for:** within the road a gentle stop would take (speed² / 100 in metres, 225 m at 150 m/s, never less than 60 m), a corner the ship couldn't take at that speed without drifting, a jump it would fly too far over, or a slower ship in its way. Each with a fifth to spare (`NO_NEED`), so braking early or without drifting is never a brake check. A ship that stands still, as on the grid, isn't brake-checking either.
+
+**Your edge:** in a hit between you and a racer, you get 15% less of it and they get 15% more: speed lost, energy lost, and how hard you are shoved (`PLAYER_EDGE` 0.15). It comes on top of the rules above, and it does not count at walls.
+
+**Grace:** after any hit a ship takes no more damage for `hit_grace` (1 s), so several ships at once can't pile it on, and one hit never takes more than `max_hit_damage` (22). Your edge moves that limit too, so it holds in the hardest hits: the most a racer can take off you in one hit is 18.7, and the most that hit takes off the racer is 25.3. Racer against racer and walls stay at 22.
+
+**Racers lift for a ship right in front.** A racer that would be on a slower ship in its lane within half a second, which is too late to steer round it, comes off the throttle and brakes down to that ship's speed. Being slow off the grid no longer gets you run into from behind: with a start half a second late there is no hit at all, and a ship that never moves is nudged at about 10 m/s where it was hit at 37 before. Racers with the `stubborn` trait don't lift, and nobody does while attacking.
+
+**Racers are thrown off by a hit.** For 0.25 to 0.8 seconds, longer for a harder hit, a racer neither steers back to its line nor pushes on: it lets off the throttle and drifts where the hit sent it. Steady drivers get over it sooner, and so does everybody on Hard (x0.7), later on Easy (x1.2). The one that went in on purpose is ready for it and needs half the time.
+
+**Racers go for each other, not just for you.** In a race they pick a fight about 120 times, nearly all of them with another racer, and most of those in the first lap while the field is still together. An attacker pulls up beside its target and goes sideways into it. Cool-headed ones wait until they are a little ahead first, because that hurts more.
+
+**After the finish** nothing can happen to a ship: no damage from hits or from scraping a wall, it can't fall off the road or drop short on a jump, and the low energy alarm and warnings stop. Hits on your finished ship make no sound, flash or rumble, and racers no longer pick a finished ship to go for.
 
 **The starting grid** is right before the start line. On a track with a jump, a split, a loop or a corkscrew there, it is right after the line instead.
 
@@ -362,7 +406,7 @@ The other habits belong to one or two racers each, such as `hates_passing` (Zeus
 
 Pick **Arcade**, then **Garage**. What you make here is for Arcade only.
 
-**Picking a ship:** **Ship** goes through the 32 ready-made ships and then the ones you made. The one showing is the one you race.
+**Picking a ship:** **Ship** goes through the 32 ready-made ships and then the ones you made. The one showing is the one you race. Its driver looks at you from the top right corner; a ship you made has the masked driver.
 
 **Creating a ship:** **Create a ship** opens a page with a name, six parts and three colors. Save as many as you like. **Change its parts** opens one of yours again.
 
@@ -393,7 +437,9 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 **Adding a part:** model it in `art/ships/make_parts.py`, run that, then add a line to the lists at the top of `scripts/ship_build.gd`. Those lists also hold where each engine and cockpit sits, how big it is, and the size of its flame.
 
-**Adding a ready-made ship:** model it in `art/ships/fleet.py` and run `make_ships.py` into `assets/ships`. That also writes `fleet.json`, with its colors and flames, and the garage lists it by itself.
+**Adding a ready-made ship:** model it in `art/ships/fleet.py` and run `make_ships.py` into `assets/ships`. That also writes `fleet.json`, with its colors and flames, and the garage lists it by itself. Give it a face in `assets/portraits`, or it gets the masked driver.
+
+**Ship shapes are written down ahead of time.** `tools/bake_shapes.gd` reads every ship model and part once and keeps its triangles next to it as a `.shape.res` file, so the game never has to fetch them back from the graphics card while it starts. `Export AGR.bat` runs it before every build. After changing a model while working on the game, run it yourself (`godot --headless --path . --script tools/bake_shapes.gd`); until then the game warns and reads the model the slow way.
 
 ## Settings
 
@@ -405,7 +451,7 @@ Everything here is saved in `settings.cfg` in the player's own folder. The list 
 | Graphics | Quality (Low, Medium, High, Ultra), render scale, anti-aliasing, shadows, glow, distance haze, weather effects, wet road reflections |
 | Sound | Everything, engine, wind, effects, low energy alarm, rain and thunder, mute when in another window |
 | Camera | Starting view, field of view, widening with speed, screen shake, speed lines, screen flashes, flip look |
-| Controls | Vibration, stick dead zone, accelerate by itself, controller icons, and a key and a button for every action |
+| Controls | Vibration, stick dead zone, invert Y axis (on to begin with: pull the stick back to lift the nose), accelerate by itself, controller icons, and a key and a button for every action |
 | Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times, how good the racers are |
 
 If a key or button is already used, the two actions swap, so nothing is left without one. **Quality** sets render scale, anti-aliasing, shadows, glow and wet road reflections together, and shows Custom once you change one of them.
@@ -413,3 +459,5 @@ If a key or button is already used, the two actions swap, so nothing is left wit
 ## Builds
 
 Double-click `Export AGR.bat` to make a build for a friend. It goes in `Builds` under the next free number (0.3, 0.4 and so on) and never overwrites an older one. You get a folder to play from and a .zip of it to send. The .zip has to be extracted first, and `AGR.exe` has to stay in its folder with the rest of the files. The track editor is in there too: it saves drafts in the player's own folder, and **Put in game** adds a track to Arcade as a file in `tracks/game`.
+
+Every build also has `Start with Direct3D 12.bat` next to `AGR.exe`. On a PC where the game stops with a graphics error, it starts the same game on Direct3D 12 instead of Vulkan.

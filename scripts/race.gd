@@ -218,17 +218,19 @@ func _update_sound(delta: float) -> void:
 
 
 ## Beeps at half speed when energy is nearly gone, and at full speed when the
-## next crash is fatal.
+## next crash is fatal. Not once the race is over for the ship, as nothing can
+## happen to it then.
 func _update_alarm() -> void:
-	var fast := ship.alive and ship.critical
-	var slow := ship.alive and not fast and ship.energy < ship.stats.max_energy * ALARM_ENERGY
+	var at_risk := ship.alive and not ship.finished
+	var fast := at_risk and ship.critical
+	var slow := at_risk and not fast and ship.energy < ship.stats.max_energy * ALARM_ENERGY
 	for alarm in [[_alarm, fast], [_alarm_slow, slow]]:
 		var player: AudioStreamPlayer = alarm[0]
 		if alarm[1] and not player.playing:
 			player.play()
 		elif not alarm[1] and player.playing:
 			player.stop()
-	var low := ship.alive and ship.energy < ship.stats.max_energy * Hud.LOW_ENERGY
+	var low := at_risk and ship.energy < ship.stats.max_energy * Hud.LOW_ENERGY
 	if low and not _was_low and not slow and not fast:
 		_warning.play()
 	_was_low = low
@@ -262,6 +264,9 @@ func _on_lap_line_crossed() -> void:
 
 
 func _on_hit(strength: float) -> void:
+	# Nothing can happen to a ship that has finished, so it says nothing either.
+	if ship.finished:
+		return
 	hit_sound.volume_db = linear_to_db(clampf(strength / 50.0, 0.15, 1.0))
 	hit_sound.play()
 	hud.flash(clampf(strength / 30.0, 0.35, 1.0))
@@ -322,10 +327,12 @@ func _on_blast(size: float, closeness := 1.0) -> void:
 func _on_racer_died(speed: Vector3, who: Ship) -> void:
 	var closeness := 1.0 - who.position.distance_to(camera.position) / SEEN_FROM
 	if closeness > 0.0:
-		var wreck := _blow_up(who, speed, _on_blast.bind(closeness))
+		# The race may be over and gone before the wreck is due to go.
+		var wreck: WeakRef = weakref(_blow_up(who, speed, _on_blast.bind(closeness)))
 		get_tree().create_timer(RACER_WRECK, false).timeout.connect(func() -> void:
-			if is_instance_valid(wreck):
-				wreck.queue_free())
+			var left: ShipWreck = wreck.get_ref()
+			if left:
+				left.queue_free())
 
 
 func _on_racer_over(who: Ship) -> void:

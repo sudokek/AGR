@@ -27,5 +27,6 @@ All rights reserved. You may look, but not use, copy, change or sell any of it. 
 - Button icons in `assets/prompts`: FREE Input Prompts by JulioCacko (CC0), with one symbol from Kenney's Input Prompts (CC0)
 - `explosion.ogg` and `explosion_low.ogg`: Sci-Fi Sounds by Kenney (CC0)
 - Two trees, a stone head and a stone ring in the scenery: Nature Kit by Kenney (CC0), repainted
+- The drivers' faces in `assets/portraits`: made for this game with PixelLab (pixellab.ai) from written descriptions
 
 PlayStation and its button shapes are trademarks of Sony Interactive Entertainment. Xbox is a trademark of Microsoft. This game is not affiliated with or endorsed by either company.

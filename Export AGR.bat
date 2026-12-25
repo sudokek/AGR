@@ -27,8 +27,16 @@ if exist "Builds\%NAME%" (
 )
 mkdir "Builds\%NAME%"
 echo Building %NAME% ...
+rem Every ship's shape is written down first, so the game doesn't have to work it out while it starts.
+"%GODOT%" --headless --path . --import > Builds\last_export.log 2>&1
+"%GODOT%" --headless --path . --script tools/bake_shapes.gd >> Builds\last_export.log 2>&1
+if errorlevel 1 (
+    echo The ships' shapes couldn't be written down. Builds\last_export.log says why.
+    if not "%1"=="quiet" pause
+    exit /b 1
+)
 rem The game's files go beside the .exe as normal folders, not in one big pack.
-"%GODOT%" --headless --path . --export-release "Windows" "Builds\%NAME%\AGR.exe" > Builds\last_export.log 2>&1
+"%GODOT%" --headless --path . --export-release "Windows" "Builds\%NAME%\AGR.exe" >> Builds\last_export.log 2>&1
 if exist "Builds\%NAME%\AGR.pck" del "Builds\%NAME%\AGR.pck"
 "%GODOT%" --headless --path . --export-pack "Windows" "Builds\%NAME%\files.zip" >> Builds\last_export.log 2>&1
 if exist "Builds\%NAME%\files.zip" (
@@ -39,6 +47,12 @@ if not exist "Builds\%NAME%\project.binary" (
     echo That didn't work. Builds\last_export.log says why.
     if not "%1"=="quiet" pause
     exit /b 1
+)
+rem For a PC where the game stops with a graphics error: the same game on Direct3D 12.
+> "Builds\%NAME%\Start with Direct3D 12.bat" (
+    echo @echo off
+    echo rem Starts AGR on Direct3D 12 instead of Vulkan. Try this if AGR.exe stops with a graphics error.
+    echo start "" "%%~dp0AGR.exe" --rendering-driver d3d12
 )
 powershell -NoProfile -Command "Compress-Archive -Path 'Builds\%NAME%' -DestinationPath 'Builds\0.%NEXT%.zip'"
 if not exist "Builds\0.%NEXT%.zip" (

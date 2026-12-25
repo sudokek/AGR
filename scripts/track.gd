@@ -36,6 +36,9 @@ var _gaps: Array[Vector2] = []
 ## Where splits start and end on the lap.
 var _split_ends := PackedFloat32Array()
 var _scenery: Scenery
+## The modelled pieces once they are read, by their file. Maps are built on two threads.
+static var _read := {}
+static var _read_lock := Mutex.new()
 
 
 func build(new_layout: TrackLayout, with_scenery := true) -> void:
@@ -76,8 +79,46 @@ func _build_road() -> void:
 	_build_gantries()
 	_build_jumps()
 	_build_edges()
+	_build_floors()
 	if layout.parent == null and layout.errors.is_empty():
 		_build_grid()
+
+
+## Where this road dips under a jump of another one, it is solid to a ship that
+## drops out of the air there, the way the scenery is.
+func _build_floors() -> void:
+	# By piece and not by segment: the lap's pieces include those of every split's first path.
+	for i in layout.pieces.size():
+		_build_floor(layout.pieces[i], layout.piece_start[i])
+
+
+## The floor under the hollow of one piece, which starts `start` metres along this road.
+func _build_floor(seg: Dictionary, start: float) -> void:
+	var dip: Array = seg.get("dip", [])
+	# Only where the hollow belongs: the pieces next to it have a copy.
+	if dip.size() != 3:
+		return
+	var body := StaticBody3D.new()
+	body.collision_layer = Scenery.LAYER
+	body.collision_mask = 0
+	add_child(body)
+	var from: float = start + dip[0] - dip[2] / 2.0
+	for k in int(dip[2] / 20.0):
+		var at := from + (k + 0.5) * 20.0
+		# Short of the edges, so that a ship going over this road's own edge misses it.
+		_add_box(body, at, Vector3(0.0, -0.5, 0.0), Vector3((ROAD_HALF_WIDTH - 3.0) * 2.0, 1.0, 21.0))
+		for side: int in [-1, 1]:
+			if _wall(at, side) == Wall.FULL:
+				_add_box(body, at, Vector3(side * (ROAD_HALF_WIDTH + 2.0), 1.65, 0.0), Vector3(10.0, 5.3, 21.0))
+
+
+func _add_box(body: StaticBody3D, s: float, middle: Vector3, size: Vector3) -> void:
+	var box := BoxShape3D.new()
+	box.size = size
+	var shape := CollisionShape3D.new()
+	shape.shape = box
+	shape.transform = layout.frame_at(s) * Transform3D(Basis(), middle)
+	body.add_child(shape)
 
 
 ## How far from the middle something on the modelled track piece ends up.
@@ -114,7 +155,21 @@ func _wall(s: float, side: int) -> Wall:
 			seam = TrackLayout.FAR
 	if layout.open_at(s) or seam < ROAD_HALF_WIDTH:
 		return Wall.NONE
+	# Another stretch of the lap crosses here on the same ground.
+	for at: float in [s - piece / 2.0, s, s + piece / 2.0] if not layout.flats.is_empty() else []:
+		if layout.flat_through(at, side):
+			return Wall.NONE
 	return Wall.THIN if seam <= TrackLayout.NEAR else Wall.FULL
+
+
+## Where two stretches share the ground, the later one is drawn a hair lower, so
+## that the two don't flicker.
+func _sunk(s: float) -> float:
+	for flat: Dictionary in layout.flats:
+		var from_middle := absf(s - float(flat.b))
+		if from_middle < flat.reach:
+			return 0.05 * (1.0 - smoothstep(flat.reach * 0.6, flat.reach, from_middle))
+	return 0.0
 
 
 ## Whether the road is a plain slab here, as it lacks a full wall somewhere.
@@ -249,6 +304,7 @@ func _build_pieces() -> void:
 				var offset := verts.size()
 				for ring in piece.rings:
 					var frame := layout.frame_at(middle - ring.z / PIECE_LENGTH * piece_len)
+					frame.origin.y -= _sunk(middle)
 					verts.append_array(frame * (ring.verts as PackedVector3Array))
 					normals.append_array(Transform3D(frame.basis, Vector3.ZERO) * (ring.normals as PackedVector3Array))
 				uvs.append_array(piece.uvs)
@@ -259,7 +315,18 @@ func _build_pieces() -> void:
 
 
 ## Sorts a piece's vertices into flat rings, so each ring can be moved in one go.
+## Its triangles are fetched back from the graphics card, so only once for all maps.
 func _read_piece(scene: PackedScene) -> Dictionary:
+	_read_lock.lock()
+	if not _read.has(scene.resource_path):
+		_read[scene.resource_path] = _read_model(scene)
+	var piece: Dictionary = _read[scene.resource_path].duplicate()
+	_read_lock.unlock()
+	piece.material = piece.material.duplicate()
+	return piece
+
+
+static func _read_model(scene: PackedScene) -> Dictionary:
 	var root := scene.instantiate()
 	var mesh: Mesh = (root.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
 	var arrays := mesh.surface_get_arrays(0)
@@ -358,6 +425,7 @@ func _build_ribbon(profile: PackedVector2Array, material: Material, wanted := Ca
 			before = after
 			continue
 		var frame := layout.frame_at(s if closed else minf(s, layout.length - 0.01))
+		frame.origin.y -= _sunk(s)
 		var side := layout.recharge_side(middle)
 		var info := Color(float(side < 0), float(side > 0), clampf(0.5 + layout.turn_curve(s) * 60.0, 0.0, 1.0),
 				0.0 if layout.piece_at(middle).get("tunnel", false) else 1.0)

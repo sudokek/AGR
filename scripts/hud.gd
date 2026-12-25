@@ -7,6 +7,8 @@ const SPEED_SHOWN := 3.6 * 2.2
 const MILES := 0.6214
 ## Below this share of the bar the warnings start.
 const LOW_ENERGY := 0.3
+## How many racers the list shows: the player and those right around them.
+const AROUND := 5
 
 var _speed := _label(64, HORIZONTAL_ALIGNMENT_RIGHT)
 var _energy := ProgressBar.new()
@@ -14,8 +16,12 @@ var _energy_fill := StyleBoxFlat.new()
 var _energy_back := StyleBoxFlat.new()
 var _times := _label(24, HORIZONTAL_ALIGNMENT_LEFT)
 var _place := _label(64, HORIZONTAL_ALIGNMENT_LEFT)
-var _around := _label(20, HORIZONTAL_ALIGNMENT_LEFT)
+var _around := VBoxContainer.new()
+## The lines of that list: a face and a name each.
+var _faces: Array[TextureRect] = []
+var _names: Array[Label] = []
 var _message := _label(44, HORIZONTAL_ALIGNMENT_CENTER)
+var _wrong_way := _label(52, HORIZONTAL_ALIGNMENT_CENTER)
 var _hints := ButtonHints.new()
 var _lines := ColorRect.new()
 var _edges := ColorRect.new()
@@ -30,7 +36,21 @@ func _ready() -> void:
 	_put(_times, Control.PRESET_TOP_LEFT, Rect2(28, 20, 500, 120))
 	_put(_place, Control.PRESET_TOP_LEFT, Rect2(28, 8, 500, 90))
 	_put(_around, Control.PRESET_TOP_LEFT, Rect2(28, 172, 400, 160))
+	_around.add_theme_constant_override("separation", 2)
+	_around.visible = false
+	for i in AROUND:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		_around.add_child(line)
+		_faces.append(Portraits.frame(28))
+		_names.append(_label(20, HORIZONTAL_ALIGNMENT_LEFT))
+		line.add_child(_faces[i])
+		line.add_child(_names[i])
 	_put(_message, Control.PRESET_CENTER, Rect2(-500, -170, 1000, 80))
+	_put(_wrong_way, Control.PRESET_CENTER, Rect2(-500, -260, 1000, 80))
+	_wrong_way.text = "WRONG WAY"
+	_wrong_way.modulate = Color(1.0, 0.3, 0.25)
+	_wrong_way.visible = false
 	_put(_speed, Control.PRESET_BOTTOM_RIGHT, Rect2(-460, -176, 430, 80))
 	_put(_energy, Control.PRESET_BOTTOM_RIGHT, Rect2(-470, -58, 440, 32))
 	_hints.visible = Settings.of("hints")
@@ -85,18 +105,22 @@ func show_ship(ship: Ship) -> void:
 	_energy.value = ship.energy
 	if ship.recharging:
 		_energy_fill.bg_color = Color(0.2, 1.0, 0.5)
-	elif ship.energy < ship.stats.max_energy * LOW_ENERGY:
+	elif ship.energy < ship.stats.max_energy * LOW_ENERGY and not ship.finished:
 		_energy_fill.bg_color = Color(1.0, 0.25, 0.2)
 	else:
 		_energy_fill.bg_color = Color(0.25, 0.75, 1.0)
 	_show_danger(ship)
+	# Not for the moment it takes to drift out of a crossing and back in.
+	_wrong_way.visible = ship.strayed_for > 0.4 and ship.alive and Time.get_ticks_msec() % 700 < 500
 	var rush := clampf((ship.speed() - ship.stats.fast_speed * 0.4) / (ship.stats.fast_speed * 0.7), 0.0, 1.0)
 	(_lines.material as ShaderMaterial).set_shader_parameter("strength", rush * 0.9 * Settings.share("lines"))
 
 
 func _show_danger(ship: Ship) -> void:
-	var critical := ship.critical and ship.alive
-	var low := ship.alive and ship.energy < ship.stats.max_energy * LOW_ENERGY
+	# Nothing can happen to a ship that has finished, so it gets no warnings.
+	var at_risk := ship.alive and not ship.finished
+	var critical := ship.critical and at_risk
+	var low := at_risk and ship.energy < ship.stats.max_energy * LOW_ENERGY
 	var blink := Time.get_ticks_msec() % 500 < 300
 	_energy_label.text = "LOW ENERGY" if low else "ENERGY"
 	_energy_label.modulate = Color(1.0, 0.35, 0.3) if low else Color.WHITE
@@ -120,12 +144,15 @@ func show_race(racers: Racers) -> void:
 	_place.text = "%d / %d" % [ship.place, racers.order.size()]
 	_times.offset_top = 96.0
 	_times.text = "LAP   %d / %d\nTIME  %s" % [clampi(ship.lap, 1, Racers.LAPS), Racers.LAPS, format_time(racers.clock)]
-	var lines: PackedStringArray = []
-	var from := clampi(ship.place - 3, 0, maxi(racers.order.size() - 5, 0))
-	for i in range(from, mini(from + 5, racers.order.size())):
-		var other := racers.order[i]
-		lines.append("%s %d  %s%s" % [">" if other == ship else "  ", i + 1, racers.name_of(other), "  OUT" if racers.outs.has(other) else ""])
-	_around.text = "\n".join(lines)
+	var from := clampi(ship.place - 3, 0, maxi(racers.order.size() - AROUND, 0))
+	for k in AROUND:
+		var line: Control = _names[k].get_parent()
+		line.visible = from + k < racers.order.size()
+		if not line.visible:
+			continue
+		var other := racers.order[from + k]
+		_faces[k].texture = racers.portrait_of(other)
+		_names[k].text = "%s %d  %s%s" % [">" if other == ship else "  ", from + k + 1, racers.name_of(other), "  OUT" if racers.outs.has(other) else ""]
 	_place.visible = not ship.finished
 	_times.visible = not ship.finished
 	_around.visible = not ship.finished

@@ -11,7 +11,8 @@ extends Control
 ## pieces go on there, and TrackFinish shows how the lap could be finished.
 ## Pieces are dragged in from the panel and pulled about on the map (TrackView).
 ## TrackShaper bends the rest of the lap to match, so it always stays joined, and
-## roads that cross get a bridge. Every change is saved by itself.
+## roads that cross are kept apart the way the track is set to. Every change is
+## saved by itself.
 ##
 ## A split is one piece of the lap that holds a list of pieces for each path.
 ## `inside` and `way` say which of those lists is being worked on.
@@ -57,6 +58,9 @@ const NUMBERS := {
 	"launch": ["Launch angle (°)", 3, 45, 1],
 	"land": ["Landing angle (°)", 3, 45, 1],
 }
+## What a track can do where its road crosses itself, as the menu says it. In the
+## order of TrackLayout.CROSSINGS.
+const CROSSING_NAMES := ["One goes over", "Jump over", "Flat crossing"]
 ## Settings that only one type of piece has.
 const ONLY := {"drift": "loop", "rolls": "corkscrew", "launch": "jump", "land": "jump"}
 const RECHARGE := ["", "left", "right"]
@@ -87,11 +91,15 @@ var _weather := OptionButton.new()
 ## Weather from lap 2 and from lap 3 on.
 var _later := {2: OptionButton.new(), 3: OptionButton.new()}
 var _scenery := MenuButton.new()
+var _crossings := OptionButton.new()
 var _list := ItemList.new()
 var _numbers := {}
 ## How far the road leans and how steeply it climbs, in degrees.
 var _lean := SpinBox.new()
 var _slope := SpinBox.new()
+## The level a piece is on, and whether the editor picks it.
+var _layer := SpinBox.new()
+var _layer_auto := CheckBox.new()
 var _roll_button: Button
 var _tunnel := CheckBox.new()
 var _recharge := OptionButton.new()
@@ -124,6 +132,10 @@ var _confirm_action := Callable()
 var _loading := false
 var _unsaved := false
 var _message := ""
+## Something the last change did on its own, which is said along with whatever is said next.
+var _note := ""
+## What was let go of when a lap was last settled: {pieces, count}.
+var _let_go := {}
 var _undo := []
 var _redo := []
 ## The lap isn't joined yet.
@@ -137,6 +149,8 @@ var _before := []
 var _good := []
 var _kind := ""
 var _index := 0
+## Where in the row of the last good shape the dragged point is.
+var _held_joint := 0
 ## Where each joint of the road was, on that road's own map, and how to turn a
 ## drag into its directions.
 var _places := []
@@ -144,6 +158,26 @@ var _turned := Basis()
 var _preview := MeshInstance3D.new()
 var _preview_material := StandardMaterial3D.new()
 var _pending := Vector3.INF
+## What was selected when a drag began.
+var _was_selected := Vector3i.ZERO
+## The joint that was picked, as (split, path, joint), or TrackView.NO_POINT.
+var _point := TrackView.NO_POINT
+## Picking several pieces of the road being worked on: whether that is on, and
+## the ticked ones by their place in the road.
+var _selecting := false
+var _ticked: Array = []
+## Pieces that were snipped out or copied, to go in somewhere else.
+var _clip := []
+var _select_button: Button
+var _point_button: Button
+var _whole_road := CheckBox.new()
+var _tools_box := VBoxContainer.new()
+var _picked_label := Label.new()
+var _lift := SpinBox.new()
+var _each := SpinBox.new()
+var _paste_button: Button
+var _same_row: HBoxContainer
+var _same := SpinBox.new()
 
 
 func _ready() -> void:
@@ -153,7 +187,10 @@ func _ready() -> void:
 	move_child(view, $Panel.get_index())
 	view.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	view.camera = camera
-	view.piece_clicked.connect(_pick)
+	view.piece_clicked.connect(_on_piece_clicked)
+	view.point_wanted.connect(_on_point_wanted)
+	view.point_picked.connect(_on_point_picked)
+	view.boxed.connect(_on_boxed)
 	view.pull_started.connect(_on_pull_started)
 	view.pulled.connect(func(by: Vector3) -> void: _pending = by)
 	view.pull_ended.connect(_on_pull_ended)
@@ -263,6 +300,14 @@ func _build_panel() -> void:
 		kinds.add_check_item(Scenery.KINDS[id].name)
 	kinds.index_pressed.connect(_on_scenery_picked)
 	row.add_child(_scenery)
+	row = _row(box)
+	row.add_child(_text("Crossings"))
+	for text: String in CROSSING_NAMES:
+		_crossings.add_item(text)
+	_crossings.size_flags_horizontal = SIZE_EXPAND_FILL
+	_crossings.tooltip_text = "What happens where the road crosses itself.\nOne goes over: one road climbs a layer up and passes over the other.\nJump over: the road that comes first jumps the other, which dips under it.\nFlat crossing: both stay on the ground. Leaving by the other road is going the wrong way.\nWhere a jump or a flat crossing doesn't fit, one road goes over."
+	_crossings.item_selected.connect(_on_crossings_picked)
+	row.add_child(_crossings)
 
 	box.add_child(HSeparator.new())
 	box.add_child(_text("Drag these onto the road"))
@@ -279,6 +324,17 @@ func _build_panel() -> void:
 	_button(row, "Copy", _copy)
 	_button(row, "Delete", _delete)
 	_button(row, "See all", view.frame_view)
+	row = _row(box)
+	_point_button = _button(row, "Delete point", _delete_point)
+	_point_button.tooltip_text = "Double-click the road to add a point. Click a point to pick it, then press Delete or this."
+	_whole_road.text = "Pull whole road"
+	_whole_road.tooltip_text = "Off: dragging a point bends only the road right next to it.\nOn: the whole lap gives way a little to follow it."
+	row.add_child(_whole_road)
+	_select_button = _button(row, "Pick several", func() -> void: _set_selecting(_select_button.button_pressed))
+	_select_button.toggle_mode = true
+	_select_button.tooltip_text = "Tick pieces on the map, or drag a box round them, and change them together."
+	_build_tools()
+	box.add_child(_tools_box)
 
 	box.add_child(HSeparator.new())
 	_title.add_theme_font_size_override("font_size", 18)
@@ -289,6 +345,16 @@ func _build_panel() -> void:
 	_add_path_button = _button(_split_row, "Add a path", _add_path)
 	_drop_path_button = _button(_split_row, "Remove path", _drop_path)
 	_whole_button = _button(_split_row, "Whole split", func() -> void: _select(inside))
+	_same_row = _row(box)
+	_same_row.add_child(_text("Every path"))
+	_same.min_value = 200
+	_same.max_value = 6000
+	_same.step = 10
+	_same.suffix = "m"
+	_same.size_flags_horizontal = SIZE_EXPAND_FILL
+	_same.tooltip_text = "Makes every path of this split this long, or as close as it gets."
+	_same_row.add_child(_same)
+	_button(_same_row, "Same length", _same_length)
 	row = _row(box)
 	for entry: Array in [["Lean", _lean, 90, "Leans the road to the side. Plus is to the right, minus to the left.", _on_lean_changed],
 			["Slope", _slope, 28, "Plus goes up, minus goes down. The rest of the lap makes up for it.", _on_slope_changed]]:
@@ -301,6 +367,17 @@ func _build_panel() -> void:
 		spin.tooltip_text = entry[3]
 		spin.value_changed.connect(entry[4])
 		row.add_child(spin)
+	row = _row(box)
+	row.add_child(_text("Layer"))
+	_layer.max_value = TrackLayers.HIGHEST
+	_layer.size_flags_horizontal = SIZE_EXPAND_FILL
+	_layer.tooltip_text = "The layer this piece is on. 0 is the ground, and every layer is %d m up.\nThe road before and after climbs to it. With \"Pick several\" on, this sets every ticked piece." % roundi(TrackLayers.HEIGHT)
+	_layer.value_changed.connect(func(value: float) -> void: _set_layers(int(value)))
+	row.add_child(_layer)
+	_layer_auto.text = "Automatic"
+	_layer_auto.tooltip_text = "On: the editor picks the layer, so that roads that cross stay apart.\nOff: the piece stays on the layer you picked."
+	_layer_auto.toggled.connect(func(on: bool) -> void: _set_layers(-1 if on else int(_layer.value)))
+	row.add_child(_layer_auto)
 	_roll_button = _button(box, "Roll the other way", func() -> void: _on_number_changed(-_piece().get("rolls", 1), "rolls"))
 	_tunnel.text = "Tunnel"
 	_tunnel.toggled.connect(func(on): _set_value("tunnel", on, false))
@@ -341,7 +418,7 @@ func _build_panel() -> void:
 	_more_box.add_child(_text("Every piece, in order. Drag to reorder."))
 	_list.custom_minimum_size.y = 180
 	_list.set_drag_forwarding(_list_drag, _list_can_drop, _list_drop)
-	_list.item_selected.connect(func(i: int) -> void: _pick(_list.get_item_metadata(i)))
+	_list.item_selected.connect(func(i: int) -> void: _on_piece_clicked(_list.get_item_metadata(i)))
 	_more_box.add_child(_list)
 	_button(_more_box, "Delete this track", func() -> void: _ask("Delete \"%s\" for good?" % layout.track_name, _delete_track))
 	_show_more(_more)
@@ -373,6 +450,46 @@ func _build_panel() -> void:
 	_button(foot, "Back to menu", func() -> void:
 		_save_changes()
 		get_tree().change_scene_to_file("res://scenes/menu.tscn"))
+
+
+## The buttons that work on several pieces at once. They show while "Pick several"
+## is on.
+func _build_tools() -> void:
+	_tools_box.visible = false
+	_picked_label.add_theme_color_override("font_color", PieceTile.GOLD)
+	_tools_box.add_child(_picked_label)
+	var row := _row(_tools_box)
+	_button(row, "Tick all", _tick_all)
+	_button(row, "Untick all", _untick_all)
+	row = _row(_tools_box)
+	row.add_child(_text("Lift by"))
+	for entry: Array in [[_lift, -150, 150, 5, 30, "How far up the ticked pieces go. Minus lowers them. The road on both sides climbs to them."],
+			[_each, 40, 3000, 10, 200, "How long every ticked piece becomes."]]:
+		var spin: SpinBox = entry[0]
+		spin.min_value = entry[1]
+		spin.max_value = entry[2]
+		spin.step = entry[3]
+		spin.value = entry[4]
+		spin.suffix = "m"
+		spin.size_flags_horizontal = SIZE_EXPAND_FILL
+		spin.tooltip_text = entry[5]
+	row.add_child(_lift)
+	_button(row, "Lift", _lift_chosen)
+	row = _row(_tools_box)
+	row.add_child(_text("Each"))
+	row.add_child(_each)
+	_button(row, "Same length", _equalize_chosen)
+	row = _row(_tools_box)
+	_button(row, "Mirror", _mirror_chosen).tooltip_text = "Turns the ticked pieces left to right."
+	_button(row, "Copy mirrored", _copy_mirrored).tooltip_text = "Adds a mirror image of the ticked stretch right after it."
+	row = _row(_tools_box)
+	_button(row, "Snip", _snip_chosen).tooltip_text = "Takes the ticked stretch out and remembers it."
+	_button(row, "Copy", _copy_chosen).tooltip_text = "Remembers the ticked stretch."
+	_paste_button = _button(row, "Paste", _paste)
+	_paste_button.tooltip_text = "Puts the remembered pieces in after the gold piece."
+	row = _row(_tools_box)
+	_button(row, "Road alongside", _add_alongside).tooltip_text = "Turns the ticked stretch into a split, with a second road running beside it."
+	_button(row, "Cut the lap here", _cut_lap).tooltip_text = "Opens the lap after the gold piece, so the road can be pulled about freely. \"Finish the lap\" joins it up again."
 
 
 ## Gives a button that matters a colour of its own.
@@ -474,8 +591,12 @@ func _show_tip() -> void:
 		_tip.text = "Hold the left mouse button and draw your lap in one go. Let go when you're done."
 	elif _message:
 		_tip.text = _message
+	elif _point != TrackView.NO_POINT:
+		_tip.text = "This point is picked. Drag it to bend just the road next to it, or press Delete to take it out."
+	elif _selecting:
+		_tip.text = "Click pieces to tick them, or drag a box round them. Then use the buttons on the left.\nThe right button moves the map, the wheel zooms."
 	elif _loose and _ending.is_empty():
-		_tip.text = "There's no way back to the start from here. Take a piece off, or turn the road."
+		_tip.text = _no_way_back()
 	elif _loose:
 		_tip.text = "Click a piece to add it to the end, or grab the yellow arrow and pull the road along.\nThe blue road is how the game would finish the lap."
 	elif _undo.is_empty():
@@ -572,7 +693,7 @@ func _stretch_jumps() -> void:
 		if seg.get("type", "") == "jump":
 			seg["length"] = roundf(TrackLayout.jump_shape(seg).length)
 	if old and shaper.join():
-		layout.segments = shaper.segments if layout.loose else TrackSketch.settle(shaper.segments)
+		layout.segments = shaper.segments if layout.loose else _settle(shaper.segments)
 		layout.rebuild()
 
 
@@ -678,9 +799,12 @@ func _after_load() -> void:
 	_message = ""
 	_undo = []
 	_redo = []
+	_ticked.clear()
+	_point = TrackView.NO_POINT
 	_last = draft_path
 	_name.text = layout.track_name
 	_weather.select(maxi(Weather.KINDS.keys().find(layout.weather), 0))
+	_crossings.select(maxi(TrackLayout.CROSSINGS.find(layout.crossings), 0))
 	for lap: int in _later:
 		_later[lap].select(Weather.KINDS.keys().find(layout.weather_on_lap.get(lap, "")) + 1)
 	_show_scenery()
@@ -815,9 +939,9 @@ func _do(change: Callable, now_selected: int, has_to_fit := false) -> void:
 	_preview.mesh = null
 	var pieces := _with_change(layout.segments, Vector2i(inside, way), change)
 	if not pieces.is_empty() and not _loose:
-		pieces = TrackSketch.settle(pieces)
+		pieces = _settle(pieces)
 		# A new piece mustn't leave a sound track running into itself.
-		if has_to_fit and TrackSketch.crossing(layout.segments).is_empty() and not TrackSketch.crossing(pieces).is_empty():
+		if has_to_fit and _crossing(layout.segments).is_empty() and not _crossing(pieces).is_empty():
 			pieces = []
 	if pieces.is_empty():
 		_message = NO_ROOM
@@ -828,10 +952,28 @@ func _do(change: Callable, now_selected: int, has_to_fit := false) -> void:
 
 ## Takes over new pieces for the whole track.
 func _put_in(pieces: Array, now_selected: Vector3i) -> void:
+	var count := _road().segments.size()
+	var same_road := now_selected.x == inside and now_selected.y == way
 	_remember(layout.segments)
 	layout.segments = pieces
 	_take_up(now_selected)
+	var now: int = _list_in(pieces).size()
+	selected = clampi(selected, 0, now - 1)
+	if not same_road or now != count:
+		# The ticks go by place in the row, and the row isn't what it was.
+		_ticked.clear()
+	# A picked point goes by its place too. Whoever made one picks it afterwards.
+	_point = TrackView.NO_POINT
 	_message = ""
+	_note = ""
+	if _let_go.get("count", 0) > 0 and is_same(_let_go.pieces, pieces):
+		# The road next to a piece got too short to climb to the layer picked for it.
+		if _let_go.count == 1:
+			_note = "A layer picked by hand can't be reached any more, as the road next to that piece is too short to climb there.\nThat piece is on \"Automatic\" again."
+		else:
+			_note = "%d layers picked by hand can't be reached any more, as the road next to those pieces is too short to climb there.\nThey are on \"Automatic\" again." % _let_go.count
+		_message = _note
+	_let_go = {}
 	_touch()
 	_rebuild()
 
@@ -843,8 +985,8 @@ func _take_up(piece: Vector3i) -> void:
 
 
 ## Remembers the track as it is, so the next change can be undone.
-func _remember(pieces: Array) -> void:
-	_undo.append([pieces.duplicate(true), Vector3i(inside, way, selected)])
+func _remember(pieces: Array, was := Vector3i(inside, way, selected)) -> void:
+	_undo.append([pieces.duplicate(true), was, layout.crossings])
 	if _undo.size() > UNDO_STEPS:
 		_undo.pop_front()
 	_redo.clear()
@@ -861,9 +1003,13 @@ func redo() -> void:
 func _go_back(from: Array, to: Array) -> void:
 	if from.is_empty() or view.pulling:
 		return
-	to.append([layout.segments.duplicate(true), Vector3i(inside, way, selected)])
+	to.append([layout.segments.duplicate(true), Vector3i(inside, way, selected), layout.crossings])
+	_ticked.clear()
+	_point = TrackView.NO_POINT
 	var step: Array = from.pop_back()
 	layout.segments = step[0]
+	layout.crossings = step[2]
+	_crossings.select(TrackLayout.CROSSINGS.find(layout.crossings))
 	_take_up(step[1])
 	_message = ""
 	_touch()
@@ -1000,6 +1146,10 @@ func _after_selected() -> Vector3i:
 
 
 func _insert(piece: Dictionary, at: Vector3i, split_at: float) -> void:
+	if at.x != inside or at.y != way:
+		# Ticks and points belong to the road being worked on.
+		_ticked.clear()
+		_point = TrackView.NO_POINT
 	_take_up(Vector3i(at.x, at.y, 0))
 	_do(func(shaper: TrackShaper) -> bool: return shaper.insert(at.z, piece, split_at), at.z, true)
 	if _loose:
@@ -1030,7 +1180,8 @@ func _add_path() -> void:
 		return
 	var pieces := layout.segments.duplicate(true)
 	pieces[index] = split
-	_put_in(TrackSketch.settle(pieces), Vector3i(index, split.paths.size() - 1, 0))
+	# A lap that is still open is left as it is: settling it could join it up.
+	_put_in(pieces if _loose else _settle(pieces), Vector3i(index, split.paths.size() - 1, 0))
 
 
 ## Takes away the path being worked on. The last one left becomes plain road.
@@ -1056,6 +1207,10 @@ func _move_to(from: int, to: int) -> void:
 	_do(func(shaper: TrackShaper) -> bool:
 		shaper.segments.insert(to, shaper.segments.pop_at(from))
 		return shaper.join(), to)
+	if _message != NO_ROOM and not _ticked.is_empty():
+		# The ticks go by place in the row, and other pieces are in those places now.
+		_ticked.clear()
+		_ticks_changed()
 
 
 ## Works out a way to finish a lap that isn't joined yet, and shows it.
@@ -1063,7 +1218,7 @@ func _find_ending() -> void:
 	_ending = []
 	_finish = null
 	if _loose:
-		_finish = Finish.new(layout.segments)
+		_finish = Finish.new(layout.segments, layout.crossings)
 		_ending = _finish.next()
 	_show_ending()
 
@@ -1081,12 +1236,31 @@ func _show_ending() -> void:
 ## Shows another way to finish the lap. After the last one it starts over.
 func _show_other_way() -> void:
 	var other := _finish.next()
-	if other.is_empty():
-		_find_ending()
-	else:
+	if not other.is_empty():
 		_ending = other
 		_show_ending()
+	elif _finish.more():
+		# None came up in time. What is on show stays, and the next press looks on.
+		if not _ending.is_empty():
+			_message = "No other way has come up yet. Press \"Another way\" again to look further."
+	elif not _ending.is_empty():
+		_find_ending()
+	_update_status()
 	view.keep_in_view()
+
+
+## Why there is no blue road back to the start.
+func _no_way_back() -> String:
+	if _finish and not _finish.blocked.is_empty():
+		return "The lap can't be finished yet: %s and %s run into each other, and neither can get over the other.\nPull them apart, or make the pieces next to them longer so they can climb." % [_number_of(_finish.blocked[0]), _number_of(_finish.blocked[1])]
+	if _finish and _finish.more():
+		return "No way back to the start has come up yet. \"Look further\" keeps looking, and so does turning the road toward the start."
+	return "There's no way back to the start from here. Take a piece off, or turn the road."
+
+
+## What to call a piece in a message: by its number in the list.
+func _number_of(piece: Vector3i) -> String:
+	return "piece %d" % (piece.z + 1) if piece.x < 0 else "the split at %d" % (piece.x + 1)
 
 
 ## Takes the way back to the start that is on show.
@@ -1098,16 +1272,16 @@ func _finish_lap() -> void:
 	_show_tip()
 
 
-## Finishes a lap that isn't joined yet, or puts a bridge where roads cross.
+## Finishes a lap that isn't joined yet, or keeps roads apart where they cross.
 func _fix() -> void:
 	if _loose:
 		_finish_lap()
 		return
-	var pieces := TrackSketch.settle(layout.segments)
-	var solved := TrackSketch.crossing(pieces).is_empty()
+	var pieces := _settle(layout.segments)
+	var solved := _crossing(pieces).is_empty()
 	_put_in(pieces, Vector3i(-1, 0, mini(selected, pieces.size() - 1)))
 	if not solved:
-		_message = "There's no room for a bridge here. Pull the two roads apart."
+		_message = "One road can't get over the other here. Pull the two apart, or make the pieces next to them longer so they can climb."
 		_show_tip()
 
 
@@ -1153,9 +1327,11 @@ func _list_drop(at: Vector2, data: Variant) -> void:
 
 func _on_pull_started(kind: String, piece: Vector3i) -> void:
 	if piece.x != inside or piece.y != way:
-		_pick(piece)
+		_pick(Vector3i(piece.x, piece.y, mini(piece.z, layout.road(piece.x, piece.y).segments.size() - 1)))
+	_was_selected = Vector3i(inside, way, selected)
 	_kind = kind
 	_index = piece.z
+	_held_joint = _index
 	_pending = Vector3.INF
 	_before = layout.segments.duplicate(true)
 	_good = _before
@@ -1194,11 +1370,31 @@ func _pull(by: Vector3) -> void:
 			to += _places[joint] / joints.size()
 		var moved := _turned * Vector3(by.x, 0, by.z)
 		to += Vector2(moved.x, moved.z)
-		var pull := func(shaper: TrackShaper) -> bool: return shaper.pull(joints, to)
-		pieces = _with_change(_before, Vector2i(inside, way), pull, false)
+		# A point moves by itself: only the road right next to it bends. Next to a
+		# loop, a jump or a split that can't be, and then the whole road follows.
+		var joint := [-1]
+		if _kind == "joint" and not _whole_road.button_pressed and not (_loose and inside < 0):
+			pieces = _with_change(_before, Vector2i(inside, way), func(shaper: TrackShaper) -> bool:
+				joint[0] = shaper.nudge(_index, to)
+				return joint[0] >= 0, false)
 		if pieces.is_empty():
-			# From where the drag has got to it may still be within reach.
-			pieces = _with_change(_good, Vector2i(inside, way), pull, false)
+			joint[0] = -1
+			var pull := func(shaper: TrackShaper) -> bool: return shaper.pull(joints, to)
+			pieces = _with_change(_before, Vector2i(inside, way), pull, false)
+			if pieces.is_empty():
+				# From where the drag has got to it may still be within reach. A point
+				# that moved by itself is at another place in that row.
+				var held := [_held_joint] if _kind == "joint" else joints
+				pieces = _with_change(_good, Vector2i(inside, way), func(shaper: TrackShaper) -> bool: return shaper.pull(held, to), false)
+				if _held_joint != _index:
+					joint[0] = _held_joint
+		if not pieces.is_empty():
+			# Pulling a point by itself cuts the straights next to it, so the piece
+			# that was selected is somewhere else in the row now.
+			selected = joint[0] - 1 if joint[0] >= 0 else _was_selected.z
+			if _kind == "joint":
+				_held_joint = joint[0] if joint[0] >= 0 else _index
+				_point = Vector3i(inside, way, _held_joint)
 		view.note = "%d m" % roundi(Vector2(by.x, by.z).length())
 	else:
 		pieces = _with_change(_before, Vector2i(inside, way), func(shaper: TrackShaper) -> bool:
@@ -1215,6 +1411,8 @@ func _pull(by: Vector3) -> void:
 		layout.segments = _good
 		layout.rebuild()
 		view.road = _road()
+		view.selected = selected
+		view.point = _point
 		_draw_preview()
 	view.queue_redraw()
 
@@ -1253,15 +1451,19 @@ func _reform(list: Array, by: Vector3) -> void:
 ## The ends of a path can't, as they stay level. On a lap that isn't joined yet,
 ## everything after it is lifted too.
 func _raise(pieces: Array, by: float) -> void:
-	var up := _index - 1
+	_raise_between(pieces, _index - 1, _index, by)
+
+
+## Lifts everything between two pieces: the first one climbs and the second comes
+## back down. Gives back how far it went, or NAN if there is no road for that.
+func _raise_between(pieces: Array, up: int, down: int, by: float) -> float:
 	while up > 0 and TrackLayout.keeps_shape(pieces[up]):
 		up -= 1
-	var down := _index
 	while down < pieces.size() - 1 and TrackLayout.keeps_shape(pieces[down]):
 		down += 1
 	if inside >= 0 and (up < 1 or down > pieces.size() - 2):
 		view.note = "There's no level road next to this to lift"
-		return
+		return NAN
 	var low := -150.0
 	var high := 150.0
 	var free_end := _loose and inside < 0
@@ -1276,6 +1478,7 @@ func _raise(pieces: Array, by: float) -> void:
 	if not free_end:
 		_put(pieces[down], "rise", pieces[down].get("rise", 0.0) - by)
 	view.note = "%+d m" % roundi(by)
+	return by
 
 
 func _put(seg: Dictionary, key: String, value: float) -> void:
@@ -1297,9 +1500,12 @@ func _on_pull_ended() -> void:
 	_highlight.visible = true
 	_end_view.visible = true
 	if _good != _before:
-		_remember(_before)
+		_remember(_before, _was_selected)
+		if _list_in(_good).size() != _list_in(_before).size():
+			# The ticks go by place in the row, and the row isn't what it was.
+			_ticked.clear()
 		if layout.errors.is_empty():
-			layout.segments = TrackSketch.settle(_good)
+			layout.segments = _settle(_good)
 		_touch()
 	_rebuild()
 	if _loose:
@@ -1360,7 +1566,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif control and event.keycode == KEY_S:
 		save()
 	elif event.keycode == KEY_DELETE and not event.is_echo():
-		_delete()
+		if _point != TrackView.NO_POINT:
+			_delete_point()
+		else:
+			_delete()
 
 
 ## Selects a piece of the lap itself.
@@ -1369,14 +1578,20 @@ func _select(index: int) -> void:
 
 
 func _pick(piece: Vector3i) -> void:
+	if piece.x != inside or piece.y != way:
+		# Ticks and points belong to the road being worked on.
+		_ticked.clear()
+		_point = TrackView.NO_POINT
 	_take_up(piece)
 	_message = ""
+	_note = ""
 	view.road = _road()
 	view.selected = selected
 	view.queue_redraw()
 	_show_in_list()
 	_show_segment()
 	_draw_highlight()
+	_show_picked()
 	_show_tip()
 
 
@@ -1385,6 +1600,527 @@ func _show_in_list() -> void:
 		if _list.get_item_metadata(i) == Vector3i(inside, way, selected):
 			_list.select(i)
 	_list.ensure_current_is_visible()
+
+
+# --- Points, and several pieces at once ---
+
+func _say(text: String) -> void:
+	_message = text + "\n" + _note if text and _note else text + _note
+	_note = ""
+	_show_tip()
+
+
+## Keeps a lap from running into itself, the way this track is set to do it.
+func _settle(pieces: Array) -> Array:
+	var made := TrackLayers.tried(pieces, layout.crossings)
+	_let_go = {"pieces": made.pieces, "count": made.let_go}
+	return made.pieces
+
+
+## The two pieces of a lap that run into each other, or [].
+func _crossing(pieces: Array) -> Array:
+	return TrackLayers.crossing(pieces, layout.crossings)
+
+
+## Roads that cross are kept apart another way from now on.
+func _on_crossings_picked(index: int) -> void:
+	var how: String = TrackLayout.CROSSINGS[index]
+	if how == layout.crossings:
+		return
+	_remember(layout.segments)
+	layout.crossings = how
+	if not _loose:
+		layout.segments = _settle(layout.segments)
+	_message = ""
+	_touch()
+	_rebuild()
+	var hops := TrackLayers.count(layout.segments, "hop")
+	var raised := TrackLayers.count(layout.segments, "climb") > 0
+	if how == "jump" and hops > 0:
+		_say("%s now. The road that comes first jumps, and the other dips under it.%s" % ["1 crossing is a jump" if hops == 1 else "%d crossings are jumps" % hops, "\nWhere a jump didn't fit, one road goes over." if raised else ""])
+	elif how == "jump" and raised:
+		_say("No crossing here has room for a jump, so one road still goes over.\nA jump needs a plain straight of about 300 m that crosses the other road squarely.")
+	elif how == "flat" and not layout.flats.is_empty():
+		_say("%s now. Leaving one by the other road is going the wrong way.%s" % ["1 crossing is flat" if layout.flats.size() == 1 else "%d crossings are flat" % layout.flats.size(), "\nWhere that didn't fit, one road goes over." if raised else ""])
+	elif how == "flat" and raised:
+		_say("No crossing here can be flat, so one road still goes over.\nA flat crossing needs two straight, level roads with walls that cross squarely.")
+	elif how == "stack" and raised:
+		_say("Where roads cross, one goes over the other on a layer of its own.")
+
+
+## Puts the ticked pieces, or the gold one, on a level picked by hand. Below 0
+## hands them back to the editor to work out.
+func _set_layers(level: int) -> void:
+	if _loading:
+		return
+	if _loose:
+		_say("Finish the lap first. Layers are worked out once the road is joined up.")
+		_show_segment()
+		return
+	var count := _road().segments.size()
+	var path := inside >= 0
+	# The ends of a path stay level with the road they leave, and the start line
+	# and the grid stay on the ground.
+	var chosen := _chosen().filter(func(i: int) -> bool: return i > 0 and i < count - 1)
+	if chosen.is_empty():
+		if not path:
+			_say("The start line and the grid stay on the ground, so the first and the last piece of the lap have no layer to pick.")
+		_show_segment()
+		return
+	# The piece next to an end has no road to climb on, as the end stays where it is.
+	if level > 0 and chosen.any(func(i: int) -> bool: return i in [1, count - 2]):
+		_say("%s, and the road needs a piece to climb on.\nSo the piece next to them can't lie on a layer of its own. %s" % [
+				"The first and the last piece of a path stay level with the road they leave" if path else "The start line and the grid stay on the ground",
+				"Leave it unticked." if chosen.size() > 1 else "Pick one further along."])
+		_show_segment()
+		return
+	_do(func(shaper: TrackShaper) -> bool:
+		for i: int in chosen:
+			var seg: Dictionary = shaper.segments[i]
+			if level < 0:
+				seg.erase("layer_set")
+				seg.erase("layer")
+			else:
+				seg["layer"] = level
+				seg["layer_set"] = true
+		return TrackLayers.reachable(shaper.segments, not path, path), selected)
+	var which := "That piece is" if chosen.size() == 1 else "Those %d pieces are" % chosen.size()
+	# Only a meeting with one of these pieces is theirs to answer for.
+	var met := layout.find_overlap(Track.CLEARANCE)
+	var hit := met.has(inside) if path else chosen.any(func(i: int) -> bool: return i in met)
+	if _message == NO_ROOM:
+		_say("The road can't climb that far here. Make the pieces before and after longer, or pick a layer nearer theirs.")
+	elif level >= 0 and hit:
+		_say("%s on layer %d now, but another road runs into it there and can't get out of the way.\nGive that one a layer by hand too, or tick \"Automatic\" here again." % [which, level])
+	elif level < 0:
+		_say("%s on automatic again: the editor picks the layer." % which)
+	else:
+		_say("%s on layer %d now%s. The road on both sides climbs to it." % [which, level, ", the ground" if level == 0 else ""])
+
+
+## A piece was clicked, on the map or in the list. While several are being
+## picked, that ticks it or unticks it.
+func _on_piece_clicked(piece: Vector3i) -> void:
+	_point = TrackView.NO_POINT
+	_pick(piece)
+	_reveal_rows()
+	if _selecting and not view.grabbing:
+		if piece.z in _ticked:
+			_ticked.erase(piece.z)
+		else:
+			_ticked.append(piece.z)
+		_ticks_changed()
+
+
+## In the simple view a piece's own rows are at the foot of the panel, below what
+## fits. Picking a piece on the map brings them up.
+func _reveal_rows() -> void:
+	if _more or not is_node_ready():
+		return
+	await get_tree().process_frame
+	var scroll: ScrollContainer = $Panel/Frame/Scroll
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+
+
+func _on_boxed(pieces: Array) -> void:
+	for i: int in pieces:
+		if i not in _ticked:
+			_ticked.append(i)
+	_ticks_changed()
+
+
+func _tick_all() -> void:
+	_ticked = range(_road().segments.size())
+	_ticks_changed()
+
+
+func _untick_all() -> void:
+	_ticked.clear()
+	_ticks_changed()
+
+
+func _ticks_changed() -> void:
+	_ticked.sort()
+	_mark_list()
+	_show_picked()
+	_show_layer()
+
+
+## Fills in the Layer row from the pieces it changes: the ticked ones, or the gold
+## one. The first and the last piece of a row have no layer to pick: the ends of a
+## path stay level, and the start line and the grid stay on the ground.
+func _show_layer() -> void:
+	var road := _road()
+	if road == null:
+		return
+	var filling := _loading
+	_loading = true
+	var list := road.segments
+	var mine := _chosen().filter(func(i: int) -> bool: return i > 0 and i < list.size() - 1)
+	var by_hand := mine.filter(func(i: int) -> bool: return list[i].get("layer_set", false))
+	var shown: Dictionary = {} if mine.is_empty() else list[mine[0] if by_hand.is_empty() else by_hand[0]]
+	_layer.value = shown.get("layer", 0)
+	# Off as soon as one of them is on a layer by hand, so that a click frees them all.
+	_layer_auto.button_pressed = by_hand.is_empty()
+	_layer.get_parent().visible = not mine.is_empty()
+	_loading = filling
+
+
+func _set_selecting(on: bool) -> void:
+	_selecting = on
+	if not on:
+		_ticked.clear()
+	_message = ""
+	_mark_list()
+	_show_picked()
+	_show_layer()
+	_show_tip()
+
+
+## Shows what is ticked and which point is picked, on the map and in the panel.
+func _show_picked() -> void:
+	view.selecting = _selecting
+	view.ticked = _ticked
+	view.point = _point
+	view.queue_redraw()
+	_point_button.disabled = _point == TrackView.NO_POINT
+	_tools_box.visible = _selecting
+	if not _selecting:
+		return
+	var road := _road()
+	var chosen := _chosen()
+	var total := 0.0
+	for i: int in chosen:
+		total += road.seg_length[i]
+	if _ticked.is_empty():
+		_picked_label.text = "Nothing ticked: these work on the gold piece (%d m)" % roundi(total)
+	else:
+		_picked_label.text = "%d ticked, %d m in all" % [_ticked.size(), roundi(total)]
+	_each.set_value_no_signal(roundf(total / chosen.size() / 10.0) * 10.0)
+	_paste_button.disabled = _clip.is_empty()
+	_paste_button.text = "Paste" if _clip.is_empty() else "Paste (%d)" % _clip.size()
+
+
+## The pieces the buttons work on: the ticked ones, or the gold one if none are.
+func _chosen() -> Array:
+	if _ticked.is_empty():
+		return [selected]
+	var found := _ticked.duplicate()
+	found.sort()
+	return found
+
+
+## Those pieces as stretches of road without a gap: each is [first, last].
+func _runs() -> Array:
+	var runs := []
+	for i: int in _chosen():
+		if not runs.is_empty() and runs[-1][1] == i - 1:
+			runs[-1][1] = i
+		else:
+			runs.append([i, i])
+	return runs
+
+
+## The one stretch that is ticked, as [first, last], or [] with a word about it
+## if the ticks are in more than one place.
+func _one_run() -> Array:
+	var runs := _runs()
+	if runs.size() != 1:
+		_say("Tick pieces that are next to each other, in one stretch, for that.")
+		return []
+	return runs[0]
+
+
+## A point goes in where the road was double-clicked, to be pulled about on its own.
+func _on_point_wanted(piece: Vector3i, along: float) -> void:
+	var ticks := _ticked.duplicate() if piece.x == inside and piece.y == way else []
+	if _selecting:
+		# The first of the two clicks ticked it or unticked it. That is put back.
+		if piece.z in ticks:
+			ticks.erase(piece.z)
+		else:
+			ticks.append(piece.z)
+	_pick(piece)
+	var index := piece.z
+	var on_hill: bool = _road().segments[index].get("hill", 0.0) != 0.0
+	_do(func(shaper: TrackShaper) -> bool: return shaper.add_point(index, along), index)
+	if _message == NO_ROOM:
+		_say("A point can't go there. It needs %d m of road on both sides, and loops, jumps and splits keep their shape." % roundi(TrackShaper.MIN_LENGTH))
+		return
+	if on_hill:
+		_message = "The point went on the top of the hill, so that the hill keeps its shape."
+	# The pieces after it have moved up one, and both halves are ticked if it was.
+	_ticked.clear()
+	for i: int in ticks:
+		_ticked.append(i if i <= index else i + 1)
+		if i == index:
+			_ticked.append(index + 1)
+	_point = Vector3i(inside, way, index + 1)
+	_ticks_changed()
+	_show_tip()
+
+
+## A point was clicked. The arrow at the end of a half-built road isn't one.
+func _on_point_picked(joint: Vector3i) -> void:
+	if _loose and joint.x < 0 and joint.z >= layout.segments.size():
+		return
+	if joint.x != inside or joint.y != way:
+		_pick(Vector3i(joint.x, joint.y, mini(joint.z, layout.road(joint.x, joint.y).segments.size() - 1)))
+	_point = joint
+	_message = ""
+	_show_picked()
+	_show_tip()
+
+
+## Takes the picked point out: the two pieces next to it become one.
+func _delete_point() -> void:
+	if _point == TrackView.NO_POINT:
+		_say("Click a dot on the road first. Double-click the road to add one.")
+		return
+	var joint := _point.z
+	var road := _road()
+	var at: float = road.seg_start[joint] if joint < road.segments.size() else road.length
+	_point = TrackView.NO_POINT
+	_do(func(shaper: TrackShaper) -> bool: return shaper.drop_point(joint), maxi(joint - 1, 0))
+	if _message == NO_ROOM:
+		_say("That point has to stay: a loop, a jump or a split is right next to it, or the lap won't join up without it.")
+		return
+	# The piece that is there now, whatever its place in the row has become.
+	road = _road()
+	_pick(Vector3i(inside, way, road.segment_index(clampf(at - 1.0, 0.0, road.length - 1.0))))
+
+
+## Lifts the ticked pieces, or lowers them: the road before them climbs and the
+## road after them comes back down.
+func _lift_chosen() -> void:
+	var by := _lift.value
+	if by == 0.0:
+		return
+	var runs := _runs()
+	var last := _road().segments.size() - 1
+	if inside < 0 and not _loose and runs.any(func(run: Array) -> bool: return run[0] == 0 or run[1] == last):
+		_say("Heights are counted from the start line, so the first and the last piece of the lap stay where they are.\nLeave those two unticked.")
+		return
+	var got := []
+	_do(func(shaper: TrackShaper) -> bool:
+		var list := shaper.segments
+		for run: Array in runs:
+			var up: int = run[0] - 1
+			var down: int = run[1] + 1
+			if up < 0:
+				return false
+			var lifted := _raise_between(list, up, mini(down, list.size() - 1), by)
+			if is_nan(lifted):
+				return false
+			got.append(lifted)
+		return shaper.join(), selected)
+	view.note = ""
+	if _message == NO_ROOM:
+		_say("That can't be lifted. The pieces before and after the ticked ones do the climbing: leave those unticked, and they can't be the ends of a path.")
+	elif absf(got.min()) < absf(by) or absf(got.max()) < absf(by):
+		_say("That went %+d m. The road next to it is too short to climb more: make those pieces longer first." % roundi(got.min() if by > 0.0 else got.max()))
+	else:
+		_say("Lifted %+d m. The road on both sides climbs to it." % roundi(by))
+
+
+## Makes every ticked piece the same length.
+func _equalize_chosen() -> void:
+	var road := _road()
+	var chosen := _chosen().filter(func(i: int) -> bool: return not TrackLayout.keeps_shape(road.segments[i]))
+	if chosen.is_empty():
+		_say("Loops, jumps and splits keep their own size. Tick plain road or turns.")
+		return
+	var length := _each.value
+	_do(func(shaper: TrackShaper) -> bool: return shaper.equalize(chosen, length), selected)
+	if _message == NO_ROOM:
+		_say("The lap can't make room for that. Try a length nearer what they are now, or tick fewer pieces.")
+	else:
+		_say("%s %d m now. The rest of the lap gave way to fit." % ["That piece is" if chosen.size() == 1 else "Those %d pieces are each" % chosen.size(), roundi(length)])
+
+
+## Turns the ticked pieces left to right.
+func _mirror_chosen() -> void:
+	var chosen := _chosen()
+	var road := _road()
+	var net := 0.0
+	for i: int in chosen:
+		net += road.segments[i].get("turn", 0.0)
+	# A lap has to come round. With a corner turned the other way it can't, unless
+	# the whole lap is mirrored or its end is free.
+	if absf(net) > 30.0 and chosen.size() < road.segments.size() and not (_loose and inside < 0):
+		_say("Those pieces turn %d° in all, so the lap can't come round with them mirrored.\nTick a stretch whose turns cancel out, tick everything, or cut the lap open first." % roundi(absf(net)))
+		return
+	_do(func(shaper: TrackShaper) -> bool: return shaper.flip(chosen), selected)
+	if _message == NO_ROOM:
+		_say("The lap can't join up with those turned the other way. Mirror fewer pieces, or use \"Copy mirrored\".")
+	elif chosen.size() == road.segments.size() or (_loose and inside < 0):
+		_say("Mirrored: left is right now.")
+	else:
+		_say("Mirrored: left is right now. The rest of the lap gave way to fit.")
+
+
+## Puts a mirror image of the ticked stretch right after it. What turned left
+## turns right, so the road ends up on its old heading again.
+func _copy_mirrored() -> void:
+	var run := _one_run()
+	if run.is_empty():
+		return
+	if inside >= 0 and run[1] == _road().segments.size() - 1:
+		_say("The last piece of a path stays its last. Leave it unticked, and the mirrored copy goes in before it.")
+		return
+	var copies := _road().segments.slice(run[0], run[1] + 1).map(func(seg: Dictionary) -> Dictionary: return TrackShaper.mirrored(seg))
+	_paste_at(copies, run[1] + 1)
+
+
+## Remembers the ticked stretch, to paste somewhere else. False if it couldn't.
+func _copy_chosen() -> bool:
+	var run := _one_run()
+	if run.is_empty():
+		return false
+	_clip = _road().segments.slice(run[0], run[1] + 1).duplicate(true)
+	_say("Copied %s. Click the piece it should go after, then \"Paste\"." % _count(_clip.size()))
+	_show_picked()
+	return true
+
+
+## Takes the ticked stretch out of the road and remembers it.
+func _snip_chosen() -> void:
+	var run := _one_run()
+	if run.is_empty():
+		return
+	var count := _road().segments.size()
+	var taken: int = run[1] - run[0] + 1
+	if count - taken < 3 or (inside >= 0 and (run[0] == 0 or run[1] == count - 1)) or (_loose and inside < 0 and run[0] == 0):
+		_say("That would leave too little road. The start line and the ends of a path have to stay.")
+		return
+	var kept := _road().segments.slice(run[0], run[1] + 1).duplicate(true)
+	_do(func(shaper: TrackShaper) -> bool:
+		for i in range(run[1], run[0] - 1, -1):
+			if not shaper.remove(i):
+				return false
+		return true, maxi(run[0] - 1, 0))
+	if _message == NO_ROOM:
+		_say("The lap can't join up without those pieces. Snip fewer, or cut the lap open first.")
+		return
+	_clip = kept
+	_say("Snipped %s out. Click the piece it should go after, then \"Paste\"." % _count(taken))
+	_show_picked()
+
+
+func _count(pieces: int) -> String:
+	return "1 piece" if pieces == 1 else "%d pieces" % pieces
+
+
+## Puts the remembered pieces in after the gold piece.
+func _paste() -> void:
+	if not _clip.is_empty():
+		_paste_at(_clip.duplicate(true), selected + 1)
+
+
+func _paste_at(pieces: Array, at: int) -> void:
+	if inside >= 0:
+		if pieces.any(func(seg: Dictionary) -> bool: return seg.has("paths")):
+			_say("A split can't go inside another split.")
+			return
+		at = mini(at, _road().segments.size() - 1)
+	var count := pieces.size()
+	_do(func(shaper: TrackShaper) -> bool:
+		for i in count:
+			if not shaper.insert(at + i, pieces[i]):
+				return false
+		return true, at, true)
+	if _message == NO_ROOM:
+		return
+	_ticked = range(at, at + count)
+	_ticks_changed()
+	_say("%s went in%s." % [_count(count), "" if _loose and inside < 0 else ", and the rest of the lap gave way to fit"])
+	if _loose:
+		view.keep_in_view()
+
+
+## Opens the lap after the gold piece. The rest of it goes onto the clipboard, and
+## the road ends there until the lap is finished again.
+func _cut_lap() -> void:
+	if inside >= 0:
+		_say("Click a piece of the lap itself first. The paths of a split stay joined at both ends.")
+	elif _loose:
+		_say("The lap is open already. Build on from the yellow arrow, or press \"Finish the lap\".")
+	elif selected >= layout.segments.size() - 1:
+		_say("Nothing comes after this piece. Pick one further back.")
+	else:
+		# Levels are worked out afresh when the lap is joined up again.
+		_clip = TrackLayers.bare(layout.segments.slice(selected + 1))
+		_put_in(TrackLayers.bare(layout.segments.slice(0, selected + 1)), Vector3i(-1, 0, selected))
+		_say("The lap is open after this piece. Pull the yellow arrow or add pieces, then \"Finish the lap\".\nWhat came after it is on the clipboard: \"Paste\" puts it back.")
+		view.keep_in_view()
+
+
+## Turns the ticked stretch into a split, with a second road running alongside.
+func _add_alongside() -> void:
+	if inside >= 0:
+		_say("A split can't go inside another split. Click a piece of the lap itself first.")
+		return
+	if _loose:
+		_say("Finish the lap first. A road alongside needs to know where everything else is.")
+		return
+	var run := _one_run()
+	if run.is_empty():
+		return
+	var stretch := layout.segments.slice(run[0], run[1] + 1)
+	if stretch.any(func(seg: Dictionary) -> bool: return seg.has("paths")):
+		_say("A split can't go inside another split. Leave the split unticked.")
+		return
+	if stretch.any(func(seg: Dictionary) -> bool: return seg.get("layer_set", false)):
+		_say("A split has one layer for all its roads. Set the ticked pieces' layers back to \"Automatic\" first.")
+		return
+	if not (TrackShaper.can_fork(stretch[0]) and TrackShaper.can_fork(stretch[-1])):
+		_say("The two roads part and meet on road that keeps its height. The first or the last ticked piece climbs,\nor is a loop, a corkscrew or a jump: tick one more piece at that end.")
+		return
+	# Roads part and meet on level road, so those two pieces lose what tilts them.
+	var flattened := TrackShaper.fork_flattens(stretch[0]) or TrackShaper.fork_flattens(stretch[-1])
+	var ways := TrackShaper.alongside(stretch)
+	var crossed := not _crossing(layout.segments).is_empty()
+	for made: Dictionary in ways:
+		var shaper := TrackShaper.new(layout.segments.slice(0, run[0]) + [made] + layout.segments.slice(run[1] + 1))
+		if not shaper.join():
+			continue
+		# Levels and what else keeps roads apart are worked out with the new road in.
+		var pieces := _settle(shaper.segments)
+		var built := TrackLayers.build(pieces, layout.crossings)
+		if built.errors.is_empty() and not built.is_blocked(run[0], Track.CLEARANCE) and (crossed or built.find_overlap(Track.CLEARANCE).is_empty()):
+			_put_in(pieces, Vector3i(-1, 0, run[0]))
+			_say("A second road runs alongside now. Click it to change just that road." + ("\nRoads part and meet on level road, so the first and the last ticked piece lie flat now: no lean, hill or tunnel there." if flattened else ""))
+			return
+	if ways.is_empty():
+		_say("A road alongside needs about %d m, with plain road at both ends. Tick a longer stretch." % roundi(TrackShaper.ALONGSIDE_LEAST))
+	else:
+		_say("There's no room for a road alongside here: something else is in the way on both sides.")
+
+
+## Makes every path of the split as long as asked, or as close as it gets.
+func _same_length() -> void:
+	var split := inside if inside >= 0 else selected
+	var from: Dictionary = layout.segments[split]
+	if not from.has("paths"):
+		return
+	var want := _same.value
+	var made := TrackShaper.same_length(from, want)
+	if made == from:
+		_say("These paths can't be made %d m long. Loops and jumps don't stretch, and a path can't be shorter than the way straight across." % roundi(want))
+		return
+	var pieces := layout.segments.duplicate(true)
+	pieces[split] = made
+	_put_in(pieces if _loose else _settle(pieces), Vector3i(-1, 0, split))
+	var lengths := PackedStringArray()
+	var off := 0.0
+	for path: Array in made.paths:
+		var length := TrackShaper.length_of(path)
+		off = maxf(off, absf(length - want))
+		lengths.append("%d m" % roundi(length))
+	if off < 1.0:
+		_say("Every path is %d m now." % roundi(want))
+	else:
+		_say("That's as close as it gets: %s. Loops and jumps don't stretch." % ", ".join(lengths))
 
 
 # --- Display ---
@@ -1398,18 +2134,46 @@ func _rebuild() -> void:
 	view.road = _road()
 	view.selected = selected
 	view.queue_redraw()
+	var count := _road().segments.size()
+	_ticked = _ticked.filter(func(i: int) -> bool: return i < count)
+	if _point != TrackView.NO_POINT and (_point.x != inside or _point.y != way or _point.z > count):
+		_point = TrackView.NO_POINT
+	_fill_list()
+	_show_segment()
+	_draw_highlight()
+	_show_picked()
+	_update_status()
+
+
+## Every piece in order. While several are being picked, the ones of the road
+## being worked on have a check box.
+func _fill_list() -> void:
 	_list.clear()
 	for i in layout.segments.size():
-		_list.add_item("%d  %s" % [i + 1, _describe(layout.segments[i], layout.seg_length[i])])
+		_list.add_item(_list_text(Vector3i(-1, 0, i)))
 		_list.set_item_metadata(-1, Vector3i(-1, 0, i))
 		for path: TrackLayout in layout.splits.get(i, []):
 			for k in path.segments.size():
-				_list.add_item("      %s  %s" % [_way_name(i, path.way), _describe(path.segments[k], path.seg_length[k])])
+				_list.add_item(_list_text(Vector3i(i, path.way, k)))
 				_list.set_item_metadata(-1, Vector3i(i, path.way, k))
 	_show_in_list()
-	_show_segment()
-	_draw_highlight()
-	_update_status()
+
+
+func _list_text(piece: Vector3i) -> String:
+	var on := layout.road(piece.x, piece.y)
+	var box := ""
+	if _selecting and piece.x == inside and piece.y == way:
+		box = "[x] " if piece.z in _ticked else "[  ] "
+	var text := _describe(on.segments[piece.z], on.seg_length[piece.z])
+	if piece.x < 0:
+		return "%s%d  %s" % [box, piece.z + 1, text]
+	return "      %s%s  %s" % [box, _way_name(piece.x, piece.y), text]
+
+
+## Shows the ticks in the list as they are now, without building it again.
+func _mark_list() -> void:
+	for i in _list.item_count:
+		_list.set_item_text(i, _list_text(_list.get_item_metadata(i)))
 
 
 ## What to call a path: by the side it is on, going round the lap.
@@ -1435,6 +2199,12 @@ func _describe(seg: Dictionary, seg_length: float) -> String:
 		text += "  rolls %s%s" % ["" if absf(seg.rolls) < 2.0 else "%d times " % absi(roundi(seg.rolls)), "right" if seg.rolls > 0.0 else "left"]
 	if seg.has("bank") and turn == 0.0:
 		text += "  " + _lean_text(seg).to_lower()
+	if seg.get("layer", 0) > 0 or seg.get("layer_set", false):
+		text += "  layer %d" % seg.get("layer", 0)
+	if seg.has("hop"):
+		text += "  jumps the crossing"
+	if seg.has("dip"):
+		text += "  dips under a jump"
 	if seg.get("tunnel", false):
 		text += "  tunnel"
 	if seg.get("open", false):
@@ -1462,6 +2232,7 @@ func _show_segment() -> void:
 	_lean.value = seg.get("bank", 0.0) * _side_of(seg)
 	_slope.value = roundf(rad_to_deg(asin(clampf(seg.get("rise", 0.0) * STEEPEST / _road().seg_length[selected], -1.0, 1.0))))
 	_lean.get_parent().visible = not TrackLayout.keeps_shape(seg) and not at_end
+	_show_layer()
 	_roll_button.visible = type == "corkscrew"
 	_title.text = _describe(seg, _road().seg_length[selected])
 	_tunnel.get_parent().visible = type not in ["jump", "split"] and not at_end
@@ -1474,8 +2245,10 @@ func _show_segment() -> void:
 	_split_row.visible = split >= 0
 	_drop_path_button.visible = inside >= 0
 	_whole_button.visible = inside >= 0
+	_same_row.visible = split >= 0
 	if split >= 0:
 		_split_info.text = _compare(split)
+		_same.value = roundf(layout.splits[split].map(func(path: TrackLayout) -> float: return path.length).max())
 	_loading = false
 
 
@@ -1504,6 +2277,8 @@ func _update_status() -> void:
 		_status.text = "Two roads run into each other."
 	else:
 		_status.text = "Ready to race. %.1f km, about %d s a lap." % [layout.length / 1000.0, roundi(layout.length / USUAL_SPEED)]
+		if not layout.flats.is_empty():
+			_status.text += " 1 flat crossing." if layout.flats.size() == 1 else " %d flat crossings." % layout.flats.size()
 	var in_game := draft_path != "" and FileAccess.file_exists(_game_path())
 	_status.text += "\nNot saved yet" if draft_path == "" else "\nSaving" if _unsaved else "\nSaved"
 	if _export.visible:
@@ -1512,7 +2287,8 @@ func _update_status() -> void:
 	_fix_button.visible = _loose or crossing
 	_fix_button.text = "Finish the lap" if _loose else "Fix it for me"
 	_fix_button.disabled = _loose and _ending.is_empty()
-	_other_button.visible = _loose and not _ending.is_empty()
+	_other_button.visible = _loose and (not _ending.is_empty() or (_finish and _finish.more()))
+	_other_button.text = "Look further" if _loose and _ending.is_empty() else "Another way"
 	_drive.disabled = not joined
 	_export.disabled = not joined
 	_export.text = "Update in game" if in_game else "Put in game"
