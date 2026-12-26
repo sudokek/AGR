@@ -14,7 +14,7 @@ for %%F in (Builds\0.*.zip) do for %%G in ("%%~nF") do (
     set "PART=!PART:~1!"
     if !PART! gtr !LAST! set LAST=!PART!
 )
-if not exist "Builds\AGR 0.%LAST%\files.txt" (
+if not exist "Builds\AGR 0.%LAST%\data.pak" (
     echo There is no build in Builds\AGR 0.%LAST%.
     exit /b 1
 )

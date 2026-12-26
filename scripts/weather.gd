@@ -2,7 +2,9 @@ class_name Weather
 extends Node3D
 ## A track's weather: sky, haze, what falls, the state of the road, and sound.
 ## Looks and sound only. It doesn't change how the ship drives. It can turn into
-## another kind on a later lap, by fading.
+## another kind on a later lap, by fading. Pieces of the track can have weather of
+## their own, which only hangs over them: see ZONES. What that costs a ship is taken
+## by the ship itself.
 
 ## fall: how many flakes, how they move (m/s), how wide they are, how long a
 ## streak (seconds of movement) and their colour. haze is how thick the air is, and sun
@@ -33,7 +35,34 @@ const KINDS := {
 		"haze": 0.0011, "sun": 2.1,
 		"fall": {"count": 700, "speed": Vector3(9, 1.5, 4), "width": 0.07, "shutter": 0.006, "color": Color(1.0, 0.5, 0.15, 0.9), "round": 1.0, "flutter": 1.2, "shine": 2.2},
 	},
+	# Worlds: from here to the next mark, written by art/scenery/worlds/put_in_game.py.
+	"high_wind": {"name": "High wind", "haze": 0.0012, "sun": 0.9, "fall": {"count": 1300, "speed": Vector3(34, -2, 12), "width": 0.05, "shutter": 0.03, "color": Color(1, 0.96, 0.9, 0.4), "round": 0, "flutter": 0.3, "shine": 1.2}},
+	"sandstorm": {"name": "Sandstorm", "haze": 0.0038, "sun": 0.65, "fall": {"count": 4200, "speed": Vector3(40, -3, 14), "width": 0.04, "shutter": 0.026, "color": Color(0.95, 0.78, 0.5, 0.5), "round": 0, "flutter": 0.25, "shine": 1}},
+	"spores": {"name": "Glowing spores", "haze": 0.0014, "sun": 0.8, "fall": {"count": 1500, "speed": Vector3(0.8, 0.9, 0.5), "width": 0.14, "shutter": 0.004, "color": Color(0.45, 1, 0.95, 0.9), "round": 1, "flutter": 1.4, "shine": 2.6}},
+	"falls_mist": {"name": "Falls mist", "wet": 0.5, "haze": 0.002, "sun": 0.7, "fall": {"count": 1600, "speed": Vector3(2, -4, 1.5), "width": 0.06, "shutter": 0.01, "color": Color(0.78, 0.95, 1, 0.5), "round": 1, "flutter": 1, "shine": 1.1}},
+	"blizzard": {"name": "Blizzard", "snow": 1, "haze": 0.0034, "sun": 0.55, "fall": {"count": 4600, "speed": Vector3(40, -7, 14), "width": 0.08, "shutter": 0.014, "color": Color(0.95, 0.98, 1, 0.85), "round": 0.5, "flutter": 0.5, "shine": 1}},
+	"bubbles": {"name": "Rising bubbles", "haze": 0.0018, "sun": 0.85, "fall": {"count": 1600, "speed": Vector3(1.5, 4, 1), "width": 0.16, "shutter": 0.005, "color": Color(0.78, 1, 0.98, 0.6), "round": 1, "flutter": 1, "shine": 1.3}},
+	"fireflies": {"name": "Fireflies in the murk", "haze": 0.0028, "sun": 0.55, "fall": {"count": 800, "speed": Vector3(0.8, 0.4, 0.6), "width": 0.13, "shutter": 0.004, "color": Color(0.8, 1, 0.25, 0.95), "round": 1, "flutter": 1.8, "shine": 3}},
+	"sun_shower": {"name": "Sun shower", "haze": 0.0006, "sun": 1.1, "fall": {"count": 1500, "speed": Vector3(3, -30, 2), "width": 0.03, "shutter": 0.02, "color": Color(1, 0.96, 0.82, 0.5), "round": 0, "flutter": 0, "shine": 1.8}},
+	"acid_rain": {"name": "Acid rain", "haze": 0.0018, "sun": 0.5, "fall": {"count": 3000, "speed": Vector3(5, -30, 2), "width": 0.035, "shutter": 0.024, "color": Color(0.45, 1, 0.2, 0.5), "round": 0, "flutter": 0, "shine": 1.6}},
+	"ash": {"name": "Ash fall", "haze": 0.002, "sun": 0.5, "fall": {"count": 2200, "speed": Vector3(3, -5, 2), "width": 0.13, "shutter": 0.007, "color": Color(0.42, 0.39, 0.4, 0.9), "round": 1, "flutter": 0.9, "shine": 1}},
+	# End of the worlds.
 }
+## Weather that only ever hangs over part of a lap. A piece of track names one of
+## these, or any kind above but clear, as its "weather". harm is the energy a second
+## it costs a ship that is in it, boost_cost how many times as much energy boosting
+## takes there, and glow the colour the air takes.
+const ZONES := {
+	"fog_bank": {"name": "Fog bank", "haze": 0.009, "sun": 0.5},
+	"embers": {
+		"name": "Ember rain", "harm": 2.0, "boost_cost": 1.0, "glow": Color(0.62, 0.2, 0.06),
+		"haze": 0.004, "sun": 0.55,
+		"fall": {"count": 1800, "speed": Vector3(5, -16, 3), "width": 0.16, "shutter": 0.012, "color": Color(1.0, 0.42, 0.08, 0.95), "round": 1.0, "flutter": 0.9, "shine": 3.0},
+	},
+}
+## Seconds before a ship reaches such weather that it starts to show, and that it
+## takes to clear behind it.
+const ZONE_FADE := 0.5
 const BOX := 60.0
 ## Seconds between flashes of lightning.
 const STRIKES := Vector2(4.0, 11.0)
@@ -65,6 +94,11 @@ var _fade := 1.0
 var _seconds := FADE
 ## How much there is of each kind, 0 to 1.
 var _share := {}
+## Weather over part of the lap: the kinds this track has that show, the one the ship
+## is in or about to reach, and how much of that there is, 0 to 1.
+var _zones: Array[String] = []
+var _zone := ""
+var _in_zone := 0.0
 ## What falls, and the shimmer, by kind.
 var _falls := {}
 var _drifts := {}
@@ -94,6 +128,31 @@ static func plan_of(layout: TrackLayout) -> Dictionary:
 	return laps
 
 
+## Any kind of weather, for whole laps or for part of one.
+static func kind_of(id: String) -> Dictionary:
+	return KINDS.get(id, ZONES.get(id, {}))
+
+
+## Whether a piece of track can have this as its own weather.
+static func is_zone(id: String) -> bool:
+	return id != "clear" and (KINDS.has(id) or ZONES.has(id))
+
+
+## Energy a second that the weather over a piece of track costs a ship in it.
+static func harm_of(id: String) -> float:
+	return ZONES.get(id, {}).get("harm", 0.0)
+
+
+## How many times as much energy boosting takes in the weather over a piece of track.
+static func boost_cost_of(id: String) -> float:
+	return ZONES.get(id, {}).get("boost_cost", 1.0)
+
+
+## Whether the weather over a piece of track costs a ship energy, one way or the other.
+static func wears(id: String) -> bool:
+	return harm_of(id) > 0.0 or boost_cost_of(id) > 1.0
+
+
 func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, camera: Camera3D, ship: Ship, outside: Array[ShaderMaterial], air: Dictionary) -> void:
 	plan = laps
 	_air = air
@@ -103,7 +162,6 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 	_sun = sun
 	_outside = outside
 	var all_clear := plan.values().all(func(id: String) -> bool: return id == "clear")
-	set_process(not all_clear)
 	if all_clear:
 		# The road may have been in other weather before.
 		for state in ["wet", "snow", "heat"]:
@@ -112,6 +170,10 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 	# A copy, as every other scene shares the original.
 	_sky = world.environment.duplicate(true)
 	world.environment = _sky
+	if air.has("fill"):
+		# Light from everywhere, so that the ships keep their colors in the deepest shadow.
+		_sky.ambient_light_color = air.fill
+		_sky.ambient_light_sky_contribution = 0.5
 	_clear = _read_look()
 	_sun.rotation_degrees = Vector3(air.low.x, air.low.y, 0.0)
 	_sky.fog_enabled = true
@@ -119,7 +181,27 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 		if not _share.has(id):
 			_share[id] = 0.0
 			_add_kind(id)
+	_find_zones()
+	set_process(not all_clear or not _zones.is_empty())
 	turn_to(plan[1], 0.0)
+
+
+## The weather that hangs over parts of this track. What costs ships energy shows even
+## with weather turned off, as it would be there all the same.
+func _find_zones() -> void:
+	_zones.clear()
+	_in_zone = 0.0
+	for id: String in _ship.layout.lap().zone_kinds():
+		if Settings.of("weather") or wears(id):
+			_zones.append(id)
+			if not _share.has(id):
+				_share[id] = 0.0
+				_add_kind(id)
+
+
+## How much of a kind there is, whether it is the lap's or hangs over this part of it.
+func _shown(id: String) -> float:
+	return maxf(_share[id], _in_zone if id == _zone else 0.0)
 
 
 ## Another plan in the middle of a race, as when the player turns weather off.
@@ -129,6 +211,7 @@ func change_plan(laps: Dictionary, lap: int) -> void:
 		if not _share.has(id):
 			_share[id] = 0.0
 			_add_kind(id)
+	_find_zones()
 	var since := 1
 	for from: int in plan:
 		if from <= lap:
@@ -147,7 +230,8 @@ func follow_settings() -> void:
 	_sky.ssao_enabled = Settings.world.ssao_enabled
 	_sky.ssil_enabled = Settings.world.ssil_enabled
 	_sky.volumetric_fog_enabled = Settings.world.volumetric_fog_enabled
-	_clear.thick = Settings.world.fog_density if Settings.world.fog_enabled else 0.0
+	# Some worlds have air of their own: none on a moon, a lot under water.
+	_clear.thick = _air.get("thick", Settings.world.fog_density if Settings.world.fog_enabled else 0.0)
 	_show_look()
 
 
@@ -166,7 +250,8 @@ func reach_lap(lap: int) -> void:
 
 ## Back to the weather of the first lap, at once.
 func restart() -> void:
-	if _sky and (now != plan[1] or _fade < 1.0):
+	if _sky and (now != plan[1] or _fade < 1.0 or _in_zone > 0.0):
+		_in_zone = 0.0
 		turn_to(plan[1], 0.0)
 
 
@@ -182,7 +267,7 @@ func turn_to(id: String, seconds: float) -> void:
 
 
 func _add_kind(id: String) -> void:
-	var kind: Dictionary = KINDS[id]
+	var kind: Dictionary = kind_of(id)
 	_things[id] = []
 	if kind.has("fall"):
 		_add_fall(id, kind.fall)
@@ -203,8 +288,8 @@ func _add_kind(id: String) -> void:
 func _read_look() -> Dictionary:
 	var paint: ProceduralSkyMaterial = _sky.sky.sky_material
 	return {
-		"top": _air.clear[0], "horizon": _air.clear[1], "land": _air.clear[1].darkened(0.3), "below": _air.clear[0].darkened(0.5),
-		"haze": _air.clear[2], "thick": _sky.fog_density if _sky.fog_enabled else 0.0, "over_sky": _sky.fog_sky_affect,
+		"top": _air.clear[0], "horizon": _air.clear[1], "land": _air.clear[_air.open[0]] if _air.has("open") else _air.clear[1].darkened(0.3), "below": _air.clear[_air.open[1]] if _air.has("open") else _air.clear[0].darkened(0.5),
+		"haze": _air.clear[2], "thick": _air.get("thick", _sky.fog_density if _sky.fog_enabled else 0.0), "over_sky": _sky.fog_sky_affect,
 		"sun": _air.clear[3], "bright": _air.bright, "shine": _sun.light_specular, "disc": paint.sun_angle_max,
 		"wet": 0.0, "snow": 0.0, "heat": 0.0,
 	}
@@ -213,18 +298,22 @@ func _read_look() -> Dictionary:
 func _look_of(id: String) -> Dictionary:
 	if id == "clear":
 		return _clear
-	var kind: Dictionary = KINDS[id]
+	var kind: Dictionary = kind_of(id)
 	# Behind the clouds the sun still lights the scene, softly.
 	var out: bool = kind.get("sun_shows", false)
+	var glow: Color = kind.get("glow", _air.cloudy[2])
+	var top: Color = _air.cloudy[0].lerp(glow, 0.25 if kind.has("glow") else 0.0)
+	var horizon: Color = _air.cloudy[1].lerp(glow, 0.7 if kind.has("glow") else 0.0)
 	return {
-		"top": _air.cloudy[0], "horizon": _air.cloudy[1], "land": _air.cloudy[1].darkened(0.3), "below": _air.cloudy[0].darkened(0.5),
-		"haze": _air.cloudy[2], "thick": kind.haze, "over_sky": clampf(kind.haze * 200.0, 0.0, 0.9),
+		"top": top, "horizon": horizon, "land": [top, horizon, glow][_air.open[0]] if _air.has("open") else horizon.darkened(0.3), "below": [top, horizon, glow][_air.open[1]] if _air.has("open") else top.darkened(0.5),
+		"haze": glow, "thick": kind.haze, "over_sky": clampf(kind.haze * 200.0, 0.0, 0.9),
 		"sun": _air.cloudy[3], "bright": kind.sun, "shine": _clear.shine if out else 0.0, "disc": _clear.disc if out else 0.0,
 		"wet": kind.get("wet", 0.0), "snow": kind.get("snow", 0.0), "heat": kind.get("heat", 0.0),
 	}
 
 
-## Sets the sky, the air, the sun and the road to where the fade is.
+## Sets the sky, the air, the sun and the road to where the fade is, and to the
+## weather that hangs over this part of the lap.
 func _show_look() -> void:
 	var goal := _look_of(now)
 	var along := smoothstep(0.0, 1.0, _fade)
@@ -233,29 +322,39 @@ func _show_look() -> void:
 		_look = {}
 		for part: String in goal:
 			_look[part] = lerp(_from[part], goal[part], along)
+	var seen := _look
+	var heat: float = _look.heat
+	if _in_zone > 0.0:
+		var over := _look_of(_zone)
+		var deep := smoothstep(0.0, 1.0, _in_zone)
+		seen = _look.duplicate()
+		# The road itself stays as the lap's weather left it.
+		for part: String in ["top", "horizon", "land", "below", "haze", "thick", "over_sky", "sun", "bright", "shine", "disc"]:
+			seen[part] = lerp(_look[part], over[part], deep)
+		heat = maxf(heat, over.heat * deep)
 	var paint: ProceduralSkyMaterial = _sky.sky.sky_material
-	paint.sky_top_color = _look.top
-	paint.sky_horizon_color = _look.horizon
-	paint.ground_horizon_color = _look.land
-	paint.ground_bottom_color = _look.below
-	paint.sun_angle_max = _look.disc
-	_sky.fog_light_color = _look.haze
-	_sky.volumetric_fog_albedo = _look.haze.lerp(Color.WHITE, 0.4)
-	_sky.fog_density = _look.thick
-	_sky.fog_sky_affect = _look.over_sky
+	paint.sky_top_color = seen.top
+	paint.sky_horizon_color = seen.horizon
+	paint.ground_horizon_color = seen.land
+	paint.ground_bottom_color = seen.below
+	paint.sun_angle_max = seen.disc
+	_sky.fog_light_color = seen.haze
+	_sky.volumetric_fog_albedo = seen.haze.lerp(Color.WHITE, 0.4)
+	_sky.fog_density = seen.thick
+	_sky.fog_sky_affect = seen.over_sky
 	_sky.ssr_enabled = maxf(goal.wet, _from.wet if _fade < 1.0 else 0.0) > 0.5 and Settings.of("reflections")
-	_sun.light_color = _look.sun
-	_sun.light_energy = _look.bright
-	_sun.light_specular = _look.shine
-	_sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY if _look.disc > 0.0 else DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	_sun.light_color = seen.sun
+	_sun.light_energy = seen.bright
+	_sun.light_specular = seen.shine
+	_sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY if seen.disc > 0.0 else DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	for state in ["wet", "snow", "heat"]:
 		for material in _outside:
 			material.set_shader_parameter(state, _look[state])
 	for id: String in _things:
 		for thing: Node3D in _things[id]:
-			thing.visible = _share[id] > 0.0
+			thing.visible = _shown(id) > 0.0
 	if _shimmer:
-		_shimmer.set_shader_parameter("strength", _look.heat)
+		_shimmer.set_shader_parameter("strength", heat)
 
 
 func _sound(path: String) -> AudioStreamPlayer:
@@ -316,6 +415,7 @@ func _everywhere(id: String, node: GeometryInstance3D) -> void:
 func _process(delta: float) -> void:
 	var under_roof: bool = _ship.layout.piece_at(_ship.s).get("tunnel", false)
 	_amount = move_toward(_amount, 0.0 if under_roof else 1.0, delta * 4.0)
+	var changed := _follow_zone(delta)
 	if _fade < 1.0:
 		_fade = minf(_fade + delta / _seconds, 1.0)
 		for id: String in _share:
@@ -323,17 +423,36 @@ func _process(delta: float) -> void:
 		if _fade == 1.0:
 			for id: String in _share:
 				_share[id] = float(id == now)
+		changed = true
+	if changed:
 		_show_look()
 	_move_falls(delta)
 	if _rain_sound:
 		var loud := 0.0
 		for id: String in _share:
-			loud += _share[id] * KINDS[id].get("rain_sound", 0.0)
+			loud += _shown(id) * kind_of(id).get("rain_sound", 0.0)
 		_rain_sound.volume_db = linear_to_db(maxf(loud * lerpf(0.25, 1.0, _amount), 0.0001))
 		if _rain_sound.playing != (loud > 0.0 and not silent):
 			_rain_sound.playing = not _rain_sound.playing
 	if _thunder:
 		_storm(delta)
+
+
+## Weather over part of the lap comes up as the ship nears it, and clears behind it.
+## True if there is more or less of it than before.
+func _follow_zone(delta: float) -> bool:
+	if _zones.is_empty():
+		return false
+	var was := _in_zone
+	var here := _ship.layout.zone_at(_ship.s)
+	if here not in _zones:
+		here = _ship.layout.zone_at(_ship.s + _ship.velocity.x * ZONE_FADE)
+	# One kind has to clear before the next comes up.
+	var near: bool = here in _zones and (here == _zone or _in_zone == 0.0)
+	if near:
+		_zone = here
+	_in_zone = move_toward(_in_zone, float(near), delta / ZONE_FADE)
+	return _in_zone != was
 
 
 func _move_falls(delta: float) -> void:
@@ -343,9 +462,9 @@ func _move_falls(delta: float) -> void:
 	if moved.length() < JUMP:
 		_going = _going.lerp(moved, 1.0 - exp(-14.0 * delta))
 	for id: String in _falls:
-		if _share[id] == 0.0:
+		if _shown(id) == 0.0:
 			continue
-		var fall: Vector3 = KINDS[id].fall.speed
+		var fall: Vector3 = kind_of(id).fall.speed
 		var paint: ShaderMaterial = _falls[id]
 		# Kept small, as big numbers would make the flakes jitter.
 		_drifts[id] = (_drifts[id] + fall * delta).posmod(BOX)
@@ -353,7 +472,7 @@ func _move_falls(delta: float) -> void:
 		paint.set_shader_parameter("middle", _eye - seen.basis.z * BOX * 0.3)
 		paint.set_shader_parameter("drift", _drifts[id])
 		paint.set_shader_parameter("passing", fall - _going)
-		paint.set_shader_parameter("amount", _amount * _share[id])
+		paint.set_shader_parameter("amount", _amount * _shown(id))
 
 
 ## Lightning lights up everything for a moment, and thunder follows it.

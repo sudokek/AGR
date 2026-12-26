@@ -1,0 +1,46 @@
+{
+  "kind": "icemoon",
+  "name": "Ice moon",
+  "about": "A frozen moon under an aurora: a lake of cracked blue-white ice with turquoise depths, glacier walls round it, a geyser that never stops and the warm orange lights of one small outpost.",
+  "things": [
+    ["ice_geyser", 0.7, 0.8, 1.2, 1700],
+    ["seracs", 2.2, 0.8, 1.4, 1200],
+    ["ice_arch", 2.5, 0.8, 1.3, 420],
+    ["ice_cave", 2.5, 0.9, 1.5, 380],
+    ["frozen_ship", 1.2, 0.9, 1.2, 450],
+    ["ice_outpost", 2, 0.9, 1.2, 420],
+    ["lake_plates", 14, 0.8, 1.8, 260],
+    ["pressure_ridge", 30, 0.8, 1.9, 360],
+    ["shelf_blocks", 28, 0.7, 1.7, 320],
+    ["rime_rocks", 20, 0.8, 1.7, 420]
+  ],
+  "over": [["ice_vault", 1.2], ["ice_lintel", 0.8]],
+  "edge": [["ice_blade", 10], ["ice_beacon", 10]],
+  "landmark": "ice_geyser",
+  "sways": [],
+  "floats": false,
+  "look": {
+    "clear": ["04102e", "1e6f86", "3a7f96", "cfe9ff"],
+    "cloudy": ["3a4c60", "a9bccb", "a4b8c8", "dfeaf4"],
+    "bright": 0.9, "low": [-20, 205],
+    "posts": [0.25, 1.0, 0.9], "bars": [1.0, 0.55, 0.15]
+  },
+  "ground": {
+    "flat": "a9d6ec", "steep": "e6f1fa", "patch": "3f9fb8",
+    "shape": "A frozen lake: level blue-white ice for 300 to 400 m on both sides of the road, with large darker turquoise patches where it is thin and clear. Beyond it the shore rises in snow slopes to low, rounded ice hills 80 to 150 m high. Hardly any slope near the road, so that plates and ridges lie flat."
+  },
+  "weather": {
+    "id": "blizzard", "name": "Blizzard", "snow": 1.0, "haze": 0.0034, "sun": 0.55,
+    "fall": {"count": 4600, "speed": [40, -7, 14], "width": 0.08, "shutter": 0.014,
+             "color": [0.95, 0.98, 1.0, 0.85], "round": 0.5, "flutter": 0.5, "shine": 1.0}
+  },
+  "dangers": [
+    "The lake ice: less grip where the road runs on it, so a ship slides wide in a bend.",
+    "Cracks: a plate of the road gives way a moment after the first ships have crossed it and leaves a gap to jump on the next lap.",
+    "Geysers: a small vent beside or under the road that blows on a steady beat, throws a ship up and coats its view in frost.",
+    "Icicles that fall from ice_vault and ice_lintel as ships go under.",
+    "Blizzard: side gusts that push a ship towards one wall and hide the bend ahead.",
+    "Blocks of ice that slide slowly across the lake and over the road."
+  ],
+  "notes": "Grip could be lower on the lake, not mine to set. The sky is meant to have the aurora of the sky kit in it, over the horizon at 25 to 35 degrees; the 'clear' horizon is teal so that it seems lit by it. 'clear' is a night with a cold light, 'cloudy' is the grey day of the blizzard. ice_geyser is 375 m tall and its plume leans towards +x; the plume is part of the model and does not move, and it glows softly. If the wind should agree, turn all of them alike. seracs are a wall about 340 m wide with its broken face to +z, so turn +z to the road. ice_cave has its mouth at +z and is closed at the back with a glow: nobody can fly through it. frozen_ship is heeled over with its stern below y = 0: keep it on level ground, its hull goes about 20 m down at one end. lake_plates and pressure_ridge want level ground (feet 7 and 6 m below 0). ice_arch and ice_cave stand beside the road, ice_vault and ice_lintel are the ones over it; those two are made at true size round the road, look alike from both sides, and their legs reach y = -70. ice_blade and ice_beacon have their road side at x = 0 and lie on +x: turn them half round for the other wall. Taking the two in turn gives a beat of cold and warm lights."
+}

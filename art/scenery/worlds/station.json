@@ -1,0 +1,36 @@
+{
+  "kind": "station",
+  "name": "Space station",
+  "about": "The track circles a space station in orbit: white and grey metal, gold foil and blue solar cells floating in black space, with a planet far below and no ground at all.",
+  "things": [
+    ["hab_ring", 0.35, 1.0, 1.5, 1700]
+  ],
+  "over": [["road_ring", 1.4], ["truss_gate", 1.4]],
+  "edge": [["light_mast", 12], ["solar_fin", 10]],
+  "landmark": "hab_ring",
+  "sways": [],
+  "floats": true,
+  "look": {
+    "clear": ["01020a", "0b1a3a", "050814", "fff4e0"],
+    "cloudy": ["010106", "08122a", "03050d", "c8d8ff"],
+    "bright": 2.0,
+    "low": [-28, 140],
+    "posts": [0.2, 0.9, 1.0],
+    "bars": [1.0, 0.7, 0.15]
+  },
+  "ground": {
+    "flat": "1b4f9c",
+    "steep": "3d6b4a",
+    "patch": "e9eef5",
+    "shape": "There is no ground. Nothing stands on anything and nothing is under the road. Far below hangs the planet, seen as a great curved disc: blue sea (flat), green-brown land (steep) and white cloud (patch). These three colours are for that planet, not for land beside the track."
+  },
+  "dangers": [
+    "Loose cargo: containers that slipped out of a net drift slowly across the road and have to be dodged.",
+    "A tug crossing the road on its own business, slow and wide.",
+    "A fuel cluster beside the road that vents: a jet of gas across the road shoves a ship sideways for a moment.",
+    "A stretch of grit from a broken solar panel that chips at the hull while a ship is in it.",
+    "No ground to catch a ship that leaves the road: it drifts off into space.",
+    "Raw sunlight with no air to soften it: blinding where the road turns into the sun, and almost black in the station's shadow."
+  ],
+  "notes": "No air here. Ideas that follow from that, not mine to set: no slipstream, a higher top speed. No weather either, so there is no weather entry; 'cloudy' is the same sky with the station in the planet's shadow. Every model in 'things' is centred on the middle of its own box, not standing on y = 0, so the game has to give each one a height of its own, above and below the road. Sizes as modelled (the game's 1.4 not yet applied), wide x tall x deep in m: hab_ring 415 x 254 x 90, control_tower 55 x 166 x 55, solar_wings 116 x 35 x 17, dock_arm 125 x 30 x 100, truss_beam 134 x 20 x 18, dish_array 70 x 87 x 43, fuel_cluster 19 x 31 x 19, cargo_net 20 x 30 x 19, tug 20 x 14 x 30. Turn the models around y only, do not tumble them: the shader lights windows only on upright walls (hab_ring sides, control_tower, one module on truss_beam), and it draws its window rows level in the world. hab_ring is a slice of a wheel standing upright in the x-y plane: hub at the bottom, ring on top; the hub's axis runs along z, 92.6 m below the model's origin, if the wheel should ever turn. The tug and the freighter on dock_arm have their noses to -z. Nothing hides anything in space, so the distances in 'things' can be raised if the lap looks empty. road_ring and truss_gate are placed by the road, not centred: true size, y = 0 is the road's surface, both go all the way round it and are clear for x = -38 to 38 from y = -14 to 30, with a cradle right under y = -14 that looks as if it carries the road. light_mast and solar_fin have their road side at x = 0, lie on +x and end at y = -8, as if bolted to the road; turn them half round for the other wall. None of these four are made larger by the game. The two pictures show the models standing on a floor; that lift is done for the pictures only, after the .glb is saved."
+}

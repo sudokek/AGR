@@ -144,7 +144,7 @@ func _refresh() -> void:
 			button.text = "Press a key..." if bind[1] else "Press a button..."
 			continue
 		var used := Settings.device_codes(bind[0], bind[1])
-		button.text = "None"
+		button.text = "Both strafes" if bind[0] == "drift" else "None"
 		if used.is_empty():
 			continue
 		var shown = Prompts.picture(used[0])

@@ -2,10 +2,7 @@
 	"name": "Scorch",
 	"weather": "heat",
 	"weather_on_lap": {},
-	"scenery": [
-		"canyon",
-		"refinery"
-	],
+	"scenery": ["canyon", "refinery", "dunes"],
 	"crossings": "jump",
 	"segments": [
 		{

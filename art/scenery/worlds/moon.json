@@ -1,0 +1,40 @@
+{
+  "kind": "moon",
+  "name": "Airless moon",
+  "about": "A moon with no air: black sky at noon, one hard white sun, rock and dust in nothing but greys, and the small coloured lights of a mining camp.",
+  "things": [
+    ["moon_drill", 0.7, 0.8, 1.2, 1700],
+    ["moon_arch", 1.4, 0.8, 1.4, 900],
+    ["moon_wall", 7, 0.9, 1.9, 420],
+    ["moon_spires", 9, 0.7, 1.5, 450],
+    ["moon_crater", 7, 0.7, 1.6, 380],
+    ["moon_domes", 3, 0.9, 1.3, 320],
+    ["moon_lander", 4, 0.9, 1.3, 260],
+    ["moon_dish", 6, 0.9, 1.5, 240],
+    ["moon_panels", 14, 0.9, 1.4, 180],
+    ["moon_boulders", 60, 0.6, 1.8, 420]
+  ],
+  "over": [["moon_gate", 1.2], ["moon_ore_bridge", 0.8]],
+  "edge": [["moon_marker", 12], ["moon_needle", 8]],
+  "landmark": "moon_drill",
+  "sways": [],
+  "floats": false,
+  "look": {
+    "clear": ["000000", "0b0b0b", "0e0e0e", "ffffff"],
+    "cloudy": ["000000", "070707", "0a0a0a", "d8d8d8"],
+    "bright": 2.2, "low": [-24, 130],
+    "posts": [1.0, 0.62, 0.15], "bars": [0.3, 0.9, 1.0]
+  },
+  "ground": {
+    "flat": "8a8a8a", "steep": "5a5a5a", "patch": "b4b4b4",
+    "shape": "Soft, low swells of dust with wide shallow craters pressed into them, each with a raised rim, from 40 to 400 m across, and rounded grey mountains 150 to 300 m high from about 700 m out. No sharp edges in the land itself: the sharp things are the rocks that stand on it."
+  },
+  "dangers": [
+    "Low gravity: a ship that jumps stays up far longer and comes down further on.",
+    "Small meteorites that hit the road without a sound and without weather to warn of them: a flash, a dust ring and a pit that shakes a ship.",
+    "Black shadows: with no air to scatter the light, the road in the shadow of a rock or of moon_gate is as good as invisible but for the lamps.",
+    "Ore that falls from moon_ore_bridge as a ship goes under it.",
+    "Dust thrown up by the ship in front, which hangs in long arcs and falls straight back."
+  ],
+  "notes": "Haze must be zero here, and there is no weather entry on purpose; 'cloudy' is the same black sky with a dimmer sun. Stars should show by day. The rock and the ground are pure greys (red, green and blue equal); colour comes only from the lights: amber, cyan and red. If the game tints light or shadow blue, turn that off here, or the greys go blue. Shadows should be hard. moon_drill is 328 m tall as modelled. moon_arch is wide enough (about 110 m between its feet) to stand over the road, but it is meant to stand beside it: moon_gate is the one for the road. moon_crater and moon_boulders want near level ground, moon_crater has a skirt 10 m below 0. moon_lander stands on a pad with a foot of 8 m. All solar panels of one moon_panels face the same way; turn all moon_panels alike and towards the sun if the game can. moon_gate and moon_ore_bridge are made at true size round the road, both look the same from both sides, and their legs reach y = -70. moon_needle and moon_marker have their road side at x = 0 and lie on +x, so turn them half round for the other wall; mixing the two in a steady beat, for example two markers and then a needle, reads better than either alone."
+}

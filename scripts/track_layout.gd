@@ -28,6 +28,8 @@ extends RefCounted
 ##   drift     metres a loop moves sideways, so its exit misses its entry
 ##   rolls     how often a corkscrew rolls all the way over, right is positive
 ##   tunnel    true to roof it over
+##   weather   weather that hangs over this piece only, such as "fog_bank" or
+##             "embers": see Weather.ZONES. Not under a roof
 ##   recharge  "left" or "right" for an energy strip on that side
 ##   open      true to leave the walls off, so ships can fall over the edge
 ##   paths     for a split: two or more lists of segments to choose from. They all
@@ -154,6 +156,8 @@ static func is_track(data: Variant) -> bool:
 	var i := 0
 	while i < pieces.size():
 		if not pieces[i] is Dictionary or pieces.size() > MOST_PIECES:
+			return false
+		if pieces[i].has("weather") and not (pieces[i].weather is String and Weather.is_zone(pieces[i].weather)):
 			return false
 		for what: String in pieces[i]:
 			var value: Variant = pieces[i][what]
@@ -441,6 +445,8 @@ func _add_road(seg: Dictionary, size: float) -> void:
 		return
 	if seg.get("open", false):
 		over["open"] = true
+	if seg.has("weather"):
+		over["weather"] = seg.weather
 	var parts := [before if before > 0.5 else 0.0, after if after > 0.5 else 0.0]
 	for k in 2:
 		if k == 1:
@@ -891,6 +897,26 @@ func climb_at(s: float) -> float:
 func open_at(s: float) -> bool:
 	var seg := piece_at(s)
 	return seg.get("open", false) and not seg.get("tunnel", false)
+
+
+## The weather that hangs over the road at a spot, or "". Never under a roof.
+func zone_at(s: float) -> String:
+	var seg := piece_at(s)
+	return "" if seg.get("tunnel", false) else seg.get("weather", "")
+
+
+## Every kind of weather that hangs over a piece of this track, on any path.
+func zone_kinds() -> Array[String]:
+	var kinds: Array[String] = []
+	var left: Array = segments.duplicate()
+	while not left.is_empty():
+		var seg: Dictionary = left.pop_back()
+		for path: Array in seg.get("paths", []):
+			left.append_array(path)
+		var kind: String = seg.get("weather", "")
+		if Weather.is_zone(kind) and kind not in kinds:
+			kinds.append(kind)
+	return kinds
 
 
 ## -1 for an energy strip on the left, 1 for the right, 0 for none.

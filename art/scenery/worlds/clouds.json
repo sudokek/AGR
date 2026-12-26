@@ -1,0 +1,45 @@
+{
+  "kind": "clouds",
+  "name": "Above the clouds",
+  "about": "Platforms, airships and floating islands in the morning sun high above an endless sea of white and peach clouds, with no ground in sight.",
+  "things": [
+    ["cloud_big", 2.4, 0.7, 1.1, 1500],
+    ["cloud_mid", 9, 0.7, 1.1, 600],
+    ["cloud_small", 18, 0.6, 1.1, 420],
+    ["airship", 0.7, 0.9, 1.2, 1100],
+    ["mast", 1.6, 0.8, 1.1, 700],
+    ["sky_platform", 3, 0.9, 1.15, 400],
+    ["sky_island", 5, 0.8, 1.25, 450],
+    ["kite_turbine", 6, 0.9, 1.3, 400],
+    ["sky_islet", 16, 0.8, 1.35, 320],
+    ["balloon", 12, 0.85, 1.35, 380]
+  ],
+  "over": [["sky_ring", 1.4], ["wing_gate", 1.0]],
+  "edge": [["sky_beacon", 10], ["sail_fin", 14]],
+  "landmark": "airship",
+  "sways": [],
+  "floats": false,
+  "look": {
+    "clear": ["2a78dc", "ffe0c4", "f6dccb", "fff0cc"],
+    "cloudy": ["6c84ac", "d9c9c6", "cdc2c4", "f2e4da"],
+    "bright": 1.6, "low": [-24, 60],
+    "posts": [0.25, 0.7, 1.0], "bars": [1.0, 0.45, 0.12]
+  },
+  "ground": {
+    "flat": "fff8f0", "steep": "ffd0b0", "patch": "ffe8d8",
+    "shape": "No land: the ground is the top of a sea of clouds 150 m under the road (true metres), in soft swells 20 to 30 m high and 200 to 300 m long, that goes on level to the horizon. No hills. A ship that falls goes through it."
+  },
+  "weather": {
+    "id": "high_wind", "name": "High wind", "haze": 0.0012, "sun": 0.9,
+    "fall": {"count": 1300, "speed": [34, -2, 12], "width": 0.05, "shutter": 0.03,
+             "color": [1.0, 0.96, 0.9, 0.4], "round": 0.0, "flutter": 0.3, "shine": 1.2}
+  },
+  "dangers": [
+    "The drop: without a wall there is nothing under the road, and a ship that goes over the edge falls through the clouds.",
+    "Gusts from the side, which show first as streaks of cloud across the road and then push every ship the same way.",
+    "Cloud tops that drift across the road and hide it for a second or two.",
+    "Mooring cables of kites and balloons that hang near the road.",
+    "Balloons and small airships that cross over the road slowly."
+  ],
+  "notes": "Fourteen models. HEIGHT MATTERS: everything in things is modelled from the cloud sea up, with the road 107 m over it, which the game's 1.4 makes 150 m. Put them all on the cloud sea (floats is false). What floats (airship, balloon, sky_island, sky_islet) then hangs at or above the height of the road by itself, and the deck of sky_platform is level with the road at size 1. If the cloud sea lies deeper than 150 true metres, all of it ends up that much under the road. Sizes far from 1 also move what floats up or down, so keep them near 1. The clouds go 10 m into the sea, and so do the pylons, the mast and the cables. The landmark should have a size of about 1.0 to 1.2: at 1 the airship is 370 m long and hangs 110 m above the road, at 2 it is 740 m long and 370 m above it. Over the road and at the wall (true size, road at y = 0): sky_ring and wing_gate close under the road, clear down to y = -14, and need nothing to stand on; sky_beacon and sail_fin have a clamp that goes down to y = -8, as if bolted to the road. All four look the same from the front and the back, so half a turn puts the last two on the other side. Glow (GLOW): the two rings of lights inside sky_ring, the frame inside wing_gate and the edges of its wings, the strip and lamps of sky_beacon, the leading edge of sail_fin, and red lights on the tops. The red lights on mast could blink. Nothing here moves yet: airship (nose to -x), balloon and the rotor of kite_turbine would gain from it. The falling water of sky_island ends in the air on purpose."
+}

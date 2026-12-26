@@ -8,7 +8,9 @@ extends Node3D
 const SHADER := preload("res://shaders/life.gdshader")
 const PUFF := preload("res://shaders/puff.gdshader")
 const AURORA := preload("res://shaders/aurora.gdshader")
+const GLASS := preload("res://shaders/glass.gdshader")
 ## traffic: how busy the sky highways are. haulers: the share of big freighters in it.
+## ships: single ships instead, each on its own way round the lap.
 ## lights: how many small lights float beside the road, and their color. The others are
 ## how many there are of each on a lap.
 const KINDS := {
@@ -21,12 +23,40 @@ const KINDS := {
 	"ruins": {"lights": 380, "light": Color(1.0, 0.55, 0.15), "light_size": 1.0, "flocks": 3, "bird": Color("3a3f3a")},
 	"sea": {"boats": 16, "whales": 7, "flocks": 7, "bird": Color("f4f6fa")},
 	"crystal": {"lights": 300, "light": Color(0.75, 0.35, 1.0), "light_size": 0.45},
+	# Worlds: from here to the next mark, written by art/scenery/worlds/put_in_game.py.
+	"clouds": {"flocks": 7, "bird": Color("ffffff")},
+	"dunes": {"flocks": 3, "bird": Color("5a3a22")},
+	"glow": {"lights": 500, "light": Color("5af0ff"), "light_size": 0.35},
+	"gorge": {"flocks": 6, "bird": Color("e8e0f0")},
+	"icemoon": {"aurora": true},
+	"moon": {},
+	"reef": {"lights": 420, "light": Color("8cf5e4"), "light_size": 0.3},
+	"station": {"ships": 6},
+	"swamp": {"lights": 420, "light": Color("c8ff4a"), "light_size": 0.3},
+	"towers": {"traffic": 1.4, "haulers": 0.2, "blimps": 2, "drones": 4, "flocks": 4, "bird": Color("f4f6fa")},
+	"toxic": {"lights": 260, "light": Color("8cff28"), "light_size": 0.5},
+	"volcano": {"lights": 420, "light": Color("ff6a1a"), "light_size": 0.35},
+	# End of the worlds.
 }
 ## One model of each kind of scenery, made this many times larger: something to tell
 ## the map by from anywhere on it.
 const LANDMARKS := {
 	"neon": ["arcology", 2.6], "peaks": ["horn", 2.4], "forest": ["giant_tree", 3.5], "canyon": ["skeleton", 8.0],
 	"refinery": ["cooling_tower", 2.2], "ruins": ["stone_head", 9.0], "sea": ["lighthouse", 4.0], "crystal": ["great_crystal", 2.6],
+	# Worlds: from here to the next mark, written by art/scenery/worlds/put_in_game.py.
+	"clouds": ["airship", 1.1],
+	"dunes": ["buried_hull", 1.2],
+	"glow": ["elder_cap", 1.5],
+	"gorge": ["gorge_span", 1.1],
+	"icemoon": ["ice_geyser", 1],
+	"moon": ["moon_drill", 1],
+	"reef": ["shipwreck", 1],
+	"station": ["hab_ring", 1.2],
+	"swamp": ["swamp_flower", 2],
+	"towers": ["antenna_spire", 1.4],
+	"toxic": ["outfall_pipe", 1.2],
+	"volcano": ["crater_cone", 1],
+	# End of the worlds.
 }
 ## How fast civilians fly (m/s): 475 km/h on the ship's own dial.
 const SPEED_LIMIT := 60.0
@@ -36,6 +66,10 @@ const ABOVE := 45.0
 ## Birds fly up when something comes this close, and are back once it is this far away.
 const SCARED := 170.0
 const CALM := 700.0
+## The common birds of a flock: [body, wings, tips of the wings]. Pale ones where the ground
+## is dark, dark ones where it is light, by the color of the world's bird.
+const PALE_BIRDS := [["f4f6fa", "f4f6fa", "30343c"], ["e8e0c8", "c89a5a", "f6eedd"], ["f4f6fa", "8fa4b8", "f4f6fa"], ["ffd9c0", "f08a5c", "7a3030"], ["dfeaf6", "4f86c8", "1f3560"]]
+const DARK_BIRDS := [["2a1712", "2a1712", "e8d8c0"], ["3a3f4a", "1c2028", "3a3f4a"], ["5a3a22", "8a5a30", "20140e"], ["20283a", "b8402c", "20283a"], ["1c2430", "2f6a78", "d8e0e4"]]
 const PEOPLE := [Color("e8604c"), Color("f2c14e"), Color("4d9de0"), Color("e7ebf0"), Color("5fbf7f"), Color("b06ad8"), Color("2f3a56")]
 const PAINTS := [Color("d9dde4"), Color("c8472f"), Color("e0a92e"), Color("3a78b8"), Color("4d5564"), Color("4fa08a"), Color("8a5fb0")]
 
@@ -68,9 +102,12 @@ func build(scenery: Scenery) -> void:
 		_add_lights(scenery, KINDS[id])
 		_add_flocks(scenery, KINDS[id], id)
 	_add_stands(scenery)
+	_close_in(scenery)
 	if all.has("traffic"):
 		for road in scenery.highways:
 			_add_traffic(road, all.traffic, all.haulers)
+	if all.has("ships"):
+		_add_ships(scenery, all.ships)
 	if all.has("blimps"):
 		_add_round(_blimp(), all.blimps, scenery, 130.0, 0.35, 9.0, 2.0)
 	if all.has("drones"):
@@ -143,6 +180,23 @@ func _add_traffic(road: Dictionary, busy: float, haulers: float) -> void:
 		Scenery.scatter(self, box, lights[0])
 
 
+## A few ships far apart, each on an oval of its own and at its own height, every other one
+## a freighter. All of them stay above the road.
+func _add_ships(scenery: Scenery, count: int) -> void:
+	var highest := 0.0
+	for i in int(_layout.length / 40.0):
+		highest = maxf(highest, _layout.point(i * 40.0, 0.0, 0.0).y)
+	var middle := scenery.bounds.get_center()
+	for i in count:
+		var wide := scenery.bounds.size * 0.5 * _rng.randf_range(0.5, 1.3) + Vector2.ONE * 150.0
+		var off := Vector2.from_angle(TAU * i / count) * scenery.bounds.size.length() * 0.12
+		var at := Vector3(middle.x + off.x, highest + ABOVE + 30.0 * i, middle.y + off.y)
+		var round_trip := PI * (wide.x + wide.y)
+		var way := 1.0 if i % 2 else -1.0
+		var paint: Color = PAINTS[i % PAINTS.size()]
+		_many(_car("hauler" if i % 2 == 0 else "van"), [Transform3D(Basis(), at)], [Color(_rng.randf(), way * SPEED_LIMIT * 0.6 / round_trip, wide.x, wide.y)], [paint], {}, wide.length())
+
+
 ## Big slow things that go round over the lap.
 func _add_round(mesh: ArrayMesh, count: int, scenery: Scenery, up: float, wide: float, speed: float, bob: float) -> void:
 	var spots := []
@@ -184,11 +238,18 @@ func _add_flocks(scenery: Scenery, kind: Dictionary, id: String) -> void:
 		var spots := []
 		var custom := []
 		var colors := []
-		for bird in 16:
-			spots.append(Transform3D(Basis(), at + Vector3(_rng.randf_range(-8, 8), _rng.randf_range(-4, 6), _rng.randf_range(-8, 8))))
-			custom.append(Color(_rng.randf(), _rng.randf_range(0.09, 0.16), _rng.randf_range(6.0, 15.0), _rng.randf_range(6.0, 15.0)))
-			colors.append(kind.bird)
-		_flocks.append({"node": _many(_bird(), spots, custom, colors, {"flap": 0.6, "bob": 1.0}, 120.0), "at": at, "scare": 0.0})
+		# Two lines behind the first bird, all of them round one circle at one speed.
+		var start := _rng.randf()
+		var wide := 34.0
+		for bird in 15:
+			var row := ceilf(bird / 2.0)
+			var aside := (1.0 if bird % 2 else -1.0) * row * 3.0 + _rng.randf_range(-0.5, 0.5)
+			var back := row * 2.6 + _rng.randf_range(-0.5, 0.5)
+			spots.append(Transform3D(Basis(), at + Vector3.UP * (row * 0.35 + _rng.randf_range(-0.3, 0.3))))
+			custom.append(Color(fposmod(start - back / (TAU * wide), 1.0), 0.07, wide + aside, wide + aside))
+			colors.append(Color.WHITE)
+		var coats: Array = PALE_BIRDS if (kind.bird as Color).get_luminance() > 0.5 else DARK_BIRDS
+		_flocks.append({"node": _many(_bird(coats[i % coats.size()]), spots, custom, colors, {"flap": 0.6, "bob": 1.0}, 120.0), "at": at, "scare": 0.0})
 
 
 ## Stands full of people on both sides of the start, with cameras going off.
@@ -230,6 +291,68 @@ func _add_stands(scenery: Scenery) -> void:
 	scenery.add_solid(box, blocks + roofs, 45.0)
 	_many(_person(), people[0], people[1], people[2], {"circles": 0.0, "bob": 0.55, "bob_speed": 8.0, "hops": 1.0}, 2.0)
 	_many(_flash(), flashes[0], flashes[1], flashes[2], {"circles": 0.0}, 2.0)
+
+
+## Glass all round the stands where nobody could breathe outside, in a frame with lights
+## under the roof. The roof leans, so the panes are higher at the back.
+func _close_in(scenery: Scenery) -> void:
+	var glass := SurfaceTool.new()
+	glass.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bars: Array[Transform3D] = []
+	var lights: Array[Transform3D] = []
+	var panes: Array[Transform3D] = []
+	var front := -0.6
+	var back := 26.4
+	var foot := -4.0
+	var end := 29.4
+	var top := func(x: float) -> float: return 33.0 + (x - 13.0) * tan(0.16)
+	for i in scenery.stands.size():
+		if not scenery.sealed[i]:
+			continue
+		var frame := scenery.stands[i]
+		var around := [Vector2(front, -end), Vector2(front, end), Vector2(back, end), Vector2(back, -end)]
+		for side in 4:
+			var a: Vector2 = around[side]
+			var b: Vector2 = around[(side + 1) % 4]
+			var corners := [Vector3(a.x, foot, a.y), Vector3(b.x, foot, b.y), Vector3(b.x, top.call(b.x), b.y), Vector3(a.x, top.call(a.x), a.y)]
+			var out := (frame.basis * Vector3(b.y - a.y, 0.0, a.x - b.x)).normalized()
+			for corner: int in [0, 1, 2, 0, 2, 3]:
+				glass.set_normal(out)
+				glass.add_vertex(frame * (corners[corner] as Vector3))
+			var middle := (a + b) * 0.5
+			var wide := absf(a.x - b.x)
+			var long := absf(a.y - b.y)
+			var high: float = top.call(middle.x) - foot
+			panes.append(frame * Transform3D(Basis.from_scale(Vector3(wide + 0.3, high, long + 0.3)), Vector3(middle.x, foot + high * 0.5, middle.y)))
+			# Posts every 8 m or so, and rails between them.
+			var steps := roundi((wide + long) / 8.4)
+			for step in steps:
+				var at := a.lerp(b, float(step) / steps)
+				var tall: float = top.call(at.x) - foot
+				bars.append(frame * Transform3D(Basis.from_scale(Vector3(0.5, tall, 0.5)), Vector3(at.x, foot + tall * 0.5, at.y)))
+			for up: float in [foot + 0.4, 13.0, 23.0]:
+				bars.append(frame * Transform3D(Basis.from_scale(Vector3(wide + 0.4, 0.4, long + 0.4)), Vector3(middle.x, up, middle.y)))
+		for x: float in [front + 1.6, 13.0]:
+			lights.append(frame * Transform3D(Basis.from_scale(Vector3(0.5, 0.3, end * 2.0 - 2.0)), Vector3(x, top.call(x) - 1.0, 0.0)))
+	if panes.is_empty():
+		return
+	var paint := ShaderMaterial.new()
+	paint.shader = GLASS
+	glass.set_material(paint)
+	var node := MeshInstance3D.new()
+	node.mesh = glass.commit()
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	var box := BoxMesh.new()
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color("c4ccd8")
+	metal.roughness = 0.5
+	box.material = metal
+	Scenery.scatter(self, box, bars)
+	scenery.add_solid(box, panes, 45.0)
+	var lamp := BoxMesh.new()
+	lamp.material = Track._light(Color(1.0, 0.93, 0.8), 1.8)
+	Scenery.scatter(self, lamp, lights)
 
 
 ## Moving signs on poles beside the road, turned to whoever is coming.
@@ -464,8 +587,12 @@ static func _drone() -> ArrayMesh:
 	return _model(parts)
 
 
-static func _bird() -> ArrayMesh:
-	return _model([[Vector3.ZERO, Vector2(0.15, 0.15), Vector2(0.35, 0.3), 1.5], [Vector3(-0.95, 0, 0), Vector2(1.7, 0.05), Vector2(1.2, 0.05), 0.55], [Vector3(0.95, 0, 0), Vector2(1.7, 0.05), Vector2(1.2, 0.05), 0.55]])
+static func _bird(coat: Array) -> ArrayMesh:
+	var parts := [[Vector3.ZERO, Vector2(0.15, 0.15), Vector2(0.35, 0.3), 1.5, 1.0, Color(coat[0] as String)]]
+	for side: float in [-1.0, 1.0]:
+		parts.append([Vector3(side * 0.65, 0, 0), Vector2(1.1, 0.05), Vector2(1.0, 0.05), 0.55, 1.0, Color(coat[1] as String)])
+		parts.append([Vector3(side * 1.5, 0, 0), Vector2(0.62, 0.05), Vector2(0.36, 0.05), 0.5, 1.0, Color(coat[2] as String)])
+	return _model(parts)
 
 
 static func _lantern() -> ArrayMesh:

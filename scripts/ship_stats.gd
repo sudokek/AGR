@@ -74,12 +74,6 @@ extends Resource
 @export var strafe_stop_time := 0.12
 ## Fraction of speed lost per second while one airbrake is held.
 @export var airbrake_drag := 0.05
-## s. How long both airbrakes must be held before they brake hard. Until then
-## they cost the same as strafing.
-@export var both_brake_delay := 1.0
-## Fraction of speed lost per second while both are held. Stronger than the
-## normal brake at high speed, weaker at low speed.
-@export var airbrake_both_drag := 1.8
 
 ## Fraction of speed lost per second at full steering. Keep it below airbrake_drag,
 ## so turning costs less than strafing.
@@ -164,11 +158,6 @@ extends Resource
 @export_range(0.0, 1.0) var short_fall := 0.45
 ## Share of speed lost in the worst landing.
 @export_range(0.0, 1.0) var landing_loss := 0.35
-## m. Touching down further past the gap than this is overshooting.
-@export var long_from := 80.0
-## Share of speed that costs on top, once it is long_by metres further.
-@export_range(0.0, 1.0) var long_loss := 0.15
-@export var long_by := 250.0
 
 @export_group("Nose on the road")
 ## Degrees. How far the stick tips the nose up or down while driving.

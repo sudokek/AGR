@@ -4,9 +4,7 @@
 	"weather_on_lap": {
 		"3": "storm"
 	},
-	"scenery": [
-		"neon"
-	],
+	"scenery": ["neon", "towers"],
 	"crossings": "flat",
 	"segments": [
 		{

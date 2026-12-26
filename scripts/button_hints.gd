@@ -30,7 +30,7 @@ func _draw_hints() -> void:
 		for icon in icons:
 			if icon is String:
 				var key := Hud._label(18, HORIZONTAL_ALIGNMENT_CENTER)
-				key.text = "[%s]" % icon
+				key.text = icon if icon == "+" else "[%s]" % icon
 				pair.add_child(key)
 				continue
 			var picture := TextureRect.new()

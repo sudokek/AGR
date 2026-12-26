@@ -1,0 +1,45 @@
+{
+  "kind": "reef",
+  "name": "Underwater",
+  "about": "The bed of a deep sea in thick blue-green water lit from above, where the track runs between glowing corals and tall kelp, past a steamer that broke in two and under a giant that swims overhead.",
+  "things": [
+    ["shipwreck", 0.7, 0.8, 1.1, 900],
+    ["leviathan", 1.0, 0.8, 1.3, 1200],
+    ["coral_tower", 6, 0.6, 1.3, 340],
+    ["kelp", 12, 0.8, 1.4, 380],
+    ["fan_coral", 9, 0.6, 1.3, 240],
+    ["vent", 5, 0.7, 1.4, 300],
+    ["giant_clam", 7, 0.7, 1.3, 220],
+    ["brain_coral", 26, 0.7, 1.7, 220],
+    ["anemone", 32, 0.8, 1.7, 180],
+    ["reef_rocks", 36, 0.7, 1.9, 400]
+  ],
+  "over": [["coral_vault", 1.0], ["titan_ribs", 1.0]],
+  "edge": [["coral_pole", 11], ["kelp_mast", 9]],
+  "landmark": "shipwreck",
+  "sways": ["kelp", "kelp_mast"],
+  "floats": false,
+  "look": {
+    "clear": ["3cb8bc", "0f6070", "0d5566", "d2fff0"],
+    "cloudy": ["1c6a78", "0a3e4e", "093542", "90d2cc"],
+    "bright": 1.2, "low": [-72, 160],
+    "posts": [1.0, 0.3, 0.55], "bars": [0.35, 1.0, 0.9]
+  },
+  "ground": {
+    "flat": "4f8c88", "steep": "1f4f60", "patch": "a3b48e",
+    "shape": "Sea bed: long soft swells of pale sand, 10 to 25 m high, with patches of lighter sand, and dark rock where it is steep. A few drop-offs of 40 to 60 m further out than 300 m."
+  },
+  "weather": {
+    "id": "bubbles", "name": "Rising bubbles", "haze": 0.0018, "sun": 0.85,
+    "fall": {"count": 1600, "speed": [1.5, 4, 1], "width": 0.16, "shutter": 0.005,
+             "color": [0.78, 1.0, 0.98, 0.6], "round": 1.0, "flutter": 1.0, "shine": 1.3}
+  },
+  "dangers": [
+    "Hot vents: a vent beside the road blows a column of boiling water across it in bursts, with a moment of warning; it costs health and shoves the ship.",
+    "Currents: a stretch where the water streams sideways and pushes every ship to one wall.",
+    "Giant clams that stand near the road and snap shut.",
+    "Kelp that has grown across the road and slows a ship that flies through it.",
+    "A cloud of ink or stirred-up sand that hides the road for a moment."
+  ],
+  "notes": "Under water the air should always be a little thick: for \"thick\" in extra.json about 0.0014 is meant, in the colour of the haze above. The light comes almost straight down. No wind, no wet road, no rain sound; a low rumble and bubbles would suit. leviathan swims: it carries its own height (lowest point 44 m, highest 170 m) and has no foot, so it needs no level ground; its nose points to +x, and it could be moved slowly along that way. Its row of lights is SOFT and its eyes GLOW. The game draws its landmark once at the size in Life.LANDMARKS: for shipwreck use about 1.0, as it is already 344 m wide before BIGGER. shipwreck and giant_clam want fairly level ground. The openings of the vents, for bubbles later, are in MOUTHS in reef.py. The clam opens towards +z. Glow is on: the tips of coral_tower, coral_vault and coral_pole (amber), the drops under coral_vault and the lumps on titan_ribs (aqua), anemone arms, the pearl, the mouths of the vents, the blades of kelp_mast. coral_vault and titan_ribs look the same from both sides along the road. coral_pole and kelp_mast have their road side at x = 0 and lean away from it; for the left wall turn them round by 180 degrees. kelp_mast may sway: at 84 m its top then moves about 2 to 3 m, which stays clear of the road."
+}

@@ -1,6 +1,6 @@
 extends Control
-## The first thing the game shows: a picture of one of its maps, a tip, and how far
-## along Loader is. The menu comes up once everything is ready, so that no race has
+## The first thing the game shows: that it plays best with a controller, for a moment,
+## and then a picture of one of its maps, a tip, and how far along Loader is. The menu comes up once everything is ready, so that no race has
 ## to wait for anything. tools/loading_pictures.gd takes the pictures.
 
 const PICTURES := "res://assets/loading"
@@ -11,6 +11,9 @@ const EDGE := 64
 ## Seconds a tip stays, and the fades at both ends.
 const TIP_TIME := 6.0
 const FADE := 0.35
+## Seconds the word about controllers stays, while the game already loads behind it.
+const SPLASH_TIME := 2.4
+const CONTROLLER := preload("res://assets/loading/controller.svg")
 ## Seconds without getting any further before it goes on to the menu regardless.
 const STUCK := 30.0
 const TIPS := [
@@ -18,7 +21,7 @@ const TIPS := [
 	"Boost unlocks on lap 2. It burns the same energy that keeps you alive.",
 	"Fly over the green strips to get energy back.",
 	"Point your nose along the slope as you land a jump and you keep more speed.",
-	"Hold both strafes for a second to brake hard.",
+	"Hold both strafes in a corner to drift: you turn much sharper, but you lose speed.",
 	"Go sideways into another ship and it takes more damage than you do.",
 	"Don't brake in front of somebody for no reason. The crash hurts you twice as much.",
 	"Too slow into a jump and you won't reach the other side.",
@@ -38,6 +41,7 @@ var _shown := 0.0
 var _known := 0.0
 var _waited := 0.0
 var _leaving := false
+var _splash_left := 0.0
 
 
 func _ready() -> void:
@@ -62,11 +66,38 @@ func _ready() -> void:
 	_black.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_black)
 	_black.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	create_tween().tween_property(_black, "modulate:a", 0.0, FADE)
+	_add_splash()
 	_tips.shuffle()
 	_next_tip()
 	Loader.resume()
 	Music.play("menu")
+
+
+## "Best played with a controller" under a picture of one, on black. The loading screen
+## comes up behind it once it has gone.
+func _add_splash() -> void:
+	var splash := VBoxContainer.new()
+	splash.alignment = BoxContainer.ALIGNMENT_CENTER
+	splash.add_theme_constant_override("separation", 0)
+	splash.modulate.a = 0.0
+	add_child(splash)
+	splash.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var picture := TextureRect.new()
+	picture.texture = CONTROLLER
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.custom_minimum_size = Vector2(340, 340)
+	splash.add_child(picture)
+	var words := Hud._label(34, HORIZONTAL_ALIGNMENT_CENTER)
+	words.text = "Best played with a controller"
+	splash.add_child(words)
+	_splash_left = SPLASH_TIME
+	var show_it := create_tween()
+	show_it.tween_property(splash, "modulate:a", 1.0, FADE)
+	show_it.tween_interval(SPLASH_TIME - FADE * 2.0)
+	show_it.tween_property(splash, "modulate:a", 0.0, FADE)
+	show_it.tween_callback(splash.queue_free)
+	show_it.tween_property(_black, "modulate:a", 0.0, FADE)
 
 
 func _add_picture() -> void:
@@ -108,7 +139,10 @@ func _process(delta: float) -> void:
 	# The picture drifts closer, so a slow moment never looks frozen.
 	_picture.pivot_offset = _picture.size / 2.0
 	_picture.scale += Vector2.ONE * delta * 0.004
-	_tip_left -= delta
+	# A long frame while files come in must not eat the splash.
+	_splash_left -= minf(delta, 0.1)
+	if _splash_left <= 0.0:
+		_tip_left -= delta
 	if _tip_left <= 0.0:
 		_next_tip()
 	var ready_now := not Loader.busy()
@@ -119,7 +153,7 @@ func _process(delta: float) -> void:
 	_bar.value = _shown
 	_percent.text = "%d%%" % floori(_shown * 100.0)
 	_doing.text = "Ready" if ready_now else Loader.doing()
-	if not _leaving and (ready_now and _shown > 0.995 or _waited > STUCK):
+	if not _leaving and _splash_left <= -FADE and (ready_now and _shown > 0.995 or _waited > STUCK):
 		_leave()
 
 

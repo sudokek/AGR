@@ -1,0 +1,2 @@
+controller.svg: "controller_generic" from Kenney Input Prompts 1.5A (CC0), https://kenney.nl/assets/input-prompts
+The .webp pictures are screenshots of the game, taken with tools/loading_pictures.gd.

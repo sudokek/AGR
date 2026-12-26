@@ -1,0 +1,45 @@
+{
+  "kind": "gorge",
+  "name": "Canyon and cliff faces",
+  "about": "A deep, cool gorge of grey and violet-red rock in layers, hung with teal lichen, where the road runs along the bottom and on ledges between sheer walls up to 450 m high.",
+  "things": [
+    ["gorge_wall", 2.4, 1.0, 1.0, 320],
+    ["gorge_wall_high", 1.6, 1.0, 1.0, 420],
+    ["gorge_overhang", 1.2, 1.0, 1.0, 320],
+    ["gorge_falls", 0.8, 1.0, 1.0, 320],
+    ["cliff_dwellings", 0.8, 1.0, 1.0, 320],
+    ["gorge_span", 0.7, 0.8, 1.2, 700],
+    ["stacked_pillars", 6, 0.7, 1.4, 300],
+    ["wedged_boulder", 4, 0.7, 1.2, 280],
+    ["cable_pylons", 12, 0.9, 1.4, 180],
+    ["gorge_talus", 40, 0.6, 1.6, 260]
+  ],
+  "over": [["gorge_bridge", 1.2], ["gorge_chockstone", 0.8]],
+  "edge": [["gorge_buttress", 14], ["gorge_lamp", 8]],
+  "landmark": "gorge_span",
+  "sways": [],
+  "floats": false,
+  "look": {
+    "clear": ["2f4a9e", "c9b3dc", "9a93bc", "ffe6d8"],
+    "cloudy": ["3a4058", "858aa6", "6d728c", "c4c8dc"],
+    "bright": 1.3, "low": [-56, 35],
+    "posts": [0.1, 0.95, 0.78], "bars": [1.0, 0.3, 0.5]
+  },
+  "ground": {
+    "flat": "5b647f", "steep": "6e4465", "patch": "3a7f7c",
+    "shape": "A gravel floor about 30 m below the road, 80 to 150 m wide and nearly level, and on both sides the land goes up as steeply as it can to 400 m and more. The wall pieces stand at the foot of those slopes and hide them, so from the road only sheer rock and a strip of sky are seen. On ledge stretches the slope starts right at one side of the road and the floor drops away on the other."
+  },
+  "weather": {
+    "id": "falls_mist", "name": "Falls mist", "wet": 0.5, "haze": 0.002, "sun": 0.7,
+    "fall": {"count": 1600, "speed": [2, -4, 1.5], "width": 0.06, "shutter": 0.01,
+             "color": [0.78, 0.95, 1.0, 0.5], "round": 1.0, "flutter": 1.0, "shine": 1.1}
+  },
+  "dangers": [
+    "Rockfall: blocks come off a wall and land on the road, with dust and a rattle as warning.",
+    "The open side of a ledge: a ship that slides off it falls to the floor of the gorge.",
+    "Waterfalls that come down across the road: flying through one costs speed and blinds for a moment.",
+    "Gusts out of side canyons, which push a ship towards the wall.",
+    "Legs of rock bridges close to the road, for a ship that jumps the wall."
+  ],
+  "notes": "Fourteen models. The five wall pieces (gorge_wall, gorge_wall_high, gorge_overhang, gorge_falls, cliff_dwellings) are meant to stand in a row, not to be scattered with a random turn: each is 200 m long along x and about 50 m deep, its face is the +z side, and both ends are flat and alike up to 150 m, so pieces of the same size join every 200 m (280 m in the game after its 1.4). Turn +z towards the road, and put the middle of a piece at least 60 m (at size 1, before the 1.4) from the edge of the road; gorge_overhang reaches 94 m from its middle, so it needs 100 m or hangs over the road on purpose, with its underside at about 105 m. That is why their smallest and largest size are both 1.0. Their numbers add up to 6.8 per km, about one row on each side. If they are scattered at random the backs show too; those are closed and painted as well. gorge_span is a natural bridge 296 m long with a hole 140 m wide and 93 m high: as the landmark use a size of about 1.0 to 1.2, not 2. Over the road and at the wall (true size): the underside of gorge_bridge, the inner sides of gorge_chockstone and the two corners of gorge_buttress that face the road are lichen that glows softly (SOFT); gorge_lamp has two lamps that glow (GLOW) at 22 to 28 m. The front and the back of these four are alike enough to be turned by half a turn for the other side of the road. The water of gorge_falls glows softly and stands still, a shader that moves it is not made. Falls mist should make the road about half as wet as rain."
+}

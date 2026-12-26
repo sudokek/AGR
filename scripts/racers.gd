@@ -45,6 +45,18 @@ const REAR_BONUS := 0.5
 ## much more, and the one that ran into it this much less.
 const BRAKE_CHECK_BONUS := 1.0
 const BRAKE_CHECK_RELIEF := 0.5
+## It is also knocked aside, in m/s, and the one that ran into it loses this much less
+## speed. For so many seconds the two can't hit each other again, or the one behind would
+## be held up all the same.
+const BRAKE_CHECK_ASIDE := 46.0
+const BRAKE_CHECK_SPARED := 0.2
+const BRAKE_CHECK_AGAIN := 0.5
+## Letting go of the brakes right before the hit is still a brake check for so many seconds.
+const BRAKE_CHECK_LASTS := 0.5
+## Running into somebody's thrusters on boost is a ram. It costs the one behind this much
+## less speed than running into them without, and nudges the one in front aside, in m/s.
+const BOOST_RAM_SPARED := 0.6
+const BOOST_RAM_ASIDE := 24.0
 ## Braking is for nothing below this share of the speed the road ahead allows.
 const NO_NEED := 0.8
 ## At a crossing: how much of the speed two ships come together with is passed on, the
@@ -87,8 +99,14 @@ var _line: RaceLine
 var _sort_wait := 0.0
 ## Seconds on the clock when two ships last met on a crossing.
 var _crossed := {}
+## The same for brake checks and boosted rams: the one behind and the one in front.
+var _checked := {}
+## By ship: when it last braked for nothing.
+var _braked := {}
 var _ticking := 0.0
 var _tow_turn := 0
+## By ship: when it was where.
+var _paces := {}
 
 
 ## Makes the others. Whichever of the 32 the player flies stays out of it, or a
@@ -146,6 +164,8 @@ func _to_grid(ships: Array[Ship]) -> void:
 	clock = 0.0
 	times.clear()
 	outs.clear()
+	_paces.clear()
+	_braked.clear()
 	order = ships
 	_ring = ships.duplicate()
 	player.pilot = null
@@ -175,8 +195,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if running:
 		clock += delta
+		_time(delta)
 	_ticking += delta
 	_circle()
+	_note_brakes()
 	_bump()
 	_cross()
 	_draft(delta)
@@ -187,6 +209,24 @@ func _physics_process(delta: float) -> void:
 
 
 # --- Who is where ---
+
+## Those in here only move after this, so where they are is from a tick ago.
+func _time(delta: float) -> void:
+	for ship in order:
+		if ship.alive:
+			if not _paces.has(ship):
+				_paces[ship] = Pace.new()
+			_paces[ship].note(ship.raced(), clock - delta if ship.get_parent() == self else clock)
+
+
+## Seconds the player is behind this ship, below 0 if ahead of it. NAN when nobody can say.
+func gap_to(other: Ship) -> float:
+	if not running or other == player or outs.has(player) or outs.has(other) or not _paces.has(player) or not _paces.has(other):
+		return NAN
+	if other.place < player.place:
+		return maxf(clock - _paces[other].when(player.raced()), 0.0)
+	return -maxf(clock - _paces[player].when(other.raced()), 0.0)
+
 
 func _rank() -> void:
 	var worth := {}
@@ -299,6 +339,13 @@ func near(ship: Ship, sight: float) -> Array[Dictionary]:
 	return found
 
 
+## Notes who brakes for nothing. The ships take turns, as it is a long look ahead.
+func _note_brakes() -> void:
+	for i in range(_tow_turn, _ring.size(), TOW_EVERY):
+		if brakes_for_nothing(_ring[i]):
+			_braked[_ring[i]] = _ticking
+
+
 func _bump() -> void:
 	var count := _ring.size()
 	for i in count:
@@ -322,6 +369,8 @@ func _touch(a: Ship, b: Ship) -> void:
 	var across := WIDTH - absf(side)
 	var along := LENGTH - absf(ahead)
 	if across <= 0.0 or along <= 0.0 or absf(offset.dot(road.y)) > HEIGHT:
+		return
+	if _ticking - maxf(_checked.get([a, b], -INF), _checked.get([b, a], -INF)) < BRAKE_CHECK_AGAIN:
 		return
 	if across / WIDTH < along / LENGTH:
 		var way := 1.0 if side >= 0.0 else -1.0
@@ -363,13 +412,23 @@ func _touch(a: Ship, b: Ship) -> void:
 	var middle := (behind.velocity.x + front.velocity.x) * 0.5
 	var apart := maxf(closing * a.stats.ship_bounce * 0.5, 1.5)
 	# Being run into hurts the ship in front more, unless it asked for it.
-	var checked := brakes_for_nothing(front)
+	var checked := checks_brakes(front)
 	var share := _share(behind, front)
 	var share_front := _share(front, behind)
 	var force_behind := ShipTune.force(front.stats.weight, behind.stats.weight)
 	var force_front := ShipTune.force(behind.stats.weight, front.stats.weight)
-	behind.bump_along(lerpf(behind.velocity.x, middle - apart, share), closing * share, (1.0 - BRAKE_CHECK_RELIEF if checked else 1.0) * force_behind, share * force_behind)
-	front.bump_along(middle + apart, closing * share_front, (1.0 + (BRAKE_CHECK_BONUS if checked else REAR_BONUS)) * force_front, share_front * force_front)
+	var knock := 0.0
+	var lost := share
+	if checked or behind.boosting:
+		_checked[[behind, front]] = _ticking
+		lost *= 1.0 - (BOOST_RAM_SPARED if behind.boosting else BRAKE_CHECK_SPARED)
+		# Off to the side it is on already, or to where there is more room.
+		var way := signf(front.x - behind.x) if absf(front.x - behind.x) > 0.5 else -signf(front.x)
+		if way == 0.0 or Ship.WALL_X - front.x * way < 6.0:
+			way = -signf(front.x) if front.x else 1.0
+		knock = way * (BRAKE_CHECK_ASIDE if checked else BOOST_RAM_ASIDE) * share_front
+	behind.bump_along(lerpf(behind.velocity.x, middle - apart, lost), closing * share, (1.0 - BRAKE_CHECK_RELIEF if checked else 1.0) * force_behind, share * force_behind)
+	front.bump_along(middle + apart, closing * share_front, (1.0 + (BRAKE_CHECK_BONUS if checked else REAR_BONUS)) * force_front, share_front * force_front, knock)
 	_tell(a, b, closing, front if checked else behind)
 
 
@@ -479,6 +538,11 @@ func _share(ship: Ship, other: Ship) -> float:
 	if ship == player:
 		return 1.0 - PLAYER_EDGE
 	return 1.0 + PLAYER_EDGE if other == player else 1.0
+
+
+## Whether a ship brakes for nothing, or did a moment ago.
+func checks_brakes(ship: Ship) -> bool:
+	return _ticking - _braked.get(ship, -INF) < BRAKE_CHECK_LASTS
 
 
 ## Whether a ship is on the brakes with nothing to slow down for. Something to slow

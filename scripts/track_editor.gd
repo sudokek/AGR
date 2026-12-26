@@ -103,6 +103,9 @@ var _layer_auto := CheckBox.new()
 var _roll_button: Button
 var _tunnel := CheckBox.new()
 var _recharge := OptionButton.new()
+## Weather that hangs over one piece: "" for none, then every kind there is but clear.
+var _zone := OptionButton.new()
+var _zone_ids: Array[String] = [""]
 var _bare := CheckBox.new()
 var _status := Label.new()
 var _fix_button: Button
@@ -397,6 +400,19 @@ func _build_panel() -> void:
 		_recharge.add_item(option)
 	_recharge.item_selected.connect(func(i): _set_value("recharge", RECHARGE[i], ""))
 	row.add_child(_recharge)
+	row = _row(box)
+	var zone_label := _text("Weather here")
+	zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	zone_label.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(zone_label)
+	_zone.add_item("None")
+	for id: String in Weather.ZONES.keys() + Weather.KINDS.keys():
+		if Weather.is_zone(id):
+			_zone_ids.append(id)
+			_zone.add_item(Weather.kind_of(id).name)
+	_zone.tooltip_text = "Weather that hangs over this piece only, whatever the weather of the lap.\nIt never reaches under a tunnel's roof. Ember rain costs every ship in it energy."
+	_zone.item_selected.connect(func(i): _set_value("weather", _zone_ids[i], ""))
+	row.add_child(_zone)
 	row = _row(box)
 	_bare.text = "No walls"
 	_bare.tooltip_text = "Ships that go over the edge fall. Tunnels always have walls."
@@ -2227,6 +2243,8 @@ func _describe(seg: Dictionary, seg_length: float) -> String:
 		text += "  dips under a jump"
 	if seg.get("tunnel", false):
 		text += "  tunnel"
+	if Weather.is_zone(seg.get("weather", "")):
+		text += "  " + Weather.kind_of(seg.weather).name.to_lower()
 	if seg.get("open", false):
 		text += "  no walls"
 	if seg.get("recharge", "") != "":
@@ -2260,6 +2278,8 @@ func _show_segment() -> void:
 	_tunnel.button_pressed = seg.get("tunnel", false)
 	_bare.button_pressed = seg.get("open", false)
 	_recharge.select(maxi(RECHARGE.find(seg.get("recharge", "")), 0))
+	_zone.get_parent().visible = type != "split"
+	_zone.select(maxi(_zone_ids.find(seg.get("weather", "")), 0))
 	var split := inside if inside >= 0 else selected if type == "split" else -1
 	_split_info.visible = split >= 0
 	_split_row.visible = split >= 0

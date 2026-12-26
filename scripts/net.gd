@@ -68,10 +68,11 @@ var number := 0
 ## as that player has it, so that nobody races on another version of it. `takes` is whether
 ## they let hosts send them tracks, and `sync` whether the others are to hear their music.
 var players := {}
-## {track, name, print, from, bots, difficulty}. `from` is who picked the track and can send
-## it. `bots` is whether they fill the grid, and the difficulty is theirs.
+## {track, name, print, from, bots, difficulty, wild}. `from` is who picked the track and can
+## send it. `bots` is whether they fill the grid, and the difficulty is theirs. `wild` is
+## whether ships may have more than ShipTune.MOST points in a stat.
 var settings := {}
-## The race under way: {track, print, difficulty, grid}. The grid has {p: a player} or {ai: a
+## The race under way: {track, print, difficulty, grid, wild}. The grid has {p: a player} or {ai: a
 ## bot} for each place, first to last. Its order also numbers the ships.
 var race := {}
 var racing := false
@@ -154,7 +155,7 @@ func is_on() -> bool:
 func play() -> void:
 	if _connect():
 		# For whoever is there first.
-		settings = _with_print({"track": tracks()[0][0], "bots": true, "difficulty": Settings.of("difficulty"), "song": ""})
+		settings = _with_print({"track": tracks()[0][0], "bots": true, "difficulty": Settings.of("difficulty"), "song": "", "wild": false})
 		var mine := link
 		var sum := [""]
 		var task := WorkerThreadPool.add_task(func() -> void: sum[0] = Updater.sum_of_files())
@@ -415,7 +416,7 @@ func change(what: String, value: Variant) -> void:
 
 
 func _on_settings(picked: Dictionary) -> void:
-	settings = {"track": str(picked.get("track", "")), "bots": bool(picked.get("bots", true)), "difficulty": str(picked.get("difficulty", "medium")), "print": _clean_print(picked.get("print")), "name": str(picked.get("name", "")).left(60), "from": int(picked.get("from", 0)), "song": str(picked.get("song", "")).left(60)}
+	settings = {"track": str(picked.get("track", "")), "bots": bool(picked.get("bots", true)), "difficulty": str(picked.get("difficulty", "medium")), "print": _clean_print(picked.get("print")), "name": str(picked.get("name", "")).left(60), "from": int(picked.get("from", 0)), "song": str(picked.get("song", "")).left(60), "wild": bool(picked.get("wild", false))}
 	players[me].has = _what_i_have()
 	link.tell(about_me())
 	_ask_for_track()
@@ -526,6 +527,19 @@ func _take_track(what: Dictionary) -> void:
 		_go_to_race(true)
 
 
+## Whether the race under way keeps every ship within ShipTune.MOST points a stat.
+func keeps_in_bounds() -> bool:
+	return racing and not bool(race.get("wild", false))
+
+
+## The player picked another ship while on a server.
+func tell_look() -> void:
+	if is_on() and players.has(me):
+		players[me].look = ShipBuild.clean(ShipBuild.load_choice())
+		link.tell(about_me())
+		changed.emit()
+
+
 func set_ready(now: bool) -> void:
 	is_ready = now
 	players[me].ready = now
@@ -565,7 +579,7 @@ func start_race() -> void:
 	var from := mini(Racers.PLAYER_PLACE - 1 - people.size() / 2, grid.size())
 	for id: int in people:
 		grid.insert(maxi(from, 0), {"p": id})
-	link.start({"track": settings.track, "print": settings.print, "difficulty": settings.difficulty, "grid": grid, "song": _song_for_race()})
+	link.start({"track": settings.track, "print": settings.print, "difficulty": settings.difficulty, "grid": grid, "song": _song_for_race(), "wild": bool(settings.get("wild", false))})
 
 
 func _on_started(what: Dictionary) -> void:
@@ -612,7 +626,7 @@ func read_race(what: Dictionary) -> Dictionary:
 		elif entry is Dictionary and Fleet.has(str(entry.get("ai", ""))):
 			grid.append({"ai": str(entry.ai)})
 	var level := str(what.get("difficulty", ""))
-	return {"track": str(what.get("track", "")), "print": _clean_print(what.get("print")), "difficulty": level if Racers.LEVELS.has(level) else "medium", "grid": grid.slice(0, Racers.PLACES), "song": str(what.get("song", ""))}
+	return {"track": str(what.get("track", "")), "print": _clean_print(what.get("print")), "difficulty": level if Racers.LEVELS.has(level) else "medium", "grid": grid.slice(0, Racers.PLACES), "song": str(what.get("song", "")), "wild": bool(what.get("wild", false))}
 
 
 func _on_said(from: int, what: Dictionary) -> void:

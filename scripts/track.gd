@@ -228,6 +228,12 @@ func make_solid(place: Vector3, speed: Vector3) -> void:
 		_scenery.make_solid(place, speed)
 
 
+## Whom the locals beside the road throw things at: a function that gives the ship.
+func set_target(who: Callable) -> void:
+	if _scenery:
+		_scenery.creatures.target = who
+
+
 ## How high the ground is below a place.
 func ground_at(place: Vector3) -> float:
 	return _scenery.ground_at(place.x, place.z) if _scenery else -INF

@@ -2,9 +2,7 @@
 	"name": "Track 01",
 	"weather": "clear",
 	"weather_on_lap": {},
-	"scenery": [
-		"city"
-	],
+	"scenery": ["city", "towers"],
 	"crossings": "stack",
 	"segments": [
 		{

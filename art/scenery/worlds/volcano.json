@@ -1,0 +1,44 @@
+{
+  "kind": "volcano",
+  "name": "Volcano",
+  "about": "Black basalt and dark red rock under a smoke-red sky, where the only light is the lava that runs from a great cone, falls over cliffs and glows in every crack.",
+  "things": [
+    ["crater_cone", 0.8, 0.8, 1.0, 1800],
+    ["lava_fall", 2.2, 0.8, 1.3, 700],
+    ["basalt_columns", 9, 0.7, 1.5, 320],
+    ["smoke_vent", 8, 0.8, 1.6, 360],
+    ["lava_pool", 6, 0.7, 1.3, 320],
+    ["lava_river", 5, 0.8, 1.3, 300],
+    ["obsidian_spikes", 30, 0.7, 1.7, 260],
+    ["charred_tree", 40, 0.7, 1.4, 360],
+    ["ember_boulder", 34, 0.8, 2.0, 220]
+  ],
+  "over": [["basalt_gate", 1.0], ["lava_arch", 0.8]],
+  "edge": [["basalt_post", 10], ["lava_fang", 8]],
+  "landmark": "crater_cone",
+  "sways": ["charred_tree"],
+  "floats": false,
+  "look": {
+    "clear": ["14080d", "a8301c", "5a1f1a", "ffb486"],
+    "cloudy": ["0f0b0e", "5a2a26", "3a2224", "d8a090"],
+    "bright": 1.3, "low": [-24, 205],
+    "posts": [1.0, 0.16, 0.02], "bars": [1.0, 0.62, 0.08]
+  },
+  "ground": {
+    "flat": "2f2a31", "steep": "1f1b22", "patch": "4e2320",
+    "shape": "Old lava fields, about 30 m below the road: nearly level near it, in long low swells of 5 to 10 m with flat floors between them, so that the pools and rivers lie flat. From 400 m out the land climbs steadily to black ridges 80 to 150 m high."
+  },
+  "weather": {
+    "id": "ash", "name": "Ash fall", "haze": 0.002, "sun": 0.5,
+    "fall": {"count": 2200, "speed": [3, -5, 2], "width": 0.13, "shutter": 0.007,
+             "color": [0.42, 0.39, 0.4, 0.9], "round": 1.0, "flutter": 0.9, "shine": 1.0}
+  },
+  "dangers": [
+    "Lava: flying low over a lava_pool or a lava_river heats the hull, and landing in one ends the run.",
+    "Eruptions: the cone throws out glowing boulders that come down on the road, each with a shadow or a glow on the spot a moment before it lands.",
+    "Lava on the road: a stream that has run over the wall leaves a glowing strip that takes health for as long as a ship is above it, with one side left free.",
+    "Vents: a smoke_vent beside the road blows hot gas across it in bursts, which pushes a ship sideways and hides the road for a moment.",
+    "Drips: single drops of lava from the lava_arch, that light up before they fall."
+  ],
+  "notes": "Nine models to scatter, two over the road and two at the wall. crater_cone is 845 m wide and 530 m tall with its fountain before BIGGER, so as the landmark it wants a size of about 1.0 in Life.LANDMARKS (\"size\" in extra.json), not 2. lava_fall is the second landmark: its fall and its pool are at +z, and a second stream runs down its back. lava_pool and lava_river are flat pieces that stand 6 m high with a 9 m skirt below 0, so they want level ground. The smoke of smoke_vent is not made: it should start at (0, 34, 0) and (25, 19, 9), before scaling. All lava stands still: a shader that moves it is not made. basalt_gate and lava_arch look the same from both sides. The teeth under lava_arch come down to 32 m above the road, and nothing hangs lower. basalt_post and lava_fang have their glow at x = 0 and on both sides along the road. They read best in runs of one kind (five or more in a row) and not mixed one by one. The ember rain the game already has suits this world on a part of the lap."
+}

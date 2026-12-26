@@ -4,10 +4,7 @@
 	"weather_on_lap": {
 		"3": "clear"
 	},
-	"scenery": [
-		"ruins",
-		"forest"
-	],
+	"scenery": ["ruins", "forest", "swamp"],
 	"crossings": "stack",
 	"segments": [
 		{

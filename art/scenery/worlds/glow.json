@@ -1,0 +1,43 @@
+{
+  "kind": "glow",
+  "name": "Glowing forest",
+  "about": "A forest in the dead of night that lights itself: mushrooms as tall as towers with cyan gills, black trees hung with magenta fruit, lime ferns and pods, and vines of light that cross over the road.",
+  "things": [
+    ["elder_cap", 0.9, 0.7, 1.2, 1200],
+    ["shelf_tree", 14, 0.7, 1.4, 460],
+    ["bonnet_cap", 14, 0.6, 1.5, 400],
+    ["lantern_tree", 24, 0.7, 1.4, 440],
+    ["vine_arch", 4, 0.7, 1.2, 260],
+    ["puffballs", 26, 0.7, 1.7, 220],
+    ["spore_pods", 26, 0.7, 1.7, 200],
+    ["giant_fern", 56, 0.7, 1.6, 320]
+  ],
+  "over": [["vine_gate", 1.3], ["twin_trunks", 1.1]],
+  "edge": [["glow_stalk", 11], ["vine_post", 9]],
+  "landmark": "elder_cap",
+  "sways": ["giant_fern"],
+  "floats": false,
+  "look": {
+    "clear": ["040414", "1c1a58", "121038", "8ea0ff"],
+    "cloudy": ["03030c", "110f38", "0b0a26", "6c7ac4"],
+    "bright": 0.45, "low": [-35, 200],
+    "posts": [0.7, 1.0, 0.2], "bars": [1.0, 0.25, 0.85]
+  },
+  "ground": {
+    "flat": "0d2730", "steep": "1b1540", "patch": "1c5a50",
+    "shape": "Forest floor: soft rolling humps 10 to 30 m high, dark teal moss with brighter patches, and bare indigo earth where it is steep. No cliffs."
+  },
+  "weather": {
+    "id": "spores", "name": "Glowing spores", "haze": 0.0014, "sun": 0.8,
+    "fall": {"count": 1500, "speed": [0.8, 0.9, 0.5], "width": 0.14, "shutter": 0.004,
+             "color": [0.45, 1.0, 0.95, 0.9], "round": 1.0, "flutter": 1.4, "shine": 2.6}
+  },
+  "dangers": [
+    "Puffballs beside the road that burst as a ship passes: a cloud of bright spores hides the road for a moment.",
+    "Spore clouds that make the engines stutter: boosting costs more while a ship is inside.",
+    "Darkness: a stretch where everything stops glowing at once and only the lights of the ship and the walls are left.",
+    "Lantern fruit that drops onto the road and has to be dodged.",
+    "Glowing vines that hang low and pull at a ship that jumps into them."
+  ],
+  "notes": "It is night and the light should come from the plants: keep the sun weak (it stands for a moon) and the haze thin, so that the glow is seen from far off. Eight models in things, as the trees and mushrooms can stand in numbers. elder_cap is 267 m tall and 268 m wide before BIGGER; drawn once at 2.0 as the landmark it is 750 m tall, which suits the one giant of the forest, but lower the size if it hides too much sky. lantern_tree (1,438 triangles) and shelf_tree (992) are the costly ones for their number: lower those first if the frame rate suffers. Glow is on nearly everywhere here: gills and rims of the caps, spots, threads and bells, fruit, seams of the pods, vines and fern tips; SOFT are the domes of the caps, the puffballs and the stripes of the bonnets. Trunks and crowns are nearly black on purpose, so that the glow stands out. The bells of vine_gate hang down to 32 m and the fruit of twin_trunks to 35 m, above the opening. vine_gate and twin_trunks look nearly the same from both sides along the road. glow_stalk and vine_post have their road side at x = 0; for the left wall turn them round by 180 degrees. giant_fern may sway, the threads and bells on the other models stand still."
+}

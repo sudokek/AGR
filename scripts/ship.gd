@@ -10,8 +10,8 @@ signal hit_ship(strength: float)
 signal lap_line_crossed
 signal died(speed: Vector3)
 signal took_off
-## lost: share of the speed it cost. long: whether it overshot the landing.
-signal landed(lost: float, long: bool)
+## lost: share of the speed it cost. Only the nose's angle counts, not how far it flew.
+signal landed(lost: float)
 ## Past the edge of a road without walls, with a moment left to get back.
 signal went_over_edge
 ## Past saving, and falling from here on.
@@ -30,6 +30,8 @@ class Controls:
 	var tilt := 0.0
 	var boost := false
 	var drift := false
+	## Seconds both strafes have been held together.
+	var together := 0.0
 
 	func let_go() -> void:
 		throttle = 0.0
@@ -40,8 +42,9 @@ class Controls:
 		tilt = 0.0
 		boost = false
 		drift = false
+		together = 0.0
 
-	func read_player() -> void:
+	func read_player(delta: float) -> void:
 		brake = Input.get_action_strength("brake")
 		throttle = Input.get_action_strength("accelerate")
 		if Settings.of("auto_throttle") and brake == 0.0:
@@ -50,7 +53,8 @@ class Controls:
 		right = Input.get_action_strength("airbrake_right")
 		steer = Input.get_axis("steer_left", "steer_right")
 		boost = Input.is_action_pressed("boost")
-		drift = Input.is_action_pressed("drift")
+		together = together + delta if left > 0.0 and right > 0.0 else 0.0
+		drift = Input.is_action_pressed("drift") or together > BOTH_DRIFT
 		tilt = Input.get_axis("nose_down", "nose_up")
 
 
@@ -58,6 +62,9 @@ class Controls:
 ## ShipTune.
 @export var stats: ShipStats = ShipTune.BASE
 
+## Holding both strafes for this many seconds is a drift. Swapping from one to the
+## other overlaps for less.
+const BOTH_DRIFT := 0.08
 ## The models are built this much larger than the ships are.
 const SIZE := 0.6
 const HALF_WIDTH := 3.1 * SIZE
@@ -162,8 +169,6 @@ var _way := 1.0
 var _gap := Vector2.ZERO
 ## Metres to the next tunnel, where it has to be down again.
 var _roof_in := INF
-## Metres flown past the gap.
-var _past := 0.0
 ## In the air: the nose's own angle to the horizon in radians, up being positive.
 ## Whoever flies the ship has to bring it to the landing's slope.
 var nose := 0.0
@@ -233,8 +238,6 @@ var _strafe := 0.0
 ## How far the strafe has built up, from -1 (full left) to 1 (full right).
 var _strafe_build := 0.0
 var _blocked_side := 0.0
-## Seconds both airbrakes have been held together.
-var _both_held := 0.0
 ## m/s. How fast it was before it braked, or 0, and how much of that is still to come
 ## back quickly.
 var _before_brake := 0.0
@@ -272,7 +275,7 @@ var _shine: OmniLight3D
 func _ready() -> void:
 	var choice := look if look else ShipBuild.load_choice()
 	if tuned:
-		stats = ShipTune.stats_for(choice)
+		stats = ShipTune.stats_for(choice, Net.keeps_in_bounds())
 	_model = ShipBuild.model(choice)
 	_model.scale = Vector3.ONE * SIZE
 	_hull_box.size = Vector3(HALF_WIDTH * 2.0 - 0.6, 1.0, LENGTH - 1.0)
@@ -329,7 +332,6 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	_strafe = 0.0
 	_strafe_build = 0.0
 	_blocked_side = 0.0
-	_both_held = 0.0
 	_before_brake = 0.0
 	_brake_owes = 0.0
 	_braking = false
@@ -400,7 +402,7 @@ func _physics_process(delta: float) -> void:
 	elif pilot:
 		pilot.fly(delta)
 	else:
-		controls.read_player()
+		controls.read_player(delta)
 	if _loose > 0.0:
 		_loose -= delta
 		var brakes := controls.brake
@@ -418,7 +420,6 @@ func _physics_process(delta: float) -> void:
 	if airborne:
 		# Nothing to brake against.
 		brake = 0.0
-		_both_held = 0.0
 	_trim = lerpf(_trim, 0.0 if airborne else tilt, 1.0 - exp(-stats.trim_response * delta))
 	_steer(steer, delta)
 	_slide(right - left, delta)
@@ -569,13 +570,10 @@ func _after_braking(pace: float, braking: bool, throttle: float, delta: float) -
 	return now
 
 
-## One airbrake slows the ship a little. Both together brake hard, hardest at
-## high speed, but only once they have been held for a moment.
+## One airbrake slows the ship a little. Both together are a drift, which has a drag of
+## its own.
 func _push(throttle: float, brake: float, left: float, right: float, delta: float) -> void:
 	var one := absf(right - left)
-	var both := minf(left, right)
-	_both_held = _both_held + delta if both > 0.0 else 0.0
-	var both_drag := stats.airbrake_both_drag if _both_held > stats.both_brake_delay else stats.airbrake_drag
 	# In the ship's own directions: x forward, y to its right.
 	var own := velocity.rotated(-heading)
 	var pace := own.x / stats.fast_speed
@@ -605,10 +603,10 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 		var faded := _boosted * (1.0 - exp(-stats.boost_fade * delta))
 		own.x -= faded
 		_boosted -= faded
-	own.x -= own.x * (absf(turn_input) * (stats.turn_drag + _drift * stats.drift_drag) + one * stats.airbrake_drag + both * both_drag) * delta
+	own.x -= own.x * (absf(turn_input) * (stats.turn_drag + _drift * stats.drift_drag) + one * stats.airbrake_drag) * delta
 	own.x -= own.x * sliding() * stats.slide_drag * delta
 	own.x = maxf(own.x - brake * stats.brake_force * delta, 0.0)
-	own.x += _after_braking(own.x, brake > 0.1 or both > 0.0 and _both_held > stats.both_brake_delay, throttle, delta)
+	own.x += _after_braking(own.x, brake > 0.1, throttle, delta)
 	_boosted = clampf(_boosted, 0.0, maxf(own.x - stats.fast_speed * stats.punch_until, 0.0))
 	# Grip swings the slide round to where the nose points, keeping most of the speed.
 	var before := own.length()
@@ -734,7 +732,6 @@ func take_over() -> void:
 	nose = _climb_ahead() + nose_tilt
 	# Over a gap this makes it look at the jump it is in, without starting it again.
 	_gap = Vector2.ZERO
-	_past = 0.0
 	if airborne:
 		lift = maxf(h - stats.hover_height, 0.0)
 		h -= lift
@@ -877,15 +874,12 @@ func _fly(tilt: float, throttle: float, delta: float) -> void:
 	if over_gap and not _gets_across(tilt, throttle, delta):
 		return
 	_float(over_gap, throttle, delta)
-	if not over_gap:
-		_past += absf(velocity.x) * delta
-		if lift <= 0.0:
-			_land()
+	if not over_gap and lift <= 0.0:
+		_land()
 
 
 func _take_off() -> void:
 	_way = -1.0 if velocity.x < 0.0 else 1.0
-	_past = 0.0
 	_jump_speed = layout.jump_speed(s)
 	_drop_at = INF
 	var pace := absf(velocity.x) / _jump_speed
@@ -967,12 +961,9 @@ func _land() -> void:
 		return
 	var miss := rad_to_deg(absf(nose - _climb_ahead()))
 	var lost := stats.landing_loss * smoothstep(stats.perfect_angle, stats.worst_angle, miss)
-	var long := _past > stats.long_from
-	if long:
-		lost += maxf(stats.long_loss * minf((_past - stats.long_from) / stats.long_by, 1.0), 0.01)
 	velocity.x *= 1.0 - lost
 	_climb -= 6.0 + miss * 0.5
-	landed.emit(lost, long)
+	landed.emit(lost)
 
 
 ## Whether there is no saving the ship: too far out over a gap, past the end of a
@@ -1060,11 +1051,12 @@ func bump_side(side: float, impact: float, overlap: float, after: float, harm :=
 	_bump(impact, harm, most)
 
 
-## Nose to tail: from here on it goes at this speed.
-func bump_along(speed_after: float, impact: float, harm := 1.0, most := 1.0) -> void:
+## Nose to tail: from here on it goes at this speed, and `aside` is added to the side.
+func bump_along(speed_after: float, impact: float, harm := 1.0, most := 1.0, aside := 0.0) -> void:
 	if remote:
 		return
 	velocity.x = speed_after
+	velocity.y += aside
 	_bump(impact, harm, most)
 
 
@@ -1181,6 +1173,13 @@ func body() -> MeshInstance3D:
 	return _model.find_children("*", "MeshInstance3D", true, false)[0]
 
 
+## A full bar at once. That is also a whole ship again.
+func refill() -> void:
+	if alive:
+		energy = stats.max_energy
+		critical = false
+
+
 ## With an empty bar the ship still drives, but can't boost until it recharges.
 func _update_energy(delta: float) -> void:
 	if not alive:
@@ -1191,8 +1190,14 @@ func _update_energy(delta: float) -> void:
 	if recharging:
 		energy += stats.recharge_rate * delta
 		critical = false
+	# Embers and the like that rain on this part of the lap. Like scraping a wall,
+	# they wear the ship down but can't kill it, and they can make boosting cost more.
+	var over := layout.zone_at(s)
 	if boosting:
-		energy = maxf(energy - stats.boost_drain * delta, minf(energy, 1.0))
+		energy = maxf(energy - stats.boost_drain * Weather.boost_cost_of(over) * delta, minf(energy, 1.0))
+	var harm := Weather.harm_of(over)
+	if harm > 0.0 and not finished:
+		energy = maxf(energy - harm * delta, minf(energy, 1.0))
 	energy = minf(energy, stats.max_energy)
 
 

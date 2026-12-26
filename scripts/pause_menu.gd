@@ -1,11 +1,12 @@
 class_name PauseMenu
 extends CanvasLayer
-## Pauses the race with Resume, Restart, Settings and Leave. Also shown, without
+## Pauses the race with Resume, Restart, Pick ghost, Settings and Leave. Also shown, without
 ## Resume, when the ship is destroyed.
 
 signal restart_pressed
 signal leave_pressed
 signal start_pressed
+signal ghost_picked(path: String)
 
 ## How dark the race gets behind the menu, and behind the settings with their small print.
 const SHADE := 0.6
@@ -17,11 +18,15 @@ var _resume := Button.new()
 var _start := Button.new()
 var _restart := Button.new()
 var _settings := Button.new()
+var _pick := Button.new()
 var _center := CenterContainer.new()
 ## Whether the host can start the race without waiting for the others.
 var can_start := false
 ## The Settings screen, while it is open.
 var _screen: SettingsMenu
+## The list of ghosts, while that is open, and what it is for: track, three laps, version.
+var _ghosts: CenterContainer
+var _trial := []
 
 
 func _ready() -> void:
@@ -38,7 +43,7 @@ func _ready() -> void:
 	_center.add_child(list)
 	list.add_child(_title)
 	var leave := Button.new()
-	for entry in [[_resume, "Resume", close], [_start, "Start now", _start_now], [_restart, "Restart", restart_pressed.emit], [_settings, "Settings", _open_settings], [leave, "Back to the editor" if TrackLayout.from_editor else "Leave race", _leave]]:
+	for entry in [[_resume, "Resume", close], [_start, "Start now", _start_now], [_restart, "Restart", restart_pressed.emit], [_pick, "Pick ghost", _open_ghosts], [_settings, "Settings", _open_settings], [leave, "Back to the editor" if TrackLayout.from_editor else "Leave race", _leave]]:
 		var button: Button = entry[0]
 		button.text = entry[1]
 		button.custom_minimum_size = Vector2(340, 48)
@@ -55,6 +60,7 @@ func open(title: String, can_resume: bool) -> void:
 	# With other people in the race it can't stop, or start again.
 	_restart.visible = not Net.racing
 	_start.visible = can_start
+	_pick.visible = _trial != []
 	visible = true
 	get_tree().paused = not Net.racing
 	_first().grab_focus()
@@ -62,6 +68,7 @@ func open(title: String, can_resume: bool) -> void:
 
 func close() -> void:
 	_close_settings()
+	_close_ghosts()
 	visible = false
 	get_tree().paused = false
 
@@ -96,6 +103,42 @@ func _close_settings() -> void:
 	_settings.grab_focus()
 
 
+## In a time trial there are ghosts to pick from.
+func offer_ghosts(track: String, three: bool, shape: String) -> void:
+	_trial = [track, three, shape]
+
+
+func _open_ghosts() -> void:
+	_ghosts = CenterContainer.new()
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 10)
+	_ghosts.add_child(list)
+	var title := Hud._label(56, HORIZONTAL_ALIGNMENT_CENTER)
+	title.text = "PICK GHOST"
+	list.add_child(title)
+	var page := GhostPage.new(_trial[0], _trial[1], false, _trial[2])
+	page.picked.connect(ghost_picked.emit)
+	list.add_child(page)
+	var back := MenuKit.button(list, "Back", _close_ghosts)
+	_center.hide()
+	_shade.color.a = SETTINGS_SHADE
+	add_child(_ghosts)
+	_ghosts.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var first := page.first()
+	(first if first else back).grab_focus()
+
+
+func _close_ghosts() -> void:
+	if _ghosts == null:
+		return
+	remove_child(_ghosts)
+	_ghosts.queue_free()
+	_ghosts = null
+	_center.show()
+	_shade.color.a = SHADE
+	_pick.grab_focus()
+
+
 func _leave() -> void:
 	close()
 	leave_pressed.emit()
@@ -103,11 +146,15 @@ func _leave() -> void:
 
 ## Clicking empty space drops the highlight, which would strand a controller.
 func _input(event: InputEvent) -> void:
-	if visible and _screen == null and (event is InputEventJoypadButton or event is InputEventJoypadMotion) and get_viewport().gui_get_focus_owner() == null:
-		_first().grab_focus()
+	if visible and _screen == null and not AskBox.showing and (event is InputEventJoypadButton or event is InputEventJoypadMotion) and get_viewport().gui_get_focus_owner() == null:
+		(_ghosts.find_next_valid_focus() if _ghosts else _first()).grab_focus()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if visible and _ghosts and (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
+		get_viewport().set_input_as_handled()
+		_close_ghosts()
+		return
 	if visible and _screen == null and _resume.visible and (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
 		# Handled here, or the race would see the same press and pause again.
 		get_viewport().set_input_as_handled()

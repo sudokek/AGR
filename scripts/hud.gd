@@ -7,20 +7,36 @@ const SPEED_SHOWN := 3.6 * 2.2
 const MILES := 0.6214
 ## Below this share of the bar the warnings start.
 const LOW_ENERGY := 0.3
+## The colour of the energy bar's edge, sparks and warning while weather eats at it.
+const WEAR := Color(1.0, 0.5, 0.1)
 ## How many racers the list shows: the player and those right around them.
 const AROUND := 5
+const AHEAD := Color(0.35, 1.0, 0.5)
+const BEHIND := Color(1.0, 0.35, 0.3)
+## How many lines of lap and times there are at most.
+const LINES := 4
 
 var _speed := _label(64, HORIZONTAL_ALIGNMENT_RIGHT)
 var _energy := ProgressBar.new()
 var _energy_fill := StyleBoxFlat.new()
 var _energy_back := StyleBoxFlat.new()
-var _times := _label(24, HORIZONTAL_ALIGNMENT_LEFT)
-var _place := _label(64, HORIZONTAL_ALIGNMENT_LEFT)
+## The top left corner: the place, the lap and times in two columns, and who is around.
+var _corner := VBoxContainer.new()
+var _place := _label(34, HORIZONTAL_ALIGNMENT_LEFT)
+var _times := GridContainer.new()
+var _words: Array[Label] = []
+var _values: Array[Label] = []
 var _around := VBoxContainer.new()
-## The lines of that list: a face and a name each.
+## The lines of that list: a face, a place, a name and the seconds to the player each.
 var _faces: Array[TextureRect] = []
+var _numbers: Array[Label] = []
 var _names: Array[Label] = []
+var _apart: Array[Label] = []
 var _message := _label(44, HORIZONTAL_ALIGNMENT_CENTER)
+## Under that: a lap against the one before, what else there is to say, and small print.
+var _change := _label(34, HORIZONTAL_ALIGNMENT_CENTER)
+var _more := _label(44, HORIZONTAL_ALIGNMENT_CENTER)
+var _under := _label(26, HORIZONTAL_ALIGNMENT_CENTER)
 var _count := _label(170, HORIZONTAL_ALIGNMENT_CENTER)
 var _count_tween: Tween
 var _wrong_way := _label(52, HORIZONTAL_ALIGNMENT_CENTER)
@@ -31,6 +47,10 @@ var _watched_name := _label(30, HORIZONTAL_ALIGNMENT_CENTER)
 var _lines := ColorRect.new()
 var _edges := ColorRect.new()
 var _energy_label := _label(20, HORIZONTAL_ALIGNMENT_RIGHT)
+## While the weather eats at the ship's energy: its name over the bar, and sparks that
+## come off the end of the bar.
+var _wear_label := _label(20, HORIZONTAL_ALIGNMENT_LEFT)
+var _sparks := CPUParticles2D.new()
 var _flash := 0.0
 ## Where everybody is on the lap.
 var map := TrackMap.new()
@@ -43,20 +63,45 @@ func _ready() -> void:
 	add_child(map)
 	map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_put(_times, Control.PRESET_TOP_LEFT, Rect2(28, 20, 500, 120))
-	_put(_place, Control.PRESET_TOP_LEFT, Rect2(28, 8, 500, 90))
-	_put(_around, Control.PRESET_TOP_LEFT, Rect2(28, 172, 400, 160))
-	_around.add_theme_constant_override("separation", 2)
+	_put(_corner, Control.PRESET_TOP_LEFT, Rect2(24, 14, 0, 0))
+	_corner.add_theme_constant_override("separation", 3)
+	_corner.add_child(_place)
+	_place.visible = false
+	_corner.add_child(_times)
+	_times.columns = 2
+	_times.add_theme_constant_override("h_separation", 10)
+	_times.add_theme_constant_override("v_separation", -2)
+	# The last of these is the gap to the ghost.
+	for i in LINES + 1:
+		_words.append(_label(16, HORIZONTAL_ALIGNMENT_LEFT))
+		_words[i].self_modulate.a = 0.7
+		_values.append(_label(16, HORIZONTAL_ALIGNMENT_LEFT))
+		_times.add_child(_words[i])
+		_times.add_child(_values[i])
+	_words[LINES].text = "GAP"
+	show_gap(NAN)
+	_corner.add_child(_around)
+	_around.add_theme_constant_override("separation", 0)
 	_around.visible = false
 	for i in AROUND:
 		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 8)
+		line.add_theme_constant_override("separation", 6)
 		_around.add_child(line)
-		_faces.append(Portraits.frame(28))
-		_names.append(_label(20, HORIZONTAL_ALIGNMENT_LEFT))
-		line.add_child(_faces[i])
-		line.add_child(_names[i])
-	_put(_message, Control.PRESET_CENTER, Rect2(-500, -170, 1000, 80))
+		_faces.append(Portraits.frame(20))
+		_numbers.append(_label(14, HORIZONTAL_ALIGNMENT_RIGHT))
+		_numbers[i].custom_minimum_size.x = 18.0
+		_names.append(_label(14, HORIZONTAL_ALIGNMENT_LEFT))
+		# Room for the longest name of a driver, so that the seconds are in one column.
+		_names[i].custom_minimum_size.x = 86.0
+		_apart.append(_label(14, HORIZONTAL_ALIGNMENT_LEFT))
+		for part: Control in [_faces[i], _numbers[i], _names[i], _apart[i]]:
+			line.add_child(part)
+	var said := VBoxContainer.new()
+	said.add_theme_constant_override("separation", 0)
+	_put(said, Control.PRESET_CENTER, Rect2(-500, -170, 1000, 80))
+	for label: Label in [_message, _change, _more, _under]:
+		said.add_child(label)
+	show_message("")
 	_put(_count, Control.PRESET_CENTER, Rect2(-400, -330, 800, 240))
 	_count.pivot_offset = Vector2(400, 120)
 	_put(_wrong_way, Control.PRESET_CENTER, Rect2(-500, -260, 1000, 80))
@@ -78,7 +123,7 @@ func _ready() -> void:
 	_watched.add_child(switch)
 	_hints.visible = Settings.of("hints")
 	_hints.hints = [["accelerate", "Accelerate"], ["brake", "Brake"], ["steer", "Steer"], ["drift", "Drift"],
-			["airbrakes", "Strafe, hold both to brake"], ["boost", "Boost (from lap 2, uses energy)"],
+			["airbrakes", "Strafe"], ["boost", "Boost (from lap 2, uses energy)"],
 			["nose", "Tilt nose"], ["look", "Look"], ["view", "Change view"], ["map", "Change map"], ["pause", "Pause"]]
 	# Up from the bottom edge for as many lines as it takes, clear of the energy bar.
 	_put(_hints, Control.PRESET_BOTTOM_WIDE, Rect2(28, -20, -528, 0))
@@ -87,6 +132,26 @@ func _ready() -> void:
 	_energy.show_percentage = false
 	_energy.add_theme_stylebox_override("background", _energy_back)
 	_energy.add_theme_stylebox_override("fill", _energy_fill)
+	_put(_wear_label, Control.PRESET_BOTTOM_RIGHT, Rect2(-470, -92, 440, 30))
+	_wear_label.visible = false
+	_energy_back.border_color = WEAR
+	_sparks.emitting = false
+	_sparks.amount = 36
+	_sparks.lifetime = 0.7
+	_sparks.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_sparks.emission_rect_extents = Vector2(3, 14)
+	_sparks.direction = Vector2(0.25, -1)
+	_sparks.spread = 40.0
+	_sparks.gravity = Vector2(0, -90)
+	_sparks.initial_velocity_min = 30.0
+	_sparks.initial_velocity_max = 120.0
+	_sparks.scale_amount_min = 2.5
+	_sparks.scale_amount_max = 5.0
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1.0, 0.85, 0.35))
+	fade.set_color(1, Color(1.0, 0.25, 0.05, 0.0))
+	_sparks.color_ramp = fade
+	_energy.add_child(_sparks)
 
 
 func show_hints(on: bool) -> void:
@@ -136,11 +201,32 @@ func show_ship(ship: Ship) -> void:
 		_energy_fill.bg_color = Color(1.0, 0.25, 0.2)
 	else:
 		_energy_fill.bg_color = Color(0.25, 0.75, 1.0)
+	_show_wear(ship)
 	_show_danger(ship)
 	# Not for the moment it takes to drift out of a crossing and back in.
 	_wrong_way.visible = ship.strayed_for > 0.4 and ship.alive and Time.get_ticks_msec() % 700 < 500
-	var rush := clampf((ship.speed() - ship.stats.fast_speed * 0.4) / (ship.stats.fast_speed * 0.7), 0.0, 1.0)
+	var rush := pow(clampf((ship.speed() - ship.stats.fast_speed * 0.25) / (ship.stats.fast_speed * 0.7), 0.0, 1.0), 0.6)
 	(_lines.material as ShaderMaterial).set_shader_parameter("strength", (rush * 0.9 + ship.tow * 0.5) * Settings.share("lines"))
+
+
+## Weather that costs the ship energy shows on the bar itself: the bar flickers like
+## fire inside a glowing edge, sparks come off its end, and the weather's name stands
+## over it.
+func _show_wear(ship: Ship) -> void:
+	var over := ship.layout.zone_at(ship.s) if ship.layout and ship.alive and not ship.finished else ""
+	var wearing := Weather.wears(over)
+	_wear_label.visible = wearing
+	_sparks.emitting = wearing
+	_energy_back.set_border_width_all(3 if wearing else 0)
+	if not wearing:
+		return
+	var now := Time.get_ticks_msec() * 0.001
+	var flicker := 0.5 + 0.3 * sin(now * 19.0) + 0.2 * sin(now * 47.0 + 1.3)
+	_wear_label.text = Weather.kind_of(over).name.to_upper()
+	_wear_label.modulate = WEAR.lerp(Color(1.0, 0.9, 0.5), flicker * 0.6)
+	_energy_fill.bg_color = _energy_fill.bg_color.lerp(WEAR, 0.35 + 0.4 * flicker)
+	_energy_back.border_color = WEAR.lerp(Color(1.0, 0.85, 0.3), flicker)
+	_sparks.position = Vector2(_energy.size.x * ship.energy / ship.stats.max_energy, _energy.size.y * 0.5)
 
 
 func _show_danger(ship: Ship) -> void:
@@ -162,19 +248,32 @@ func _show_danger(ship: Ship) -> void:
 
 
 func show_times(lap: float, last: float, best: float) -> void:
-	_times.text = "LAP   %s\nLAST  %s\nBEST  %s" % [format_time(lap), format_time(last), format_time(best)]
+	_show_lines([["LAP", format_time(lap)], ["LAST", format_time(last)], ["BEST", format_time(best)]])
 
 
 func show_three(lap: int, time: float, last: float, best: float) -> void:
-	_times.text = "LAP   %d / %d\nTIME  %s\nLAST  %s\nBEST  %s" % [clampi(lap, 1, Racers.LAPS), Racers.LAPS, format_time(time), format_time(last), format_time(best)]
+	_show_lines([["LAP", _lap_of(lap)], ["TIME", format_time(time)], ["LAST", format_time(last)], ["BEST", format_time(best)]])
+
+
+static func _lap_of(lap: int) -> String:
+	return "%d / %d" % [clampi(lap, 1, Racers.LAPS), Racers.LAPS]
+
+
+func _show_lines(lines: Array) -> void:
+	for i in LINES:
+		_words[i].visible = i < lines.size()
+		_values[i].visible = _words[i].visible
+		if _words[i].visible:
+			_words[i].text = lines[i][0]
+			_values[i].text = lines[i][1]
 
 
 ## Where the player is in the race, and who is right around them.
 func show_race(racers: Racers) -> void:
 	var ship := racers.player
 	_place.text = "%d / %d" % [ship.place, racers.order.size()]
-	_times.offset_top = 96.0
-	_times.text = "LAP   %d / %d\nTIME  %s" % [clampi(ship.lap, 1, Racers.LAPS), Racers.LAPS, format_time(racers.clock)]
+	_show_lines([["LAP", _lap_of(ship.lap)], ["TIME", format_time(racers.clock)]])
+	var shown := not ship.finished or ship.remote
 	var from := clampi(ship.place - 3, 0, maxi(racers.order.size() - AROUND, 0))
 	for k in AROUND:
 		var line: Control = _names[k].get_parent()
@@ -183,8 +282,15 @@ func show_race(racers: Racers) -> void:
 			continue
 		var other := racers.order[from + k]
 		_faces[k].texture = racers.portrait_of(other)
-		_names[k].text = "%s %d  %s%s" % [">" if other == ship else "  ", from + k + 1, racers.name_of(other), "  OUT" if racers.outs.has(other) else ""]
-	var shown := not ship.finished or ship.remote
+		_numbers[k].text = str(from + k + 1)
+		_names[k].text = racers.name_of(other)
+		for label: Label in [_numbers[k], _names[k]]:
+			label.modulate = Results.YOU if other == ship else Color.WHITE
+		show_change(_apart[k], racers.gap_to(other) if shown else NAN)
+		if racers.outs.has(other):
+			_apart[k].visible = true
+			_apart[k].text = "OUT"
+			_apart[k].modulate = Color(1, 1, 1, 0.6)
 	_place.visible = shown
 	_times.visible = shown
 	_around.visible = shown
@@ -218,9 +324,38 @@ func show_watched(who: String) -> void:
 	_hints.visible = false
 
 
-func show_message(text: String, small := false) -> void:
-	_message.text = text
+## `change` is how much longer a lap took than the one before, if there was one.
+func show_message(text: String, small := false, change := NAN) -> void:
+	# It belongs to the first line, which is the time.
+	_more.visible = not is_nan(change) and "\n" in text
+	_message.text = text.get_slice("\n", 0) if _more.visible else text
+	_more.text = text.trim_prefix(_message.text + "\n")
 	_message.add_theme_font_size_override("font_size", 24 if small else 44)
+	show_change(_change, change)
+	show_under("")
+
+
+## Small print under the message.
+func show_under(text: String) -> void:
+	_under.text = text
+	_under.visible = text != ""
+
+
+func has_under() -> bool:
+	return _under.visible
+
+
+static func show_change(label: Label, change: float) -> void:
+	label.visible = not is_nan(change)
+	if label.visible:
+		label.text = "%+.3f" % change
+		label.modulate = BEHIND if change > 0.0 else AHEAD
+
+
+## How many seconds the player is behind the ghost, below 0 if ahead of it. NAN hides it.
+func show_gap(seconds: float) -> void:
+	show_change(_values[LINES], seconds)
+	_words[LINES].visible = _values[LINES].visible
 
 
 static func format_time(seconds: float) -> String:

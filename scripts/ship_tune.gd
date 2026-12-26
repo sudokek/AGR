@@ -6,8 +6,11 @@ class_name ShipTune
 ## lists them all.
 
 const STATS := {"speed": "Top speed", "accel": "Acceleration", "boost": "Boost", "handling": "Handling", "strafe": "Strafe", "armor": "Armor"}
-## No ship has more or fewer points than this in one stat.
+## Where a lobby doesn't allow more, no ship has more or fewer points than this in one
+## stat. Anywhere else a ship of the player's own has whatever its parts add up to.
 const MOST := 5
+## Further than any set of parts gets in one stat, for drawing them as bars.
+const FURTHEST := 10
 const BASE: ShipStats = preload("res://data/apollo_01.tres")
 ## What one point changes, as a share of Apollo 01's number.
 const POINT := {
@@ -134,8 +137,9 @@ const PARTS := {
 static var _made := {}
 
 
-## The points of a ship, as ShipBuild describes it, for every stat.
-static func points_of(choice: Dictionary) -> Dictionary:
+## The points of a ship, as ShipBuild describes it, for every stat. `capped` keeps them
+## within MOST, as a lobby does that doesn't allow more.
+static func points_of(choice: Dictionary, capped := false) -> Dictionary:
 	var sum := {}
 	for stat: String in STATS:
 		sum[stat] = 0
@@ -146,16 +150,17 @@ static func points_of(choice: Dictionary) -> Dictionary:
 		var gives := part(slot, choice.get(slot, ""))
 		for stat: String in gives:
 			sum[stat] += gives[stat]
-	return _in_bounds(sum)
+	return in_bounds(sum) if capped else sum
 
 
 static func part(slot: String, id: String) -> Dictionary:
 	return PARTS[slot].get(id, {})
 
 
-## Points past the most a stat can have go to where there is least, and the other way
-## round, so that the sum stays 0.
-static func _in_bounds(sum: Dictionary) -> Dictionary:
+## The same points with none past MOST: what is over goes to where there is least, and
+## the other way round, so that the sum stays 0.
+static func in_bounds(points: Dictionary) -> Dictionary:
+	var sum := points.duplicate()
 	for way: int in [1, -1]:
 		for stat: String in STATS:
 			while sum[stat] * way > MOST:
@@ -166,8 +171,13 @@ static func _in_bounds(sum: Dictionary) -> Dictionary:
 	return sum
 
 
-## How heavy a ship with these points is, from -MOST to MOST: armor weighs, and whatever
-## gets off the line quickly is light. Apollo 01 is in the middle, with 0.
+## Whether any of these points is past MOST.
+static func is_past(points: Dictionary) -> bool:
+	return STATS.keys().any(func(stat: String) -> bool: return absi(points[stat]) > MOST)
+
+
+## How heavy a ship with these points is: armor weighs, and whatever gets off the line
+## quickly is light. Apollo 01 is in the middle, with 0.
 static func weight_of(points: Dictionary) -> int:
 	return roundi((points.armor - points.accel) * 0.5)
 
@@ -178,8 +188,8 @@ static func force(by: int, on: int) -> float:
 
 
 ## The numbers a ship drives by.
-static func stats_for(choice: Dictionary) -> ShipStats:
-	return stats_from(points_of(choice))
+static func stats_for(choice: Dictionary, capped := false) -> ShipStats:
+	return stats_from(points_of(choice, capped))
 
 
 static func stats_from(points: Dictionary) -> ShipStats:

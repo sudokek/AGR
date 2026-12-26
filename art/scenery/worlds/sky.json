@@ -1,0 +1,18 @@
+{
+  "kind": "sky",
+  "name": "Things in the sky",
+  "about": "Not a world: the planets, moons, sun, galaxy, comet and aurora that other worlds show in their sky.",
+  "things": [
+    ["gas_giant", 0, 1.0, 1.0, 0],
+    ["grey_moon", 0, 1.0, 1.0, 0],
+    ["small_moon", 0, 1.0, 1.0, 0],
+    ["scorched_planet", 0, 1.0, 1.0, 0],
+    ["red_sun", 0, 1.0, 1.0, 0],
+    ["aurora", 0, 1.0, 1.0, 0],
+    ["galaxy", 0, 1.0, 1.0, 0],
+    ["comet", 0, 1.0, 1.0, 0]
+  ],
+  "sways": [],
+  "floats": true,
+  "notes": "Never scattered: each is placed by the 'sky' list in extra.json as [model, degrees, degrees above the horizon, compass direction]. The degrees there are what 200 m of the model take up, so a model that is wider or narrower than 200 m looks wider or narrower than the number. Number to use, how wide it then looks, and where it suits: gas_giant 34, looks 34 with its rings and 18 without: ice moon (then about 26), space station, sandstorm planet, above the clouds. grey_moon 14, looks 14: airless moon (the only body that keeps that world in greys), glowing forest, canyon. small_moon 9, looks 7: beside grey_moon or gas_giant on the sandstorm planet and in the glowing forest. scorched_planet 75, looks 74: space station, 30 to 40 degrees below the horizon, as the planet it circles; 20 in the sky of the airless moon only if that world may have one thing in colour. red_sun 18, looks 15: volcano, sandstorm planet, acid rain world; put it where 'low' in 'look' puts the sun. aurora 32, looks 81 wide and 35 tall: ice moon, 25 to 35 degrees above the horizon. galaxy 34, looks 30: space station, airless moon at the back of the sky, glowing forest, always small enough to stay behind the rest. comet 24, looks 21: space station, ice moon; its head points down to the left. The side to look at is +z and every body is centred on its own origin. aurora, galaxy, comet and red_sun are GLOW all over, so they have no shaded side; the planets and moons are PLAIN and take their light from the shader. The rings of gas_giant lean 22 degrees towards the viewer, so it has to be seen from +z. None suits deep swamp, underwater or tower city, where the air or the daylight hides the sky. The aurora does not move; a slow wave in the shader along x would bring it to life."
+}

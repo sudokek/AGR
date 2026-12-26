@@ -2,10 +2,7 @@
 	"name": "Thunderhead",
 	"weather": "storm",
 	"weather_on_lap": {},
-	"scenery": [
-		"sea",
-		"crystal"
-	],
+	"scenery": ["sea", "crystal", "gorge"],
 	"crossings": "jump",
 	"segments": [
 		{

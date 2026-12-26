@@ -30,6 +30,7 @@ const DRIFTING := 64
 const SLIDING := 128
 const THROTTLE := 256
 const SPINNING := 512
+const BRAKE_CHECKING := 1024
 ## How far above a ship its driver's name floats.
 const NAME_HEIGHT := 3.2
 ## Names further away than this aren't shown, or 31 of them would cover the road.
@@ -454,7 +455,7 @@ func _pack(mine: Array[int], delay: float) -> PackedByteArray:
 func _write(data: StreamPeerBuffer, number: int, roads: Array[TrackLayout]) -> void:
 	var ship := crew[number]
 	var flags := 0
-	for flag: Array in [[ALIVE, ship.alive], [BOOSTING, ship.boosting], [AIRBORNE, ship.airborne], [RECHARGING, ship.recharging], [CRITICAL, ship.critical], [STRAYED, ship.strayed], [DRIFTING, ship._drift > 0.5], [SLIDING, ship.sliding() > 0.0], [THROTTLE, ship.controls.throttle > 0.5], [SPINNING, ship._loose > 0.0]]:
+	for flag: Array in [[ALIVE, ship.alive], [BOOSTING, ship.boosting], [AIRBORNE, ship.airborne], [RECHARGING, ship.recharging], [CRITICAL, ship.critical], [STRAYED, ship.strayed], [DRIFTING, ship._drift > 0.5], [SLIDING, ship.sliding() > 0.0], [THROTTLE, ship.controls.throttle > 0.5], [SPINNING, ship._loose > 0.0], [BRAKE_CHECKING, _ticking - _braked.get(ship, -INF) < 0.05]]:
 		if flag[1]:
 			flags |= flag[0]
 	data.put_u8(number)
@@ -504,3 +505,5 @@ func _on_packet(from: int, waited: float, packed: PackedByteArray) -> void:
 		if ship and ship.alive and there.road < roads.size() and there.values().all(func(value: float) -> bool: return is_finite(value)):
 			there.road = roads[there.road]
 			ship.follow(there, age)
+			if there.flags & BRAKE_CHECKING:
+				_braked[ship] = _ticking

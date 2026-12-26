@@ -19,8 +19,8 @@ const SHARED := "shared"
 const SHARED_KINDS := {false: "lap", true: "3lap"}
 ## What one from the leaderboard has in its name for a code.
 const TOP := "top"
-## Which ghost is picked on which map, and the codes of those that were shared from here.
-const PICKS := "user://ghosts.cfg"
+## The codes of those that were shared from here.
+const CODES := "user://ghosts.cfg"
 ## The ships turned quicker before this version of the game, so nobody races against a
 ## run from back then. The racers still learn from those.
 const FAIR_SINCE := "0.17"
@@ -39,6 +39,9 @@ const COLOR := Color(0.5, 0.85, 1.0, 0.3)
 ## docs/STATS.md.
 const DRIVE: Array[String] = ["road", "s", "x", "h", "heading", "along", "across", "throttle", "brake", "steer", "left", "right", "tilt", "boost", "drift", "energy"]
 
+## The one to race in the time trial that starts next, if the player picked one.
+static var wanted := ""
+
 var ship: Ship
 ## The map, and which version of it this is.
 var _track := ""
@@ -55,32 +58,90 @@ var _clock := -1.0
 var _model: Node3D
 ## Whether it only drives a lap for the main menu to look at.
 var _is_replay := false
-## Whether it is one that the player picked, and not just the fastest.
+## Whether the player picked it for this time trial, and whether it is their fastest, whose
+## place a better run takes.
 var _is_picked := false
+var _is_fastest := true
+## Who drove it, and when it was where.
+var _by := ""
+var _pace: Pace
+## Whether the run that was driven last is on this computer now.
+var is_kept := false
 var _kind: Variant = false
 
 
-func start(player: Ship, track: String, shape: String, kind: Variant) -> void:
+## `alone` is false in a race, where laps are only noted down. `best` is the player's best
+## time as the screen shows it. Without one there is no ghost, unless they picked it, and
+## runs from before the best times were cleared stay out of it.
+func start(player: Ship, track: String, shape: String, kind: Variant, alone := true, best := 0.0) -> void:
 	ship = player
 	_kind = kind
 	_track = track
 	_shape = shape
 	_roads = ship.layout.lap().roads()
 	visible = false
-	if kind is String:
+	var path := wanted
+	wanted = ""
+	_is_fastest = alone
+	if not alone or path and race(path) or best <= 0.0:
 		return
-	var runs := runs_of(track, shape, kind)
-	var pick_of_player := picked(track, kind)
-	if pick_of_player and head_of(pick_of_player).get("shape") == shape:
-		runs.push_front({"path": pick_of_player})
-	for run in runs:
-		var kept := read(run.path)
-		if not kept.is_empty():
-			_best = kept.notes
-			_best_time = kept.time
-			_is_picked = run.path == pick_of_player
-			_dress(kept.look)
+	for run in runs_of(track, shape, kind):
+		if run.time > best - 0.002 and _take_on(run.path):
 			return
+
+
+## Races this one until the player leaves. Says whether that works.
+func race(path: String) -> bool:
+	if head_of(path).get("shape") != _shape or not _take_on(path):
+		return false
+	var runs := runs_of(_track, _shape, _kind)
+	_is_picked = true
+	_is_fastest = not runs.is_empty() and runs[0].path == path
+	return true
+
+
+func _take_on(path: String) -> bool:
+	var kept := read(path)
+	if kept.is_empty():
+		return false
+	_best = kept.notes
+	_best_time = kept.time
+	_by = str(kept.get("by", ""))
+	_time(kept.drive if kept.get("drives") == DRIVE and kept.get("drive") is PackedFloat32Array else PackedFloat32Array())
+	_dress(kept.look)
+	return true
+
+
+## Notes down when the ghost is where, or that nobody knows.
+func _time(drive: PackedFloat32Array) -> void:
+	_pace = Pace.new()
+	var lap := ship.layout.lap().length
+	var last := 0.0
+	var count := drive.size() / DRIVE.size()
+	for i in count:
+		var road := int(drive[i * DRIVE.size()])
+		var s := drive[i * DRIVE.size() + 1]
+		if road < 0 or road >= _roads.size() or not is_finite(s):
+			_pace = null
+			return
+		var here := _roads[road]
+		var at := lerpf(here.from_s, here.to_s, s / here.length) if here.parent else s
+		# On from the note before, over the line too.
+		last += wrapf(at - last, -lap * 0.5, lap * 0.5)
+		_pace.note(last, minf(i * EVERY / float(Engine.physics_ticks_per_second), _best_time))
+
+
+## Seconds the player is behind the ghost, below 0 if ahead of it. NAN without one.
+func gap() -> float:
+	if _clock < 0.0 or _pace == null or not ship.alive or not (_is_picked or Settings.of("ghost")):
+		return NAN
+	var then := _pace.when(ship.raced() - (0.0 if _kind else (ship.lap - 1) * ship.layout.lap().length))
+	return _clock - then if is_finite(then) else NAN
+
+
+## Whose ghost that was, if it is one the player picked and this time beats it.
+func beaten(time: float) -> String:
+	return ("You beat your ghost" if _by == Net.my_name() else "You beat %s's ghost" % _by) if not _is_fastest and time < _best_time else ""
 
 
 ## Drives a lap for the main menu, from this second on.
@@ -169,7 +230,7 @@ static func all_of(track: String, three: bool) -> Array[Dictionary]:
 	if DirAccess.dir_exists_absolute(givers):
 		for who in DirAccess.get_directories_at(givers):
 			folders.append(_shared_folder(track, three, who))
-	var picks := _picks()
+	var codes := _codes()
 	var found: Array[Dictionary] = []
 	for folder in folders:
 		if not DirAccess.dir_exists_absolute(folder):
@@ -178,7 +239,7 @@ static func all_of(track: String, three: bool) -> Array[Dictionary]:
 			var path := folder.path_join(file)
 			var head := head_of(path) if file.ends_with(".ghost") else {}
 			if head:
-				var code: String = file.get_slice(" ", 0).trim_prefix(TOP) if folder.begins_with(givers) else picks.get_value("codes", path, "")
+				var code: String = file.get_slice(" ", 0).trim_prefix(TOP) if folder.begins_with(givers) else codes.get_value("codes", path, "")
 				found.append(head.merged({"path": path, "code": code, "time": float(head.get("time", 0.0))}, true))
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
 	return found
@@ -226,29 +287,16 @@ static func _is_sound(run: Dictionary) -> bool:
 	return KINDS.values().any(func(kind: Array) -> bool: return kind[2] == run.kind)
 
 
-static func _picks() -> ConfigFile:
-	var picks := ConfigFile.new()
-	picks.load(PICKS)
-	return picks
-
-
-## The ghost that the player picked to race against on a map, or nothing.
-static func picked(track: String, three: bool) -> String:
-	var path: String = _picks().get_value(SHARED_KINDS[three], track, "")
-	return path if FileAccess.file_exists(path) else ""
-
-
-## Races this one on that map from now on, or the fastest again without a path.
-static func pick(track: String, three: bool, path: String) -> void:
-	var picks := _picks()
-	picks.set_value(SHARED_KINDS[three], track, path if path else null)
-	picks.save(PICKS)
+static func _codes() -> ConfigFile:
+	var codes := ConfigFile.new()
+	codes.load(CODES)
+	return codes
 
 
 static func keep_code(path: String, code: String) -> void:
-	var picks := _picks()
-	picks.set_value("codes", path, code)
-	picks.save(PICKS)
+	var codes := _codes()
+	codes.set_value("codes", path, code)
+	codes.save(CODES)
 
 
 ## Writes a run down as the next one in its folder: "ghost3 [0.49.650] 0.17.ghost".
@@ -307,6 +355,7 @@ func stop() -> void:
 
 ## Into a new lap, at GO! or over the line. `time` is that of the one just driven, or 0.
 func next_lap(time: float) -> void:
+	is_kept = false
 	if time > 0.0 and _notes.size() >= SIZE * 4:
 		_note()
 		_keep(time)
@@ -323,17 +372,19 @@ func _keep(time: float) -> void:
 	var on := Time.get_datetime_string_from_system(false, true)
 	var who := Net.my_name()
 	var path := write(_track, _shape, _kind, who, time, on, Updater.version() if Updater.version() else PROJECT, {"look": look, "every": EVERY, "notes": _notes, "drives": DRIVE, "drive": _drive})
-	if not _kind is String and not _is_picked and (_best_time <= 0.0 or time < _best_time):
+	if _is_fastest and (_best_time <= 0.0 or time < _best_time):
 		_best_time = time
 		_best = _notes.duplicate()
+		_time(_drive)
 		_dress(look)
 	var most: int = Settings.of(KINDS[_kind][1])
 	if most > 0:
 		var runs := _runs_in(folder_of(_track, _kind, who), _shape)
 		runs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
-		var spared := picked(_track, _kind is String or _kind)
-		for slow in runs.slice(most).filter(func(run: Dictionary) -> bool: return run.path != spared):
+		for slow in runs.slice(most):
 			DirAccess.remove_absolute(slow.path)
+	# Not if there were enough faster ones.
+	is_kept = path != "" and FileAccess.file_exists(path)
 	if path and TrackLayout.current_path.get_base_dir() == Net.TRACKS:
 		Net.send_ghost(_track, path)
 

@@ -1,0 +1,46 @@
+{
+  "kind": "toxic",
+  "name": "Acid rain world",
+  "about": "A poisoned industrial waste where everything has rusted through, and only the sludge and the burning gas still glow, green, under acid rain.",
+  "things": [
+    ["outfall_pipe", 0.8, 0.8, 1.2, 900],
+    ["rust_stacks", 2.4, 0.7, 1.2, 700],
+    ["rot_tanks", 7, 0.8, 1.3, 320],
+    ["pipe_bridge", 5, 0.8, 1.3, 260],
+    ["fallen_gantry", 4, 0.8, 1.2, 260],
+    ["acid_pool", 8, 0.7, 1.5, 300],
+    ["sludge_puddle", 24, 0.7, 1.6, 200],
+    ["petrified_tree", 50, 0.7, 1.5, 380],
+    ["hazard_drums", 18, 0.8, 1.5, 150],
+    ["gas_vent", 14, 0.8, 1.6, 260]
+  ],
+  "over": [["leaking_bridge", 1.2], ["fallen_stack", 0.6]],
+  "edge": [["rust_post", 10], ["split_pipe", 8]],
+  "landmark": "outfall_pipe",
+  "sways": [],
+  "floats": false,
+  "look": {
+    "clear": ["1e2610", "b0b03a", "787c38", "eef2a0"],
+    "cloudy": ["14180c", "6a6a28", "505224", "bcc680"],
+    "bright": 1.0, "low": [-28, 215],
+    "posts": [0.5, 1.0, 0.1], "bars": [1.0, 0.6, 0.0]
+  },
+  "ground": {
+    "flat": "3e3f33", "steep": "5c4a34", "patch": "77702e",
+    "shape": "Waste flats that lie about 30 m below the road and are nearly level, with only shallow dips where the sludge has gathered, so that the pools and the puddles sit flat. Beyond 500 m from the road, slag heaps and spoil ridges rise 40 to 60 m. Close to the refinery's land in shape, but pitted instead of smooth."
+  },
+  "weather": {
+    "id": "acid_rain", "name": "Acid rain", "haze": 0.0018, "sun": 0.5,
+    "fall": {"count": 3000, "speed": [5, -30, 2], "width": 0.035, "shutter": 0.024,
+             "color": [0.45, 1.0, 0.2, 0.5], "round": 0.0, "flutter": 0.0, "shine": 1.6}
+  },
+  "dangers": [
+    "Acid rain: in the open it eats slowly at the hull, under a roof or in a tunnel it does not.",
+    "Sludge pools: flying low over an acid_pool or a sludge_puddle burns the hull for as long as the ship is above it.",
+    "Sludge falls: the outfall, or a broken pipe on a pipe_bridge, pours across the road in one spot; flying through it costs health and smears the view green.",
+    "Gas flares: a gas_vent or a stack beside the road throws its green flame across the road in bursts, with a moment of warning.",
+    "Gas clouds: patches of thick green fog that lie in the dips, hide the road and eat at the hull while the ship is inside.",
+    "Drums: loose hazard drums on the road that burst into a small patch of sludge when hit."
+  ],
+  "notes": "Ten models to scatter, two over the road and two at the wall. Only green glows (GLOW on the sludge, the falls and the flares, SOFT inside the broken stack), so the lights on the track are the one other light. The game draws its landmark once at the size in Life.LANDMARKS: for outfall_pipe use about 1.2, not 2 or more, as it is already 371 m wide and 204 m tall before BIGGER. rust_stacks is the second landmark, 332 m tall, and can stand in numbers. acid_pool and sludge_puddle are flat pieces with a 9 m skirt below 0: on a slope the uphill side is buried, so they want level ground. All flares lean towards +x of their model, so with a random turn they lean every way; if the wind should agree, turn those models (rust_stacks, gas_vent) the same way. The sludge falls, the pools and the flares stand still: a shader that moves them is not made. Acid rain should behave like rain otherwise (wet road, rain sound) and should stop in tunnels. Nothing sways: the trees are stone. leaking_bridge pours its sludge down outside the wall, at x = 66, and its drips end 31 m above the road. rust_post and split_pipe have their light at x = 0 to 4, seen from both ways along the road, and read best in runs of one kind, five or more in a row."
+}

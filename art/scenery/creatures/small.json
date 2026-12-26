@@ -1,0 +1,20 @@
+{
+  "reef_small": {"tail": -1.6, "height": 5.7, "length": 6.4},
+  "swamp_small": {"hip": 2.7, "tail": 1.6, "height": 6.1, "length": 7.4},
+  "gorge_small": {"hip": 3.7, "neck": [4.0, -1.5], "tail": 1.9, "height": 7.4, "length": 7.7},
+  "volcano_small": {"wing": 0.3, "tail": 1.4, "height": 2.9, "length": 8.0},
+  "dunes_small": {"hip": 3.4, "neck": [3.57, -0.94], "tail": 1.36, "wing": 0.68, "height": 8.0, "length": 6.7},
+  "clouds_small": {"wing": 0.2, "tail": 2.25, "height": 3.3, "length": 10.2},
+  "toxic_small": {"hip": 2.09, "height": 4.2, "length": 7.5},
+  "glow_small": {"wing": 0.2, "height": 2.1, "length": 6.4},
+  "icemoon_small": {"hip": 1.4, "tail": 1.7, "wing": 1.9, "height": 5.6, "length": 5.5},
+  "swamp_local": {"hip": 1.63, "shoulder": [1.55, 2.92, 0.0], "hand": [2.92, 0.82, -0.52], "height": 6.6, "length": 4.8},
+  "dunes_local": {"hip": 1.55, "neck": [3.7, 0.0], "shoulder": [0.69, 3.18, 0.0], "hand": [1.76, 0.73, -0.3], "height": 6.8, "length": 3.5},
+  "glow_local": {"hip": 1.47, "neck": [3.86, 0.0], "shoulder": [0.83, 2.67, 0.0], "hand": [2.76, 0.78, -0.51], "height": 6.3, "length": 5.2},
+  "swamp_throw": {"height": 2.3, "length": 2.0},
+  "dunes_throw": {"height": 2.0, "length": 2.0},
+  "glow_throw": {"height": 1.6, "length": 1.6},
+  "swamp_perch": {"height": 10.8, "length": 25.9},
+  "dunes_perch": {"height": 12.7, "length": 26.0},
+  "glow_perch": {"height": 10.9, "length": 25.5}
+}

@@ -59,13 +59,6 @@ if not exist "Builds\%NAME%\project.binary" (
     if not "%1"=="quiet" pause
     exit /b 1
 )
-rem The data folder goes into one file.
-"%GODOT%" --headless --path . --script tools/pack_data.gd -- "Builds\%NAME%" >> Builds\last_export.log 2>&1
-if errorlevel 1 (
-    echo The data folder couldn't be packed. Builds\last_export.log says why.
-    if not "%1"=="quiet" pause
-    exit /b 1
-)
 rem For a PC where the game stops with a graphics error: the same game on Direct3D 12.
 > "Builds\%NAME%\Start with Direct3D 12.bat" (
     echo @echo off
@@ -79,8 +72,16 @@ rem Where players put their own songs.
 mkdir "Builds\%NAME%\music\menu" "Builds\%NAME%\music\race"
 > "Builds\%NAME%\music\menu\Songs for the menus go here.txt" echo Put .mp3, .ogg or .wav files in this folder. They play along with the game's own songs.
 > "Builds\%NAME%\music\race\Songs for races go here.txt" echo Put .mp3, .ogg or .wav files in this folder. They play along with the game's own songs, and go round until the race is over.
-rem What belongs to this build, so that an update can take away what is no longer in it.
-powershell -NoProfile -Command "$r = (Resolve-Path -LiteralPath 'Builds\%NAME%').Path; $f = Get-ChildItem -LiteralPath $r -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($r.Length + 1) }; $f + 'files.txt' | Set-Content -LiteralPath (Join-Path $r 'files.txt') -Encoding ascii"
+rem What belongs to this build, so that an update can take away what is no longer in it. The
+rem list goes into data.pak with the rest of the data folder.
+powershell -NoProfile -Command "$r = (Resolve-Path -LiteralPath 'Builds\%NAME%').Path; $f = Get-ChildItem -LiteralPath $r -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($r.Length + 1) } | Where-Object { $_ -notlike 'data\*' }; @($f) + 'data.pak' | Set-Content -LiteralPath (Join-Path $r 'data\files.txt') -Encoding ascii"
+rem The data folder goes into one file.
+"%GODOT%" --headless --path . --script tools/pack_data.gd -- "Builds\%NAME%" >> Builds\last_export.log 2>&1
+if errorlevel 1 (
+    echo The data folder couldn't be packed. Builds\last_export.log says why.
+    if not "%1"=="quiet" pause
+    exit /b 1
+)
 powershell -NoProfile -Command "Compress-Archive -Path 'Builds\%NAME%' -DestinationPath 'Builds\0.%NEXT%.zip'"
 if not exist "Builds\0.%NEXT%.zip" (
     echo The game is in Builds\%NAME%, but making the .zip didn't work.

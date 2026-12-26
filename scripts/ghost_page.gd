@@ -1,12 +1,14 @@
 class_name GhostPage
 extends VBoxContainer
-## All the ghosts on this computer, map by map. One of them can be picked to race against,
+## All the ghosts on this computer, map by map. One of them can be raced against,
 ## or shared: the server keeps it under a code of four letters and digits, and whoever
 ## types that in here gets the ghost. The leaderboard is the same page, with the fastest
-## that anybody sent to the server.
+## that anybody sent to the server. In the race menu it only has those for that time trial.
 
 ## One was picked, and this is the track to race it on.
 signal raced(path: String)
+## The same in the race menu, with the ghost.
+signal picked(path: String)
 
 const WIDTHS: Array[int] = [110, 200, 120, 70, 70, 90]
 const HIGH := 300
@@ -29,17 +31,21 @@ var _code := LineEdit.new()
 var _note := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
 var _link: NetLink
 var _is_board := false
+var _in_race := false
 ## What the leaderboard shows, and how long until it asks for that.
 var _best := []
 var _ask_in := 0.0
 
 
-func _init(track: String, three: bool, is_board := false) -> void:
+## `shape` is the version of the track, for the race menu only.
+func _init(track: String, three: bool, is_board := false, shape := "") -> void:
 	_is_board = is_board
-	if _track == "":
+	_in_race = shape != ""
+	_shape = shape
+	if _track == "" or _in_race:
 		_track = track
 		_three = three
-	if _at() < 0 and _tracks:
+	if _at() < 0 and _tracks and not _in_race:
 		_track = _tracks[0][0]
 	add_theme_constant_override("separation", 10)
 
@@ -54,7 +60,7 @@ func _ready() -> void:
 		_show())
 	add_child(_where)
 	add_child(_what)
-	var titles := _line(["Time", "Player", "Date", "Version", "" if _is_board else "Code", ""])
+	var titles := _line(["Time", "Player", "Date", "Version", "", ""])
 	titles.modulate.a = 0.7
 	add_child(titles)
 	_scroll.custom_minimum_size.y = HIGH if not _is_board else 140
@@ -76,7 +82,9 @@ func _ready() -> void:
 	var get_button := MenuKit.button(row, "Get ghost", _get_it)
 	get_button.custom_minimum_size = Vector2(150, 44)
 	add_child(row)
-	row.visible = not _is_board
+	row.visible = not _is_board and not _in_race
+	_where.visible = not _in_race
+	_what.visible = not _in_race
 	add_child(_note)
 	_show()
 
@@ -97,7 +105,9 @@ func _exit_tree() -> void:
 
 
 func first() -> Control:
-	return _where.value
+	if not _in_race:
+		return _where.value
+	return _runs.get_child(0) as Button
 
 
 func _at() -> int:
@@ -106,6 +116,9 @@ func _at() -> int:
 
 func _show(news := "") -> void:
 	_note.text = news
+	if _in_race:
+		_list(Ghost.all_of(_track, _three).filter(func(run: Dictionary) -> bool: return run.get("shape") == _shape))
+		return
 	_where.value.text = Net.name_of_track(_track)
 	_what.value.text = "3 lap" if _three else "Best lap"
 	_shape = TrackLayout.load_file(Net.path_of(_track)).shape() if _tracks else ""
@@ -125,17 +138,14 @@ func _list(runs: Array) -> void:
 	for old in _runs.get_children():
 		_runs.remove_child(old)
 		old.queue_free()
-	var picked := Ghost.picked(_track, _three)
 	for run in runs:
 		var button := MenuKit.button(_runs, "", _ask.bind(run))
 		button.custom_minimum_size = Vector2(0, 40)
-		var mark := "Picked" if picked and run.path == picked else "Old map" if run.get("shape") != _shape else "Online" if run.get("kind") == Ghost.ONLINE else ""
+		var mark := "Old map" if run.get("shape") != _shape else "Online" if run.get("kind") == Ghost.ONLINE else ""
 		var line := _line([Hud.format_time(run.time), str(run.get("by", "")), str(run.get("on", "")).left(10), str(run.get("game", "")), run.code, mark])
 		button.add_child(line)
 		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		line.offset_left = 12
-		if picked and run.path == picked:
-			line.modulate = Results.YOU
 		button.set_meta("path", run.path)
 	if runs.is_empty() and not _is_board:
 		var none := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
@@ -159,6 +169,9 @@ static func _line(texts: Array) -> HBoxContainer:
 
 
 func _ask(run: Dictionary) -> void:
+	if _in_race:
+		AskBox.ask(self, "Race this ghost?", [["Yes", func() -> void: picked.emit(run.path)], ["No", func() -> void: pass]])
+		return
 	var answers := []
 	if run.get("shape") == _shape:
 		answers.append(["Race this ghost", func() -> void:
@@ -166,14 +179,6 @@ func _ask(run: Dictionary) -> void:
 				_race(run.path)
 			else:
 				_fetch_top(run)])
-	if run.path and run.path == Ghost.picked(_track, _three):
-		answers.append(["Race the fastest again", func() -> void:
-			Ghost.pick(_track, _three, "")
-			if _is_board:
-				_list(_known(_best))
-			else:
-				_show()
-			_go_to(run.path)])
 	if not _is_board:
 		answers.append(["Share", _share.bind(run)])
 	answers.append(["Back", func() -> void: pass])
@@ -181,7 +186,7 @@ func _ask(run: Dictionary) -> void:
 
 
 func _race(path: String) -> void:
-	Ghost.pick(_track, _three, path)
+	Ghost.wanted = path
 	Racers.wanted = false
 	Racers.three_laps = _three
 	raced.emit(Net.path_of(_track))

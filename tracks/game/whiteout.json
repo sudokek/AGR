@@ -2,9 +2,7 @@
 	"name": "Whiteout",
 	"weather": "snow",
 	"weather_on_lap": {},
-	"scenery": [
-		"peaks"
-	],
+	"scenery": ["peaks", "icemoon"],
 	"crossings": "flat",
 	"segments": [
 		{

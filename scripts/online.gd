@@ -86,6 +86,7 @@ func _show_door() -> void:
 	Net.news = ""
 	_note.modulate = WAITING
 	_list.add_child(_note)
+	MenuKit.button(_list, "Garage", _to_garage)
 	MenuKit.button(_list, "Back", _back)
 	_finish()
 
@@ -205,7 +206,8 @@ func _show_lobby() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	var had: String = focus.get_meta("id", "") if focus and _shows_lobby else ""
 	_shows_lobby = true
-	_clear("SERVER %d" % Net.number)
+	# The lobby has no heading: the players are what it shows.
+	_clear("")
 	var hint := Hud._label(18, HORIZONTAL_ALIGNMENT_CENTER)
 	hint.text = "%d / %d players" % [Net.players.size(), Net.MOST_PLAYERS]
 	_list.add_child(hint)
@@ -255,9 +257,13 @@ func _show_lobby() -> void:
 		if Net.settings.bots:
 			_row("Bot difficulty", str(Net.settings.difficulty).capitalize(), func(by: int) -> void:
 				Net.change("difficulty", levels[posmod(levels.find(Net.settings.difficulty) + by, levels.size())]))
+		_row("Ships past +5 and -5", "Allowed" if Net.settings.get("wild", false) else "Not allowed", func(_by: int) -> void:
+			Net.change("wild", not Net.settings.get("wild", false)))
 	else:
 		var plan := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
 		plan.text = "%s, %d laps, %s bots" % [_track(), Racers.LAPS, Net.settings.difficulty if Net.settings.bots else "no"]
+		if Net.settings.get("wild", false):
+			plan.text += ", ships past +5 and -5 allowed"
 		_list.add_child(plan)
 	_note = Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
 	_note.modulate = WAITING
@@ -286,8 +292,17 @@ func _show_lobby() -> void:
 	if Net.can_claim():
 		var claim := MenuKit.button(_list, "Claim host", Net.claim_host)
 		claim.set_meta("id", "claim")
-	var leave := MenuKit.button(_list, "Leave the server", _back)
+	# Side by side, as the page is only just as high as the screen when the server is full.
+	var both := HBoxContainer.new()
+	both.add_theme_constant_override("separation", 8)
+	_list.add_child(both)
+	var garage := MenuKit.button(both, "Garage", _to_garage)
+	garage.set_meta("id", "garage")
+	var leave := MenuKit.button(both, "Leave the server", _back)
 	leave.set_meta("id", "leave")
+	for button: Button in [garage, leave]:
+		button.custom_minimum_size.x = 120
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_custom = MenuKit.small_button(self, "Custom tracks from hosts: %s" % ("on" if Net.takes_tracks() else "off"), func() -> void: Net.set_takes_tracks(not Net.takes_tracks()))
 	_custom.set_meta("id", "custom")
 	_custom.modulate.a = 0.7
@@ -339,6 +354,7 @@ func _clear(title: String) -> void:
 			_list.remove_child(old)
 			old.queue_free()
 	$Center/List/Title.text = title
+	$Center/List/Title.visible = title != ""
 	_list.add_theme_constant_override("separation", GAP)
 
 
@@ -354,6 +370,14 @@ func _finish(had := "") -> void:
 				to = button
 	if not ChatBox.typing:
 		to.grab_focus()
+
+
+## To the garage, and back here from it. Nobody is ready while they pick a ship.
+func _to_garage() -> void:
+	if Net.is_on() and Net.is_ready:
+		Net.set_ready(false)
+	Garage.back_to = Net.SCREEN
+	get_tree().change_scene_to_file(Garage.SCENE)
 
 
 func _back() -> void:

@@ -27,6 +27,8 @@ const FIXED := {
 	"back": [["east"], ["esc"]],
 	"change": [["stick"], ["a", "d"]],
 	"tabs": [["lb", "rb"], ["q", "e"]],
+	"stats": [["west"], ["tab"]],
+	"advanced": [["north"], []],
 }
 const BUTTONS := ["south", "east", "west", "north", "view", "", "menu", "l3", "r3", "lb", "rb", "dpad_up", "dpad_down", "dpad_left", "dpad_right"]
 const AXES := ["stick", "stick", "rstick", "rstick", "lt", "rt"]
@@ -138,10 +140,15 @@ static func style_for(pad_name: String, info: Dictionary) -> String:
 	return "xbox"
 
 
-## The icons of a hint for the device in use. A key without an icon comes as text.
+## The icons of a hint for the device in use. A key without an icon comes as text, and
+## a "+" stands between two that are held together.
 func icons(hint: String) -> Array:
 	if FIXED.has(hint):
 		return FIXED[hint][1 if style == "keys" else 0].map(_file.bind(style))
+	if hint == "drift" and Settings.device_codes("drift", style == "keys").is_empty():
+		# Without a button of its own it is both strafes at once.
+		var both := icons("airbrakes")
+		return [both[0], "+", both[1]] if both.size() == 2 else both
 	var found := []
 	for action: String in HINTS[hint]:
 		var used := Settings.device_codes(action, style == "keys")

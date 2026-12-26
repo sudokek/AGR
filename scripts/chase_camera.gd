@@ -17,6 +17,11 @@ enum View { FIRST, THIRD, FAR }
 @export var slow_fov := 64.0
 @export var fast_fov := 106.0
 @export var boost_fov := 124.0
+## How early the view widens: 1 is evenly up to `fast_speed`, less is sooner.
+@export var fov_early := 0.6
+## How much closer to the road the 3rd person views sink by `fast_speed`, as a share of
+## their height. The road rushes past faster the closer it is.
+@export var sink := 0.25
 ## How far the right stick turns the view, in degrees.
 @export var look_side := 150.0
 @export var look_tilt := 35.0
@@ -34,6 +39,7 @@ var _along := 0.0
 var _lift := 0.0
 var _shake := 0.0
 var _pull_back := 0.0
+var _sunk := 0.0
 var _look := Vector2.ZERO
 ## How far to either side the camera may go: as far as the walls, if there are any.
 var _room := WALLED
@@ -89,8 +95,9 @@ func _physics_process(delta: float) -> void:
 	var pace := clampf(ship.speed() / ship.stats.fast_speed, 0.0, 1.0)
 	# Keeps widening past the usual speeds, up to where a boost takes it.
 	var beyond := clampf(inverse_lerp(ship.stats.fast_speed, ship.stats.balance_speed, ship.speed()), 0.0, 1.0)
-	var target_fov := boost_fov if ship.boosting else lerpf(lerpf(slow_fov, fast_fov, pace), boost_fov, beyond)
+	var target_fov := boost_fov if ship.boosting else lerpf(lerpf(slow_fov, fast_fov, pow(pace, fov_early)), boost_fov, beyond)
 	fov = lerpf(fov, _fov(target_fov), 1.0 - exp(-4.0 * delta))
+	_sunk = lerpf(_sunk, sink * pace, 1.0 - exp(-3.0 * delta))
 	_pull_back = lerpf(_pull_back, 2.5 if ship.boosting else 0.0, 1.0 - exp(-5.0 * delta))
 	_x = lerpf(_x, ship.x, 1.0 - exp(-20.0 * delta))
 	_along = lerpf(_along, 0.0, 1.0 - exp(-20.0 * delta))
@@ -121,7 +128,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		eye = _orbit(yaw, tilt)
 		target = ship.global_position + ahead * 18.0 + up * 1.0
-	var rattle := _shake * 0.9 + (pace * pace * 0.08 + (0.1 if ship.boosting else 0.0)) * Settings.share("shake")
+	var rattle := _shake * 0.9 + (pace * 0.08 + (0.1 if ship.boosting else 0.0)) * Settings.share("shake")
 	if first:
 		rattle *= 0.4
 	eye += (global_basis.x * randf_range(-1, 1) + global_basis.y * randf_range(-1, 1)) * rattle * 0.5
@@ -165,7 +172,7 @@ func _orbit(yaw: float, tilt: float) -> Vector3:
 	var angle := _heading + yaw
 	var wanted := _x - sin(angle) * back
 	var side := clampf(wanted, -_room, _room)
-	var rise := far_height if far else height
+	var rise := (far_height if far else height) * (1.0 - _sunk)
 	# Looking up drops the camera and looking down lifts it. When a wall leaves
 	# no room beside the ship it goes over the top instead of into the hull.
 	rise += -tilt * back * 0.4 + absf(wanted - side) * absf(sin(angle)) * 0.4

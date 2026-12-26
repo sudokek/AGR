@@ -20,6 +20,7 @@ var _cells: Array[Label] = []
 var _faces: Array[TextureRect] = []
 ## The laps of a time trial, as names and times.
 var _laps := GridContainer.new()
+var _note := Hud._label(24, HORIZONTAL_ALIGNMENT_CENTER)
 var _again: Button
 var _wait := 0.0
 
@@ -55,10 +56,12 @@ func _ready() -> void:
 		_cells.append(cell)
 	_table.visible = racers != null
 	_laps.visible = racers == null
-	_laps.columns = 2
+	_laps.columns = 3
 	_laps.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_laps.add_theme_constant_override("h_separation", 40)
 	list.add_child(_laps)
+	list.add_child(_note)
+	_note.visible = false
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 16)
@@ -86,8 +89,20 @@ func open_laps(title: String, splits: Array[float]) -> void:
 			var cell := Hud._label(28, HORIZONTAL_ALIGNMENT_LEFT)
 			cell.text = text
 			_laps.add_child(cell)
+		# Against the lap before.
+		var change := Hud._label(28, HORIZONTAL_ALIGNMENT_LEFT)
+		_laps.add_child(change)
+		Hud.show_change(change, splits[i] - splits[i - 1] if i else 0.0)
+		if i == 0:
+			change.text = ""
 	get_tree().paused = true
 	_again.grab_focus()
+
+
+## A line under the laps.
+func note(text: String) -> void:
+	_note.text = text
+	_note.visible = text != ""
 
 
 func close() -> void:

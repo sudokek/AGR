@@ -1,0 +1,45 @@
+{
+  "kind": "dunes",
+  "name": "Sandstorm planet",
+  "about": "A sea of pale gold sand with crescent dunes, wind-cut rock in cream and rust, a wrecked starship and a sunken colossus with turquoise lights, where sandstorms roll in over the track.",
+  "things": [
+    ["buried_hull", 0.8, 0.8, 1.2, 1500],
+    ["sunk_colossus", 1.0, 0.8, 1.2, 1300],
+    ["crescent_dune", 7, 0.7, 1.5, 600],
+    ["sand_spires", 6, 0.6, 1.3, 460],
+    ["moisture_tower", 5, 0.7, 1.1, 340],
+    ["sand_arch", 3, 0.7, 1.4, 420],
+    ["wind_ribs", 8, 0.7, 1.4, 340],
+    ["nomad_tents", 12, 0.9, 1.4, 160],
+    ["hull_scrap", 14, 0.7, 1.6, 260],
+    ["thorn_bush", 48, 0.7, 1.4, 280]
+  ],
+  "over": [["wind_gate", 1.0], ["hull_frames", 0.8]],
+  "edge": [["wind_fin", 9], ["banner_pole", 9]],
+  "landmark": "buried_hull",
+  "sways": ["thorn_bush"],
+  "floats": false,
+  "look": {
+    "clear": ["2f8296", "f7e6b4", "ecd3a0", "fff3d2"],
+    "cloudy": ["8a6a42", "d6b27c", "c8a670", "ffe8c0"],
+    "bright": 1.9, "low": [-36, 75],
+    "posts": [0.1, 0.95, 0.85], "bars": [1.0, 0.72, 0.25]
+  },
+  "ground": {
+    "flat": "dfbf82", "steep": "c79d5c", "patch": "eed79f",
+    "shape": "A sand sea about 25 m below the road: long smooth dune ridges 10 to 25 m high that all run the same way, 200 to 300 m apart, with nearly level sand between them. Smaller near the road, up to 60 m high from 500 m out. No cliffs and no steps."
+  },
+  "weather": {
+    "id": "sandstorm", "name": "Sandstorm", "haze": 0.0038, "sun": 0.65,
+    "fall": {"count": 4200, "speed": [40, -3, 14], "width": 0.04, "shutter": 0.026,
+             "color": [0.95, 0.78, 0.5, 0.5], "round": 0.0, "flutter": 0.25, "shine": 1.0}
+  },
+  "dangers": [
+    "Gusts: the storm pushes ships sideways in waves that can be seen coming as thicker walls of sand, always from the same side.",
+    "Sand drifts: heaps blown over a part of the road, soft but slow, that lie on one side and leave the other free.",
+    "Dust devils: slow whirls that wander across the road and turn a ship that flies through one.",
+    "Blind stretches: where the storm is thickest only the lights at the wall and the turquoise of the arches show the way.",
+    "Loose plates: scrap torn off the wreck by the storm, blown low over the road."
+  ],
+  "notes": "Ten models to scatter, two over the road and two at the wall. In every model that the wind has shaped it blows towards +z: the horns of crescent_dune and the tails of wind_ribs point that way. If crescent_dune and wind_ribs can be placed all turned the same way, and the storm blown along it, the land looks right; with random turns they still stand well alone. buried_hull is 459 m wide and 143 m tall, sunk_colossus 305 m wide and 224 m tall, before BIGGER, so a size of about 1.2 in Life.LANDMARKS (\"size\" in extra.json) is enough for buried_hull. sunk_colossus is the second landmark and faces +z. crescent_dune is 246 m wide and only 25 m tall: it needs fairly level ground, and its colours are close to the ground's on purpose. hull_frames has one snapped frame at +z, and both its ends have lights. wind_fin and banner_pole read best in runs of one kind, five or more in a row. banner_pole could sway too, but it stands with its pole at 2.6 m from x = 0 and would lean over the wall by about 1.5 m at its top, so it is left out of sways. The storm wants its own sound of wind and sand; the format has no field for it."
+}

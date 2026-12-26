@@ -46,8 +46,6 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `drift_drag` | 0.06 | per s | Extra slowdown in a full drift, on top of `turn_drag` |
 | `drift_response` | 12 | 1/s | How quickly a drift starts, and grip returns after it |
 | `airbrake_drag` | 0.05 | per s | Slowdown from strafing: 5% of speed per second, less at full throttle because the engine wins some back |
-| `both_brake_delay` | 1 | s | How long both must be held before they brake hard. Until then they cost the same as strafing |
-| `airbrake_both_drag` | 1.8 | per s | Slowdown from both once that time is up: 150 to about 53 m/s in a second at full throttle |
 | `trim_angle` | 6 | degrees | How far the stick tips the nose up or down on the road |
 | `trim_push` | 1.2 | m/s² | Push won with the nose down and lost with it up, at `fast_speed` |
 | `trim_turn` | 0.12 | share | Turns this much tighter with the nose up, and this much wider with it down |
@@ -63,9 +61,6 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `perfect_angle` | 4 | degrees | Land with the nose this close to the road's slope and it costs no speed |
 | `worst_angle` | 45 | degrees | From here on, a landing costs all of `landing_loss` |
 | `landing_loss` | 0.35 | share | Speed lost in the worst landing |
-| `long_from` | 80 | m | Touching down further past the gap than this is overshooting |
-| `long_loss` | 0.15 | share | The most speed overshooting costs, on top of `landing_loss` |
-| `long_by` | 250 | m | How much further than `long_from` costs all of `long_loss` |
 | `short_fall` | 0.45 | share | How much of the gap a jump that was too slow still gets. Under 70% of the speed it needed, it drops sooner |
 | `edge_grace` | 0.55 | s | How long you have to steer back after going over an open edge |
 | `fall_gravity` | 70 | m/s² | How fast a ship drops once it falls |
@@ -144,13 +139,13 @@ The stick held to the side for 3 s, on a flat road:
 
 **Leaning over:** the further a ship leans, the higher it rises, just enough that no engine or wing goes into the road: up to 1 m in a slide. That is all looks, it drives the same.
 
-**Drift:** hold Square (X on Xbox, Space on a keyboard) while steering. The ship turns much sharper, slides, and loses more speed than in a normal turn. Letting go grips again.
+**Drift:** hold both strafes (L1 and R1, LB and RB, Q and E) while steering, or Space on a keyboard. It starts once both have been held for 0.08 s (`BOTH_DRIFT` in `scripts/ship.gd`), so swapping from one strafe to the other isn't a drift. Square (X on Xbox) is free; a button of its own can be picked for it on the controls page. The ship turns much sharper, slides, and loses more speed than in a normal turn. Letting go grips again.
 
-**Boost:** locked for the first lap, then ready from lap 2 for as long as there is energy. Restarting locks it again. In a **Best lap** time trial it is ready from the start.
+**Boost:** locked for the first lap, then ready from lap 2 for as long as there is energy. Restarting locks it again. In a **Best lap** time trial it is ready from the start, and the bar is full again after every lap. The first time over the line, coming from the start, fills nothing.
 
 **Low energy:** below 30% there is one double beep, the bar turns red, says LOW ENERGY, and the screen edges glow faintly. Below 10% an alarm beeps at half speed.
 
-**Airbrakes:** the left one strafes left, the right one strafes right. They never turn the ship. Holding both cancels the strafe, and after 1 second it brakes hard, harder than the normal brake above about 67 m/s and softer below that. If you strafe into a wall, that side stops until you let go.
+**Strafing:** L1 (or Q) strafes left, R1 (or E) strafes right. They never turn the ship. Holding both cancels the strafe and drifts. If you strafe into a wall, that side stops until you let go. The brake is L2 alone (or S).
 
 **After braking** 60% of the speed the brakes took comes back quickly, as soon as they are off and you are on the throttle (`brake_back`, `brake_back_push`). The rest takes the engines as long as ever, and it never makes you faster than you were. It goes for the brake and for both airbrakes once they brake hard, not for strafing or for a quick change from one airbrake to the other. Racers get it too. From 1400 km/h:
 
@@ -158,7 +153,6 @@ The stick held to the side for 3 s, on a flat road:
 |---|---|---|---|---|
 | 0.3 s | 1101 km/h | 1281 km/h | 1285 km/h | 1294 km/h |
 | 0.7 s | 709 km/h | 915 km/h | 1101 km/h | 1160 km/h |
-| Both airbrakes, 1.5 s | 503 km/h | 768 km/h | 957 km/h | 1072 km/h |
 
 **Size:** ships are about 6.5 m long and 3.7 m wide, a bit bigger than an F1 car. The models are built larger and shrunk by `SIZE` (0.6) at the top of `scripts/ship.gd`. The road is 60 m wide (`ROAD_HALF_WIDTH` in `scripts/track.gd`).
 
@@ -178,7 +172,7 @@ The stick held to the side for 3 s, on a flat road:
 | Nose down | Dives under it, up to 10 m, and gains speed |
 | Off the throttle | Slows down and sinks. If that takes it below the speed the jump needs, it drops short |
 | Holding the nose up when only just fast enough | Can cost it the jump the same way. Pushing the nose down in time wins the speed back |
-| Over 1386 km/h, or too high at the end | Overshoots. Past 80 m beyond the gap it is a "LONG LANDING": 1% of speed or more, up to 15% |
+| Over 1386 km/h, or too high at the end | Overshoots. Flying far costs nothing by itself: only the angle of the landing counts |
 
 On Scorch's massive jump at full throttle, going in at 160 m/s: diving early and landing straight comes out at 187 m/s, holding the nose up all the way at 134 before a rough landing.
 
@@ -186,14 +180,14 @@ On Scorch's massive jump at full throttle, going in at 160 m/s: diving early and
 
 | Nose off by | Speed lost |
 |---|---|
-| 4° or less | None, "PERFECT LANDING", unless it overshot |
+| 4° or less | None, "PERFECT LANDING" |
 | 10° | 2% |
 | 15° | 6% |
 | 25° | 18% |
 | 35° | 30% |
 | 45° or more | 35% |
 
-A bad landing never damages the ship.
+The screen says "PERFECT LANDING", "GOOD LANDING", or "ROUGH LANDING" from 30% of the worst loss on (about 19° off), without a number. A bad landing never damages the ship.
 
 **Falling:** there are no walls in the air, and none where a track leaves them off. Fly off the side and you have a split second to steer back. The screen only flashes red once it is too late. Then the ship falls and explodes on the first thing it hits: a building, a rock, a tree or the ground. The same goes for coming down beside the road after a jump.
 
@@ -242,8 +236,12 @@ Clicking the right stick (C on a keyboard) switches between 1st person, 3rd and 
 | `look_tilt` | 35 | degrees | How far the right stick tilts the view up and down |
 | `look_response` | 12 | 1/s | How quickly the view follows the stick and swings back |
 | `slow_fov` | 64 | degrees | Field of view at a standstill |
-| `fast_fov` | 106 | degrees | Field of view at `fast_speed`. It widens evenly from `slow_fov` as speed builds, and goes on towards `boost_fov` past it |
+| `fast_fov` | 106 | degrees | Field of view at `fast_speed`. It widens from `slow_fov` as speed builds, and goes on towards `boost_fov` past it |
+| `fov_early` | 0.6 | | How early it widens: 1 is evenly, less is sooner. At 800 km/h the view is 97 degrees (92 if it widened evenly) |
+| `sink` | 0.25 | share | How much closer to the road both 3rd views sink by `fast_speed` |
 | `boost_fov` | 124 | degrees | Field of view while boosting |
+
+Two more things make it look fast without changing any speed. **Speed lines** begin at a quarter of `fast_speed` (300 km/h), are at about three quarters of their strength at 800 and full at about 1,140. **The road** has plates of different shades and long scrapes in no repeating order, so something is always rushing past right in front of the ship (`wear` in `shaders/track_surface.gdshader`).
 
 The player's Settings go on top of these: **Field of view** adds or takes off up to 15 degrees, and **Widening with speed** and **Screen shake** scale those effects from 0 to 100%.
 
@@ -357,6 +355,15 @@ Picked per track with **Weather** at the top of the track editor, and saved with
 | Thick fog | Ghost Line | Haze about 5 times thicker than on a clear track |
 | Extreme heat | Scorch | Harsh low sun, baked road, embers, and far things ripple in the hot air |
 
+**Weather over part of a lap:** any piece of track can have weather of its own, picked with **Weather here** in the track editor (`"weather"` on the piece in a track file). It can be any kind above but clear, or one of the two in `ZONES` in `scripts/weather.gd` that only exist this way. It starts to show half a second before a ship reaches the piece and clears half a second behind it (`ZONE_FADE`), it never reaches under a tunnel's roof, and the road itself stays as the lap's weather left it.
+
+| Weather here | What it does |
+|---|---|
+| Fog bank | Air nearly four times as thick as Thick fog (haze 0.009): about 250 m of sight |
+| Ember rain | Glowing embers and red air. Costs every ship in it 2 energy a second (`harm`), the player's and the racers' alike. Like scraping a wall it can't kill: it stops at 1 energy. A finished ship loses none. `boost_cost` can make boosting take more energy in it, and is 1 (no more) for now |
+
+While weather costs the ship energy, the energy bar shows it: the bar flickers orange inside a glowing edge, sparks come off its end, and the weather's name stands over it. Ember rain shows even with weather turned off in the settings, as it costs energy either way. The 2 "works for right now" (the user, 2026-12-25), to look at again once a track uses it.
+
 The numbers for each are in `KINDS` at the top of `scripts/weather.gd`. The player can turn weather off in Settings, and **Screen flashes** also turns the lightning down.
 
 ## Scenery
@@ -365,14 +372,14 @@ Picked per track with **Scenery** at the top of the track editor. Tick more than
 
 | Map | Scenery |
 |---|---|
-| Track 01 | City |
-| Downpour | Neon city |
-| Thunderhead | Open sea + Crystal fields |
-| Whiteout | Snowy mountains |
-| Ghost Line | Ancient ruins + Forest |
-| Scorch | Desert canyon + Refinery |
+| Track 01 | City + Tower city by day |
+| Downpour | Neon city + Tower city by day |
+| Thunderhead | Open sea + Crystal fields + Canyon and cliff faces |
+| Whiteout | Snowy mountains + Ice moon |
+| Ghost Line | Ancient ruins + Forest + Deep swamp |
+| Scorch | Desert canyon + Refinery + Sandstorm planet |
 
-What stands in each, how many per km, and their sizes are in `KINDS` at the top of `scripts/scenery.gd`. The 60 models are in `assets/scenery` and are built by `art/scenery/make_scenery.py`.
+What stands in each, how many per km, and their sizes are in `KINDS` at the top of `scripts/scenery.gd`. The models are in `assets/scenery`. `art/scenery/make_scenery.py` builds those of the first nine sceneries, `art/scenery/worlds` those of the other twelve and of the planets in the sky, `art/scenery/roadside.py` what stands along the walls and over the road, and `art/scenery/creatures` the animals and locals. After a change to one of the lists there, `python art/scenery/worlds/put_in_game.py` writes the numbers into the scripts.
 
 The first scenery you tick also picks the colors of the sky, haze and sun, of the lights on the walls and the lines on the road, and of the frames over the road. Those are in `LOOKS` at the top of `scripts/scenery.gd`. Weather keeps them and only changes how thick the air is and how bright the sun.
 
@@ -389,6 +396,22 @@ The first scenery you tick also picks the colors of the sky, haze and sun, of th
 | Ancient ruins | Drifting lanterns, birds |
 | Open sea | Boats, leaping whales, gulls |
 | Crystal fields | Glowing dust |
+| Underwater | One giant, schools of fish. Each school has one look of several |
+| Deep swamp | One walking giant, frogs round their ponds, locals who throw things |
+| Canyon and cliff faces | One gliding giant, goats grazing |
+| Volcano | One walking giant, fire bats |
+| Sandstorm planet | One giant that leaps out of the sand, birds at an oasis, locals who throw things |
+| Above the clouds | One floating giant, flocks |
+| Acid rain world | One crawling giant, crabs at the acid pools |
+| Glowing forest | One walking giant, flocks, locals who throw things |
+| Ice moon | One walking giant, birds close together at holes in the ice, northern lights |
+| Space station | Single ships flying about, no sky highway |
+
+**Animals** keep to their own kind and their own world: fish swim in a school that all faces one way and birds fly in a V. Those on the ground live in groups of 2 to 8, spread over the lap, where there is water and something to eat: frogs round a pond, goats grazing, ice birds close together at a hole in the ice. Not all of them can be seen from the road. The numbers are in `KINDS` and `HOMES` at the top of `scripts/creatures.gd`.
+
+**Locals** stand on platforms beside the road and throw things at ships that come by, the player's only. Most of them hit. They bounce off and do nothing: no damage, no push. Animals and locals can't be hit.
+
+**Where nobody can breathe** (`airless` in `scripts/scenery.gd`: Space station, Airless moon, Ice moon, Underwater and Acid rain world), the stands are closed in with glass.
 
 Every track has stands with a crowd and camera flashes along the start straight. Trees sway a little, more in rain and storm. Traffic on the sky highways keeps to 60 m/s (475 km/h), at least 45 m above the highest road. Birds scatter when you come close. The numbers are at the top of `scripts/life.gd`.
 
@@ -399,29 +422,39 @@ Every track has stands with a crowd and camera flashes along the start straight.
 | | 3 lap | Best lap |
 |---|---|---|
 | Ends | After three laps, with the total time | When you leave |
-| Boost | From lap 2, as in a race | From the start |
+| Boost | From lap 2, as in a race | From the start, and the energy bar is full again after every lap |
 | Start | From a standstill, after the countdown | Flying: at GO! you are off 200 m before the line, at 1109 km/h at once. The clock starts at the line, so the first lap counts as much as the next |
 | Best time and ghost | Of all three laps | Of one lap |
 
 A see-through blue ship flies your best run of the kind you picked. In **Best lap** it sets off every time you cross the line. In **3 lap** it flies the whole run beside you. It can't be hit. It is the ship you flew that run in, and a better one takes its place at once. **Settings**, **Game** turns it off. A changed track starts without one. Laps driven from the track editor leave none. The best lap itself counts for the track, whichever ship you fly.
 
-**At the end of 3 lap** you get the finish screen of a race. It shows the total, whether that is a new best, and the time of each lap.
+**At the end of 3 lap** you get the finish screen of a race. It shows the total, whether that is a new best, and the time of each lap with the difference to the lap before.
 
-**Every finished run is kept**, up to a limit for each map: **Best lap ghost limit** (20 to begin with) and **Three lap ghost limit** (5) in **Settings**, **Game**. Both go 1, 2, 3 and so on to 10, then 20, 30 and so on to 100, then unlimited. The ghost you race is the fastest one, unless you pick another. When there are too many, the slowest go. Each run is a file, about 70 KB for a lap and three times that for three, in the player's own folder:
+**The gap** under LAP, LAST and BEST says how many seconds you are behind the ghost (red, like +2.123) or ahead of it (green, like -2.123), at the spot where you are right now. It runs with the clock, on every frame. There is none with the ghost turned off, unless you picked one.
+
+Without a best time on the screen there is no ghost either, unless you picked one. Runs that are faster than that time are from before the best times were cleared, and aren't raced by themselves.
+
+**After every run** the screen says whether it beat the ghost you picked, that it was saved, and that it was uploaded. It doesn't say saved for one that was slower than all those the limit keeps.
+
+**Every finished run is kept**, up to a limit for each map: **Best lap ghost limit** (20 to begin with) and **Three lap ghost limit** (5) in **Settings**, **Game**. Both go 1, 2, 3 and so on to 10, then 20, 30 and so on to 100, then unlimited. The ghost you race is always your fastest one, unless you pick another for that time trial. When there are too many, the slowest go. Each run is a file, about 70 KB for a lap and three times that for three, in the player's own folder:
 
 `ghosts/3lap/<player>/<map>/ghost1 [2.20.917] 0.17.ghost`
 
 or `ghosts/best lap/...` in the same way. The number counts up, and after it come the time and the version of the game. Runs from before 0.17, when the ships turned quicker, are kept for the racers to learn from, but nobody has to race against them.
 
+**Races against the AI** count for **Best lap** too: laps 2 and 3 are saved, uploaded and can be your best lap or be on the leaderboard, with the same limit. Lap 1 begins on the grid, so it doesn't count, and neither does the total for **3 lap**. No ghost flies along in a race.
+
 **Online races** leave one too, for everybody who finishes, in `ghosts/online/...`. The same rules go for them: the limit is the one for three laps, counted apart, and they go to the server and to the racers' lessons like the others. Nobody races against them in Time Trial, and they don't count for the best times there, as bots and other ships' wakes change the time.
 
 The first line of a file is JSON: whose run it is, the map and its version, the time and the date. The rest is the run, 30 times a second: which road the ship was on, how far along (`s`), to the side (`x`) and up (`h`), its heading, its speed along and across the road, its energy, and everything the player held down. `Ghost.read()` in `scripts/ghost.gd` opens one, and `drives` in it names the numbers of `drive` in order.
 
-**Best times and ghosts go to the server** from the main menu, three laps apart from single ones, for the game's own maps, with the player's name from **Multiplayer**. A small line above the small print says so, with a bar. It is there for 2 seconds before anything goes. Its **[X]** stops it and turns uploading by itself off, the same as **Send my best laps, ghosts and crash logs to the server** in the settings. With that off, a small button in its place sends what is waiting by hand. Leaving the menu stops it too, and whatever didn't get there goes along the next time (`scripts/upload_line.gd`). It is on while the game is being tested. The server takes a player's word for a time. It keeps the ghosts in the same folders as the game, in `ghosts` next to the server's script, and the times in `lap_times`, so both show on the FTP: the 20 fastest of each player for each map and version of the game, and 2 GB in all.
+**Best times and ghosts go to the server** right after each run of a time trial, and what is still waiting, such as runs from online races, goes from the main menu. Three laps go apart from single ones, for the game's own maps, with the player's name from **Multiplayer**. On the main menu a small line above the small print says so, with a bar. It is there for 2 seconds before anything goes. Its **[X]** stops it and turns uploading by itself off, the same as **Send my best laps, ghosts and crash logs to the server** in the settings. With that off, a small button in its place sends what is waiting by hand. Leaving the menu stops it too, and whatever didn't get there goes along the next time (`scripts/upload_line.gd`). It is on while the game is being tested. The server takes a player's word for a time. It keeps the ghosts in the same folders as the game, in `ghosts` next to the server's script, and the times in `lap_times`, so both show on the FTP: the 20 fastest of each player for each map and version of the game, and 2 GB in all.
 
 **Time Trial, Ghosts** lists every ghost on this computer for a map, 3 lap and Best lap apart: time, player, date, version of the game and code. Runs from online races and from before 0.17 are in it too.
 
-- **Race this ghost** starts the map with it, and it stays the ghost for that map until you pick another one or **Race the fastest again**. It shows even with the ghost turned off in the settings, and the limit never removes it. A run on an older version of the map can't be raced.
+- **Race this ghost** starts the map with it. It stays the ghost until you leave, also when you beat it or restart, and the next time trial has your fastest again. It shows even with the ghost turned off in the settings.
+- **Pick ghost** in the race menu does the same without leaving: it lists the ghosts for that map and kind, asks **Race this ghost?**, and **Yes** restarts with it. **No** changes nothing.
+- A run on an older version of the map can't be raced.
 - **Share** sends it to the server and shows a code of 4 letters and digits. Sharing the same one again gives the same code.
 - Whoever types that code in at the bottom gets the ghost. It lands in `ghosts/shared/<player>/<3lap or lap>/<map>/<code> [time].ghost`, on the server in the same place. Those count for no best time and are never the fastest one by themselves.
 
@@ -445,6 +478,10 @@ Every ship is a dot in its own main color. In Time Trial the ghost is the only o
 ## Racing the other 31
 
 **Arcade**, then **Race**: 3 laps against the other 31 ships, each in its own colors. You start 16th. Every race, Time Trial and online ones too, starts with a countdown: 3, 2, 1, GO! A voice says each one on a beep, one a second. The numbers on screen, GO! and the start itself follow the beeps as they are heard, also when the game hangs for a moment. Nobody can move before GO!, and the clock starts at that same moment: the race time in a race, and the total in a 3 lap Time Trial, where the first lap counts from the grid. In Best lap the clock waits for the start line. Only test laps from the track editor go at once. The boost is locked for everybody until their second lap, the same as in Time Trial.
+
+**Gaps.** Each racer in the list on the left has the seconds to you behind the name: red like +2.123 if they are ahead, green like -2.123 if they are behind, online too. It is how long ago the one ahead was where the one behind is now, and it runs with the race clock, on every frame (`scripts/pace.gd`).
+
+**After each lap** the screen shows its time and the difference to your lap before: green and minus if it was faster, red and plus if it was slower. Time Trial does the same. Against the AI it also says when a lap was your best, and that it was saved and uploaded.
 
 **Faces.** Every racer has a face, next to their name in the list on the race screen and in the results. The pictures are in `assets/portraits`, one for each ship and named after it (`apollo_01.png`), 128 pixels square. You have the face that goes with the ship you took. `custom_ship.png` is the masked driver, for a ship you built yourself. To change a face, put another picture in its place and let Godot import it.
 
@@ -496,7 +533,8 @@ These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your 
 | The same, with the rammer at least 1.3 m ahead of the other | The one that was rammed takes 100% more | `AHEAD_BONUS` 0.5 on top, `AHEAD_BY` |
 | Both steer into each other | Both take the plain damage | |
 | One ship runs into the back of another | The one in front takes 50% more | `REAR_BONUS` 0.5 |
-| Brake check: the one in front was on the brakes (half or more) with nothing to slow down for | The one that braked takes 100% more, the one that ran into it 50% less | `BRAKE_CHECK_BONUS` 1.0, `BRAKE_CHECK_RELIEF` 0.5, `NO_NEED` 0.8 |
+| Ram: the same while the one behind is boosting | The one in front takes 50% more and is nudged aside. The one behind loses 60% less speed | `BOOST_RAM_SPARED` 0.6, `BOOST_RAM_ASIDE` 24 m/s |
+| Brake check: the one in front was on the brakes (half or more) with nothing to slow down for, or let go of them less than 0.5 s ago | The one that braked takes 100% more and is knocked aside. The one that ran into it takes 50% less and loses 20% less speed. The two can't hit each other again for 0.5 s, so there is a way past. With the one behind on boost it is a ram as well, and that one loses 60% less speed | `BRAKE_CHECK_BONUS` 1.0, `BRAKE_CHECK_LASTS` 0.5 s, `BRAKE_CHECK_ASIDE` 46 m/s, `BRAKE_CHECK_RELIEF` 0.5, `BRAKE_CHECK_SPARED` 0.2, `BRAKE_CHECK_AGAIN` 0.5 s, `NO_NEED` 0.8 |
 
 **What counts as something to slow down for:** within the road a gentle stop would take (speed² / 100 in metres, 225 m at 150 m/s, never less than 60 m), a corner the ship couldn't take at that speed without drifting, a jump it would fly too far over, or a slower ship in its way. Each with a fifth to spare (`NO_NEED`), so braking early or without drifting is never a brake check. A ship that stands still, as on the grid, isn't brake-checking either.
 
@@ -585,7 +623,13 @@ The other habits belong to one or two racers each, such as `hates_passing` (Zeus
 
 **Creating a ship:** **Create a ship** opens a page with a name, six parts and three colors. Save as many as you like. **Change its parts** opens one of yours again.
 
-**Ships and parts change how it drives.** There are six stats, shown as bars under the driver's picture. A ship's points always add up to 0: what it is better at, it pays for somewhere else. Apollo 01 has 0 in everything, and all numbers under Ship above are Apollo 01's. The most a ship can have in one stat is 5, and the least -5. While you build a ship, the line at the bottom says what the part you are on does.
+**Ships and parts change how it drives.** There are six stats, shown as bars under the driver's picture. A ship's points always add up to 0: what it is better at, it pays for somewhere else. Apollo 01 has 0 in everything, and all numbers under Ship above are Apollo 01's. The 32 ready-made ships stay between -5 and 5 in every stat. A ship you build can go past that, as far as its parts add up to (about 9 either way), and every point past 5 counts the same as the ones before it. While you build a ship, the line at the bottom says what the part you are on does.
+
+**Past +5 and -5 online:** a lobby only takes such ships as they are when its host sets **Ships past +5 and -5** to Allowed. It starts on Not allowed. Then every point past the limit moves to the ship's weakest stat (and the other way round for points below -5), so the sum stays 0 and the ship is never worse off for it (`ShipTune.in_bounds`, `Net.keeps_in_bounds`). The garage says under the stats what such a ship races with. Racing alone it always drives as built, and its time-trial times count on the leaderboard like any other ship's.
+
+**The [?] marks:** each stat and Weight has a [?] in front of it. With the mouse on it, or the highlight (Square on a controller or Tab jumps to the stats and back, Circle goes back to the list), a box under the stats says in a few words what the stat does and what this ship gets from it.
+
+**Advanced** at the bottom right (Triangle on a controller) opens the advanced page, and the garage remembers it. The ship moves over to the left, the driver's picture goes, and every stat lists what it comes to in driving: top speed, 1,000 to 1,500 km/h, 0 to 1,000 km/h, push off the line, boost push, how long a full bar lasts and where it takes you from 1,000 km/h, turning, turning in a drift, time to full turn, how many g it holds before it slides, sideways speed, time to full strafe, speed lost strafing, a wall hit at 300 km/h and the speed it costs, the most one hit can cost, scraping, and the damage you do to ships and they do to you. The last column is how far the figure is from the plain ship's, green where that is better. Each line says what it means next to it with the mouse or the highlight on it. While you change a part, each line shows the figure before and after: before is the ship as it was when you got to that part's row. A ship you built also lists its parts with what each gives. The figures are worked out with the ship's own sums on a flat straight (`scripts/ship_facts.gd`).
 
 | Stat | One point changes |
 |---|---|
@@ -596,7 +640,7 @@ The other habits belong to one or two racers each, such as `hates_passing` (Zeus
 | Strafe | 6% faster strafing, full strafing 6% sooner, and 6% less drag from it |
 | Armor | 6% less damage from walls and ships, and 6% less speed lost at walls |
 
-**Weight** is the seventh bar. It isn't picked and doesn't count for the sum of 0: it is half of Armor minus Acceleration, rounded (`weight_of`), so a ship you build gets it from its parts. It goes from -5 to 5, and Apollo 01 has 0. Each point heavier, on top of the stats above:
+**Weight** is the seventh bar. It isn't picked and doesn't count for the sum of 0: it is half of Armor minus Acceleration, rounded (`weight_of`), so a ship you build gets it from its parts. The ready-made ships go from -5 to 5, and Apollo 01 has 0. Each point heavier, on top of the stats above:
 
 | What | One point heavier |
 |---|---|
@@ -742,7 +786,7 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 ## Multiplayer
 
-**Multiplayer** on the main menu, then **Play online**. There are no codes: everybody lands on server 1, which holds 32. When it is full, the next player goes to the lowest-numbered server that has a place left, and another one opens only when all are full. So with 1, 2 and 4 open and 1 and 2 full, they go to 4. A server closes when the last player leaves it. Whoever is on a server first is its host, and when the host leaves, whoever has been there longest takes over. The host picks the track, whether to **Add bots** (on to begin with), and how good the bots are. Holding left or right on one of those goes on by one every 0.35 seconds. Bots take every place on the grid of 32 that no player has. Without them only the players race. You race the ship you picked in the Garage.
+**Multiplayer** on the main menu, then **Play online**. There are no codes: everybody lands on server 1, which holds 32. When it is full, the next player goes to the lowest-numbered server that has a place left, and another one opens only when all are full. So with 1, 2 and 4 open and 1 and 2 full, they go to 4. A server closes when the last player leaves it. Whoever is on a server first is its host, and when the host leaves, whoever has been there longest takes over. The host picks the track, whether to **Add bots** (on to begin with), and how good the bots are. Holding left or right on one of those goes on by one every 0.35 seconds. Bots take every place on the grid of 32 that no player has. Without them only the players race. You race the ship you picked in the Garage. **Garage** is on the Multiplayer page and in the lobby, and leads back there. Going to it from the lobby takes your Ready off, the others see the new ship as you pick it, and a race that starts takes you along from the garage. The host also sets **Ships past +5 and -5** (see Garage).
 
 - The players start next to each other in the middle of the grid, in a new order each time.
 - Bots only take ships that no player is using. Two players may pick the same ship.
@@ -758,6 +802,8 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 - Only the same version of the game, handling numbers included, can race together. Everybody races on exactly the same track: see Custom tracks.
 
 **Only the newest version gets on the server**, with every file as it came that decides how the game plays. The game shows the server one sum of those files, and the server compares that with the newest build. When a new version comes out, whoever has an older one is sent out of the lobby and asked to update. A race is always finished first. Those are `AGR.exe`, all scripts (ship handling and netcode included), `data.pak`, the game's own tracks, scenes, and the models of ships, parts and scenery, as those decide what gets hit. Textures, shaders, sounds, music and the models of the road and the start arch can be changed. Files that were added count too, as the engine would load some of them on top of the game. Only textures, shaders, sounds, music and new tracks can be added. The text files and the shortcut to the saves may be changed or thrown away. None of this matters for playing alone. A changed copy of the game could still send the right sum, so it keeps out mistakes and simple edits, not somebody who is set on it.
+
+**Which version:** the main menu writes it, as V0.21, over the start of the small print at the bottom. It is read from the build's `data/build.json`, so the project itself, which has none, shows nothing there.
 
 **A newer version:** the main menu looks for one once each time the game is started, and going online looks again. If there is one, a line above the small print says so, with **[Update]** and an **[X]** that closes it until the next start. Going online asks: **Update now**, or **Not now**, which goes back to the main menu. Nothing is downloaded before you say so. The game then gets the new one from GitHub, checks it, puts it in its own folder and starts again. Ships, settings and times stay. If that can't be done, it opens the page to download it from. If a file was changed, going online offers to put it back the same way. If one was added, it says which, and taking it out is up to you. Versions up to 0.16 don't have this yet. A version from Steam shouldn't do this: see Builds.
 

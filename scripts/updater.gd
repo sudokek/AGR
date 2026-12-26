@@ -19,7 +19,8 @@ const DOWNLOADS := "https://github.com/sudokek/AGR/releases/download/"
 const PAGE := "https://github.com/sudokek/AGR/releases"
 const GAME := "AGR.exe"
 ## Lists the files of a build, so that the next version can take away what it no longer has.
-const OWN_FILES := "files.txt"
+## It is inside data.pak, where nobody edits it by mistake.
+const OWN_FILES := "res://data/files.txt"
 ## What a player may change or put in and still play online: looks and sounds. Of the
 ## models that is only the road and the arch over the start. The others say how big a ship
 ## is and where the scenery can be hit.
@@ -134,7 +135,7 @@ static func sum_of_files(build := "") -> String:
 			return ""
 		build = home()
 	var lines := PackedStringArray()
-	var files := Array(_files_of(build)).filter(func(file: String) -> bool: return not file.get_extension().to_lower() in NOTES)
+	var files := Array(_own_files()).filter(func(file: String) -> bool: return not file.get_extension().to_lower() in NOTES)
 	for file: String in files + Array(strangers(build)):
 		if _is_free(file):
 			continue
@@ -147,9 +148,9 @@ static func home() -> String:
 	return OS.get_executable_path().get_base_dir()
 
 
-static func _files_of(build: String) -> PackedStringArray:
+static func _own_files() -> PackedStringArray:
 	var files := PackedStringArray()
-	for file in FileAccess.get_file_as_string(build.path_join(OWN_FILES)).split("\n", false):
+	for file in FileAccess.get_file_as_string(OWN_FILES).split("\n", false):
 		files.append(file.strip_edges().replace("\\", "/"))
 	return files
 
@@ -164,7 +165,7 @@ static func _is_free(file: String) -> bool:
 ## what Windows leaves.
 static func strangers(build: String) -> PackedStringArray:
 	var own := {}
-	for file in _files_of(build):
+	for file in _own_files():
 		own[file.to_lower()] = true
 	var found := PackedStringArray()
 	var folders := [""]
@@ -179,7 +180,7 @@ static func strangers(build: String) -> PackedStringArray:
 				folders.append(folder.path_join(inner))
 		for file in there.get_files():
 			var is_track := folder == "tracks/game" and file.get_extension() == "json"
-			if not own.has(folder.path_join(file).to_lower()) and not is_track and not _is_free(folder.path_join(file)) and not file.to_lower() in ["desktop.ini", "thumbs.db"]:
+			if not own.has(folder.path_join(file).to_lower()) and not is_track and not _is_free(folder.path_join(file)) and not file.to_lower() in ["desktop.ini", "thumbs.db", "files.txt"]:
 				found.append(folder.path_join(file))
 	return found
 
@@ -307,8 +308,7 @@ func _unpack() -> String:
 	_say("Putting it in place", 1.0)
 	var old := _shop.path_join("old")
 	var gone := []
-	for file in FileAccess.get_file_as_string(_home.path_join(OWN_FILES)).split("\n", false):
-		file = file.strip_edges().replace("\\", "/")
+	for file in _own_files():
 		if _is_plain(file) and not names.has(file):
 			gone.append(file)
 	for file: String in names.keys() + gone:

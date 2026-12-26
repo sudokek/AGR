@@ -1,0 +1,11 @@
+{
+  "reef_giant": {"tail": -48.6, "wing": 14.0, "height": 76.0, "length": 190.7},
+  "swamp_giant": {"hip": 77.1, "neck": [77.1, 22.3], "height": 109.9, "length": 129.0},
+  "gorge_giant": {"tail": -9.0, "wing": 5.0, "height": 19.9, "length": 158.0},
+  "volcano_giant": {"hip": 22.4, "neck": [20.0, -17.0], "tail": 27.0, "height": 50.5, "length": 97.6},
+  "dunes_giant": {"tail": -85.1, "height": 78.8, "length": 208.7, "arc": [-115.9, -7.3, 125.0]},
+  "clouds_giant": {"tail": -21.7, "wing": 12.0, "height": 90.1, "length": 184.7},
+  "toxic_giant": {"neck": [9.2, -17.7], "tail": 8.5, "height": 34.9, "length": 100.9},
+  "glow_giant": {"hip": 37.8, "neck": [39.6, -16.4], "tail": 10.6, "height": 83.5, "length": 82.4},
+  "icemoon_giant": {"hip": 18.9, "neck": [18.9, -4.9], "tail": 31.5, "height": 45.2, "length": 75.9}
+}

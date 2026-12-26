@@ -37,6 +37,22 @@ float noise(vec2 p) {
 	return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), f.x), mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+// Plates of different shades and long scrapes, so that there is always something rushing
+// past right in front of the ship. None of it repeats, or it would seem to stand still
+// or run backwards at some speeds. Gone where it would be too small to see.
+float wear(float x, float s) {
+	float fine = fwidth(s);
+	float column = floor(x / 0.8 + 0.37);
+	float plate = hash(vec2(column, floor(s / 5.5 + hash(vec2(column, 3.0)) * 9.0)));
+	float shade = mix(0.6, 1.9, plate * plate) - 1.0;
+	float thread = floor(x / 0.13 + 0.5);
+	float along = s / 21.0 + hash(vec2(thread, 7.0));
+	float scrape = step(0.8, hash(vec2(thread, floor(along) + 11.0)));
+	float ends = smoothstep(0.0, 0.25, fract(along)) * smoothstep(1.0, 0.6, fract(along));
+	scrape *= ends * (1.0 - smoothstep(0.08, 0.25, fwidth(x)));
+	return shade * (1.0 - smoothstep(1.2, 4.0, fine)) + scrape * 2.6 * (1.0 - smoothstep(4.0, 12.0, fine));
+}
+
 void fragment() {
 	float x = UV.x / widen;
 	float s = UV.y;
@@ -74,6 +90,8 @@ void fragment() {
 	base = mix(base * (1.0 - 0.45 * damp), vec3(0.62, 0.68, 0.8), drift);
 	base = mix(base, vec3(0.2, 0.115, 0.06) * (0.7 + 0.6 * patches), heat * 0.65);
 	glow *= 1.0 - 0.75 * drift;
+	float worn = wear(x, s) * mix(1.0, 0.3, drift) * (1.0 - 0.8 * step(0.5, strip));
+	base = base * (1.0 + worn) + vec3(0.03, 0.032, 0.042) * max(worn, 0.0) * (1.0 - drift);
 
 	// Start line.
 	float from_line = min(s, track_length - s);

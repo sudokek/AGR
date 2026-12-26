@@ -72,12 +72,15 @@ var _waited := 0.0
 var _was_boosting := false
 var _message_left := 0.0
 var _over_left := 0.0
+## Whose ghost the last run beat, or that it was the best lap, and what that run is
+## called and where it is now, in words.
+var _news := ""
+var _run := "Run"
+var _saved := ""
 ## Whether the player isn't in this race and only watches. `ship` is then the one they
 ## are looking at.
 var _watching := false
 var _seen_road: TrackLayout
-## The race's clock when the player's lap began, with others.
-var _lap_began := 0.0
 ## Seconds since the ship they are looking at was lost.
 var _lost_for := 0.0
 ## Whether the screen has flashed for the fall the ship is in.
@@ -112,6 +115,7 @@ func _ready() -> void:
 	ship.went_over_edge.connect(Prompts.rumble.bind(0.8, 0.6, 0.3))
 	ship.started_falling.connect(_on_started_falling)
 	ship.ground = track.ground_at
+	track.set_target(func() -> Ship: return ship)
 	ship.changed_road.connect(camera.change_road)
 	add_child(pause_menu)
 	for sound in [_alarm, _alarm_slow, _warning, count_sound, _explosion, _explosion_low]:
@@ -130,6 +134,7 @@ func _ready() -> void:
 	ship.boost_at_once = not three and not Racers.wanted and not TrackLayout.from_editor
 	best_lap = _load_best()
 	Settings.changed.connect(_on_setting_changed)
+	Net.uploaded.connect(_on_uploaded)
 	if Racers.wanted and not TrackLayout.from_editor:
 		_add_racers(layout)
 	elif Practice.needed(layout):
@@ -137,10 +142,15 @@ func _ready() -> void:
 		var practice := Practice.new()
 		add_child(practice)
 		practice.start(layout, track.ground_at)
-	if (racers == null or Net.racing) and not TrackLayout.from_editor:
+	if not TrackLayout.from_editor:
 		ghost = Ghost.new()
 		add_child(ghost)
-		ghost.start(ship, TrackLayout.current_path.get_file().get_basename(), _shape(), Ghost.ONLINE if racers else three)
+		ghost.start(ship, TrackLayout.current_path.get_file().get_basename(), _shape(), Ghost.ONLINE if Net.racing else three, racers == null, best_lap)
+		if not racers:
+			pause_menu.offer_ghosts(TrackLayout.current_path.get_file().get_basename(), three, _shape())
+			pause_menu.ghost_picked.connect(func(path: String) -> void:
+				ghost.race(path)
+				restart())
 	if three:
 		results = Results.new()
 		add_child(results)
@@ -260,6 +270,8 @@ func _go_to_lobby() -> void:
 func restart() -> void:
 	_over_left = 0.0
 	_done = ""
+	_news = ""
+	_saved = ""
 	_splits.clear()
 	_split_from = 0.0
 	get_tree().call_group("wrecks", "queue_free")
@@ -301,11 +313,11 @@ static func _sound(path: String, volume: float) -> AudioStreamPlayer:
 	return player
 
 
-func say(text: String, seconds := 0.0, small := false) -> void:
+func say(text: String, seconds := 0.0, small := false, change := NAN) -> void:
 	# The list of who came in where is up by then.
 	if racers and ship.finished and text:
 		return
-	hud.show_message(text, small)
+	hud.show_message(text, small, change)
 	_message_left = seconds
 
 
@@ -406,6 +418,8 @@ func _process(delta: float) -> void:
 		hud.show_three(ship.lap, lap_time, last_lap, best_lap)
 	else:
 		hud.show_times(lap_time, last_lap, best_lap)
+	if ghost and not racers:
+		hud.show_gap(ghost.gap() if not ship.finished else NAN)
 	if _message_left > 0.0:
 		_message_left -= delta
 		if _message_left <= 0.0:
@@ -477,9 +491,10 @@ func _on_lap_line_crossed() -> void:
 	weather.reach_lap(ship.lap)
 	if racers:
 		if Net.racing and not _watching and ship.lap > 1:
-			Net.tell_lap(ship.lap - 1, racers.clock - _lap_began)
-			_lap_began = racers.clock
-		if ship.lap == Racers.LAPS:
+			Net.tell_lap(ship.lap - 1, racers.clock - _split_from)
+		if not _watching:
+			_end_race_lap()
+		elif ship.lap == Racers.LAPS:
 			say("FINAL LAP", 2.0)
 		elif ship.lap == 2:
 			say("BOOST READY", 2.0)
@@ -489,21 +504,88 @@ func _on_lap_line_crossed() -> void:
 		if _is_flying():
 			_start_clock()
 		return
+	# Best lap: a finished lap fills the bar again.
+	if ship.boost_at_once:
+		ship.refill()
 	if three:
 		_end_split()
 		return
 	var best := best_lap <= 0.0 or lap_time < best_lap
-	if ghost:
-		ghost.next_lap(lap_time)
+	_end_run(lap_time)
+	var change := lap_time - last_lap if ship.lap > 2 else NAN
 	last_lap = lap_time
 	var news := "\nBOOST READY" if ship.lap == 2 and not ship.boost_at_once else ""
 	if best:
 		best_lap = lap_time
 		_save_best()
-		say("BEST LAP  " + Hud.format_time(last_lap) + news, 2.5)
+		say("BEST LAP  " + Hud.format_time(last_lap) + news, 2.5, false, change)
 	else:
-		say(Hud.format_time(last_lap) + news, 2.0)
+		say(Hud.format_time(last_lap) + news, 2.5, false, change)
+	_send()
 	lap_time = 0.0
+
+
+## Hands a timed run to the ghosts.
+func _end_run(time: float) -> void:
+	_news = ghost.beaten(time) if ghost else ""
+	if ghost:
+		ghost.next_lap(time)
+	_saved = _run + " saved" if ghost and ghost.is_kept else ""
+
+
+## Says that the run was saved, and sends it off at once.
+func _send() -> void:
+	hud.show_under(_run_notes())
+	if _saved and Settings.of("upload") and Net.to_upload().ghosts:
+		Net.upload()
+
+
+func _on_uploaded(worked: bool) -> void:
+	if _saved == "":
+		return
+	_saved = _run + (" saved and uploaded" if worked else " saved, couldn't upload it")
+	if hud.has_under():
+		hud.show_under(_run_notes())
+	if results:
+		results.note(_run_notes())
+
+
+func _run_notes() -> String:
+	return "\n".join([_news, _saved].filter(func(text: String) -> bool: return text != ""))
+
+
+## Over the line in a race against others: how long that lap took, against the one before.
+## Against the AI it counts as a best lap too, from the second on: the first begins on the grid.
+func _end_race_lap() -> void:
+	if ship.lap < 2 or ship.lap > Racers.LAPS + 1:
+		return
+	last_lap = racers.clock - _split_from
+	_split_from = racers.clock
+	_splits.append(last_lap)
+	var best := false
+	if ghost and not Net.racing:
+		if ship.lap == 2:
+			ghost.next_lap(0.0)
+		else:
+			_run = "Lap %d" % (ship.lap - 1)
+			_end_run(last_lap)
+			best = best_lap <= 0.0 or last_lap < best_lap
+			if best:
+				best_lap = last_lap
+				_save_best()
+	if ship.lap > Racers.LAPS:
+		if best:
+			_news = "Best lap  " + Hud.format_time(last_lap)
+		results.note(_run_notes())
+		_send()
+		return
+	say(("BEST LAP  " if best else "") + Hud.format_time(last_lap) + ("\nFINAL LAP" if ship.lap == Racers.LAPS else "\nBOOST READY"), 2.5, false, _last_change())
+	_send()
+
+
+## How much longer the last lap took than the one before, or NAN after the first.
+func _last_change() -> float:
+	return _splits[-1] - _splits[-2] if _splits.size() > 1 else NAN
 
 
 ## Over the line in three laps: into the next one, or done.
@@ -512,13 +594,13 @@ func _end_split() -> void:
 	_split_from = lap_time
 	_splits.append(last_lap)
 	if ship.lap <= Racers.LAPS:
-		say(Hud.format_time(last_lap) + ("\nFINAL LAP" if ship.lap == Racers.LAPS else "\nBOOST READY"), 2.0)
+		say(Hud.format_time(last_lap) + ("\nFINAL LAP" if ship.lap == Racers.LAPS else "\nBOOST READY"), 2.5, false, _last_change())
 		return
 	timing = false
 	ship.finished = true
 	var best := best_lap <= 0.0 or lap_time < best_lap
+	_end_run(lap_time)
 	if ghost:
-		ghost.next_lap(lap_time)
 		ghost.stop()
 	if best:
 		best_lap = lap_time
@@ -526,6 +608,8 @@ func _end_split() -> void:
 	_done = "%s  %s" % ["NEW BEST" if best else "3 LAPS", Hud.format_time(lap_time)]
 	say(_done)
 	_over_left = DONE_PAUSE
+	results.note(_run_notes())
+	_send()
 
 
 func _on_hit(strength: float) -> void:
@@ -539,13 +623,9 @@ func _on_hit(strength: float) -> void:
 	Prompts.rumble(0.3, clampf(strength / 40.0, 0.2, 1.0), 0.2)
 
 
-func _on_landed(lost: float, long: bool) -> void:
+func _on_landed(lost: float) -> void:
 	var rough := minf(lost / ship.stats.landing_loss, 1.0)
-	if lost == 0.0:
-		say("PERFECT LANDING", 1.2, true)
-	else:
-		var how := "ROUGH" if rough >= 0.3 else "LONG" if long else "GOOD"
-		say("%s LANDING  -%d%%" % [how, ceili(lost * 100.0)], 1.2, true)
+	say("PERFECT LANDING" if lost == 0.0 else "ROUGH LANDING" if rough >= 0.3 else "GOOD LANDING", 1.2, true)
 	hit_sound.volume_db = linear_to_db(0.12 + rough * 0.6)
 	hit_sound.play()
 	camera.add_shake(0.15 + rough * 0.6)
@@ -605,7 +685,8 @@ func _on_racer_died(speed: Vector3, who: Ship) -> void:
 func _on_racer_over(who: Ship) -> void:
 	if who == ship and ship.finished and not _watching:
 		if ghost:
-			ghost.next_lap(racers.times[ship])
+			if Net.racing:
+				ghost.next_lap(racers.times[ship])
 			ghost.stop()
 		say("")
 		racers.take_over()
