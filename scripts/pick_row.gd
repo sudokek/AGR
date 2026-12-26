@@ -9,14 +9,21 @@ signal slid(share: float, done: bool)
 
 const HOLD_WAIT := 0.4
 const HOLD_STEP := 0.07
+## The same for a row where each step is something big, like another map for everybody.
+const SLOW_STEP := 0.35
 const FILL := Color(0.25, 0.75, 1.0, 0.7)
 const KNOB := Color.WHITE
 
 var value := Button.new()
-var _held := 0
-var _wait := 0.0
+## Seconds between two steps while it is held.
+var hold_step := HOLD_STEP
 var _share := -1.0
 var _dragging := false
+## Which way is held, and for how much longer until the next step. All rows share this, as
+## a page that is drawn again after a step has a new row, and that one mustn't take it for
+## another press.
+static var _held := 0
+static var _wait := 0.0
 
 
 func _init(title: String, title_width := 300.0) -> void:
@@ -77,17 +84,17 @@ func swatch(color: Color, shown := true) -> void:
 
 
 func _process(delta: float) -> void:
-	if not value.has_focus():
-		_held = 0
-		return
 	var way := int(Input.is_action_pressed("ui_right") or Input.is_physical_key_pressed(KEY_D)) - int(Input.is_action_pressed("ui_left") or Input.is_physical_key_pressed(KEY_A))
-	if way != _held:
+	if way == 0:
+		_held = 0
+	elif not value.has_focus():
+		return
+	elif way != _held:
 		_held = way
 		_wait = HOLD_WAIT
-		if way:
-			stepped.emit(way)
-	elif way:
+		stepped.emit(way)
+	else:
 		_wait -= delta
 		if _wait <= 0.0:
-			_wait = HOLD_STEP
+			_wait = hold_step
 			stepped.emit(way)

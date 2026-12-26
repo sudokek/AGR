@@ -12,7 +12,7 @@ signal opened(me: int, server: int, host: int, settings: Dictionary, players: Di
 signal closed(why: String)
 signal joined(id: int, about: Dictionary)
 signal left(id: int)
-## The host left, and this player is the next one.
+## The host left or was replaced, and this player is the next one.
 signal host_changed(id: int)
 signal told(id: int, about: Dictionary)
 signal settings_changed(settings: Dictionary)
@@ -62,6 +62,11 @@ func end() -> void:
 
 ## For whoever is trusted but isn't the host: the race should start with those who are there.
 func hurry() -> void:
+	pass
+
+
+## For whoever is trusted: to be the host instead of whoever it is now, between two races.
+func claim() -> void:
 	pass
 
 

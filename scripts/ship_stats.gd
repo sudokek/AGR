@@ -33,6 +33,20 @@ extends Resource
 @export_range(0.0, 1.0) var brake_back := 0.6
 @export var brake_back_push := 90.0
 
+@export_group("Drafting")
+## Share of the air resistance that a ship right behind another one is spared.
+@export_range(0.0, 1.0) var tow := 0.5
+## m. The gap to the ship ahead up to which that is all there is, and from which there is
+## none left.
+@export var tow_near := 15.0
+@export var tow_far := 70.0
+## m. How far beside the other one's line there is none left. Within half a ship's width
+## there is all of it.
+@export var tow_side := 5.0
+## s. How long it takes to build up, and how long it lasts after pulling out.
+@export var tow_build_time := 0.5
+@export var tow_keep_time := 1.0
+
 @export_group("Steering")
 ## radians/s. Turning speed from steering alone (0.85 = 49° a second).
 @export var steer_rate := 0.85

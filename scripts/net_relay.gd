@@ -58,6 +58,10 @@ func hurry() -> void:
 	_write({"do": "hurry"})
 
 
+func claim() -> void:
+	_write({"do": "claim"})
+
+
 ## What is sent only works for this one visit, so nobody can use it again.
 func prove(key: PackedByteArray) -> void:
 	var words := ("agr host " + _token.hex_encode()).to_utf8_buffer()

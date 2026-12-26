@@ -12,14 +12,15 @@ const PLACES := 32
 const COUNTDOWN := 3.5
 ## Where the player starts: the middle of the grid.
 const PLAYER_PLACE := 16
-## How the racers change with the difficulty: what is added to their skill, how much
+## How well the racers drive on each difficulty. The throttle is always down. What is added
+## to their skill, the share of the speed a corner allows that they take it at, how much
 ## of the energy they like to keep they do keep when nobody is close, how often they
-## make mistakes, and how much a leader eases off when the player is far behind.
+## make mistakes, and how much less a leader tries when the player is far behind.
 ## Nobody is ever given more speed than their ship has.
 const LEVELS := {
-	"easy": {skill = -0.45, saves = 1.2, slips = 1.5, ease = 0.1},
-	"medium": {skill = -0.2, saves = 1.0, slips = 1.0, ease = 0.06},
-	"hard": {skill = 0.3, saves = 0.4, slips = 0.5, ease = 0.0},
+	"easy": {skill = -0.45, corners = 0.84, saves = 1.2, slips = 1.5, ease = 0.1},
+	"medium": {skill = -0.2, corners = 0.9, saves = 1.0, slips = 1.0, ease = 0.06},
+	"hard": {skill = 0.3, corners = 1.0, saves = 0.4, slips = 0.5, ease = 0.0},
 }
 ## Metres ahead of the player from where a leader starts to ease off, and where it
 ## does so the most.
@@ -51,6 +52,11 @@ const NO_NEED := 0.8
 const CROSS_PUSH := 0.5
 const CROSS_ASIDE := 32.0
 const CROSS_AGAIN := 1.0
+## Shares of flat-out speed from which a ship drags air along, and does so fully.
+const WAKE_FROM := 0.5
+const WAKE_FULL := 0.9
+## Ticks between two looks at who is in whose wake. The ships take turns.
+const TOW_EVERY := 4
 const LENGTH := Ship.LENGTH * 0.95
 const WIDTH := Ship.HALF_WIDTH * 2.0 - Ship.WING_GRACE
 const HEIGHT := 2.2
@@ -82,6 +88,7 @@ var _sort_wait := 0.0
 ## Seconds on the clock when two ships last met on a crossing.
 var _crossed := {}
 var _ticking := 0.0
+var _tow_turn := 0
 
 
 ## Makes the others. Whichever of the 32 the player flies stays out of it, or a
@@ -172,6 +179,7 @@ func _physics_process(delta: float) -> void:
 	_circle()
 	_bump()
 	_cross()
+	_draft(delta)
 	_sort_wait -= delta
 	if _sort_wait <= 0.0:
 		_sort_wait = 0.1
@@ -209,6 +217,11 @@ func _on_out(ship: Ship) -> void:
 		ship.set_physics_process(false)
 	_rank()
 	over.emit(ship)
+
+
+## The ship the player raced, also while they look at another one.
+func own() -> Ship:
+	return player
 
 
 ## The player is done, so somebody else brings the ship home.
@@ -354,6 +367,53 @@ func _touch(a: Ship, b: Ship) -> void:
 	behind.bump_along(lerpf(behind.velocity.x, middle - apart, share), closing * share, 1.0 - BRAKE_CHECK_RELIEF if checked else 1.0, share)
 	front.bump_along(middle + apart, closing * share_front, 1.0 + (BRAKE_CHECK_BONUS if checked else REAR_BONUS), share_front)
 	_tell(a, b, closing, front if checked else behind)
+
+
+## Finds the best wake for each ship to be in.
+func _draft(delta: float) -> void:
+	_tow_turn = (_tow_turn + 1) % TOW_EVERY
+	for i in range(_tow_turn, _ring.size(), TOW_EVERY):
+		var ship := _ring[i]
+		var most := 0.0
+		var by: Ship = null
+		for step in range(1, _ring.size()):
+			var other := _ring[(i + step) % _ring.size()]
+			var gap := fposmod(_at[other] - _at[ship], lap.length) - Ship.LENGTH
+			if gap > ship.stats.tow_far or not ship.alive:
+				break
+			var gives := tow_from(other, ship, gap)
+			if gives > most:
+				most = gives
+				by = other
+		if by:
+			ship.towed_by = by
+		var lasts := ship.stats.tow_build_time if most > ship.tow else ship.stats.tow_keep_time
+		ship.tow = move_toward(ship.tow, most, delta * TOW_EVERY / lasts)
+
+
+## How much of a tow a ship gets from the one ahead, 0 to 1, with `gap` metres of road
+## between them.
+func tow_from(other: Ship, ship: Ship, gap: float) -> float:
+	if gap < 0.0 or not other.alive or absf(ship.heading) > PI * 0.25:
+		return 0.0
+	var side := other.x - ship.x
+	var above := other.h + other.lift - ship.h - ship.lift
+	if other.layout != ship.layout:
+		# On another path, near where the two run together.
+		var offset := other.position - ship.position
+		if offset.length() > gap + Ship.LENGTH * 2.0:
+			return 0.0
+		var road := ship.layout.frame_at(ship.s).basis
+		side = offset.dot(road.x)
+		above = offset.dot(road.y)
+	return wake_of(other) * (1.0 - smoothstep(ship.stats.tow_near, ship.stats.tow_far, gap)) * (1.0 - smoothstep(Ship.HALF_WIDTH, ship.stats.tow_side, absf(side))) * (1.0 - smoothstep(2.0, 5.0, absf(above)))
+
+
+## How much air a ship drags along, 0 to 1.
+static func wake_of(ship: Ship) -> float:
+	if not ship.alive or absf(ship.heading) > PI * 0.25:
+		return 0.0
+	return smoothstep(WAKE_FROM, WAKE_FULL, ship.velocity.x / ship.stats.fast_speed)
 
 
 ## Where the lap crosses itself on the flat, ships on the two roads can hit each other.

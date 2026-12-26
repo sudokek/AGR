@@ -140,12 +140,12 @@ func show_ship(ship: Ship) -> void:
 	# Not for the moment it takes to drift out of a crossing and back in.
 	_wrong_way.visible = ship.strayed_for > 0.4 and ship.alive and Time.get_ticks_msec() % 700 < 500
 	var rush := clampf((ship.speed() - ship.stats.fast_speed * 0.4) / (ship.stats.fast_speed * 0.7), 0.0, 1.0)
-	(_lines.material as ShaderMaterial).set_shader_parameter("strength", rush * 0.9 * Settings.share("lines"))
+	(_lines.material as ShaderMaterial).set_shader_parameter("strength", (rush * 0.9 + ship.tow * 0.5) * Settings.share("lines"))
 
 
 func _show_danger(ship: Ship) -> void:
 	# Nothing can happen to a ship that has finished, so it gets no warnings.
-	var at_risk := ship.alive and not ship.finished and not ship.remote
+	var at_risk := ship.alive and not ship.finished and not ship.remote and not _watched.visible
 	var critical := ship.critical and at_risk
 	var low := at_risk and ship.energy < ship.stats.max_energy * LOW_ENERGY
 	var blink := Time.get_ticks_msec() % 500 < 300

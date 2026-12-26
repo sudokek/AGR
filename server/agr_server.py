@@ -4,11 +4,11 @@ full they go to the lowest-numbered one that has a place left, and only when all
 is another one opened. Those are all in here, and one closes when the last player leaves
 it. Whatever a player sends goes to the others through here, so nobody needs to open a
 port and nobody learns where the others are. All it writes down is who is banned
-everywhere, and the lap times and ghosts that players send in from Time Trial.
+everywhere, and the lap times and ghosts that players send in.
 
 The first player on a server is its host. When the host leaves, whoever has been there
 longest is the next one. Whoever has the key of --key can do what a host can, on every
-server.
+server, and can take the host's place between two races.
 
 Whatever is said in the chat and starts with a / is a command. The host's count for their
 own server. The ones from the console, which is what `agr` next to this talks to, count
@@ -75,7 +75,7 @@ SHORTEST_LAP, LONGEST_LAP = 5.0, 3600.0
 # are kept for each map and version of the game, and the bytes for all of them together.
 # On the disk even the smallest takes up a whole block.
 BIGGEST_GHOST, SLOWEST_GHOST, MOST_GHOSTS, ROOM_FOR_GHOSTS, BLOCK = 2000000, 30.0, 20, 2000000000, 4096
-GHOST_KINDS = ("3lap", "best lap")
+GHOST_KINDS = ("3lap", "best lap", "online")
 GHOST_FILE = re.compile(r"ghost(\d+) \[(\d+)\.(\d\d)\.(\d\d\d)\] (.+)\.ghost")
 
 # Seconds between two looks whether there is a newer version for those in a lobby.
@@ -331,6 +331,11 @@ def follow(player, message):
     elif hosts and do == "hurry" and server.host in server.players:
         # Whoever has the key doesn't want to wait for those still loading.
         server.players[server.host].tell({"is": "hurry"})
+    elif player.master and do == "claim" and server.race is None and server.host != player.id:
+        # Not during a race, as the host's computer flies the bots.
+        server.host = player.id
+        server.tell({"is": "host", "id": server.host})
+        log(server, "%s is the host now" % player.name)
     elif hosts and do == "over":
         server.race = None
         server.gone.clear()
@@ -612,7 +617,7 @@ def take_times(message):
     return "thanks"
 
 
-# --- Ghosts from Time Trial, for the racers to learn from ---
+# --- Ghosts from Time Trial and online races, for the racers to learn from ---
 
 def as_folder(text):
     """Makes a name fit for a file, without a way out of the folder it goes in."""

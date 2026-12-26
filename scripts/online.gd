@@ -7,6 +7,10 @@ const FACE := 40
 const COLUMN := 8
 const WAITING := Color(1.0, 0.75, 0.35)
 const READY := Color(0.45, 1.0, 0.55)
+## Pressing Start this often starts without those who aren't ready, with at most so many
+## seconds from one press to the next.
+const FORCE_PRESSES := 3
+const FORCE_WITHIN := 0.6
 
 var _first: Control
 var _note: Label
@@ -14,6 +18,8 @@ var _name: LineEdit
 ## Whether the lobby is drawn, or the page before it.
 var _shows_lobby := false
 var _stale := false
+var _presses := 0
+var _pressed_at := 0
 ## Looks for a newer version of the game, and gets it.
 var _updater: Updater
 ## Out of the way in a corner of the lobby: whether hosts may send their own tracks.
@@ -259,14 +265,16 @@ func _show_lobby() -> void:
 	if Net.can_host() and not Net.race.is_empty():
 		_first = MenuKit.button(_list, "End the race", Net.end_race)
 		_first.set_meta("id", "end")
-	elif Net.can_host():
-		var others := ids.filter(func(id: int) -> bool: return id != Net.me).map(func(id: int) -> Dictionary: return Net.players[id])
-		var ready_now := others.filter(func(player: Dictionary) -> bool: return player.ready).size()
-		_first = MenuKit.button(_list, "Start race" if ready_now == others.size() else "Start without waiting (%d of %d ready)" % [ready_now, others.size()], Net.start_race)
-		_first.set_meta("id", "start")
 	else:
 		_first = MenuKit.button(_list, "Not ready after all" if Net.is_ready else "Ready", func() -> void: Net.set_ready(not Net.is_ready))
 		_first.set_meta("id", "ready")
+	if Net.can_host() and Net.race.is_empty():
+		var ready_now := Net.players.values().filter(func(player: Dictionary) -> bool: return player.ready).size()
+		var start := MenuKit.button(_list, "Start race" if _all_ready() else "Start race (%d of %d ready)" % [ready_now, Net.players.size()], _press_start)
+		start.set_meta("id", "start")
+	if Net.can_claim():
+		var claim := MenuKit.button(_list, "Claim host", Net.claim_host)
+		claim.set_meta("id", "claim")
 	var leave := MenuKit.button(_list, "Leave the server", _back)
 	leave.set_meta("id", "leave")
 	_custom = MenuKit.small_button(self, "Custom tracks from hosts: %s" % ("on" if Net.takes_tracks() else "off"), func() -> void: Net.set_takes_tracks(not Net.takes_tracks()))
@@ -274,6 +282,23 @@ func _show_lobby() -> void:
 	_custom.modulate.a = 0.7
 	_custom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 10)
 	_finish(had)
+
+
+## Nobody has to wait for themselves.
+func _all_ready() -> bool:
+	return Net.players.size() == 1 or Net.players.values().all(func(player: Dictionary) -> bool: return player.ready)
+
+
+## Everybody has to be ready, unless it is pressed three times in a row.
+func _press_start() -> void:
+	var now := Time.get_ticks_msec()
+	_presses = _presses + 1 if now - _pressed_at < FORCE_WITHIN * 1000.0 else 1
+	_pressed_at = now
+	if _all_ready() or _presses >= FORCE_PRESSES:
+		_presses = 0
+		Net.start_race()
+	else:
+		_note.text = "Not everybody is ready. Press Start 3 times quickly to start anyway."
 
 
 ## What the track is called where it was picked.
@@ -284,6 +309,7 @@ func _track() -> String:
 func _row(title: String, value: String, stepped: Callable) -> void:
 	var row := PickRow.new(title, 170.0)
 	row.value.text = value
+	row.hold_step = PickRow.SLOW_STEP
 	row.value.set_meta("id", title)
 	row.stepped.connect(stepped)
 	_list.add_child(row)

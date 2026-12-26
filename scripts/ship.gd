@@ -131,6 +131,10 @@ var heading := 0.0
 var velocity := Vector2.ZERO
 var energy := 100.0
 var boosting := false
+## In another ship's wake: how much of a tow that gives, 0 to 1, and which ship it is.
+## Racers sees to it.
+var tow := 0.0
+var towed_by: Ship
 ## How much of the speed is owed to boosting, in m/s.
 var _boosted := 0.0
 ## Boost is locked until the first lap is done.
@@ -304,6 +308,8 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	velocity = Vector2.ZERO
 	energy = stats.max_energy
 	boosting = false
+	tow = 0.0
+	towed_by = null
 	_boosted = 0.0
 	boost_ready = boost_at_once
 	lap = 0
@@ -586,7 +592,7 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 		kick *= cos(tilt)
 		push -= stats.air_push * sin(tilt)
 	push += engine
-	push -= stats.air_drag * own.x * own.x
+	push -= stats.air_drag * own.x * own.x * (1.0 - stats.tow * tow)
 	push -= _trim * stats.trim_push * pace * pace
 	# Forward is -Z, so this is how steeply the road climbs.
 	push -= stats.gravity * -road.z.y * cos(heading)

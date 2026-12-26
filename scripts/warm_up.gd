@@ -167,6 +167,9 @@ func _set_up() -> void:
 	add_child(_ship)
 	_ship.set_physics_process(false)
 	_ship.show_fire()
+	var wake := Wakes.make()
+	(wake.material_override as ShaderMaterial).set_shader_parameter("strength", 1.0)
+	add_child(wake)
 
 
 ## What is prepared depends on how the picture is put together, so this one has to

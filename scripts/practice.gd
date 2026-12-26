@@ -96,7 +96,7 @@ static func needed(road: TrackLayout) -> bool:
 
 func start(road: TrackLayout, ground: Callable, count := CREW) -> void:
 	lap = road
-	level = {skill = 0.0, saves = 1.0, slips = 0.0, ease = 0.0}
+	level = {skill = 0.0, corners = 1.0, saves = 1.0, slips = 0.0, ease = 0.0}
 	_line = RaceLine.new(road)
 	_tallies = tallies_of(road).duplicate(true)
 	_before = _known(road).get("seconds", 0.0)

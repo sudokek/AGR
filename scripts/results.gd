@@ -69,7 +69,8 @@ func _ready() -> void:
 
 func open() -> void:
 	visible = true
-	_title.text = "WRECKED" if racers.outs.has(racers.player) else "YOU WIN!" if racers.player.place == 1 else "%s PLACE" % Hud.nth(racers.player.place).to_upper()
+	var mine := racers.own()
+	_title.text = "WRECKED" if racers.outs.has(mine) else "YOU WIN!" if mine.place == 1 else "%s PLACE" % Hud.nth(mine.place).to_upper()
 	_fill()
 	_again.grab_focus()
 
@@ -103,6 +104,7 @@ func _process(delta: float) -> void:
 
 
 func _fill() -> void:
+	var mine := racers.own()
 	for i in racers.order.size():
 		var ship := racers.order[i]
 		var first := (i % ROWS) * 6 + (i / ROWS) * 3
@@ -110,10 +112,10 @@ func _fill() -> void:
 		var texts := [str(i + 1), racers.name_of(ship), time]
 		var face := _faces[first / 3]
 		face.texture = racers.portrait_of(ship)
-		face.modulate = Color.WHITE if racers.times.has(ship) or ship == racers.player else OUT
+		face.modulate = Color.WHITE if racers.times.has(ship) or ship == mine else OUT
 		for k in 3:
 			_cells[first + k].text = texts[k]
-			_cells[first + k].modulate = YOU if ship == racers.player else Color.WHITE if racers.times.has(ship) else OUT
+			_cells[first + k].modulate = YOU if ship == mine else Color.WHITE if racers.times.has(ship) else OUT
 
 
 func _input(event: InputEvent) -> void:

@@ -150,8 +150,8 @@ func _begin() -> void:
 func _find_lap(paths: Array[String]) -> Dictionary:
 	for path in paths:
 		var runs: Array[Dictionary] = []
-		for three: bool in Ghost.KINDS:
-			runs.append_array(Ghost.runs_of(path.get_file().get_basename(), Loader.layout_of(path).shape(), three))
+		for kind: Variant in Ghost.KINDS:
+			runs.append_array(Ghost.runs_of(path.get_file().get_basename(), Loader.layout_of(path).shape(), kind))
 		if runs:
 			var kept := Ghost.read(runs.pick_random().path)
 			if kept:

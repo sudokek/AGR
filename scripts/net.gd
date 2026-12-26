@@ -84,7 +84,7 @@ var needs_newest := false
 var _asked := ""
 var _to_send := ""
 var _send_in := 0.0
-## Whether the player says they are ready. The host can start without it.
+## Whether the player says they are ready.
 var is_ready := false
 ## Whether the race is loaded and in front of the player.
 var in_front := false
@@ -132,6 +132,16 @@ func is_host() -> bool:
 ## Whether the player picks what is raced, and when.
 func can_host() -> bool:
 	return is_host() or trusted
+
+
+## Whether the player can become the host in place of whoever it is now. Not during a race,
+## as the host's computer flies the bots.
+func can_claim() -> bool:
+	return trusted and not is_host() and race.is_empty()
+
+
+func claim_host() -> void:
+	link.claim()
 
 
 ## Whether the player is on a server.
@@ -259,9 +269,10 @@ func _on_left(id: int) -> void:
 	changed.emit()
 
 
-## The host left. Whoever is next keeps what was picked, as far as they have it, and if
+## The host left, or somebody took their place. Whoever is next keeps what was picked, as far as they have it, and if
 ## the others were racing without them, that is over: nobody there could fly the bots.
 func _on_host_changed(id: int) -> void:
+	var was := is_host()
 	host = id
 	if is_host():
 		if not race.is_empty() and not racing:
@@ -273,6 +284,8 @@ func _on_host_changed(id: int) -> void:
 		settings.from = me
 		players[me].has = settings.print
 		link.set_settings(settings)
+		_tell_sync()
+	elif was:
 		_tell_sync()
 	host_changed.emit()
 	changed.emit()

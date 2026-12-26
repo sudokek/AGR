@@ -13,6 +13,12 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `fast_speed` | 150 | m/s | What a good run reaches (HUD: 1188). Not a limit: the launch, camera and sound are measured against it |
 | `balance_speed` | 215 | m/s | Where the air would hold the engine back completely on a flat road (HUD: 1703). Set high, so normal laps never get there |
 | `air_drag` | 0.000064 | per m | Air resistance: speed lost per second is this x speed². The engine is matched to it, so raising it makes everything past the launch quicker, not slower |
+| `tow` | 0.5 | share | How much of the air resistance drafting takes away at its best. See [Drafting](#drafting) |
+| `tow_near` | 15 | m | Drafting: up to this gap to the ship ahead you get all of it |
+| `tow_far` | 70 | m | Drafting: from this gap on there is none left |
+| `tow_side` | 5 | m | Drafting: this far beside the other ship's line there is none left. Within half a ship's width (1.9 m) you get all of it |
+| `tow_build_time` | 0.5 | s | Drafting: how long it takes to build up |
+| `tow_keep_time` | 1 | s | Drafting: how long it lasts after you pull out |
 | `gravity` | 15 | m/s² | How hard slopes pull. Climbs cost speed, drops give it back. Speed only: it never affects steering |
 | `bank_push` | 4 | m/s² | Extra push in a turn banked to 90°. Starts at 60°. A straight that leans gives none |
 | `thrust` | 104 | m/s² | Push from a standstill, fading with speed |
@@ -407,6 +413,8 @@ A see-through blue ship flies your best run of the kind you picked. In **Best la
 
 or `ghosts/best lap/...` in the same way. The number counts up, and after it come the time and the version of the game. Runs from before 0.17, when the ships turned quicker, are kept for the racers to learn from, but nobody has to race against them.
 
+**Online races** leave one too, for everybody who finishes, in `ghosts/online/...`. The same rules go for them: the limit is the one for three laps, counted apart, and they go to the server and to the racers' lessons like the others. Nobody races against them in Time Trial, and they don't count for the best times there, as bots and other ships' wakes change the time.
+
 The first line of a file is JSON: whose run it is, the map and its version, the time and the date. The rest is the run, 30 times a second: which road the ship was on, how far along (`s`), to the side (`x`) and up (`h`), its heading, its speed along and across the road, its energy, and everything the player held down. `Ghost.read()` in `scripts/ghost.gd` opens one, and `drives` in it names the numbers of `drive` in order.
 
 **Best times and ghosts go to the server** from the main menu, three laps apart from single ones, for the game's own maps, with the player's name from **Multiplayer**. A small line above the small print says so, with a bar. It is there for 2 seconds before anything goes. Its **[X]** stops it and turns uploading by itself off, the same as **Send my best laps and ghosts to the server** in the settings. With that off, a small button in its place sends what is waiting by hand. Leaving the menu stops it too, and whatever didn't get there goes along the next time (`scripts/upload_line.gd`). It is on while the game is being tested. The server takes a player's word for a time. It keeps the ghosts in the same folders as the game, in `ghosts` next to the server's script, and the times in `lap_times`, so both show on the FTP: the 20 fastest of each player for each map and version of the game, and 2 GB in all.
@@ -430,13 +438,15 @@ Every ship is a dot in its own main color. In Time Trial the ghost is the only o
 
 **Faces.** Every racer has a face, next to their name in the list on the race screen and in the results. The pictures are in `assets/portraits`, one for each ship and named after it (`apollo_01.png`), 128 pixels square. You have the face that goes with the ship you took. `custom_ship.png` is the masked driver, for a ship you built yourself. To change a face, put another picture in its place and let Godot import it.
 
-**The others play by your rules.** Each racer holds the same buttons you do, and its ship has the same speed, energy, boost lock and damage. A ship that is destroyed is out for good. The one bit of help: on Easy and Medium, those far ahead of you let off the throttle a little.
+**The others play by your rules.** Each racer holds the same buttons you do, and its ship has the same speed, energy, boost lock and damage. A ship that is destroyed is out for good. They hold full throttle all race, on every difficulty and right from GO. They only come off it to brake for a corner, for a ship right in front of them, and for a moment after a hit. The difficulty is how well they drive:
 
-| | Skill | Energy kept back | Mistakes | Letting off when far ahead |
-|---|---|---|---|---|
-| Easy | -0.45 | x1.2 | x1.5 | up to 10% |
-| Medium | -0.2 | x1 | x1 | up to 6% |
-| Hard | +0.3 | x0.4 | x0.5 | never |
+| | Skill | Speed in corners | Energy kept back | Mistakes | Slower in corners when far ahead of you |
+|---|---|---|---|---|---|
+| Easy | -0.45 | 84% | x1.2 | x1.5 | up to 3% |
+| Medium | -0.2 | 90% | x1 | x1 | up to 2% |
+| Hard | +0.3 | 100% | x0.4 | x0.5 | never |
+
+Skill is how close they hold to the best line, how late they brake, and how soon they catch a slide by strafing. Speed in corners is the share of what the corner allows that they take it at.
 
 Energy kept back is how much of the energy they like to save they do save when nobody is within 45 m. In a crowd everybody saves as usual, because a hit costs energy too.
 
@@ -444,8 +454,8 @@ Winning and 5th place times in test races without you. One racer who gets away e
 
 | | Easy | Medium | Hard |
 |---|---|---|---|
-| Thunderhead | 2:19 / 2:27 | 2:09 / 2:24 | 2:05 / 2:10 |
-| Whiteout | 2:33 / 2:49 | 2:23 / 2:40 | 2:21 / 2:28 |
+| Thunderhead | 2:28 / 2:36 | 2:11 / 2:29 | 2:12 / 2:23 |
+| Whiteout | 2:40 / 2:48 | 2:29 / 2:40 | 2:23 / 2:34 |
 
 These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your place on the grid.
 
@@ -459,7 +469,7 @@ These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your 
 
 **Practice.** How fast a corner can really be taken is learned by driving it. On the game's own six tracks 31 racers have practised, at all kinds of speeds, and what they learned is in `data/lessons` (`tools/teach_racers.gd` does it again). On any other track, 8 racers you can't see practise while you drive a time trial or a test lap there. After five minutes they know it, and until then racers go by the worked out speeds. What they learn is kept in `lessons` in the game's save folder. A track whose road changes is learned afresh (`scripts/practice.gd`).
 
-**Crashing:** racers get corners wrong. They run wide, or turn in too late, pull hard to make up for it and slide. The bold more often do the second. How often comes from `steady`: on Medium from about 0.2 mistakes a minute (Chronos) to about 2 (Icarus, Pan), and some are caught in time. That makes about 1.5 wall crashes per racer in a race. With those and the hits between ships, 1 to 12 of the 32 don't finish, and up to 14 on Scorch. Close to dying they take more care, except the daring.
+**Crashing:** racers get corners wrong. They run wide, or turn in too late, pull hard to make up for it and slide. The bold more often do the second. How often comes from `steady`: on Medium from about 0.2 mistakes a minute (Chronos) to about 2 (Icarus, Pan), and some are caught in time. That makes about 1.5 wall crashes per racer in a race. With those and the hits between ships, 2 to 4 of the 32 don't finish on Easy, 4 to 6 on Medium and 10 to 14 on Hard, where they save less energy. Close to dying they take more care, except the daring.
 
 **Ships hitting each other** are shoved apart and both take damage like from a wall (`hit_damage`, 0.3 energy per m/s they come together with):
 
@@ -494,13 +504,30 @@ These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your 
 
 **The starting grid** is right before the start line. On a track with a jump, a split, a loop or a corkscrew there, it is right after the line instead.
 
+### Drafting
+
+A ship drags air along behind it. Sit in that and there is less air to push through, so you gain speed for nothing and can swing out past it. It works the same for you, the racers and other players. The numbers are the `tow` ones under [Ship](#ship).
+
+- The ship ahead has to be moving: it starts to count at 594 km/h and counts fully from 1,069 km/h (`WAKE_FROM`, `WAKE_FULL` in `scripts/racers.gd`).
+- Several ships ahead don't add up. The best one counts.
+- What it is worth, with both ships flat out on a flat straight and you 40 m behind:
+
+| Speed of both | After 5 s | After 8 s | You reach the ship ahead |
+|---|---|---|---|
+| 1,200 km/h | 17 km/h faster | 31 km/h faster | after 12.5 s, 59 km/h faster |
+| 1,500 km/h | 26 km/h faster | 49 km/h faster | after 10.4 s, 68 km/h faster |
+
+**What you see:** ships ahead trail thin streaks of air, along the way they really came. They are faint until you get something from them, then they light up, and the speed lines at the edge of the screen get stronger. Your own ship and those behind you show none. The Speed lines setting only changes the ones at the edge.
+
+**The racers** move in behind a ship on a straight if it is no more than 10 m off their line, the good ones more exactly than the rest, and pull out to pass once they are close.
+
 ### How each one drives
 
 It is all in `data/drivers.json`: who they are, their tags, and `habits`, which are numbers of their own. Change a tag and the driving follows. A driver starts from the plain numbers, then every driving tag shifts them:
 
 | Number | Plain | What it does |
 |---|---|---|
-| `skill` | 0.6 | How far down the throttle is held, how close to the best line it drives and how late it brakes |
+| `skill` | 0.6 | How close to the best line it drives, how late it brakes and how soon it catches a slide |
 | `steady` | 0.6 | Fewer mistakes in corners and better landings |
 | `nerve` | 0.5 | Later braking, boosting in tighter places, and less care when close to dying |
 | `luck` | 0.03 | How much its skill changes from race to race |
@@ -540,7 +567,7 @@ The other habits belong to one or two racers each, such as `hates_passing` (Zeus
 
 ## Garage
 
-Pick **Arcade**, then **Garage**. What you make here is for Arcade only.
+**Garage** on the main menu. What you make here is for Arcade and Multiplayer.
 
 **Picking a ship:** **Ship** goes through the 32 ready-made ships and then the ones you made. The one showing is the one you race. Its driver looks at you from the top right corner; a ship you made has the masked driver.
 
@@ -694,17 +721,18 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 ## Multiplayer
 
-**Multiplayer** on the main menu, then **Play online**. There are no codes: everybody lands on server 1, which holds 32. When it is full, the next player goes to the lowest-numbered server that has a place left, and another one opens only when all are full. So with 1, 2 and 4 open and 1 and 2 full, they go to 4. A server closes when the last player leaves it. Whoever is on a server first is its host, and when the host leaves, whoever has been there longest takes over. The host picks the track, whether to **Add bots** (on to begin with), and how good the bots are. Bots take every place on the grid of 32 that no player has. Without them only the players race. You race the ship you picked in the Garage.
+**Multiplayer** on the main menu, then **Play online**. There are no codes: everybody lands on server 1, which holds 32. When it is full, the next player goes to the lowest-numbered server that has a place left, and another one opens only when all are full. So with 1, 2 and 4 open and 1 and 2 full, they go to 4. A server closes when the last player leaves it. Whoever is on a server first is its host, and when the host leaves, whoever has been there longest takes over. The host picks the track, whether to **Add bots** (on to begin with), and how good the bots are. Holding left or right on one of those goes on by one every 0.35 seconds. Bots take every place on the grid of 32 that no player has. Without them only the players race. You race the ship you picked in the Garage.
 
 - The players start next to each other in the middle of the grid, in a new order each time.
 - Bots only take ships that no player is using. Two players may pick the same ship.
 - The race can't be paused or started again. The menu opens on top of it, and the ship rolls on without you.
 - Players are even when they hit each other. Against bots they keep the slight edge they have in a race alone.
 - A player's name shows over their ship within 160 m.
-- Everybody can press **Ready**, which shows next to their name. The host can start without waiting for that.
+- Everybody has to press **Ready**, the host too. It shows next to their name, and **Start race** says how many are. With somebody not ready it does nothing, unless the host presses it 3 times, each within 0.6 seconds of the last (`FORCE_PRESSES`, `FORCE_WITHIN` in `scripts/online.gd`). A host who is alone there can start right away.
 - The countdown begins once everybody has loaded the track, or after 45 seconds. The host can begin it sooner with **Start now** in the menu. Whoever is still loading then watches this race.
 - Nobody gets into a race once its countdown has begun, but anybody can get on the server. They watch from behind any ship until the next race. L1 and R1, or Q and E, go to the ship ahead or behind.
 - Race times go by the host's clock, so a computer that hangs for a moment gains nothing.
+- Whoever is destroyed or falls off watches the rest of the race 2.6 seconds later, from behind any ship they like. The results come up once no player is racing any more, bots or not. The way out before that is **Leave race** in the menu, which leaves the server.
 - Whoever leaves is out of the race. When the host goes back to the lobby, the race ends for everybody. When the host leaves the game, the race goes on: the next host's computer flies the bots on from where they are.
 - Only the same version of the game, handling numbers included, can race together. Everybody races on exactly the same track: see Custom tracks.
 
@@ -732,7 +760,7 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 A number from `/players` works instead of a name. Bans go by internet address, so they count for everybody on that connection, and a new address gets round one.
 
-**Whoever has the key** can do what a host can on every server, also when somebody else is the host: all commands, picking the map and the bots, starting, not waiting, and ending a race. No host can kick or ban them. The key is `host.key` in the player's own folder on their computer, and next to the server. It is never in a build or in the code, and it isn't sent: the game only proves that it has it.
+**Whoever has the key** can do what a host can on every server, also when somebody else is the host: all commands, picking the map and the bots, starting, not waiting, and ending a race. **Claim host** in the lobby makes them the host, and whoever was it becomes a player like the others. That can't be done during a race, as the host's computer flies the bots. No host can kick or ban them. The key is `host.key` in the player's own folder on their computer, and next to the server. It is never in a build or in the code, and it isn't sent: the game only proves that it has it.
 
 **On the server's own machine**, `agr` shows the chat of all servers as it happens, and what you type there goes to everybody. The commands work there too, or straight away as `agr players`. There they count for all servers, and a ban is for good. Two more only work there: `agr say TEXT`, and `agr forget NAME`, which takes somebody's times out of the records. The script is `server/agr`. As with `zomboid`, `agr status`, `agr log`, `agr start`, `agr restart` and `agr stop` are for the server itself.
 

@@ -11,8 +11,10 @@ const THINK := 1.0 / 15.0
 const WIDTH := Ship.HALF_WIDTH * 2.0
 ## How far it can see other ships, in metres.
 const SIGHT := 140.0
-## The throttle of someone with no skill at all. With all of it, it is held down.
-const LAZY := 0.72
+## What Racers.ease means to a driver's will.
+const EASED := 3.5
+## How much of its will somebody is left without who isn't paying attention.
+const DREAMING := 0.6
 ## Turning in too late: by how many seconds, and how long it then pulls to make up.
 const TOO_LATE := 0.6
 const SCRAMBLE := 0.9
@@ -269,8 +271,8 @@ func _think() -> void:
 	_match = INF
 	_quick = false
 	_feel(road)
-	_throttle = _effort()
-	_margin = lerpf(0.88, 1.04, clampf(traits.nerve * 0.4 + _skill * 0.6, 0.0, 1.0))
+	_throttle = 1.0
+	_margin = lerpf(0.88, 1.04, clampf(traits.nerve * 0.4 + _will() * 0.6, 0.0, 1.0)) * _race.level.corners
 	var want := _line_x(road, v)
 	if _fork < 0:
 		# In a crowd everybody keeps to their own lane.
@@ -294,13 +296,13 @@ func _think() -> void:
 	if _foe:
 		_want_x = clampf(_attack(), -_edge - 3.0, _edge + 3.0)
 	else:
-		want = _follow(want)
+		want = _follow(_tuck_in(want, road, v))
 		want = _cover(want)
 		_want_x = _lane(want, v)
 		_match = minf(_match, _in_front(road, v))
 	# Pushed off the racing line, it can't take a corner as fast as on it.
 	var best := _line.best_x(road, ship.s, _commit, _path, _drawn)
-	_on_line = 0.0 if _fork >= 0 or _foe else clampf(1.5 - absf(ship.x - best) / 10.0, 0.0, 1.0)
+	_on_line = 0.0 if _fork >= 0 or _foe or _slip == "dreaming" else clampf(1.5 - absf(ship.x - best) / 10.0, 0.0, 1.0)
 	_boost = _wants_boost(road, v)
 	_last_place = ship.place
 
@@ -392,8 +394,8 @@ func bumped(other: Ship, impact: float, went_in: bool) -> void:
 		_angry[other] = traits.grudge
 
 
-## How far down it holds the throttle.
-func _effort() -> float:
+## How hard it tries right now, which shows in the corners. The throttle is always down.
+func _will() -> float:
 	var will := _skill
 	if ship.lap <= 1:
 		will += traits.start
@@ -413,8 +415,8 @@ func _effort() -> float:
 	if _nervous > 0.0:
 		will -= 0.12
 	if _slip == "dreaming":
-		return 0.15
-	return clampf(lerpf(LAZY, 1.0, will) - _race.ease(ship), 0.5, 1.0)
+		will -= DREAMING
+	return will - _race.ease(ship) * EASED
 
 
 func _line_x(road: TrackLayout, v: float) -> float:
@@ -486,10 +488,6 @@ func _attack() -> float:
 	if absf(there.gap) < Ship.LENGTH * 0.8 and (ahead or _foe_left < 0.8 or traits.steady < 0.5):
 		_quick = true
 		return there.x
-	if not ahead:
-		_throttle = 1.0
-	elif there.gap > -40.0:
-		_match = maxf(_foe.velocity.x - 8.0, 20.0)
 	return there.x + (WIDTH + 1.5) * (1.0 if ship.x > there.x else -1.0)
 
 
@@ -525,6 +523,17 @@ func _follow(want: float) -> float:
 	if there.gap < 26.0:
 		_match = maxf(follows.velocity.x + (there.gap - 18.0) * 0.6, 30.0)
 	return there.x if there.gap < 60.0 else want
+
+
+## On a straight, those who know what they do get into the wake of a ship not far ahead,
+## and leave it for the way past in _lane(), once they are close.
+func _tuck_in(want: float, road: TrackLayout, v: float) -> float:
+	if _fork >= 0 or _line.in_corner(road, ship.s) or _line.in_corner(road, ship.s + v * 0.8):
+		return want
+	for other in _near:
+		if other.gap > Ship.LENGTH * 2.5 and other.gap < ship.stats.tow_far and absf(other.x - want) < 10.0 and other.ship.velocity.x > v - 12.0:
+			return lerpf(want, other.x, _commit)
+	return want
 
 
 ## Moves over in front of whoever comes up from behind.

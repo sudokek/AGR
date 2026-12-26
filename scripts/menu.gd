@@ -13,8 +13,6 @@ static var _last := "Arcade"
 static var _in_arcade := false
 ## What was raced last in Arcade.
 static var _last_track := ""
-## Coming back from the Garage lands in Arcade again.
-static var from_garage := false
 
 var _first: Button
 var _show := MenuShow.new()
@@ -50,9 +48,6 @@ func _ready() -> void:
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	if _in_arcade:
 		show_arcade()
-	elif from_garage:
-		_last = "Arcade"
-		show_modes()
 	else:
 		show_main()
 
@@ -64,7 +59,7 @@ func show_main() -> void:
 	var campaign := MenuKit.button(_list, "Campaign", func() -> void: pass)
 	campaign.disabled = true
 	campaign.focus_mode = Control.FOCUS_NONE
-	for entry in [["Arcade", show_modes], ["Multiplayer", _go.bind(Net.SCREEN)], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
+	for entry in [["Arcade", show_modes], ["Garage", _go.bind(GARAGE_SCENE)], ["Multiplayer", _go.bind(Net.SCREEN)], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
 		var button := MenuKit.button(_list, entry[0], func() -> void:
 			_last = entry[0]
 			entry[1].call())
@@ -90,10 +85,6 @@ func show_modes() -> void:
 				show_trials())
 		if _first == null or Racers.wanted == entry[1]:
 			_first = button
-	var garage := MenuKit.button(_list, "Garage", _open_garage)
-	if from_garage:
-		_first = garage
-	from_garage = false
 	MenuKit.button(_list, "Back", show_main)
 	_finish([["select", "Select"], ["back", "Back"]])
 
@@ -141,12 +132,6 @@ func show_arcade() -> void:
 func _on_song() -> void:
 	if is_instance_valid(_song):
 		_song.value.text = Music.title()
-
-
-## Ships made here are for the arcade only.
-func _open_garage() -> void:
-	from_garage = true
-	_go(GARAGE_SCENE)
 
 
 ## How good the others are.

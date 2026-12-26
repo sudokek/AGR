@@ -40,6 +40,8 @@ var crew: Array[Ship] = []
 ## Whether the player only watches, as they weren't there when it started. `player` is
 ## then the ship they look at.
 var watching := false
+## The ship the player races. None if they only watch.
+var _own: Ship
 var _grid: Array = []
 var _ticks := 0
 var _turn := 0
@@ -72,6 +74,7 @@ func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 	for entry: Dictionary in _grid:
 		if entry.get("p") == Net.me and not watching:
 			crew.append(player)
+			_own = player
 			continue
 		var ship := Ship.new()
 		ship.layout = road
@@ -264,6 +267,7 @@ func _leave_out(there: Array) -> void:
 		outs.erase(crew[i])
 		if _grid[i].p == Net.me:
 			watching = true
+			_own = null
 	_rank()
 
 
@@ -313,17 +317,22 @@ func _is_person(ship: Ship) -> bool:
 
 
 func portrait_of(ship: Ship) -> Texture2D:
-	if ship == player and not watching:
-		return super(ship)
-	return Portraits.of(ship.look.ship)
+	return Portraits.of(ShipBuild.flying() if ship == _own else ship.look.ship)
 
 
 func name_of(ship: Ship) -> String:
-	if watching or ship != player:
-		if _is_person(ship):
-			return ship.get_meta("name")
-		return _driver_of(ship)
-	return super(ship)
+	if ship == _own:
+		return "YOU"
+	return ship.get_meta("name") if _is_person(ship) else _driver_of(ship)
+
+
+func own() -> Ship:
+	return _own
+
+
+## Whether anybody who isn't a bot is still on the way.
+func people_racing() -> bool:
+	return order.any(func(ship: Ship) -> bool: return _is_person(ship) and not times.has(ship) and not outs.has(ship))
 
 
 ## Nobody waits for anybody here.

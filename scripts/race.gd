@@ -137,10 +137,10 @@ func _ready() -> void:
 		var practice := Practice.new()
 		add_child(practice)
 		practice.start(layout, track.ground_at)
-	if racers == null and not TrackLayout.from_editor:
+	if (racers == null or Net.racing) and not TrackLayout.from_editor:
 		ghost = Ghost.new()
 		add_child(ghost)
-		ghost.start(ship, TrackLayout.current_path.get_file().get_basename(), _shape(), three)
+		ghost.start(ship, TrackLayout.current_path.get_file().get_basename(), _shape(), Ghost.ONLINE if racers else three)
 	if three:
 		results = Results.new()
 		add_child(results)
@@ -148,7 +148,7 @@ func _ready() -> void:
 		results.leave_pressed.connect(func() -> void:
 			results.close()
 			leave())
-	hud.map.start(ship, racers, ghost)
+	hud.map.start(ship, racers, null if racers else ghost)
 	engine_sound.play()
 	wind_sound.play()
 	# Test laps are short, so there the last song goes on.
@@ -182,6 +182,9 @@ func _add_racers(layout: TrackLayout) -> void:
 	racers.weather = layout.weather
 	add_child(racers)
 	racers.set_up(ship, layout, track.ground_at)
+	var wakes := Wakes.new()
+	wakes.racers = racers
+	add_child(wakes)
 	if Net.racing:
 		Net.race_is_up()
 	if Net.watching:
@@ -208,7 +211,7 @@ func _add_racers(layout: TrackLayout) -> void:
 	Net.closed.connect(func(_why: String) -> void: _go_to_lobby())
 
 
-## The player isn't in this race, so they look at those who are.
+## The player isn't in this race, or not any more, so they look at those who are.
 func _watch_only() -> void:
 	if not _watching:
 		_watching = true
@@ -321,7 +324,7 @@ func leave() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _watching and not pause_menu.visible and (event.is_action_pressed("airbrake_left") or event.is_action_pressed("airbrake_right")):
 		_look_at(racers.to_watch(-1 if event.is_action_pressed("airbrake_left") else 1))
-	elif event.is_action_pressed("pause") and (_watching or ship.alive and not ship.finished):
+	elif event.is_action_pressed("pause") and not (results and results.visible) and (_watching or ship.alive and not ship.finished):
 		pause_menu.can_start = racers is OnlineRacers and racers.can_start_now()
 		pause_menu.open("MENU" if Net.racing else "PAUSED", true)
 	elif event.is_action_pressed("change_map"):
@@ -369,12 +372,12 @@ func _is_flying() -> bool:
 ## The clock of three laps starts on the tick in which the ship can first move, like that
 ## of a race. So the first lap is timed from GO! and not from the start line.
 func _start_clock() -> void:
+	if ghost and not _watching:
+		ghost.next_lap(0.0)
 	if racers:
 		return
 	timing = true
 	lap_time = 0.0
-	if ghost:
-		ghost.next_lap(0.0)
 
 
 ## Starts the sound so that its first beep is heard as the 3 appears. From then on the
@@ -410,7 +413,9 @@ func _process(delta: float) -> void:
 	if _over_left > 0.0:
 		_over_left -= delta
 		if _over_left <= 0.0:
-			if Net.racing:
+			if Net.racing and racers.people_racing():
+				_watch_only()
+			elif Net.racing:
 				results.open()
 			elif _done:
 				say("")
@@ -560,6 +565,8 @@ func _on_died(speed: Vector3) -> void:
 		hud.flash(1.0)
 	_wreck = _blow_up(ship, speed, _on_blast)
 	_over_left = WRECK_PAUSE
+	if Net.racing:
+		get_tree().create_timer(RACER_WRECK).timeout.connect(_wreck.queue_free)
 
 
 func _blow_up(who: Ship, speed: Vector3, on_blast: Callable) -> ShipWreck:
@@ -597,9 +604,15 @@ func _on_racer_died(speed: Vector3, who: Ship) -> void:
 
 func _on_racer_over(who: Ship) -> void:
 	if who == ship and ship.finished and not _watching:
+		if ghost:
+			ghost.next_lap(racers.times[ship])
+			ghost.stop()
 		say("")
 		racers.take_over()
 		results.open()
+	elif _watching and racers.own() and not racers.people_racing() and not results.visible and _over_left <= 0.0:
+		# Those who were wrecked have nobody left to watch, so they get to see how it went.
+		_over_left = WRECK_PAUSE
 
 
 ## Drafts and exported tracks keep separate best times, and changing a track's

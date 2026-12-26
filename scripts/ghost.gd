@@ -2,14 +2,17 @@ class_name Ghost
 extends Node3D
 ## The fastest run of a time trial, driven again by a see-through copy of the ship that
 ## drove it: a lap, or all three of them. It notes down where the player is all the time,
-## and keeps the best runs of each map as files. Those also say what the player did, and
+## and keeps the best runs of each map as files, those of online races too. Those also say what the player did, and
 ## the racers learn paths from them (tools/learn_paths.gd). A file is a line of JSON that
 ## says whose run it is, on which map and how long it took, and then the run itself.
 
 const DIR := "user://ghosts"
-## For each kind of time trial: where its best times are, the option for how many runs
-## are kept, and their folder.
-const KINDS := {false: ["best lap", "lap_ghosts", "best lap"], true: ["3 laps", "three_ghosts", "3lap"]}
+## For each kind of run, which is true for three laps and false for one: where its best
+## times are, the option for how many runs are kept, and their folder.
+const KINDS := {false: ["best lap", "lap_ghosts", "best lap"], true: ["3 laps", "three_ghosts", "3lap"], ONLINE: ["", "three_ghosts", "online"]}
+## Three laps against others. Nobody races against one of those, as they had help from bots
+## and other players' wakes.
+const ONLINE := "online"
 ## The ships turned quicker before this version of the game, so nobody races against a
 ## run from back then. The racers still learn from those.
 const FAIR_SINCE := "0.17"
@@ -44,17 +47,19 @@ var _clock := -1.0
 var _model: Node3D
 ## Whether it only drives a lap for the main menu to look at.
 var _is_replay := false
-var _three := false
+var _kind: Variant = false
 
 
-func start(player: Ship, track: String, shape: String, three: bool) -> void:
+func start(player: Ship, track: String, shape: String, kind: Variant) -> void:
 	ship = player
-	_three = three
+	_kind = kind
 	_track = track
 	_shape = shape
 	_roads = ship.layout.lap().roads()
 	visible = false
-	for run in runs_of(track, shape, three):
+	if kind is String:
+		return
+	for run in runs_of(track, shape, kind):
 		var kept := read(run.path)
 		if not kept.is_empty():
 			_best = kept.notes
@@ -80,8 +85,8 @@ func along() -> float:
 
 
 ## ghosts/3lap/<player>/<map>, the same on the server.
-static func folder_of(track: String, three: bool, who: String) -> String:
-	return DIR.path_join(KINDS[three][2]).path_join(_as_folder(who)).path_join(_as_folder(track))
+static func folder_of(track: String, kind: Variant, who: String) -> String:
+	return DIR.path_join(KINDS[kind][2]).path_join(_as_folder(who)).path_join(_as_folder(track))
 
 
 static func _as_folder(text: String) -> String:
@@ -116,12 +121,12 @@ static func read(path: String) -> Dictionary:
 
 ## The runs on this version of a map by anybody who plays here, as {path, time},
 ## fastest first.
-static func runs_of(track: String, shape: String, three: bool) -> Array[Dictionary]:
+static func runs_of(track: String, shape: String, kind: Variant) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
-	var players := DIR.path_join(KINDS[three][2])
+	var players := DIR.path_join(KINDS[kind][2])
 	if DirAccess.dir_exists_absolute(players):
 		for who in DirAccess.get_directories_at(players):
-			found.append_array(_runs_in(folder_of(track, three, who), shape))
+			found.append_array(_runs_in(folder_of(track, kind, who), shape))
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
 	return found
 
@@ -138,8 +143,8 @@ static func _runs_in(folder: String, shape: String) -> Array[Dictionary]:
 
 ## Writes a run down as the next one in its folder: "ghost3 [0.49.650] 0.17.ghost".
 ## Returns where, or nothing if that didn't work.
-static func write(track: String, shape: String, three: bool, who: String, time: float, on: String, game: String, run: Dictionary) -> String:
-	var folder := folder_of(track, three, who)
+static func write(track: String, shape: String, kind: Variant, who: String, time: float, on: String, game: String, run: Dictionary) -> String:
+	var folder := folder_of(track, kind, who)
 	DirAccess.make_dir_recursive_absolute(folder)
 	var number := 1
 	for file in DirAccess.get_files_at(folder):
@@ -149,7 +154,7 @@ static func write(track: String, shape: String, three: bool, who: String, time: 
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if not file:
 		return ""
-	file.store_line(JSON.stringify({"version": VERSION, "kind": KINDS[three][2], "map": track, "shape": shape, "by": who, "time": snappedf(time, 0.001), "on": on, "game": game, "size": bytes.size()}))
+	file.store_line(JSON.stringify({"version": VERSION, "kind": KINDS[kind][2], "map": track, "shape": shape, "by": who, "time": snappedf(time, 0.001), "on": on, "game": game, "size": bytes.size()}))
 	file.store_buffer(bytes.compress(FileAccess.COMPRESSION_ZSTD))
 	return path if file.get_error() == OK else ""
 
@@ -159,7 +164,7 @@ static func move_old() -> void:
 	if not DirAccess.dir_exists_absolute(DIR):
 		return
 	for track in DirAccess.get_directories_at(DIR):
-		if track in [KINDS[false][2], KINDS[true][2]]:
+		if KINDS.values().any(func(kind: Array) -> bool: return kind[2] == track):
 			continue
 		var old := DIR.path_join(track)
 		for from: Array in [["", false, "0.16"], [KINDS[false][0], false, "0.17"], [KINDS[true][0], true, "0.17"]]:
@@ -207,14 +212,14 @@ func _keep(time: float) -> void:
 	var look := ShipBuild.load_choice()
 	var on := Time.get_datetime_string_from_system(false, true)
 	var who := Net.my_name()
-	var path := write(_track, _shape, _three, who, time, on, Updater.version() if Updater.version() else PROJECT, {"look": look, "every": EVERY, "notes": _notes, "drives": DRIVE, "drive": _drive})
-	if _best_time <= 0.0 or time < _best_time:
+	var path := write(_track, _shape, _kind, who, time, on, Updater.version() if Updater.version() else PROJECT, {"look": look, "every": EVERY, "notes": _notes, "drives": DRIVE, "drive": _drive})
+	if not _kind is String and (_best_time <= 0.0 or time < _best_time):
 		_best_time = time
 		_best = _notes.duplicate()
 		_dress(look)
-	var most: int = Settings.of(KINDS[_three][1])
+	var most: int = Settings.of(KINDS[_kind][1])
 	if most > 0:
-		var runs := _runs_in(folder_of(_track, _three, who), _shape)
+		var runs := _runs_in(folder_of(_track, _kind, who), _shape)
 		runs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
 		for slow in runs.slice(most):
 			DirAccess.remove_absolute(slow.path)
