@@ -349,8 +349,10 @@ func _touch(a: Ship, b: Ship) -> void:
 			harm_a += RAM_BONUS + (AHEAD_BONUS if ahead > AHEAD_BY else 0.0)
 		var share_a := _share(a, b)
 		var share_b := _share(b, a)
-		a.bump_side(way, closing * share_a, across * 0.5, lerpf(speed_a, middle - apart, share_a), harm_a, share_a)
-		b.bump_side(-way, closing * share_b, across * 0.5, lerpf(speed_b, middle + apart, share_b), harm_b, share_b)
+		var force_a := ShipTune.force(b.stats.weight, a.stats.weight)
+		var force_b := ShipTune.force(a.stats.weight, b.stats.weight)
+		a.bump_side(way, closing * share_a, across * 0.5, lerpf(speed_a, middle - apart, share_a), harm_a * force_a, share_a * force_a)
+		b.bump_side(-way, closing * share_b, across * 0.5, lerpf(speed_b, middle + apart, share_b), harm_b * force_b, share_b * force_b)
 		_tell(a, b, closing, rammer)
 		return
 	var behind := a if ahead >= 0.0 else b
@@ -364,8 +366,10 @@ func _touch(a: Ship, b: Ship) -> void:
 	var checked := brakes_for_nothing(front)
 	var share := _share(behind, front)
 	var share_front := _share(front, behind)
-	behind.bump_along(lerpf(behind.velocity.x, middle - apart, share), closing * share, 1.0 - BRAKE_CHECK_RELIEF if checked else 1.0, share)
-	front.bump_along(middle + apart, closing * share_front, 1.0 + (BRAKE_CHECK_BONUS if checked else REAR_BONUS), share_front)
+	var force_behind := ShipTune.force(front.stats.weight, behind.stats.weight)
+	var force_front := ShipTune.force(behind.stats.weight, front.stats.weight)
+	behind.bump_along(lerpf(behind.velocity.x, middle - apart, share), closing * share, (1.0 - BRAKE_CHECK_RELIEF if checked else 1.0) * force_behind, share * force_behind)
+	front.bump_along(middle + apart, closing * share_front, (1.0 + (BRAKE_CHECK_BONUS if checked else REAR_BONUS)) * force_front, share_front * force_front)
 	_tell(a, b, closing, front if checked else behind)
 
 
@@ -465,7 +469,7 @@ func _clash(a: Ship, b: Ship) -> void:
 		var share := _share(ship, pair[1 - i])
 		var push := way * closing * CROSS_PUSH * share * (-1.0 if i == 0 else 1.0)
 		var road := ship.layout.frame_at(ship.s).basis
-		ship.bump_across(Vector2(-push.dot(road.z), clampf(push.dot(road.x), -CROSS_ASIDE, CROSS_ASIDE)), closing * share, share)
+		ship.bump_across(Vector2(-push.dot(road.z), clampf(push.dot(road.x), -CROSS_ASIDE, CROSS_ASIDE)), closing * share, share, ShipTune.force(pair[1 - i].stats.weight, ship.stats.weight))
 	_tell(a, b, closing, null)
 
 

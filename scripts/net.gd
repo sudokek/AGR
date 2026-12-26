@@ -154,7 +154,7 @@ func is_on() -> bool:
 func play() -> void:
 	if _connect():
 		# For whoever is there first.
-		settings = _with_print({"track": tracks()[0][0], "bots": true, "difficulty": Settings.of("difficulty")})
+		settings = _with_print({"track": tracks()[0][0], "bots": true, "difficulty": Settings.of("difficulty"), "song": ""})
 		var mine := link
 		var sum := [""]
 		var task := WorkerThreadPool.add_task(func() -> void: sum[0] = Updater.sum_of_files())
@@ -392,7 +392,7 @@ static func _clean_print(text: Variant) -> String:
 
 ## Everything that decides how ships drive. It has to be the same for everybody.
 static func fingerprint() -> String:
-	var rules := "%d %s %s %s" % [VERSION, ShipTune.POINT, ShipTune.FLEET, ShipTune.PARTS]
+	var rules := "%d %s %s %s %s %s" % [VERSION, ShipTune.POINT, ShipTune.FLEET, ShipTune.PARTS, ShipTune.WEIGHT, ShipTune.WEIGHT_HIT]
 	for number in ShipTune.BASE.get_property_list():
 		if number.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			rules += " %s=%s" % [number.name, ShipTune.BASE.get(number.name)]
@@ -415,7 +415,7 @@ func change(what: String, value: Variant) -> void:
 
 
 func _on_settings(picked: Dictionary) -> void:
-	settings = {"track": str(picked.get("track", "")), "bots": bool(picked.get("bots", true)), "difficulty": str(picked.get("difficulty", "medium")), "print": _clean_print(picked.get("print")), "name": str(picked.get("name", "")).left(60), "from": int(picked.get("from", 0))}
+	settings = {"track": str(picked.get("track", "")), "bots": bool(picked.get("bots", true)), "difficulty": str(picked.get("difficulty", "medium")), "print": _clean_print(picked.get("print")), "name": str(picked.get("name", "")).left(60), "from": int(picked.get("from", 0)), "song": str(picked.get("song", "")).left(60)}
 	players[me].has = _what_i_have()
 	link.tell(about_me())
 	_ask_for_track()
@@ -453,6 +453,13 @@ func music_from() -> int:
 
 func hears_others() -> bool:
 	return is_on() and not is_host() and not music_from() in [0, me]
+
+
+## The one that was picked in the lobby, or any. With Sync music off everybody has their own.
+func _song_for_race() -> String:
+	if not music_from():
+		return ""
+	return settings.song if Music.name_of("race", settings.song) else Music.next_in("race")
 
 
 ## The song a race starts with, if somebody else says so.
@@ -558,7 +565,7 @@ func start_race() -> void:
 	var from := mini(Racers.PLAYER_PLACE - 1 - people.size() / 2, grid.size())
 	for id: int in people:
 		grid.insert(maxi(from, 0), {"p": id})
-	link.start({"track": settings.track, "print": settings.print, "difficulty": settings.difficulty, "grid": grid, "song": Music.next_in("race") if music_from() else ""})
+	link.start({"track": settings.track, "print": settings.print, "difficulty": settings.difficulty, "grid": grid, "song": _song_for_race()})
 
 
 func _on_started(what: Dictionary) -> void:

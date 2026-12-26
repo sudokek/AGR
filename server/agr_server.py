@@ -4,7 +4,7 @@ full they go to the lowest-numbered one that has a place left, and only when all
 is another one opened. Those are all in here, and one closes when the last player leaves
 it. Whatever a player sends goes to the others through here, so nobody needs to open a
 port and nobody learns where the others are. All it writes down is who is banned
-everywhere, and the lap times and ghosts that players send in.
+everywhere, and the lap times, ghosts and crash logs that players send in.
 
 The first player on a server is its host. When the host leaves, whoever has been there
 longest is the next one. Whoever has the key of --key can do what a host can, on every
@@ -75,6 +75,9 @@ SHORTEST_LAP, LONGEST_LAP = 5.0, 3600.0
 # are kept for each map and version of the game, and the bytes for all of them together.
 # On the disk even the smallest takes up a whole block.
 BIGGEST_GHOST, SLOWEST_GHOST, MOST_GHOSTS, ROOM_FOR_GHOSTS, BLOCK = 2000000, 30.0, 20, 2000000000, 4096
+# Logs of games that crashed: bytes in one, and for all of them together.
+BIGGEST_CRASH, ROOM_FOR_CRASHES = 1500000, 500000000
+CRASH_AT = re.compile(r"[0-9]{2}\.[0-9]{2}\.[0-9]{2} [0-9]{4}-[0-9]{2}-[0-9]{2}")
 GHOST_KINDS = ("3lap", "best lap", "online")
 GHOST_FILE = re.compile(r"ghost(\d+) \[(\d+)\.(\d\d)\.(\d\d\d)\] (.+)\.ghost")
 
@@ -91,12 +94,14 @@ bans = {}
 records = {}
 # Bytes that the ghosts take up.
 ghost_bytes = 0
+# And the crash logs.
+crash_bytes = 0
 # Where those are written down, and what proves that somebody may host anywhere.
 kept_in = None
-# With --open, ghosts and lap times go in folders in there, for whoever runs the server to
+# With --open, ghosts, lap times and crash logs go in folders in there, for whoever runs the server to
 # look at. The rest stays in the closed one, as the bans have people's addresses.
 open_in = None
-OPEN = {"ghosts": "ghosts", "records.json": os.path.join("lap_times", "records.json")}
+OPEN = {"ghosts": "ghosts", "crashes": "crashes", "records.json": os.path.join("lap_times", "records.json")}
 host_key = None
 # Everybody ever here has a number of their own for the console, as those the players see
 # start again on each server.
@@ -628,6 +633,10 @@ def block(size):
     return -(-size // BLOCK) * BLOCK
 
 
+def taken_by(name):
+    return sum(block(os.path.getsize(os.path.join(folder, file))) for folder, _folders, files in os.walk(place_of(name)) for file in files)
+
+
 async def take_ghost(message, reader):
     size, name = message.get("size"), clean(message.get("name"), LONGEST_NAME) or "Player"
     if isinstance(size, bool) or not isinstance(size, int) or not 0 < size <= BIGGEST_GHOST:
@@ -686,6 +695,42 @@ def keep_ghost(data, kind, name, track, game, seconds):
         print("Can't keep a ghost: %s" % wrong, flush=True)
         return "busy"
     log(None, "%s sent in a ghost: %s on %s" % (name, shown(seconds), map_name(track)))
+    return "thanks"
+
+
+# --- Logs of games that crashed ---
+
+async def take_crash(message, reader):
+    """crashes/NAME/18.10.27 2026-12-25.log, by the clock of the player's computer"""
+    global crash_bytes
+    size, name, at = message.get("size"), clean(message.get("name"), LONGEST_NAME) or "Player", message.get("at")
+    if isinstance(size, bool) or not isinstance(size, int) or not 0 < size <= BIGGEST_CRASH:
+        return "nonsense"
+    if not isinstance(at, str) or not CRASH_AT.fullmatch(at):
+        return "nonsense"
+    if not posts.take() or crash_bytes + block(size) > ROOM_FOR_CRASHES:
+        return "busy"
+    data = await asyncio.wait_for(reader.readexactly(size), SLOWEST_GHOST)
+    if kept_in is None:
+        return "thanks"
+    folder = os.path.join(place_of("crashes"), as_folder(name))
+    try:
+        os.makedirs(folder, exist_ok=True)
+        path, number = os.path.join(folder, at + ".log"), 1
+        while os.path.exists(path):
+            with open(path, "rb") as file:
+                if file.read() == data:
+                    # Sent again, as the first thanks got lost.
+                    return "thanks"
+            number += 1
+            path = os.path.join(folder, "%s (%d).log" % (at, number))
+        with open(path, "wb") as file:
+            file.write(data)
+        crash_bytes += block(size)
+    except OSError as wrong:
+        print("Can't keep a crash log: %s" % wrong, flush=True)
+        return "busy"
+    log(None, "%s sent in the log of a crash" % name)
     return "thanks"
 
 
@@ -833,6 +878,8 @@ async def serve(reader, writer):
             return
         if message.get("do") == "ghost":
             why = "barred" if place in bans else await take_ghost(message, reader)
+        elif message.get("do") == "crash":
+            why = "barred" if place in bans else await take_crash(message, reader)
         else:
             why = enter(player, message)
         if why == "thanks":
@@ -887,12 +934,12 @@ class Ships(asyncio.DatagramProtocol):
 
 
 async def main():
-    global kept_in, open_in, host_key, ghost_bytes
+    global kept_in, open_in, host_key, ghost_bytes, crash_bytes
     said = argparse.ArgumentParser(description="Brings AGR players together.")
     said.add_argument("--host", default="0.0.0.0")
     said.add_argument("--port", type=int, default=24680)
-    said.add_argument("--keep", help="the folder to write bans, lap times and ghosts down in")
-    said.add_argument("--open", help="the folder with folders called ghosts and lap_times, to keep those apart from the rest")
+    said.add_argument("--keep", help="the folder to write bans, lap times, ghosts and crash logs down in")
+    said.add_argument("--open", help="the folder with folders called ghosts, lap_times and crashes, to keep those apart from the rest")
     said.add_argument("--key", help="a file with what lets its owner host on every server")
     said.add_argument("--console", help="where `agr` reaches it: a socket, or an address:port to try it out")
     said = said.parse_args()
@@ -900,8 +947,7 @@ async def main():
         kept_in, open_in = said.keep, said.open
         bans.update(kept("bans.json"))
         records.update(kept("records.json"))
-        for folder, _folders, files in os.walk(place_of("ghosts")):
-            ghost_bytes += sum(block(os.path.getsize(os.path.join(folder, file))) for file in files)
+        ghost_bytes, crash_bytes = taken_by("ghosts"), taken_by("crashes")
     if said.key:
         with open(said.key, "rb") as file:
             host_key = file.read().strip() or None

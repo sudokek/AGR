@@ -2,7 +2,8 @@ class_name ShipTune
 ## How the ships differ in handling. A ship has points in six stats, and they always
 ## add up to 0: whatever it is better at than Apollo 01, which has none, it pays for
 ## somewhere else. A ready-made ship has its own set, and a ship of the player's own
-## adds up what its parts say. docs/STATS.md lists them all.
+## adds up what its parts say. How heavy it is follows from two of them. docs/STATS.md
+## lists them all.
 
 const STATS := {"speed": "Top speed", "accel": "Acceleration", "boost": "Boost", "handling": "Handling", "strafe": "Strafe", "armor": "Armor"}
 ## No ship has more or fewer points than this in one stat.
@@ -17,6 +18,11 @@ const POINT := {
 	"strafe": {"strafe_speed": 0.06, "strafe_build_time": -0.06, "airbrake_drag": -0.06},
 	"armor": {"hit_damage": -0.06, "max_hit_damage": -0.06, "scrape_damage": -0.06, "wall_speed_loss": -0.06},
 }
+
+## The same for a point of weight, on top of that.
+const WEIGHT := {"thrust": -0.04, "bank_push": -0.04, "punch_until": -0.008, "fast_speed": 0.0015, "balance_speed": 0.0015}
+## How much more a point of weight hurts the ships it hits, and how much less they hurt it.
+const WEIGHT_HIT := 0.05
 
 ## The ready-made ships, matched to how they look and who flies them.
 const FLEET := {
@@ -160,6 +166,17 @@ static func _in_bounds(sum: Dictionary) -> Dictionary:
 	return sum
 
 
+## How heavy a ship with these points is, from -MOST to MOST: armor weighs, and whatever
+## gets off the line quickly is light. Apollo 01 is in the middle, with 0.
+static func weight_of(points: Dictionary) -> int:
+	return roundi((points.armor - points.accel) * 0.5)
+
+
+## How much of the damage one ship does to another gets through, by how heavy both are.
+static func force(by: int, on: int) -> float:
+	return (1.0 + WEIGHT_HIT * by) * (1.0 - WEIGHT_HIT * on)
+
+
 ## The numbers a ship drives by.
 static func stats_for(choice: Dictionary) -> ShipStats:
 	return stats_from(points_of(choice))
@@ -172,6 +189,9 @@ static func stats_from(points: Dictionary) -> ShipStats:
 		for stat: String in points:
 			for number: String in POINT[stat]:
 				stats.set(number, BASE.get(number) * (1.0 + POINT[stat][number] * points[stat]))
+		stats.weight = weight_of(points)
+		for number: String in WEIGHT:
+			stats.set(number, stats.get(number) * (1.0 + WEIGHT[number] * stats.weight))
 		_made[key] = stats
 	return _made[key]
 

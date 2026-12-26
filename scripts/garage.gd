@@ -244,9 +244,10 @@ func _add_bars(card: Control) -> void:
 	table.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	table.add_theme_constant_override("h_separation", 8)
 	card.add_child(table)
-	for stat: String in ShipTune.STATS:
+	var shows := ShipTune.STATS.merged({"weight": "Weight"})
+	for stat: String in shows:
 		var title := Hud._label(17, HORIZONTAL_ALIGNMENT_LEFT)
-		title.text = ShipTune.STATS[stat]
+		title.text = shows[stat]
 		table.add_child(title)
 		var bar := ProgressBar.new()
 		bar.max_value = ShipTune.MOST * 2.0 + 1.0
@@ -264,9 +265,11 @@ func _add_bars(card: Control) -> void:
 
 func _show_stats() -> void:
 	var points := ShipTune.points_of(ship)
+	points.weight = ShipTune.weight_of(points)
 	for stat: String in points:
 		var n: int = points[stat]
-		var color := BETTER if n > 0 else WORSE if n < 0 else EVEN
+		# Being heavy is no better or worse than being light.
+		var color := EVEN if n == 0 or stat == "weight" else BETTER if n > 0 else WORSE
 		_bars[stat].value = ShipTune.MOST + 1.0 + n
 		_bars[stat].get_theme_stylebox("fill").bg_color = color
 		_points[stat].text = "%+d" % n if n else "0"

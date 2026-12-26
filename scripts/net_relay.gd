@@ -85,6 +85,11 @@ func post_ghost(name: String, file: PackedByteArray) -> void:
 	_open({"do": "ghost", "name": name, "size": file.size()})
 
 
+func post_crash(name: String, at: String, file: PackedByteArray) -> void:
+	_load = file
+	_open({"do": "crash", "name": name, "at": at, "size": file.size()})
+
+
 func unsent() -> int:
 	return _load.size()
 

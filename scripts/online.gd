@@ -5,6 +5,9 @@ const MENU_SCENE := "res://scenes/menu.tscn"
 const FACE := 40
 ## Players in a column of the lobby.
 const COLUMN := 8
+## Up to this many below each other there is room to spare.
+const ROOMY := 5
+const GAP := 10
 const WAITING := Color(1.0, 0.75, 0.35)
 const READY := Color(0.45, 1.0, 0.55)
 ## Pressing Start this often starts without those who aren't ready, with at most so many
@@ -212,7 +215,10 @@ func _show_lobby() -> void:
 	table.columns = ceili(ids.size() / float(COLUMN))
 	table.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	table.add_theme_constant_override("h_separation", 20)
-	table.add_theme_constant_override("v_separation", 3)
+	# With this many below each other the page is only just as high as the screen.
+	var is_full := ceili(ids.size() / float(table.columns)) > ROOMY
+	table.add_theme_constant_override("v_separation", 0 if is_full else 3)
+	_list.add_theme_constant_override("separation", 3 if is_full else GAP)
 	_list.add_child(table)
 	for id: int in ids:
 		var player: Dictionary = Net.players[id]
@@ -240,6 +246,11 @@ func _show_lobby() -> void:
 			Net.change("bots", not Net.settings.bots))
 		_row("Sync music", "On" if Net.syncs_music() else "Off", func(_by: int) -> void:
 			Net.set_syncs_music(not Net.syncs_music()))
+		if Net.music_from():
+			var songs := [""] + Music.LISTS.race.map(func(song: Array) -> String: return song[0])
+			var picked := Music.name_of("race", Net.settings.song)
+			_row("Song", picked if picked else "Random", func(by: int) -> void:
+				Net.change("song", songs[posmod(songs.find(Net.settings.song) + by, songs.size())]))
 		var levels := Racers.LEVELS.keys()
 		if Net.settings.bots:
 			_row("Bot difficulty", str(Net.settings.difficulty).capitalize(), func(by: int) -> void:
@@ -328,6 +339,7 @@ func _clear(title: String) -> void:
 			_list.remove_child(old)
 			old.queue_free()
 	$Center/List/Title.text = title
+	_list.add_theme_constant_override("separation", GAP)
 
 
 ## The highlight goes back to where it was before the page was drawn again.

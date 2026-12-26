@@ -1069,15 +1069,15 @@ func bump_along(speed_after: float, impact: float, harm := 1.0, most := 1.0) -> 
 
 
 ## A ship on the other road of a crossing: `push` is what that does to its speed along
-## and across its own road.
-func bump_across(push: Vector2, impact: float, most := 1.0) -> void:
+## and across its own road, and `force` how much the other one's weight makes of the hit.
+func bump_across(push: Vector2, impact: float, most := 1.0, force := 1.0) -> void:
 	if remote:
 		return
 	var before := velocity.x
 	velocity += push
 	# Even that never stops it dead.
 	velocity.x = maxf(velocity.x, before * (1.0 - stats.most_wall_loss))
-	_bump(impact, 1.0, most)
+	_bump(impact, force, most * force)
 
 
 func _bump(impact: float, harm: float, most: float) -> void:

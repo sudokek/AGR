@@ -10,15 +10,15 @@ Wants=network-online.target
 LoadCredential=agr_server.py:/srv/ftp/games/agr_server/agr_server.py
 # Whoever has this key can host on every server. Only root can read the file.
 LoadCredential=host.key:/srv/ftp/games/agr_server/host.key
-# Ghosts and lap times go in two folders next to the script, so that they show on the FTP.
+# Ghosts, lap times and crash logs go in folders next to the script, so that they show on the FTP.
 # Of everything in /srv, those are all it can see.
-ExecStartPre=+/bin/sh -c 'cd /srv/ftp/games/agr_server && mkdir -p ghosts lap_times && chown -R agr-server: ghosts lap_times'
+ExecStartPre=+/bin/sh -c 'cd /srv/ftp/games/agr_server && mkdir -p ghosts lap_times crashes && chown -R agr-server: ghosts lap_times crashes'
 TemporaryFileSystem=/srv:ro
-BindPaths=/srv/ftp/games/agr_server/ghosts /srv/ftp/games/agr_server/lap_times
+BindPaths=-/srv/ftp/games/agr_server/ghosts -/srv/ftp/games/agr_server/lap_times -/srv/ftp/games/agr_server/crashes
 ExecStart=/usr/bin/python3 ${CREDENTIALS_DIRECTORY}/agr_server.py --port 24680 --keep /var/lib/agr-server --open /srv/ftp/games/agr_server --key ${CREDENTIALS_DIRECTORY}/host.key --console /run/agr-server/console
 Restart=always
 RestartSec=3
-# It has no user of its own, sees nobody's files, and can only write in those two folders,
+# It has no user of its own, sees nobody's files, and can only write in those folders,
 # in /var/lib/agr-server for bans and the newest version, and in /run/agr-server for its
 # console, which the agr command talks to.
 DynamicUser=yes

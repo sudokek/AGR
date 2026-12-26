@@ -417,7 +417,9 @@ or `ghosts/best lap/...` in the same way. The number counts up, and after it com
 
 The first line of a file is JSON: whose run it is, the map and its version, the time and the date. The rest is the run, 30 times a second: which road the ship was on, how far along (`s`), to the side (`x`) and up (`h`), its heading, its speed along and across the road, its energy, and everything the player held down. `Ghost.read()` in `scripts/ghost.gd` opens one, and `drives` in it names the numbers of `drive` in order.
 
-**Best times and ghosts go to the server** from the main menu, three laps apart from single ones, for the game's own maps, with the player's name from **Multiplayer**. A small line above the small print says so, with a bar. It is there for 2 seconds before anything goes. Its **[X]** stops it and turns uploading by itself off, the same as **Send my best laps and ghosts to the server** in the settings. With that off, a small button in its place sends what is waiting by hand. Leaving the menu stops it too, and whatever didn't get there goes along the next time (`scripts/upload_line.gd`). It is on while the game is being tested. The server takes a player's word for a time. It keeps the ghosts in the same folders as the game, in `ghosts` next to the server's script, and the times in `lap_times`, so both show on the FTP: the 20 fastest of each player for each map and version of the game, and 2 GB in all.
+**Best times and ghosts go to the server** from the main menu, three laps apart from single ones, for the game's own maps, with the player's name from **Multiplayer**. A small line above the small print says so, with a bar. It is there for 2 seconds before anything goes. Its **[X]** stops it and turns uploading by itself off, the same as **Send my best laps, ghosts and crash logs to the server** in the settings. With that off, a small button in its place sends what is waiting by hand. Leaving the menu stops it too, and whatever didn't get there goes along the next time (`scripts/upload_line.gd`). It is on while the game is being tested. The server takes a player's word for a time. It keeps the ghosts in the same folders as the game, in `ghosts` next to the server's script, and the times in `lap_times`, so both show on the FTP: the 20 fastest of each player for each map and version of the game, and 2 GB in all.
+
+**Crash logs go to the server too.** A game that has crashed can't send anything, so it goes the next time the game starts, right away and without the line on the main menu. It lands in `crashes/<player>/<time> <date>.log` next to the server's script, by the player's clock. At the top it says the version, what was on the screen, how long the game had been running, the graphics card and its driver, Windows, the processor and the graphics settings, and then comes Godot's own log, without the name of the Windows user. A game that hung and was ended in the Task Manager, or was running when the computer went off, counts as well, as nobody can tell those apart. The same setting turns it off. The server takes 1.5 MB for one and 500 MB in all (`scripts/crash_report.gd`).
 
 ## Track map
 
@@ -586,44 +588,55 @@ The other habits belong to one or two racers each, such as `hates_passing` (Zeus
 | Strafe | 6% faster strafing, full strafing 6% sooner, and 6% less drag from it |
 | Armor | 6% less damage from walls and ships, and 6% less speed lost at walls |
 
+**Weight** is the seventh bar. It isn't picked and doesn't count for the sum of 0: it is half of Armor minus Acceleration, rounded (`weight_of`), so a ship you build gets it from its parts. It goes from -5 to 5, and Apollo 01 has 0. Each point heavier, on top of the stats above:
+
+| What | One point heavier |
+|---|---|
+| Acceleration | 4% less thrust and push from banked turns, and the strong start ends 0.8% sooner |
+| Top speed | 0.15% more |
+| Damage it does to other ships | 5% more |
+| Damage other ships do to it | 5% less |
+
+A point lighter is the other way round. The most a hit can take moves along with it. Walls cost everybody the same, and how far a ship is shoved doesn't depend on weight. Strafing into the side of a ship at 35 m/s: Atlas (+5) takes 31 energy off Icarus (-4) and loses 4, and Icarus takes 7 off Atlas and loses 20.
+
 Over a 3-lap race 5 points of top speed, boost or handling are worth about 2 seconds, and 5 of acceleration about 1. Strafe and armor help you stay alive more than they save time. Even with -5 every jump on the built-in tracks can be made. The numbers are in `scripts/ship_tune.gd`. The guide ships in the track editor all drive like Apollo 01.
 
 **The 32 ships:**
 
-| Ship | Top speed | Acceleration | Boost | Handling | Strafe | Armor |
-|---|---|---|---|---|---|---|
-| Apollo 01 | 0 | 0 | 0 | 0 | 0 | 0 |
-| Apollo 02 | 0 | +3 | +1 | -1 | 0 | -3 |
-| Asclepius | -2 | 0 | -3 | +1 | +1 | +3 |
-| Hephaestus | -1 | +1 | 0 | -3 | -2 | +5 |
-| Hermes 01 | -2 | +1 | 0 | +2 | +3 | -4 |
-| Hermes 02 | +1 | 0 | +5 | -1 | -2 | -3 |
-| Iris | -2 | 0 | 0 | +5 | +1 | -4 |
-| Zeus 01 | +3 | -2 | 0 | -1 | -2 | +2 |
-| Zeus 02 | +2 | 0 | +4 | -3 | 0 | -3 |
-| Aeolus | -1 | 0 | -2 | +2 | +4 | -3 |
-| Ares | +1 | 0 | +1 | -2 | -4 | +4 |
-| Artemis | +1 | -1 | -1 | +3 | 0 | -2 |
-| Athena | +1 | -2 | -2 | +2 | 0 | +1 |
-| Atlas | +3 | -4 | 0 | -2 | -2 | +5 |
-| Boreas | +2 | -2 | -3 | +2 | +1 | 0 |
-| Chronos | +1 | -1 | -2 | +1 | 0 | +1 |
-| Demeter | -3 | +2 | -1 | 0 | -1 | +3 |
-| Dionysus | 0 | -2 | +3 | +2 | +1 | -4 |
-| Eos | -3 | +5 | -1 | +1 | 0 | -2 |
-| Hades | +2 | -3 | +1 | -1 | -2 | +3 |
-| Hecate | -2 | -1 | +2 | 0 | +5 | -4 |
-| Helios | 0 | +2 | +4 | -2 | -3 | -1 |
-| Icarus | +4 | +2 | +1 | -2 | 0 | -5 |
-| Medusa | -2 | -2 | -2 | 0 | +3 | +3 |
-| Nemesis | -1 | +2 | -1 | -3 | +2 | +1 |
-| Nike | +1 | +4 | 0 | +1 | -2 | -4 |
-| Orion | +2 | 0 | -1 | +2 | -1 | -2 |
-| Pan | -4 | +3 | -2 | +1 | 0 | +2 |
-| Pegasus | +2 | +1 | -2 | 0 | +2 | -3 |
-| Poseidon | +1 | -4 | 0 | -3 | +2 | +4 |
-| Selene | +2 | -3 | -2 | +1 | +2 | 0 |
-| Triton | -1 | -2 | -3 | +2 | 0 | +4 |
+| Ship | Top speed | Acceleration | Boost | Handling | Strafe | Armor | Weight |
+|---|---|---|---|---|---|---|---|
+| Apollo 01 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Apollo 02 | 0 | +3 | +1 | -1 | 0 | -3 | -3 |
+| Asclepius | -2 | 0 | -3 | +1 | +1 | +3 | +2 |
+| Hephaestus | -1 | +1 | 0 | -3 | -2 | +5 | +2 |
+| Hermes 01 | -2 | +1 | 0 | +2 | +3 | -4 | -3 |
+| Hermes 02 | +1 | 0 | +5 | -1 | -2 | -3 | -2 |
+| Iris | -2 | 0 | 0 | +5 | +1 | -4 | -2 |
+| Zeus 01 | +3 | -2 | 0 | -1 | -2 | +2 | +2 |
+| Zeus 02 | +2 | 0 | +4 | -3 | 0 | -3 | -2 |
+| Aeolus | -1 | 0 | -2 | +2 | +4 | -3 | -2 |
+| Ares | +1 | 0 | +1 | -2 | -4 | +4 | +2 |
+| Artemis | +1 | -1 | -1 | +3 | 0 | -2 | -1 |
+| Athena | +1 | -2 | -2 | +2 | 0 | +1 | +2 |
+| Atlas | +3 | -4 | 0 | -2 | -2 | +5 | +5 |
+| Boreas | +2 | -2 | -3 | +2 | +1 | 0 | +1 |
+| Chronos | +1 | -1 | -2 | +1 | 0 | +1 | +1 |
+| Demeter | -3 | +2 | -1 | 0 | -1 | +3 | +1 |
+| Dionysus | 0 | -2 | +3 | +2 | +1 | -4 | -1 |
+| Eos | -3 | +5 | -1 | +1 | 0 | -2 | -4 |
+| Hades | +2 | -3 | +1 | -1 | -2 | +3 | +3 |
+| Hecate | -2 | -1 | +2 | 0 | +5 | -4 | -2 |
+| Helios | 0 | +2 | +4 | -2 | -3 | -1 | -2 |
+| Icarus | +4 | +2 | +1 | -2 | 0 | -5 | -4 |
+| Medusa | -2 | -2 | -2 | 0 | +3 | +3 | +3 |
+| Nemesis | -1 | +2 | -1 | -3 | +2 | +1 | -1 |
+| Nike | +1 | +4 | 0 | +1 | -2 | -4 | -4 |
+| Orion | +2 | 0 | -1 | +2 | -1 | -2 | -1 |
+| Pan | -4 | +3 | -2 | +1 | 0 | +2 | -1 |
+| Pegasus | +2 | +1 | -2 | 0 | +2 | -3 | -2 |
+| Poseidon | +1 | -4 | 0 | -3 | +2 | +4 | +4 |
+| Selene | +2 | -3 | -2 | +1 | +2 | 0 | +2 |
+| Triton | -1 | -2 | -3 | +2 | 0 | +4 | +3 |
 
 **The parts:**
 
@@ -766,7 +779,7 @@ A number from `/players` works instead of a name. Bans go by internet address, s
 
 **How it works.** Each computer flies its own player's ship, and the host's flies the bots. Your ship's place is sent 30 times a second and each bot's 15 times, and in between a ship is taken to carry on as it was. Falls, wrecks and finish times are sent apart from that, so they always arrive. `scripts/online_racers.gd` does the race, `scripts/net.gd` the lobby, and `scripts/net_relay.gd` the connection. Steam can take over the connection by adding another script like that last one.
 
-**The server** (`server/agr_server.py`) only passes messages on, so nobody has to open a port at home and nobody sees where the others are. It writes down three things: who is banned everywhere (`bans.json`, with names and addresses), the lap times players sent in (`records.json`, with names) and their ghosts (`ghosts`, with names). Which version it lets in is in `newest.json`. Without that file it lets in any. Reports that come in within a 60th of a second go out together. A full server of 32 takes about 5% of one processor core, and each player gets about 30 KB a second. `server/agr-server.service` runs it on Linux and puts it before the machine's other servers when that is busy. One needs Python 3.8 or newer and port 24680 open for TCP and UDP. The game finds it with `data/server.json`, which isn't in the public code:
+**The server** (`server/agr_server.py`) only passes messages on, so nobody has to open a port at home and nobody sees where the others are. It writes down four things: who is banned everywhere (`bans.json`, with names and addresses), the lap times players sent in (`records.json`, with names), their ghosts (`ghosts`, with names) and the logs of their crashes (`crashes`, with names). Which version it lets in is in `newest.json`. Without that file it lets in any. Reports that come in within a 60th of a second go out together. A full server of 32 takes about 5% of one processor core, and each player gets about 30 KB a second. `server/agr-server.service` runs it on Linux and puts it before the machine's other servers when that is busy. One needs Python 3.8 or newer and port 24680 open for TCP and UDP. The game finds it with `data/server.json`, which isn't in the public code:
 
     {"host": "your.server", "port": 24680}
 
@@ -822,7 +835,7 @@ Each race gets one song that loops without a gap until you leave, and every song
 
 **Your own songs:** put `.mp3`, `.ogg` or `.wav` files in `music\menu` or `music\race` in the game's folder. They play along with the game's own, shown by their file name, and one in a race goes round from its start. An update leaves them there.
 
-**Sync music** in the lobby is for the host, and for whoever has the host key. On, which it is at first, everybody hears what they hear, and their own songs are left out, as the others don't have those. Off, everybody has their own music. If the host has it off and somebody with the host key has it on, the others hear that one's music and the host keeps their own. If both have it on, the host's counts.
+**Sync music** in the lobby is for the host, and for whoever has the host key. On, which it is at first, everybody hears what they hear, and their own songs are left out, as the others don't have those. Off, everybody has their own music. If the host has it off and somebody with the host key has it on, the others hear that one's music and the host keeps their own. If both have it on, the host's counts. **Song**, right below it, is what the races are driven to: **Random**, which is another one each race, or one of the game's own race songs. With Sync music off for everybody there is nothing to pick, so the row isn't there.
 
 To add or change one of the game's, see `LISTS` at the top of `scripts/music.gd`.
 
@@ -838,7 +851,7 @@ The tips are `TIPS` at the top of `scripts/loading.gd`. The pictures are in `ass
 
 Double-click `Export AGR.bat` to make a build for a friend. It goes in `Builds` under the next free number (0.3, 0.4 and so on) and never overwrites an older one. You get a folder to play from and a .zip of it to send. The .zip has to be extracted first, and `AGR.exe` has to stay in its folder with the rest of the files. The track editor is in there too: it saves drafts in the player's own folder, and **Put in game** adds a track to Arcade as a file in `tracks/game`.
 
-Every build also has `Start with Direct3D 12.bat` next to `AGR.exe`. On a PC where the game stops with a graphics error, it starts the same game on Direct3D 12 instead of Vulkan. `Saves and replays` opens the folder with the ships, settings, best times and ghosts of whoever is logged in, on any PC. The folder is there once the game has been started.
+Every build also has `Start with Direct3D 12.bat` next to `AGR.exe`. On a PC where the game stops with a graphics error, it starts the same game on Direct3D 12 instead of Vulkan. With a Radeon RX 7000 the game does that by itself, about a second after it starts: AMD's Vulkan driver can lose those cards (`scripts/graphics_driver.gd`). `Saves and replays` opens the folder with the ships, settings, best times and ghosts of whoever is logged in, on any PC. The folder is there once the game has been started.
 
 **The data folder** (handling numbers, how the drivers drive, where the server is, which version it is) is one file in a build, `data.pak`. Everything else stays as loose files.
 

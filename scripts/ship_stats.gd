@@ -33,6 +33,9 @@ extends Resource
 @export_range(0.0, 1.0) var brake_back := 0.6
 @export var brake_back_push := 90.0
 
+## How heavy the ship is, next to Apollo 01. ShipTune works it out from the other points.
+@export var weight := 0
+
 @export_group("Drafting")
 ## Share of the air resistance that a ship right behind another one is spared.
 @export_range(0.0, 1.0) var tow := 0.5

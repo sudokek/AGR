@@ -78,7 +78,7 @@ const PAGES := {
 		["lap_ghosts", "Best lap ghost limit", 20, GHOSTS],
 		["three_ghosts", "Three lap ghost limit", 5, GHOSTS],
 		["garage_spin", "Ship spins in the garage", true, ON_OFF],
-		["upload", "Send my best laps and ghosts to the server", true, ON_OFF],
+		["upload", "Send my best laps, ghosts and crash logs to the server", true, ON_OFF],
 		["steam_name", "Use my Steam name until I type one", true, ON_OFF],
 		["menu_show", "Behind the main menu", "all", [["all", "Tracks and my ghosts"], ["ghosts", "Only my ghosts"], ["tracks", "Tracks"], ["off", "Nothing"]]],
 		["units", "Speed shown in", "km/h", [["km/h", "km/h"], ["mph", "mph"]]],

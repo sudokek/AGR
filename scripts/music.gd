@@ -165,6 +165,12 @@ func _fill(list: String) -> void:
 		_coming[list] = songs
 
 
+## What the game's own song in this file is called. Nothing if there is none.
+static func name_of(list: String, file: String) -> String:
+	var song := _find(list, file)
+	return song[1] if song else ""
+
+
 static func _find(list: String, file: String) -> Array:
 	for song: Array in LISTS.get(list, []):
 		if song[0] == file:
