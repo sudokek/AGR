@@ -14,7 +14,7 @@ static var _in_arcade := false
 ## What was raced last in Arcade.
 static var _last_track := ""
 
-var _first: Button
+var _first: Control
 var _show := MenuShow.new()
 ## Which song plays, on the main page.
 var _song: PickRow
@@ -99,7 +99,23 @@ func show_trials() -> void:
 			show_arcade())
 		if _first == null or Racers.three_laps == entry[1]:
 			_first = button
+	MenuKit.button(_list, "Leaderboard", show_ghosts.bind(true))
+	MenuKit.button(_list, "Ghosts", show_ghosts.bind(false))
 	MenuKit.button(_list, "Back", show_modes)
+	_finish([["select", "Select"], ["back", "Back"]])
+
+
+## On this computer, or the fastest of all.
+func show_ghosts(best: bool) -> void:
+	_clear("LEADERBOARD" if best else "GHOSTS")
+	_back = show_trials
+	var page := GhostPage.new(_last_track.get_file().get_basename(), Racers.three_laps, best)
+	page.raced.connect(func(path: String) -> void:
+		_in_arcade = true
+		_race(path))
+	_list.add_child(page)
+	_first = page.first()
+	MenuKit.button(_list, "Back", _back)
 	_finish([["select", "Select"], ["back", "Back"]])
 
 

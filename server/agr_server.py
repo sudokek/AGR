@@ -75,10 +75,20 @@ SHORTEST_LAP, LONGEST_LAP = 5.0, 3600.0
 # are kept for each map and version of the game, and the bytes for all of them together.
 # On the disk even the smallest takes up a whole block.
 BIGGEST_GHOST, SLOWEST_GHOST, MOST_GHOSTS, ROOM_FOR_GHOSTS, BLOCK = 2000000, 30.0, 20, 2000000000, 4096
+# Ghosts that a player shares go in folders of their own, each under a code that others type
+# in. It has no vowels, so that it is never a word, and nothing that looks like something else.
+CODE_LETTERS, CODE_LENGTH = "BCDFGHJKMNPQRSTVWXYZ23456789", 4
+SHARED_FOLDERS = {"3lap": "3lap", "online": "3lap", "best lap": "lap"}
+SHARED_FILE = re.compile(r"([A-Z0-9]{4}) \[.+\]\.ghost")
 # Logs of games that crashed: bytes in one, and for all of them together.
 BIGGEST_CRASH, ROOM_FOR_CRASHES = 1500000, 500000000
 CRASH_AT = re.compile(r"[0-9]{2}\.[0-9]{2}\.[0-9]{2} [0-9]{4}-[0-9]{2}-[0-9]{2}")
 GHOST_KINDS = ("3lap", "best lap", "online")
+# The best of these can be raced by everybody, this many for each map. Ships turned quicker
+# before that version, so older runs don't count.
+LEADER_KINDS, LEADERS, FAIR_SINCE = ("3lap", "best lap"), 3, [0, 17]
+# How often all players together can ask for that, or for a ghost.
+LOOKS_A_SECOND, LOOKS_AT_ONCE = 20, 100
 GHOST_FILE = re.compile(r"ghost(\d+) \[(\d+)\.(\d\d)\.(\d\d\d)\] (.+)\.ghost")
 
 # Seconds between two looks whether there is a newer version for those in a lobby.
@@ -94,7 +104,11 @@ bans = {}
 records = {}
 # Bytes that the ghosts take up.
 ghost_bytes = 0
-# And the crash logs.
+# Where the shared ones are, by code.
+shared = {}
+# What the first line of a ghost says, by its path, with the time the file was written.
+heads = {}
+# Bytes that the crash logs take up.
 crash_bytes = 0
 # Where those are written down, and what proves that somebody may host anywhere.
 kept_in = None
@@ -637,7 +651,8 @@ def taken_by(name):
     return sum(block(os.path.getsize(os.path.join(folder, file))) for folder, _folders, files in os.walk(place_of(name)) for file in files)
 
 
-async def take_ghost(message, reader):
+async def read_ghost(message, reader, kinds):
+    """Its bytes, and what it says about itself, or why it is no good."""
     size, name = message.get("size"), clean(message.get("name"), LONGEST_NAME) or "Player"
     if isinstance(size, bool) or not isinstance(size, int) or not 0 < size <= BIGGEST_GHOST:
         return "nonsense"
@@ -650,9 +665,110 @@ async def take_ghost(message, reader):
     except (ValueError, RecursionError):
         return "nonsense"
     kind, track, game, seconds = head.get("kind"), clean(head.get("map"), 40), clean(head.get("game"), 10), lap_time(head.get("time"))
-    if kind not in GHOST_KINDS or not track or not game or not seconds:
+    if kind not in kinds or not track or not game or not seconds:
         return "nonsense"
-    return keep_ghost(data, kind, name, track, as_folder(game), seconds)
+    return data, kind, name, track, as_folder(game), seconds
+
+
+async def take_ghost(message, reader):
+    ghost = await read_ghost(message, reader, GHOST_KINDS)
+    return ghost if isinstance(ghost, str) else keep_ghost(*ghost)
+
+
+async def share_ghost(message, reader):
+    """ghosts/shared/NAME/3lap/MAP/K7QF [0.49.650].ghost. Returns its code, or why not."""
+    global ghost_bytes
+    ghost = await read_ghost(message, reader, SHARED_FOLDERS)
+    if isinstance(ghost, str):
+        return ghost
+    data, kind, name, track, _game, seconds = ghost
+    if kept_in is None or ghost_bytes + block(len(data)) > ROOM_FOR_GHOSTS:
+        return "busy"
+    folder = os.path.join(place_of("ghosts"), "shared", as_folder(name), SHARED_FOLDERS[kind], as_folder(track))
+    try:
+        os.makedirs(folder, exist_ok=True)
+        for file in os.listdir(folder):
+            fits = SHARED_FILE.fullmatch(file)
+            if fits and os.path.getsize(os.path.join(folder, file)) == len(data):
+                with open(os.path.join(folder, file), "rb") as same:
+                    if same.read() == data:
+                        # It has one already.
+                        return {"is": "thanks", "code": fits[1]}
+        code = None
+        while code is None or code in shared:
+            code = "".join(secrets.choice(CODE_LETTERS) for _ in range(CODE_LENGTH))
+        thousandths = round(seconds * 1000)
+        path = os.path.join(folder, "%s [%d.%02d.%03d].ghost" % (code, thousandths // 60000, thousandths // 1000 % 60, thousandths % 1000))
+        with open(path + ".new", "wb") as file:
+            file.write(data)
+        os.replace(path + ".new", path)
+        shared[code] = path
+        ghost_bytes += block(len(data))
+    except OSError as wrong:
+        print("Can't share a ghost: %s" % wrong, flush=True)
+        return "busy"
+    log(None, "%s shared a ghost as %s: %s on %s" % (name, code, shown(seconds), map_name(track)))
+    return {"is": "thanks", "code": code}
+
+
+def head_of(path):
+    """What the first line of a ghost says, or nothing if it is gone."""
+    try:
+        written = os.stat(path).st_mtime_ns
+        if heads.get(path, (0,))[0] != written:
+            with open(path, "rb") as file:
+                heads[path] = written, dictionary(json.loads(file.readline(2000)))
+        return heads[path][1]
+    except (OSError, ValueError, RecursionError):
+        heads.pop(path, None)
+        return {}
+
+
+def is_fair(game):
+    """Whether that version of the game has ships that turn like they do now."""
+    try:
+        return game == "dev" or [int(part) for part in str(game).split(".")] >= FAIR_SINCE
+    except ValueError:
+        return False
+
+
+def best_ghosts(message):
+    """The fastest ghosts on a map as it is now, by anybody. One player can have them all."""
+    kind, track, shape = message.get("kind"), clean(message.get("map"), 40), message.get("shape")
+    if kind not in LEADER_KINDS or not track:
+        return "nonsense"
+    if not looks.take():
+        return "busy"
+    found = []
+    everybody = os.path.join(place_of("ghosts"), kind)
+    for who in os.listdir(everybody) if kept_in and os.path.isdir(everybody) else ():
+        folder = os.path.join(everybody, who, as_folder(track))
+        for file in os.listdir(folder) if os.path.isdir(folder) else ():
+            path = os.path.join(folder, file)
+            head = head_of(path) if GHOST_FILE.fullmatch(file) else {}
+            seconds = lap_time(head.get("time"))
+            if seconds and head.get("shape") == shape and is_fair(head.get("game")):
+                found.append((seconds, str(head.get("on")), who, clean(head.get("game"), 10), "/".join((kind, who, as_folder(track), file))))
+    found.sort()
+    return {"is": "top", "runs": [{"time": seconds, "on": on[:20], "by": who, "game": game, "file": file} for seconds, on, who, game, file in found[:LEADERS]]}
+
+
+def fetch_ghost(message):
+    """What to tell somebody who typed in a code or picked one of the best, and the ghost,
+    or why there is none."""
+    code, best = message.get("code"), message.get("file")
+    if not looks.take():
+        return "busy", b""
+    try:
+        # Only one that was on the list, so that nobody gets at any other file.
+        path = os.path.join(place_of("ghosts"), *best.split("/")) if isinstance(best, str) else shared[code]
+        if isinstance(best, str) and path not in heads:
+            return "no ghost", b""
+        with open(path, "rb") as file:
+            data = file.read()
+    except (KeyError, TypeError, OSError):
+        return "no ghost", b""
+    return {"is": "ghost", "size": len(data)}, data
 
 
 def keep_ghost(data, kind, name, track, game, seconds):
@@ -772,6 +888,23 @@ def forget(who, _server, _asker):
     return "%d times by %s are gone.%s" % (gone, who, keep("records.json", records)) if gone else "There are no times by %s." % (who or "nobody")
 
 
+def reset(_rest, _server, _asker):
+    """Puts the ghosts that count for the leaderboard aside, in ghosts/old/DATE."""
+    aside = os.path.join(place_of("ghosts"), "old", time.strftime("%Y-%m-%d %H.%M.%S"))
+    moved = 0
+    try:
+        for kind in LEADER_KINDS:
+            folder = os.path.join(place_of("ghosts"), kind)
+            if kept_in and os.path.isdir(folder):
+                moved += sum(len(files) for _folder, _folders, files in os.walk(folder))
+                os.makedirs(aside, exist_ok=True)
+                os.replace(folder, os.path.join(aside, kind))
+    except OSError as wrong:
+        return "That didn't work: %s" % wrong
+    heads.clear()
+    return "The leaderboard is empty. Its %d ghosts are in %s now." % (moved, aside) if moved else "The leaderboard is empty already."
+
+
 # Who a command is for.
 ANYBODY, HOST, CONSOLE = range(3)
 COMMANDS = {
@@ -784,9 +917,11 @@ COMMANDS = {
     "bans": (list_bans, HOST, "who is banned"),
     "say": (say, CONSOLE, "TEXT  tells everybody on all servers"),
     "forget": (forget, CONSOLE, "NAME  takes their times out of the records"),
+    "reset": (reset, CONSOLE, "empties the leaderboard, and puts its ghosts aside"),
     "help": (say_help, ANYBODY, "this list"),
 }
 posts = Allowance(POSTS_A_SECOND, POSTS_AT_ONCE)
+looks = Allowance(LOOKS_A_SECOND, LOOKS_AT_ONCE)
 # What the newest version is, and when that was written down.
 newest_known = {}
 
@@ -878,10 +1013,24 @@ async def serve(reader, writer):
             return
         if message.get("do") == "ghost":
             why = "barred" if place in bans else await take_ghost(message, reader)
+        elif message.get("do") == "share":
+            why = "barred" if place in bans else await share_ghost(message, reader)
+        elif message.get("do") == "top":
+            why = best_ghosts(message)
+        elif message.get("do") == "fetch":
+            why, file = fetch_ghost(message)
         elif message.get("do") == "crash":
             why = "barred" if place in bans else await take_crash(message, reader)
         else:
             why = enter(player, message)
+        if isinstance(why, dict):
+            player.tell(why)
+            if why["is"] == "ghost":
+                writer.write(file)
+            await asyncio.wait_for(writer.drain(), SLOWEST_GHOST)
+            # The other side hangs up once it has everything.
+            await asyncio.wait_for(reader.read(1), SLOWEST_GHOST)
+            return
         if why == "thanks":
             player.tell({"is": "thanks"})
             await asyncio.wait_for(writer.drain(), 5.0)
@@ -948,6 +1097,8 @@ async def main():
         bans.update(kept("bans.json"))
         records.update(kept("records.json"))
         ghost_bytes, crash_bytes = taken_by("ghosts"), taken_by("crashes")
+        for folder, _folders, files in os.walk(os.path.join(place_of("ghosts"), "shared")):
+            shared.update((file[:CODE_LENGTH], os.path.join(folder, file)) for file in files if SHARED_FILE.fullmatch(file))
     if said.key:
         with open(said.key, "rb") as file:
             host_key = file.read().strip() or None

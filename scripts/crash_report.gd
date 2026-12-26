@@ -13,16 +13,22 @@ const WAITING := "user://crashes"
 const LOGS := "user://logs"
 ## Seconds between two looks at what is on the screen.
 const EVERY := 5.0
+## Seconds between two looks at whether the graphics card still answers, and how many in a
+## row have to fail.
+const CARD_EVERY := 1.0
+const CARD_TRIES := 3
 ## Room for a note, in bytes, as it is written over the last one.
 const ROOM := 6000
 const MOST_WAITING := 10
-## Letters of the beginning and of the end of a long log.
+## Bytes of the beginning and of the end of a long log.
 const FIRST_PART := 50000
 const LAST_PART := 250000
 
 var _id := "%08x" % (randi() ^ Time.get_ticks_usec())
 var _note: FileAccess
 var _next := 0.0
+var _card_in := CARD_EVERY
+var _card_failed := 0
 var _link: NetLink
 
 
@@ -66,6 +72,10 @@ func _process(delta: float) -> void:
 	_next -= delta
 	if _next <= 0.0:
 		_write_down()
+	_card_in -= delta
+	if _card_in <= 0.0:
+		_card_in = CARD_EVERY
+		RenderingServer.call_on_render_thread(_look_for_card)
 	if _link:
 		_link.poll(delta)
 
@@ -90,6 +100,23 @@ func _write_down() -> void:
 	_note.seek(0)
 	_note.store_string(text + " ".repeat(maxi(ROOM - text.to_utf8_buffer().size(), 0)))
 	_note.flush()
+
+
+## On Direct3D 12 the game goes on unseen when the graphics card is lost. So it ends itself
+## then, and leaves the note for the next start. On Vulkan it stops there anyway.
+func _look_for_card() -> void:
+	var device := RenderingServer.get_rendering_device()
+	if not device:
+		return
+	var probe := device.vertex_buffer_create(16)
+	if probe.is_valid():
+		device.free_rid(probe)
+		_card_failed = 0
+		return
+	_card_failed += 1
+	if _card_failed >= CARD_TRIES:
+		print("The graphics card is lost, so the game ends here.")
+		OS.kill(OS.get_process_id())
 
 
 func _on_screen() -> String:
@@ -130,17 +157,27 @@ func _report(path: String) -> void:
 ## Windows user, which is in the paths of files.
 func _log_of(run: String) -> String:
 	for file in DirAccess.get_files_at(LOGS):
-		var text := FileAccess.get_file_as_string(LOGS.path_join(file))
+		var text := _text_of(LOGS.path_join(file))
 		if not text.contains("run " + run):
 			continue
-		if text.length() > FIRST_PART + LAST_PART:
-			text = text.left(FIRST_PART) + "\n\n[...]\n\n" + text.right(LAST_PART)
 		var user := OS.get_environment("USERPROFILE").replace("\\", "/").get_file()
 		if user:
 			for slash: String in ["/", "\\"]:
 				text = text.replacen("Users" + slash + user, "Users" + slash + "...")
 		return text
 	return "Its log is gone."
+
+
+static func _text_of(path: String) -> String:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if not file:
+		return ""
+	var length := file.get_length()
+	if length <= FIRST_PART + LAST_PART:
+		return file.get_buffer(length).get_string_from_utf8()
+	var first := file.get_buffer(FIRST_PART).get_string_from_utf8()
+	file.seek(length - LAST_PART)
+	return first + "\n\n[...]\n\n" + file.get_buffer(LAST_PART).get_string_from_utf8()
 
 
 ## One after another. What doesn't get there waits for the next start.

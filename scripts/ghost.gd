@@ -13,6 +13,14 @@ const KINDS := {false: ["best lap", "lap_ghosts", "best lap"], true: ["3 laps", 
 ## Three laps against others. Nobody races against one of those, as they had help from bots
 ## and other players' wakes.
 const ONLINE := "online"
+## Those that somebody shared and that came with a code. They are apart from the runs of
+## those who play here: shared/<player>/<3lap or lap>/<map>, the same on the server.
+const SHARED := "shared"
+const SHARED_KINDS := {false: "lap", true: "3lap"}
+## What one from the leaderboard has in its name for a code.
+const TOP := "top"
+## Which ghost is picked on which map, and the codes of those that were shared from here.
+const PICKS := "user://ghosts.cfg"
 ## The ships turned quicker before this version of the game, so nobody races against a
 ## run from back then. The racers still learn from those.
 const FAIR_SINCE := "0.17"
@@ -47,6 +55,8 @@ var _clock := -1.0
 var _model: Node3D
 ## Whether it only drives a lap for the main menu to look at.
 var _is_replay := false
+## Whether it is one that the player picked, and not just the fastest.
+var _is_picked := false
 var _kind: Variant = false
 
 
@@ -59,11 +69,16 @@ func start(player: Ship, track: String, shape: String, kind: Variant) -> void:
 	visible = false
 	if kind is String:
 		return
-	for run in runs_of(track, shape, kind):
+	var runs := runs_of(track, shape, kind)
+	var pick_of_player := picked(track, kind)
+	if pick_of_player and head_of(pick_of_player).get("shape") == shape:
+		runs.push_front({"path": pick_of_player})
+	for run in runs:
 		var kept := read(run.path)
 		if not kept.is_empty():
 			_best = kept.notes
 			_best_time = kept.time
+			_is_picked = run.path == pick_of_player
 			_dress(kept.look)
 			return
 
@@ -86,10 +101,10 @@ func along() -> float:
 
 ## ghosts/3lap/<player>/<map>, the same on the server.
 static func folder_of(track: String, kind: Variant, who: String) -> String:
-	return DIR.path_join(KINDS[kind][2]).path_join(_as_folder(who)).path_join(_as_folder(track))
+	return DIR.path_join(KINDS[kind][2]).path_join(as_folder(who)).path_join(as_folder(track))
 
 
-static func _as_folder(text: String) -> String:
+static func as_folder(text: String) -> String:
 	var fit := text.validate_filename().strip_edges().rstrip(".")
 	return fit if fit else "Player"
 
@@ -141,6 +156,101 @@ static func _runs_in(folder: String, shape: String) -> Array[Dictionary]:
 	return found
 
 
+## Every run on a map that is on this computer: what its first line says, with its path and
+## its code, fastest first.
+static func all_of(track: String, three: bool) -> Array[Dictionary]:
+	var folders: Array[String] = []
+	for kind: Variant in ([true, ONLINE] if three else [false]):
+		var players := DIR.path_join(KINDS[kind][2])
+		if DirAccess.dir_exists_absolute(players):
+			for who in DirAccess.get_directories_at(players):
+				folders.append(folder_of(track, kind, who))
+	var givers := DIR.path_join(SHARED)
+	if DirAccess.dir_exists_absolute(givers):
+		for who in DirAccess.get_directories_at(givers):
+			folders.append(_shared_folder(track, three, who))
+	var picks := _picks()
+	var found: Array[Dictionary] = []
+	for folder in folders:
+		if not DirAccess.dir_exists_absolute(folder):
+			continue
+		for file in DirAccess.get_files_at(folder):
+			var path := folder.path_join(file)
+			var head := head_of(path) if file.ends_with(".ghost") else {}
+			if head:
+				var code: String = file.get_slice(" ", 0).trim_prefix(TOP) if folder.begins_with(givers) else picks.get_value("codes", path, "")
+				found.append(head.merged({"path": path, "code": code, "time": float(head.get("time", 0.0))}, true))
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
+	return found
+
+
+static func _shared_folder(track: String, three: bool, who: String) -> String:
+	return DIR.path_join(SHARED).path_join(as_folder(who)).path_join(SHARED_KINDS[three]).path_join(as_folder(track))
+
+
+## Keeps a ghost that came with a code, or from the leaderboard. Returns what its first line says, with its path and
+## whether it is of three laps, or nothing if it is no good.
+static func take(bytes: PackedByteArray, code: String) -> Dictionary:
+	DirAccess.make_dir_recursive_absolute(DIR)
+	var new := DIR.path_join("new.ghost")
+	var file := FileAccess.open(new, FileAccess.WRITE)
+	if not file:
+		return {}
+	file.store_buffer(bytes)
+	file.close()
+	var run := read(new)
+	if not _is_sound(run):
+		DirAccess.remove_absolute(new)
+		return {}
+	var three: bool = run.kind != KINDS[false][2]
+	var folder := _shared_folder(run.map, three, run.by)
+	var path := folder.path_join("%s [%d.%06.3f].ghost" % [code, int(run.time / 60.0), fmod(run.time, 60.0)])
+	DirAccess.make_dir_recursive_absolute(folder)
+	if DirAccess.rename_absolute(new, path) != OK:
+		return {}
+	return {"map": run.map, "by": run.by, "time": run.time, "path": path, "three": three}
+
+
+## Whether everything is in it that it takes to show it.
+static func _is_sound(run: Dictionary) -> bool:
+	for part: String in ["kind", "map", "by", "shape", "game", "on"]:
+		if not run.get(part) is String:
+			return false
+	if not run.get("time") is float or not run.get("look") is Dictionary or run.get("every") != EVERY:
+		return false
+	if not run.get("notes") is PackedFloat32Array or run.notes.size() < SIZE * 4 or run.notes.size() % SIZE != 0:
+		return false
+	for number: float in run.notes:
+		if not is_finite(number):
+			return false
+	return KINDS.values().any(func(kind: Array) -> bool: return kind[2] == run.kind)
+
+
+static func _picks() -> ConfigFile:
+	var picks := ConfigFile.new()
+	picks.load(PICKS)
+	return picks
+
+
+## The ghost that the player picked to race against on a map, or nothing.
+static func picked(track: String, three: bool) -> String:
+	var path: String = _picks().get_value(SHARED_KINDS[three], track, "")
+	return path if FileAccess.file_exists(path) else ""
+
+
+## Races this one on that map from now on, or the fastest again without a path.
+static func pick(track: String, three: bool, path: String) -> void:
+	var picks := _picks()
+	picks.set_value(SHARED_KINDS[three], track, path if path else null)
+	picks.save(PICKS)
+
+
+static func keep_code(path: String, code: String) -> void:
+	var picks := _picks()
+	picks.set_value("codes", path, code)
+	picks.save(PICKS)
+
+
 ## Writes a run down as the next one in its folder: "ghost3 [0.49.650] 0.17.ghost".
 ## Returns where, or nothing if that didn't work.
 static func write(track: String, shape: String, kind: Variant, who: String, time: float, on: String, game: String, run: Dictionary) -> String:
@@ -149,7 +259,7 @@ static func write(track: String, shape: String, kind: Variant, who: String, time
 	var number := 1
 	for file in DirAccess.get_files_at(folder):
 		number = maxi(number, int(file.get_slice(" ", 0).trim_prefix("ghost")) + 1)
-	var path := folder.path_join("ghost%d [%d.%06.3f] %s.ghost" % [number, int(time / 60.0), fmod(time, 60.0), _as_folder(game)])
+	var path := folder.path_join("ghost%d [%d.%06.3f] %s.ghost" % [number, int(time / 60.0), fmod(time, 60.0), as_folder(game)])
 	var bytes := var_to_bytes(run)
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if not file:
@@ -164,7 +274,7 @@ static func move_old() -> void:
 	if not DirAccess.dir_exists_absolute(DIR):
 		return
 	for track in DirAccess.get_directories_at(DIR):
-		if KINDS.values().any(func(kind: Array) -> bool: return kind[2] == track):
+		if track == SHARED or KINDS.values().any(func(kind: Array) -> bool: return kind[2] == track):
 			continue
 		var old := DIR.path_join(track)
 		for from: Array in [["", false, "0.16"], [KINDS[false][0], false, "0.17"], [KINDS[true][0], true, "0.17"]]:
@@ -213,7 +323,7 @@ func _keep(time: float) -> void:
 	var on := Time.get_datetime_string_from_system(false, true)
 	var who := Net.my_name()
 	var path := write(_track, _shape, _kind, who, time, on, Updater.version() if Updater.version() else PROJECT, {"look": look, "every": EVERY, "notes": _notes, "drives": DRIVE, "drive": _drive})
-	if not _kind is String and (_best_time <= 0.0 or time < _best_time):
+	if not _kind is String and not _is_picked and (_best_time <= 0.0 or time < _best_time):
 		_best_time = time
 		_best = _notes.duplicate()
 		_dress(look)
@@ -221,7 +331,8 @@ func _keep(time: float) -> void:
 	if most > 0:
 		var runs := _runs_in(folder_of(_track, _kind, who), _shape)
 		runs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
-		for slow in runs.slice(most):
+		var spared := picked(_track, _kind is String or _kind)
+		for slow in runs.slice(most).filter(func(run: Dictionary) -> bool: return run.path != spared):
 			DirAccess.remove_absolute(slow.path)
 	if path and TrackLayout.current_path.get_base_dir() == Net.TRACKS:
 		Net.send_ghost(_track, path)
@@ -250,7 +361,7 @@ func _note() -> void:
 func _show() -> void:
 	var count := _best.size() / SIZE
 	var at := _clock * Engine.physics_ticks_per_second / EVERY
-	visible = _model != null and at < count - 1 and (_is_replay or Settings.of("ghost"))
+	visible = _model != null and at < count - 1 and (_is_replay or _is_picked or Settings.of("ghost"))
 	if not visible:
 		return
 	var i := int(at)
@@ -272,6 +383,7 @@ func _dress(look: Dictionary) -> void:
 	if _model:
 		remove_child(_model)
 		_model.queue_free()
+	look = ShipBuild.clean(look)
 	_model = ShipBuild.model(look)
 	_model.scale = Vector3.ONE * Ship.SIZE
 	if _is_replay:

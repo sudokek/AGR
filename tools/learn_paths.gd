@@ -87,7 +87,9 @@ func _find(folder: String, files: Array[String]) -> void:
 		if file.ends_with(".ghost"):
 			files.append(folder.path_join(file))
 	for inside in DirAccess.get_directories_at(folder):
-		_find(folder.path_join(inside), files)
+		# Those are copies of others that are there too.
+		if inside != Ghost.SHARED:
+			_find(folder.path_join(inside), files)
 
 
 ## The laps in a run: for each of the track's roads, how far to the side the ship was

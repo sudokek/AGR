@@ -19,6 +19,8 @@ var _lookup := -1
 var _first := {}
 ## What goes after that, as fast as the line takes it.
 var _load := PackedByteArray()
+## Bytes of a file that comes next, instead of a line.
+var _awaited := 0
 var _token := PackedByteArray()
 var _unread := PackedByteArray()
 var _state := "off"
@@ -83,6 +85,24 @@ func post(who: String, name: String, laps: Array) -> void:
 func post_ghost(name: String, file: PackedByteArray) -> void:
 	_load = file
 	_open({"do": "ghost", "name": name, "size": file.size()})
+
+
+func share_ghost(name: String, file: PackedByteArray) -> void:
+	_load = file
+	_open({"do": "share", "name": name, "size": file.size()})
+
+
+func fetch_ghost(code: String) -> void:
+	_open({"do": "fetch", "code": code})
+
+
+func ask_top(kind: String, track: String, shape: String) -> void:
+	_open({"do": "top", "kind": kind, "map": track, "shape": shape})
+
+
+## One of those.
+func fetch_top(file: String) -> void:
+	_open({"do": "fetch", "file": file})
 
 
 func post_crash(name: String, at: String, file: PackedByteArray) -> void:
@@ -199,7 +219,14 @@ func _read_lines() -> void:
 	var waiting := _lines.get_available_bytes()
 	if waiting > 0:
 		_unread.append_array(_lines.get_data(waiting)[1])
+		if _awaited:
+			_clock = 0.0
 	while _state != "off":
+		if _awaited:
+			if _unread.size() >= _awaited:
+				close()
+				fetched.emit(_unread.slice(0, _awaited))
+			return
 		var end := _unread.find(10)
 		if end < 0:
 			return
@@ -254,7 +281,18 @@ func _hear(message: Dictionary) -> void:
 			hurried.emit()
 		"thanks":
 			close()
-			posted.emit()
+			if message.has("code"):
+				shared.emit(str(message.code))
+			else:
+				posted.emit()
+		"top":
+			close()
+			var runs: Variant = message.get("runs")
+			topped.emit(runs.filter(func(run: Variant) -> bool: return run is Dictionary) if runs is Array else [])
+		"ghost":
+			_awaited = int(message.get("size", 0))
+			if _awaited not in range(1, Ghost.LONGEST):
+				_fail("nonsense")
 
 
 func _take(data: PackedByteArray) -> void:

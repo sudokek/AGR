@@ -29,6 +29,11 @@ signal trusted
 signal hurried
 ## The lap times have arrived.
 signal posted
+## A ghost that was shared has this code now, and one that was asked for by its code is here.
+signal shared(code: String)
+signal fetched(file: PackedByteArray)
+## The fastest ghosts of a map that anybody sent in, as {time, by, on, game, file}.
+signal topped(runs: Array)
 ## `waited` is how many seconds it lay around on the way.
 signal packet(from: int, waited: float, data: PackedByteArray)
 
