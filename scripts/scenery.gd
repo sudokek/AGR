@@ -140,7 +140,7 @@ const KINDS := {
 ## where, in degrees. posts and bars: the lights on the walls and over the road.
 ## thick: how thick the air always is, for worlds where that isn't the player's to
 ## pick: 0 on a moon, and a lot under water. sky: what hangs in the sky, each as
-## [model in sky.glb, degrees across, degrees above the horizon, compass direction].
+## [model in sky.glb or planet, degrees across, degrees above the horizon, compass direction].
 ## stars: how many. fill: light from everywhere, so that ships keep their colors in deep
 ## shadow. open: what the sky shows just below the horizon and straight down, as places in
 ## `clear`: the haze (2) where the land runs into it, the sky itself (1, 0) in space.
@@ -156,7 +156,7 @@ const LOOKS := {
 	"crystal": {"clear": [Color("120828"), Color("8a4ab8"), Color("5a3888"), Color("e0b8ff")], "cloudy": [Color("0e0820"), Color("4a2c70"), Color("342050"), Color("c0a0f0")], "bright": 0.9, "low": Vector2(-30, 220), "posts": Color(0.65, 0.2, 1.0), "bars": Color(0.2, 1.0, 0.7)},
 	# Worlds: from here to the next mark, written by art/scenery/worlds/put_in_game.py.
 	"asteroid": {"clear": [Color("120a0e"), Color("33232b"), Color("3b2a34"), Color("ffd2a0")], "cloudy": [Color("0c070b"), Color("281b25"), Color("33242f"), Color("d9ab80")], "bright": 1, "low": Vector2(-68, 40), "posts": Color(1, 0.62, 0.24), "bars": Color(0.06, 0.95, 0.68), "thick": 0.0004, "fill": Color("c8b0ac"), "open": [1, 0]},
-	"asteroid_pit": {"clear": [Color("000002"), Color("0d070b"), Color("120a0e"), Color("fff8f0")], "cloudy": [Color("000001"), Color("090508"), Color("0c070a"), Color("d8ccc4")], "bright": 2, "low": Vector2(-30, 65), "posts": Color(0.7, 0.92, 1), "bars": Color(1, 0.55, 0.12), "thick": 0, "fill": Color("8a6a68"), "open": [1, 0], "stars": 1300, "sky": [["scorched_planet", 40, 20, -110], ["galaxy", 30, 46, 60, 0.5]]},
+	"asteroid_pit": {"clear": [Color("000002"), Color("0d070b"), Color("120a0e"), Color("fff8f0")], "cloudy": [Color("000001"), Color("090508"), Color("0c070a"), Color("d8ccc4")], "bright": 2, "low": Vector2(-30, 65), "posts": Color(0.7, 0.92, 1), "bars": Color(1, 0.55, 0.12), "thick": 0, "fill": Color("8a6a68"), "open": [1, 0], "stars": 1300, "sky": [["Ochre", 40, 20, -110], ["galaxy", 30, 46, 60, 0.5]]},
 	"canopy": {"clear": [Color("4fb0a8"), Color("ffe8a6"), Color("cdeccb"), Color("ffd48c")], "cloudy": [Color("3d6f6c"), Color("bcd0ae"), Color("a2c2b0"), Color("f0d8a4")], "bright": 1.6, "low": Vector2(-17, 110), "posts": Color(0.35, 1, 0.72), "bars": Color(1, 0.6, 0.14), "thick": 0.0004, "fill": Color("9aa890"), "open": [2, 2]},
 	"canopy_floor": {"clear": [Color("07191e"), Color("1c4a46"), Color("163f3b"), Color("bdf0d0")], "cloudy": [Color("040f12"), Color("12302d"), Color("0e2826"), Color("7fb79c")], "bright": 0.55, "low": Vector2(-68, 40), "posts": Color(1, 0.58, 0.14), "bars": Color(0.35, 1, 0.6), "thick": 0.0014, "fill": Color("5f8a7a"), "open": [2, 2]},
 	"clouds": {"clear": [Color("2a78dc"), Color("ffe0c4"), Color("f6dccb"), Color("fff0cc")], "cloudy": [Color("6c84ac"), Color("d9c9c6"), Color("cdc2c4"), Color("f2e4da")], "bright": 1.6, "low": Vector2(-24, 60), "posts": Color(0.25, 0.7, 1), "bars": Color(1, 0.45, 0.12), "open": [2, 2], "sky": [["gas_giant", 34, 24, -30]]},
@@ -168,7 +168,7 @@ const LOOKS := {
 	"reef": {"clear": [Color("3cb8bc"), Color("0f6070"), Color("0d5566"), Color("d2fff0")], "cloudy": [Color("1c6a78"), Color("0a3e4e"), Color("093542"), Color("90d2cc")], "bright": 1.2, "low": Vector2(-72, 160), "posts": Color(1, 0.3, 0.55), "bars": Color(0.35, 1, 0.9), "thick": 0.0014, "fill": Color("8fb0b0"), "open": [2, 2]},
 	"rigs": {"clear": [Color("0c1a1f"), Color("64867e"), Color("3c5753"), Color("d2e8de")], "cloudy": [Color("05090b"), Color("283d3c"), Color("1d2e2d"), Color("93b4ae")], "bright": 1, "low": Vector2(-24, 150), "posts": Color(1, 0.62, 0.1), "bars": Color(0.8, 0.94, 1), "thick": 0.0014, "fill": Color("7f9f9a"), "open": [2, 2]},
 	"rigs_ice": {"clear": [Color("040a1c"), Color("1f8a8c"), Color("1c4f5c"), Color("cfe4ff")], "cloudy": [Color("0a1830"), Color("2c6a74"), Color("23505c"), Color("b4d2ea")], "bright": 0.6, "low": Vector2(-22, 215), "posts": Color(0.72, 0.92, 1), "bars": Color(1, 0.62, 0.2), "thick": 0.0005, "fill": Color("7090b0"), "open": [2, 2], "stars": 700, "sky": [["grey_moon", 12, 30, 120]]},
-	"station": {"clear": [Color("01020a"), Color("0b1a3a"), Color("050814"), Color("fff4e0")], "cloudy": [Color("010106"), Color("08122a"), Color("03050d"), Color("c8d8ff")], "bright": 2, "low": Vector2(-28, 140), "posts": Color(0.2, 0.9, 1), "bars": Color(1, 0.7, 0.15), "thick": 0, "fill": Color("7a86a8"), "open": [1, 0], "stars": 1300, "sky": [["scorched_planet", 75, -24, 165, 0.25], ["galaxy", 34, 40, -70, 0.5]]},
+	"station": {"clear": [Color("01020a"), Color("0b1a3a"), Color("050814"), Color("fff4e0")], "cloudy": [Color("010106"), Color("08122a"), Color("03050d"), Color("c8d8ff")], "bright": 2, "low": Vector2(-28, 140), "posts": Color(0.2, 0.9, 1), "bars": Color(1, 0.7, 0.15), "thick": 0, "fill": Color("7a86a8"), "open": [1, 0], "stars": 1300, "sky": [["Ochre", 75, -24, 165, 0.25], ["galaxy", 34, 40, -70, 0.5]]},
 	"swamp": {"clear": [Color("18241c"), Color("56684a"), Color("42523c"), Color("dcdca8")], "cloudy": [Color("0b110d"), Color("2a382b"), Color("222e24"), Color("96a27e")], "bright": 0.75, "low": Vector2(-26, 40), "posts": Color(1, 0.6, 0.15), "bars": Color(0.75, 1, 0.3), "thick": 0.0018, "fill": Color("5a6a58"), "open": [2, 2]},
 	"towers": {"clear": [Color("1f6fd0"), Color("a9d4f5"), Color("cfe3f2"), Color("fff6e0")], "cloudy": [Color("6f7f90"), Color("b4c0ca"), Color("aab6c0"), Color("e6ebf0")], "bright": 1.35, "low": Vector2(-58, 150), "posts": Color(1, 0.48, 0.1), "bars": Color(0.85, 0.95, 1), "fill": Color("7a8aa0"), "open": [2, 2]},
 	"toxic": {"clear": [Color("1e2610"), Color("b0b03a"), Color("787c38"), Color("eef2a0")], "cloudy": [Color("14180c"), Color("6a6a28"), Color("505224"), Color("bcc680")], "bright": 1, "low": Vector2(-28, 215), "posts": Color(0.5, 1, 0.1), "bars": Color(1, 0.6, 0), "fill": Color("70744a"), "open": [2, 2], "sky": [["red_sun", 12, 28, -35]]},
@@ -322,6 +322,13 @@ var sealed: Array[bool] = []
 var decks: Array[Vector2] = []
 var flags: Array[Vector2] = []
 var screen := -1.0
+## What can be heard going by: where along the road, on which side (0 is overhead) and how
+## large, 0 to 2. Of what stands beside the road only some, or it would be one long hiss.
+var passes: Array[Vector3] = []
+const HEARD_ONE_IN := 2
+var _beside_road := 0
+## Where something passes close over the road, see Overheads.
+var overheads: Array[Transform3D] = []
 ## Points along the sky highways.
 ## How high cities stand and the sea is on this track: lower if the road goes down there.
 var _plain_at := CITY_GROUND
@@ -1418,6 +1425,8 @@ func _add_roadside() -> void:
 	if screen >= 0.0:
 		spanned.append(Vector2(screen - 20.0, screen + 20.0))
 	for what: String in ["over", "edge"]:
+		if what == "edge":
+			_add_overheads(spanned)
 		var owed := {}
 		var s := OPEN_START.x if what == "over" else 0.0
 		while s < layout.length - (OPEN_START.y if what == "over" else 0.0):
@@ -1447,6 +1456,9 @@ func _add_roadside() -> void:
 				for side: int in [-1, 1]:
 					if not spanned.any(func(at: Vector2) -> bool: return s > at.x and s < at.y) and _has_room(s, side, size, deep):
 						spots[next].append(_beside(s, side))
+						_beside_road += 1
+						if _beside_road % HEARD_ONE_IN == 0:
+							passes.append(Vector3(s, side, 0.0))
 				s += step
 				continue
 			# A little further on, if there is no room right here.
@@ -1454,6 +1466,7 @@ func _add_roadside() -> void:
 				var at := s + attempt * step * 0.08
 				if at < layout.length - OPEN_START.y and _has_room(at, 0, size, deep):
 					spots[next].append(_across_road(at))
+					passes.append(Vector3(at, 0.0, 2.0 if deep > 9.0 else 1.0))
 					spanned.append(Vector2(at - deep - 14.0, at + deep + 14.0))
 					var half := maxf(-size.position.x, size.end.x)
 					for side: int in [-1, 1]:
@@ -1479,6 +1492,34 @@ func _add_roadside() -> void:
 			var at: Vector3 = sizes[key].get_endpoint(corner)
 			reach = maxf(reach, Vector2(at.x, at.z).length())
 		_solids.append({faces = mesh.get_faces(), spots = here, reach = reach})
+
+
+## What passes close over the road, a few in a row, see Overheads. Their stretches are added to
+## those that something spans.
+func _add_overheads(spanned: Array[Vector2]) -> void:
+	var spots := {}
+	for one in Overheads.places(self, spanned):
+		var spot := _across_road(one.s)
+		spot.origin += spot.basis.y * float(one.up)
+		if one.turned:
+			spot.basis = spot.basis.rotated(spot.basis.y, PI)
+		if Overheads.is_wide(layout, one.s):
+			spot.basis.x *= Overheads.WIDER
+			# This far out, other things have to keep away from its feet.
+			for side in [-1.0, 1.0]:
+				var foot := spot * Vector3(side * OverheadLooks.OUT, 0.0, 0.0)
+				_placed.append(Vector3(foot.x, foot.z, 8.0))
+		overheads.append(spot)
+		passes.append(Vector3(one.s, 0.0, 1.0))
+		spots.get_or_add([one.id, one.what], [] as Array[Transform3D]).append(spot)
+		spanned.append(Vector2(one.s - Overheads.DEEP - 8.0, one.s + Overheads.DEEP + 8.0))
+	for kind: Array in spots:
+		var here: Array[Transform3D] = spots[kind]
+		var mesh: Mesh = OverheadLooks.model(kind[0], kind[1]).mesh
+		_stand(mesh, here)
+		mesh = _with_longer_legs(mesh, here, OverheadLooks.OUT)
+		scatter(self, mesh, here, material)
+		_solids.append({faces = mesh.get_faces(), spots = here, reach = Overheads.REACH})
 
 
 ## Models side by side along both sides of the road, such as the walls of a gorge.
@@ -1661,12 +1702,14 @@ func _has_room(s: float, side: int, size: AABB, deep: float) -> bool:
 	return true
 
 
-## The same model with feet that reach the ground at every one of these spots.
-func _with_longer_legs(mesh: Mesh, spots: Array[Transform3D]) -> Mesh:
+## The same model with feet that reach the ground at every one of these spots. `out` is how
+## far to both sides they stand, if that counts.
+func _with_longer_legs(mesh: Mesh, spots: Array[Transform3D], out := 0.0) -> Mesh:
 	var deepest := 0.0
 	for spot in spots:
 		if not KINDS[kinds[0]].has("floats"):
-			deepest = maxf(deepest, spot.origin.y - ground_at(spot.origin.x, spot.origin.z))
+			for foot: Vector3 in [spot * Vector3(-out, 0.0, 0.0), spot * Vector3(out, 0.0, 0.0)] if out > 0.0 else [spot.origin]:
+				deepest = maxf(deepest, spot.origin.y - ground_at(foot.x, foot.z))
 	if deepest <= FOOT:
 		return mesh
 	var longer := ArrayMesh.new()

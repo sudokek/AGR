@@ -251,6 +251,22 @@ One more thing makes it look fast without changing any speed. **Speed lines** be
 
 The player's Settings go on top of these: **Field of view** adds or takes off up to 15 degrees, and **Widening with speed** and **Screen shake** scale those effects from 0 to 100%.
 
+### In a boost, and past the speed of sound
+
+In a boost the view gets wider, which would shrink the ship to half its size. So the camera is knocked back 2.5 m for 0.3 s and then comes in from 8 m to about 5.7 m, and the ship stays as large as it was (`keep_size`, `kick_back` and `kick_time` on the `ChaseCamera`). The flames fade right in front of the camera.
+
+At 1,235 km/h there is a boom and a skirt of vapor round the ship, and the engine, the wind and the music drop to a tenth for 1.05 s and take 0.9 s to come back (`scripts/sound_barrier.gd`). It needs the ship to have been below 1,075 km/h since the last one, and 8 s between two. From there on the front of every hull starts to glow, at its brightest from 1,540 km/h. None of this changes how a ship drives.
+
+### Engine and wind
+
+`scripts/ship_sound.gd` plays your own ship. No sound on it is of a car. The engine is three loops of magnetic coils: a hum, a whine and a hiss, which rise in pitch and get louder with speed, drop when the gas is let go, and strain in a boost. When the gas comes on, the coils surge: about 80% of the engine's loudness from a standstill, less at speed. On the grid you can rev it during the countdown.
+
+The wind comes as gusts that hit the ship: 1.4 to 4.5 s apart, each up to about three times as loud as the calm between them, and all of it louder with speed. On maps in a storm, high wind, a sandstorm, a blizzard or a salt storm there is also a steady, heavy roar in the background, just as loud at any speed and quieter than the gusts once you are fast (`wind_sound` in `scripts/weather.gd`).
+
+### What goes by can be heard
+
+`scripts/race_sounds.gd` plays a rush of air for the lit frames, everything that spans the road, every second thing that stands right beside it, and both mouths of a tunnel. It starts early enough to be loudest just as the thing passes, and is silent below 360 km/h. The three nearest ships within 150 m are heard too, lower in pitch once they are past. In tunnels all of it echoes. After a quarter of a second in the air the music loses everything below 520 Hz until the ship is down again. How loud all this is: **Settings**, **Sound**, **Ships and things going by**.
+
 ## Track segments
 
 Set in the track editor and stored in `tracks/`. A track is a list of these, driven in order.
@@ -341,7 +357,7 @@ The speed is the same for a size on every map, for every ship and online. Only t
 
 | Gravity | Planets | Small | Medium | Large | Massive |
 |---|---|---|---|---|---|
-| 0.7 | Umbra, Lode, Deep Space | 368 | 490 | 613 | 736 km/h |
+| 0.7 | Lode, and the moon and the space station of other planets | 368 | 490 | 613 | 736 km/h |
 | 0.8 | Hoar, Arbor, Zephyr | 393 | 524 | 655 | 786 km/h |
 | 1 | All others | 440 | 586 | 733 | 879 km/h |
 | 1.1 | Cinder, Vitra, Ossuary, Tempest | 461 | 615 | 768 | 922 km/h |
@@ -398,26 +414,24 @@ No map has a shortcut yet.
 | Motherlode | 8.7 km | Inside an asteroid. Large tunnels nearly all the way, a 110 m drop, two 180s one after the other, a medium jump |
 | Open Cut | 10.1 km | A pit mine open to space. Two wide 180s down its steps, two tight ones, a massive jump |
 
-**How hard a map is** stands in its file as `"difficulty"`, from 1 to 10. Every map gets one. The lists of maps, in Arcade, in a lobby and on the ghost page, go by it: from easy to hard, or from A to Z or by planet, whichever is picked at the top of the Arcade page. Five bars show it there. The planet of a map follows from its first scenery, see `PLANETS` at the top of `scripts/map_list.gd`.
+**How hard a map is** stands in its file as `"difficulty"`, from 1 to 10. Every map gets one. The lists of maps, in Arcade, in a lobby and on the ghost page, go by it: from easy to hard, or from A to Z or by planet, whichever is picked at the top of the Arcade page. Five bars show it there. The planet of a map follows from its first scenery. A moon or a space station counts as part of the planet it circles. See `PLANETS` at the top of `scripts/map_list.gd`.
 
 | Planet | Maps |
 |---|---|
 | Arbor | Rootbound, Highbough |
 | Cinder | Caldera, Fire and Ice |
-| Deep Space | High Orbit |
 | Hoar | Whiteout, Avalanche, Deep Freeze |
 | Lode | Motherlode, Open Cut |
 | Metra | Rush Hour, Downpour, Redline |
 | Miasma | Caustic |
 | Mire | Backwater, Night Bloom |
-| Ochre | Meltdown, Scorch, Dust Devil |
+| Ochre | Meltdown, Scorch, Dust Devil, and High Orbit on the station above it |
 | Ossuary | Low Tide, Dead Fleet |
 | Pelagia | Undertow, Breakwater, Thunderhead |
 | Sylva | Overgrowth, Ghost Line, Cliffside |
 | Tempest | Icebound, Force Twelve |
-| Umbra | Dead Quiet |
 | Vitra | Prism |
-| Zephyr | Cloudbreak |
+| Zephyr | Cloudbreak, and Dead Quiet on its moon Umbra |
 
 **Where the scenery changes.** With more than one kind of scenery they take turns along the lap. In a track file a piece can name the kind that starts there (`"scenery"` on the piece), as Fire and Ice and Thunderhead do.
 
@@ -552,7 +566,7 @@ Without a best time on the screen there is no ghost either, unless you picked on
 
 `ghosts/3lap/<player>/<map>/ghost1 [2.20.917] 0.17.ghost`
 
-or `ghosts/best lap/...` in the same way. The number counts up, and after it come the time and the version of the game. Runs from before 0.17, when the ships turned quicker, are kept for the racers to learn from, but nobody has to race against them.
+or `ghosts/best lap/...` in the same way. The number counts up, and after it come the time and the version of the game. The first start of 0.25 or a newer version deletes the ghosts from before 0.25 on that computer, once, as the maps have changed since (`Ghost.clear_old`). Best times stay.
 
 **Races against the AI** count for **Best lap** too: laps 2 and 3 are saved, uploaded and can be your best lap or be on the leaderboard, with the same limit. Lap 1 begins on the grid, so it doesn't count, and neither does the total for **3 lap**. No ghost flies along in a race.
 
@@ -595,7 +609,7 @@ Every ship is a dot in its own main color. In Time Trial the ghost is the only o
 
 **After each lap** the screen shows its time and the difference to your lap before: green and minus if it was faster, red and plus if it was slower. Time Trial does the same. Against the AI it also says when a lap was your best, and that it was saved and uploaded.
 
-**Faces.** Every racer has a face, next to their name in the list on the race screen and in the results. The pictures are in `assets/portraits`, one for each ship and named after it (`apollo_01.png`), 128 pixels square. You have the face that goes with the ship you took. For a ship you built yourself you pick the pilot in the Garage. All of those are masked: `custom_ship.png` and the ones called `pilot_...`, listed in `PILOTS` at the top of `scripts/portraits.gd`. To change a face, put another picture in its place and let Godot import it.
+**Faces.** Every racer has a face, next to their name in the list on the race screen and in the results. The pictures are in `assets/portraits`, one for each ship and named after it (`apollo_01.png`), 128 pixels square. You have the face that goes with the ship you took. For a ship you built yourself you pick the pilot in the [Garage](#garage). To change a face, put another picture in its place and let Godot import it.
 
 **The others play by your rules.** Each racer holds the same buttons you do, and its ship has the same speed, energy, boost lock and damage. A ship that is destroyed is out for good. They hold full throttle all race, on every difficulty and right from GO. They only come off it to brake for a corner, for a ship right in front of them, and for a moment after a hit. The difficulty is how well they drive:
 
@@ -681,6 +695,26 @@ On sand every ship leaves a wake of dust that hangs for 2.8 to 3.2 seconds, and 
 
 These are half of the first numbers, to be tried out and moved up or down from there.
 
+### What goes wrong on the road
+
+Now and then something happens to the road in a race, in Arcade, in cups and online. Not in Time Trial, and not in the career's learning races. Where it can happen is part of the map, and what it comes from stands there in every race. Whether it does, when, and which place is drawn anew each time. Nobody is aimed at, the racers are hit by it like you, and online it is the same for everybody (`scripts/hazards.gd`).
+
+On a quiet world about one race in three has nothing, half have one thing, the rest two or more. On a wild one, such as the storm rigs or a volcano, one in eight has nothing, and one in five has four things. Nothing happens in the first 22 seconds, within 500 m of the start, or where you couldn't see it from 260 to 330 m away. The road's own light posts blink there at least 1.5 seconds before.
+
+| What | Where | Running into it |
+|---|---|---|
+| Rocks come down on one side, and lie there for 75 s | Canyons, mountains, asteroids, wreck fields, forests of giants, volcanoes | 15 energy and 30% of your speed |
+| A crane's load hangs too low and swings over the road | Cities, mines, refineries, storm rigs | 15 energy and 30% |
+| A tunnel door sticks halfway | Cities, stations, mines, reefs | 18 energy and 35% |
+| Lumps thrown by a volcano, a geyser or a gas vent, for 9 s | Volcano, ice moon, swamp, acid world, reef | 10 energy and 15% |
+| Lightning, only in a storm | Any map with one | 10 energy and 15% |
+| Loose cargo drifts across | Space station | 13 energy and 25% |
+| A wreck lies where somebody blew up, for 45 s, four at most | Everywhere | 12 energy and 25% |
+| A gust pushes sideways at up to 11 m/s for 3.4 s. It lets go near the wall, and wind socks show where it blows | Dunes, sea, clouds, mountains, storm rigs | |
+| A piece of the road cracks for 3 s, then drops out for good. Rare, and never twice in a race | Ice, clouds, ruins, crystal, acid world, station, storm rigs | You fall, unless you go round it |
+
+Energy is for a ship with plain armor. Rocks, lumps and wrecks break when somebody hits them. These are first numbers.
+
 ### Drafting
 
 A ship drags air along behind it. Sit in that and there is less air to push through, so you gain speed for nothing and can swing out past it. It works the same for you, the racers and other players. The numbers are the `tow` ones under [Ship](#ship).
@@ -746,23 +780,29 @@ The other habits belong to one or two racers each, such as `hates_passing` (Zeus
 
 ## Garage
 
-**Garage** on the main menu. What you make here is for Arcade and Multiplayer.
+**Garage** on the main menu, and in the multiplayer lobby. What you make here is for Arcade and Multiplayer. It is a bay in the big hall, with no pages: everything is done on the thing itself (`scripts/garage.gd` and the `garage_...` scripts next to it).
 
-**Picking a ship:** **Ship** goes through the 32 ready-made ships and then the ones you made. The one showing is the one you race. Its driver looks at you from the top right corner; a ship you made has the pilot you pick for it with **Pilot**. Pilots hide their faces, others see yours online, and the list is `PILOTS` in `scripts/portraits.gd`.
+**Picking a ship:** the ship on the stand is the one you race. Left and right, or the mouse wheel, bring the next one: the 32 ready-made ones, the ones you made, and an empty stand for a new one. It opens on the ship you flew last. Its driver, name and stats stand next to it. Nobody has to build a ship.
 
-**Your racing number:** **Number** goes from 00 to 99 and starts at 33 (`NUMBER` in `scripts/ship_build.gd`). It is the same in every ship of yours and in the career, where you pick it with your ship's name. The 32 racers have 1 to 32, in the order of the garage. Take one of theirs and that racer gets the next one up, and so does everybody after them: with 12, the racer who had 12 becomes 13 and the last one becomes 33. With 00, or anything from 33 up, nobody moves. In a ship you made there is room for 31 of the 32, so one of them sits out, another one in every race, and it changes nobody's number. Numbers show in the results, the standings and the lobby. Online, everybody has the number they picked, and of two players with the same one the second gets the next free one for that race.
+**Changing a ship you made:** go to it and press the first button, or go up to the parts wall. Left and right go along the ship, from its engines to its nose, then its paint, pilot, name, **Delete** and **Save**. Up and down go through what fits there. A part hangs from the crane over its place, with the stats before and after, until you put it on. The parts hang on the wall too, and can be clicked there. Leaving with changes asks whether to save them. A ready-made ship only has its colors to change.
 
-**Turning the ship:** drag it with the mouse or push the right stick. Left alone for 4 seconds, it picks its slow spin up again over the next 5. **Spin**, at the bottom right (R3 on a controller), stops the spin for good, or starts it again.
+**Paint:** down from the ship is a shelf with cans for the main and the accent color and bottles for the flame.
 
-**Creating a ship:** **Create a ship** opens a page with a name, six parts and three colors. Save as many as you like. **Change its parts** opens one of yours again.
+**The pilot** of a ship you made is one of the 40 in `PILOTS` at the top of `scripts/portraits.gd`. All hide their faces, and others see yours online. The second button (Square on a controller, Tab on a keyboard) changes between **M** and **F**. Those in `WOMEN` are under F, those in `ANYBODY`, such as the robots, are under both, and all others are under M.
 
-**Ships and parts change how it drives.** There are six stats, shown as bars under the driver's picture. A ship's points always add up to 0: what it is better at, it pays for somewhere else. Apollo 01 has 0 in everything, and all numbers under Ship above are Apollo 01's. The 32 ready-made ships stay between -5 and 5 in every stat. A ship you build can go past that, as far as its parts add up to (about 9 either way), and every point past 5 counts the same as the ones before it. While you build a ship, the line at the bottom says what the part you are on does.
+**In the multiplayer lobby** the Garage button takes you to your own pad in the hall, with the lobby going on around you. It works the same there, only without the wall and the shelf (`scripts/garage_lobby.gd`).
+
+**Your racing number** is painted on the floor, below the paint. It goes from 00 to 99 and starts at 33 (`NUMBER` in `scripts/ship_build.gd`). It is the same in every ship of yours and in the career, where you pick it with your ship's name. The 32 racers have 1 to 32, in the order of the garage. Take one of theirs and that racer gets the next one up, and so does everybody after them: with 12, the racer who had 12 becomes 13 and the last one becomes 33. With 00, or anything from 33 up, nobody moves. In a ship you made there is room for 31 of the 32, so one of them sits out, another one in every race, and it changes nobody's number. Numbers show in the results, the standings and the lobby. Online, everybody has the number they picked, and of two players with the same one the second gets the next free one for that race.
+
+**Turning the ship:** drag it with the mouse or push the right stick. Left alone for 4 seconds, it picks its slow spin up again over the next 5. **Spin** (C, or R3 on a controller) stops the spin for good, or starts it again.
+
+**Ships and parts change how it drives.** There are six stats, shown as bars under the ship's name. A ship's points always add up to 0: what it is better at, it pays for somewhere else. Apollo 01 has 0 in everything, and all numbers under Ship above are Apollo 01's. The 32 ready-made ships stay between -5 and 5 in every stat. A ship you build can go past that, as far as its parts add up to (about 9 either way), and every point past 5 counts the same as the ones before it. Each part says what it does while you look at it.
 
 **Past +5 and -5 online:** a lobby only takes such ships as they are when its host sets **Ships past +5 and -5** to Allowed. It starts on Not allowed. Then every point past the limit moves to the ship's weakest stat (and the other way round for points below -5), so the sum stays 0 and the ship is never worse off for it (`ShipTune.in_bounds`, `Net.keeps_in_bounds`). The garage says under the stats what such a ship races with. Racing alone it always drives as built, and its time-trial times count on the leaderboard like any other ship's.
 
-**The [?] marks:** each stat and Weight has a [?] in front of it. With the mouse on it, or the highlight (Square on a controller or Tab jumps to the stats and back, Circle goes back to the list), a box under the stats says in a few words what the stat does and what this ship gets from it.
+**The [?] marks:** each stat and Weight has a [?] in front of it. With the mouse on it, or the highlight (Square on a controller or Tab jumps to the stats and back), a box under the stats says in a few words what the stat does and what this ship gets from it.
 
-**Advanced** at the bottom right (Triangle on a controller) opens the advanced page, and the garage remembers it. The ship moves over to the left, the driver's picture goes, and every stat lists what it comes to in driving: top speed, 1,000 to 1,500 km/h, 0 to 1,000 km/h, push off the line, boost push, how long a full bar lasts and where it takes you from 1,000 km/h, turning, turning in a drift, time to full turn, how many g it holds before it slides, sideways speed, time to full strafe, speed lost strafing, a wall hit at 300 km/h and the speed it costs, the most one hit can cost, scraping, and the damage you do to ships and they do to you. The last column is how far the figure is from the plain ship's, green where that is better. Each line says what it means next to it with the mouse or the highlight on it. While you change a part, each line shows the figure before and after: before is the ship as it was when you got to that part's row. A ship you built also lists its parts with what each gives. The figures are worked out with the ship's own sums on a flat straight (`scripts/ship_facts.gd`).
+**Advanced** under the stats (E, or Triangle on a controller) opens the advanced page, and the garage remembers it. The ship moves over to the left, the driver's picture goes, and every stat lists what it comes to in driving: top speed, 1,000 to 1,500 km/h, 0 to 1,000 km/h, push off the line, boost push, how long a full bar lasts and where it takes you from 1,000 km/h, turning, turning in a drift, time to full turn, how many g it holds before it slides, sideways speed, time to full strafe, speed lost strafing, a wall hit at 300 km/h and the speed it costs, the most one hit can cost, scraping, and the damage you do to ships and they do to you. The last column is how far the figure is from the plain ship's, green where that is better. Each line says what it means next to it with the mouse or the highlight on it. While you change a part, each line shows the figure before and after: before is the ship as it was when you got to that part's row. A ship you built also lists its parts with what each gives. The figures are worked out with the ship's own sums on a flat straight (`scripts/ship_facts.gd`).
 
 | Stat | One point changes |
 |---|---|
@@ -921,7 +961,27 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 Campaign in the main menu. Everything about it is at the top of `scripts/career.gd`, and it is saved in `user://career.json` after everything that changes it.
 
-You start with 1,000 credits and no ship, build one from the shop, race three small races that teach the driving, and pay your way into six cups: three small, two middle and the top one. Winning the top cup makes you champion, which gets a page of its own, and then the career goes on.
+You start with 1,000 credits and no ship, build one in your shed, race three small races that teach the driving, and pay your way into six cups: three small, two middle and the top one. Winning the top cup makes you champion, which gets a page of its own, and then the career goes on.
+
+**The shed** (`scripts/career_shed.gd` and the `career_shed_...` scripts) is where a career starts. The champion wins the last race of the season on an old TV while a bare frame waits for your parts. Left and right go along the ship, up and down through what fits, and the parts hang on the wall too. The first ship can only be built, as nobody who builds one could pay for a ready-made one. Name, number and pilot are picked there as well. When all parts are on, you fly to the race hall, which is when everything is paid.
+
+**The race hall** (`scripts/career_hub.gd`) is where you go on from. It has no pages either: every direction turns you to a real thing, and what can be done stands next to it. Clicking the thing does the same.
+
+| Where | What is there |
+|---|---|
+| Your ship | The next race, and repairs |
+| Parts wall and bench | Parts and paint, and the upgrades |
+| Cup shelf | The cups, what they cost and pay, and which you have won |
+| Calls | What drivers say after a race, and offers for a duel, which turn the button yellow |
+| The TV under the roof | The standings, with a click or the button next to your place on the top line |
+| Beside your ship | Your other ships, and room for another one |
+| The door | Main menu, difficulty, and starting over |
+
+How big your place is follows how far you have come: a corner of the hall in the Dirt Cup, a bay from the next cup on, and the middle of the hall once you have been in the top one (`Career.garage_look`). A transport ship and a flagship of your own are built too, but can't be bought yet.
+
+**Looking around:** at the next race, the right stick or a drag with the mouse swings the camera round your ship, up to 49 degrees high. It stays 0.55 m away from everything that stands there: it comes closer or rises over what is in the way (`GarageBumps`, and `CLOSER` to `AHEAD` in `scripts/garage_look.gd`). In front of anything else they turn the ship.
+
+**Your own portrait** only shows where you pick it. Ships and cloths of yours have your number and name. The racers have their portraits on their banners and on the TV.
 
 | What | Credits |
 |---|---|
@@ -977,7 +1037,7 @@ All thirty steps take about 20 seconds off a lap of 2:00. Measured with the same
 
 **Duels:** after about one race in three (`DUEL_CHANCE` 0.35) a driver who finished near you asks for one, if you can pay for it. The stake is half of what winning a race pays in the best cup you have been in (`DUEL_STAKE`), on one of that cup's maps, with only the two of you. Win and you get their stake, lose, wreck or leave and yours is gone. It gives no points. The offer stands until your next cup race.
 
-**Hangar:** up to four ships of your own (`MOST_SHIPS`). Another one costs 1,500 (`SHIP_PRICE`) and starts as a copy of the one you fly. Parts are bought once and fit all of them. Upgrades and damage stay with each ship.
+**Hangar:** up to four ships (`MOST_SHIPS`). Another one of your own costs 1,500 (`SHIP_PRICE`) and starts as a copy of the one you fly. Parts are bought once and fit all of them. Upgrades and damage stay with each ship. The ships of the 32 racers are sold there too, for 840 (`racer_ship_price()`), and only there. Whoever's ship you fly can't race meanwhile. Both prices are about to go up, once the user has said yes to new ones.
 
 **What drivers say:** `data/driver_lines.json` has lines of their own for all 32: at the start, passing, being passed, being hit, knocking somebody out, winning, losing and duels. In a race they come over the radio (`scripts/radio.gd`): one line at a time with a face, 3.5 seconds long, then at least 7 seconds of quiet. Your rival always has something to say, others about one time in three. The last three messages are in the garage.
 
@@ -988,6 +1048,8 @@ Career races leave no ghosts, best times or leaderboard entries, as upgrades wou
 ## Multiplayer
 
 **Multiplayer** on the main menu, then **Play online**. There are no codes: everybody lands on server 1, which holds 32. When it is full, the next player goes to the lowest-numbered server that has a place left, and another one opens only when all are full. So with 1, 2 and 4 open and 1 and 2 full, they go to 4. A server closes when the last player leaves it. Whoever is on a server first is its host, and when the host leaves, whoever has been there longest takes over. The host picks the track, whether to **Add bots** (on to begin with), and how good the bots are. Holding left or right on one of those goes on by one every 0.35 seconds. Bots take every place on the grid of 32 that no player has. Without them only the players race. You race the ship you picked in the Garage. **Garage** is on the Multiplayer page and in the lobby, and leads back there. Going to it from the lobby takes your Ready off, the others see the new ship as you pick it, and a race that starts takes you along from the garage. The host also sets **Ships past +5 and -5** (see Garage).
+
+**The lobby** is the race hall: everybody's ship stands on a pad of its own under their number and name, with a green ring and stripe once they are ready (the `place_...` scripts). The big screen shows the track that is picked.
 
 - The players start next to each other in the middle of the grid, in a new order each time.
 - Bots only take ships that no player is using. Two players may pick the same ship.
@@ -1078,15 +1140,22 @@ If a key or button is already used, the two actions swap, so nothing is left wit
 
 ## Music
 
-Six fast songs for races and four slower ones for the menus, the garage and the track editor, in `assets/music`.
+Thirteen songs for races, six on the radio and eight for the menus and the track editor, in `assets/music`.
 
-| By | Races | Menus |
-|---|---|---|
-| Of Far Different Nature | Another Step Back | Jellyfish, Control, Temples, Evolution |
-| Red Antennae | Cloud Ride, Tree, Adrenaline Hillbilly | |
-| Rephix | Klock Theory, OverKlocked | |
+| By | Races | Radio | Menus |
+|---|---|---|---|
+| Mettlesmith | Brighter: Azure, Carmine, Cerulean, Indigo, Ochre, Periwinkle, Ultramarine. Darker: Cinnabar, Obsidian, Sable, Umber, Vermillion, Viridian | | Celadon, Lavender, Onyx, Turquoise |
+| Of Far Different Nature | | Another Step Back | Jellyfish, Control, Temples, Evolution |
+| Red Antennae | | Cloud Ride, Tree, Adrenaline Hillbilly | |
+| Rephix | | Klock Theory, OverKlocked | |
 
-Each race gets one song that loops without a gap until you leave, and every song has its turn before one comes round again. A restart or another test lap keeps the song. It gets going right at GO, and goes back to where it kicks in (Klock Theory goes back to 2 seconds in, as its maker says). The game starts with a random menu song. They play one after another in a mixed order, never the same one twice in a row, and go on where they were left. **Music** on the main menu goes to the next or the last one. On a server everybody hears what the host hears, at the same place in the song. Music plays more quietly while paused.
+The radio is on in the garage, in the career between races, and in the multiplayer lobby, where everybody hears the host's. Its songs were made to loop and have no end, so each fades out in its last 6 seconds (`FADES_OUT`) before the next one starts. A player's own songs for the menus play on it too.
+
+Each race gets one song, mixed live. Its intro builds up during the countdown, part A comes in at GO and loops, part B takes over on the beat in the final lap, and after the finish line the song's own ending plays on the next bar. Best lap has no final lap, so there part A goes on. A restart keeps the song, and starts it again if it was past part A.
+
+The easier half of the game's maps (difficulty below 6.35, `DARK_FROM`) gets the seven brighter songs, the harder half the six darker ones, and a map without a difficulty any of them. Each half plays all its songs before one comes round again.
+
+The menu music begins with a random song each time you come back to it, as after a race. They play one after another in a mixed order, never the same one twice in a row. **Music** on the main menu goes to the next or the last one. On a server everybody hears what the host hears, at the same place in the song. Music plays more quietly while paused.
 
 **Your own songs:** put `.mp3`, `.ogg` or `.wav` files in `music\menu` or `music\race` in the game's folder. They play along with the game's own, shown by their file name, and one in a race goes round from its start. An update leaves them there.
 
@@ -1099,6 +1168,8 @@ The licenses ask for a credit. It is in `docs/Credits.txt`, along with the trade
 ## Loading screen
 
 The game starts with a picture of one of its maps, a tip and a bar, and goes on to the main menu once every file is loaded, every ship and map is built and everything has been drawn once out of sight. That takes about 11 seconds on a fast PC, and longer the very first time. Up to six maps are built at the same time (`MAPS_AT_ONCE` in `scripts/loader.gd`), and only after that is each drawn once. All of them together take about 1.8 GB on the graphics card. After that no race on the game's own maps has to wait.
+
+The name of the map in the picture and its planet stand at the lower right. The planets' pictures are in `assets/planets`, and `tools/planet_pictures.gd` takes them again after a model has changed. The map buttons in Arcade show them too.
 
 The tips are `TIPS` at the top of `scripts/loading.gd`. The pictures are in `assets/loading`, one for each map, and `tools/loading_pictures.gd` takes them again after a map has changed.
 

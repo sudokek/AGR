@@ -21,7 +21,7 @@ const WAIT := 0.3
 static var _track := ""
 static var _three := true
 
-var _tracks := Net.tracks()
+var _tracks := []
 var _shape := ""
 var _where := PickRow.new("Track", 120.0)
 var _what := PickRow.new("Kind", 120.0)
@@ -41,6 +41,7 @@ var _ask_in := 0.0
 func _init(track: String, three: bool, is_board := false, shape := "") -> void:
 	_is_board = is_board
 	_in_race = shape != ""
+	_tracks = Net.tracks() if _in_race else _all_tracks()
 	_shape = shape
 	if _track == "" or _in_race:
 		_track = track
@@ -104,6 +105,12 @@ func _exit_tree() -> void:
 		_link.close()
 
 
+## The track of the week comes first.
+static func _all_tracks() -> Array:
+	var week := Weekly.current()
+	return ([[week.id, "This week: " + week.name]] if week else []) + Net.tracks()
+
+
 func first() -> Control:
 	if not _in_race:
 		return _where.value
@@ -119,8 +126,9 @@ func _show(news := "") -> void:
 	if _in_race:
 		_list(Ghost.all_of(_track, _three).filter(func(run: Dictionary) -> bool: return run.get("shape") == _shape))
 		return
-	_where.value.text = Net.name_of_track(_track)
+	_where.value.text = _tracks[_at()][1] if _at() >= 0 else _track
 	_what.value.text = "3 lap" if _three else "Best lap"
+	_show_medal()
 	_shape = TrackLayout.load_file(Net.path_of(_track)).shape() if _tracks else ""
 	if _is_board:
 		_best = []
@@ -132,6 +140,18 @@ func _show(news := "") -> void:
 			_link = null
 	else:
 		_list(Ghost.all_of(_track, _three))
+
+
+## The best medal the player has here, beside the map's name.
+func _show_medal() -> void:
+	for old in _where.value.get_children():
+		old.free()
+	var medal := -1 if _is_board else Medals.mine(_track, Net.path_of(_track), _three)
+	if medal >= 0:
+		var mark := Medals.mark(medal, MapList.MEDAL)
+		mark.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+		mark.position.x += 12.0
+		_where.value.add_child(mark)
 
 
 func _list(runs: Array) -> void:
@@ -276,7 +296,7 @@ func _took(run: Dictionary) -> void:
 	if run.is_empty():
 		_note.text = "That ghost can't be read."
 	elif _tracks.all(func(track: Array) -> bool: return track[0] != run.map):
-		_note.text = "That ghost is on a map you don't have: %s." % run.map
+		_note.text = "That ghost is on the track of another week." if Weekly.owns(run.map) else "That ghost is on a map you don't have: %s." % run.map
 	else:
 		_track = run.map
 		_three = run.three

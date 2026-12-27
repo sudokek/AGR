@@ -54,6 +54,11 @@ extends RefCounted
 ##             start and end at the same place, and the first is the one the lap's
 ##             distance goes by. The first and last piece of each stay level, as
 ##             the roads run into each other there.
+##
+## Beside the segments, a map can have `roof_strips`: energy strips along the roof of its
+## pipes, each as [which pipe of the lap, 1 being the first, and from where to where in
+## metres from the pipe's start]. They aren't part of the segments, as best times, ghosts
+## and what the racers have learned all go by those.
 
 const STEP := 3.0
 ## What a track that somebody sends may have at most: pieces, and metres in one of them and
@@ -141,6 +146,9 @@ var props: Variant = null
 ## The most things that may be placed, and the longest text for one.
 const MOST_PROPS := 2500
 const LONGEST_PROP := 90
+## Energy strips on the roofs of pipes, as the file has them: see at the top.
+var roof_strips: Array = []
+const MOST_ROOF_STRIPS := 50
 ## One of CROSSINGS.
 var crossings := "stack"
 ## Where the lap crosses itself on the flat, if `crossings` lets it: for each,
@@ -182,6 +190,8 @@ var loose := false
 var _rolled := PackedFloat64Array()
 ## Where there are pipes, as (from, to).
 var _pipes: Array[Vector2] = []
+## Where an energy strip runs along the roof of one, as (from, to).
+var _roofs: Array[Vector2] = []
 ## Where the road is the scenery's own ground, as (from, to).
 var _grounds: Array[Vector2] = []
 ## Where there are big tunnels, once somebody has asked.
@@ -217,6 +227,9 @@ static func is_track(data: Variant) -> bool:
 		for prop: Variant in data.props:
 			if not prop is String or prop.length() > LONGEST_PROP:
 				return false
+	var roof_ones: Variant = data.get("roof_strips", [])
+	if not roof_ones is Array or roof_ones.size() > MOST_ROOF_STRIPS or not roof_ones.all(_is_roof_strip):
+		return false
 	var pieces: Array = data.segments.duplicate()
 	var far := 0.0
 	var i := 0
@@ -246,6 +259,10 @@ static func is_track(data: Variant) -> bool:
 	return far <= FARTHEST
 
 
+static func _is_roof_strip(strip: Variant) -> bool:
+	return strip is Array and strip.size() == 3 and strip.all(func(number: Variant) -> bool: return (number is float or number is int) and absf(number) <= FARTHEST)
+
+
 static func load_file(path: String) -> TrackLayout:
 	var layout := TrackLayout.new()
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -260,6 +277,8 @@ static func load_file(path: String) -> TrackLayout:
 		layout.scenery = Scenery.kinds_of(data.get("scenery", []))
 		if data.get("props") is Array:
 			layout.props = data.props
+		if data.get("roof_strips") is Array:
+			layout.roof_strips = data.roof_strips.filter(_is_roof_strip)
 		layout.crossings = data.get("crossings", "stack") if data.get("crossings", "stack") in CROSSINGS else "stack"
 		layout.segments = data.get("segments", [])
 	else:
@@ -275,6 +294,8 @@ func save_file(path: String) -> Error:
 	var data := {"name": track_name, "weather": weather, "weather_on_lap": weather_on_lap, "scenery": scenery, "crossings": crossings, "segments": segments}
 	if props != null:
 		data["props"] = props
+	if not roof_strips.is_empty():
+		data["roof_strips"] = roof_strips
 	if difficulty > 0.0:
 		data["difficulty"] = difficulty
 	file.store_string(JSON.stringify(data, "\t", false))
@@ -321,6 +342,7 @@ func rebuild() -> void:
 	for i in segments.size():
 		if segments[i].has("paths"):
 			_build_split(i)
+	_find_roofs()
 	_find_flats()
 	_check_rolls()
 
@@ -1100,6 +1122,33 @@ func in_pipe(s: float) -> bool:
 ## Whether a ship can go all the way round here.
 func goes_round(s: float) -> bool:
 	return _closed_at(s) > 0.995
+
+
+## Only where a pipe is closed all the way round, however it has been changed since.
+func _find_roofs() -> void:
+	_roofs.clear()
+	for strip: Array in roof_strips:
+		var pipe := int(strip[0]) - 1
+		if pipe < 0 or pipe >= _pipes.size():
+			continue
+		var part := _pipes[pipe]
+		var closes := minf(PIPE_CLOSES, (part.y - part.x) * 0.4)
+		var roof := Vector2(part.x + maxf(strip[1], closes), minf(part.x + strip[2], part.y - closes))
+		if roof.y > roof.x:
+			_roofs.append(roof)
+
+
+## Where an energy strip runs along the roof of a pipe, as (from, to).
+func roofs() -> Array[Vector2]:
+	return _roofs
+
+
+## Whether a ship this wide is over such a strip.
+func on_roof_strip(s: float, x: float, half_wide: float) -> bool:
+	if _roofs.is_empty() or absf(x) < PI * PIPE - Track.ROOF_ENERGY - half_wide:
+		return false
+	s = fposmod(s, length)
+	return _roofs.any(func(roof: Vector2) -> bool: return s >= roof.x and s < roof.y)
 
 
 ## Metres from the middle of the road to its edge. In a pipe that is half way round.

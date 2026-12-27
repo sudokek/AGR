@@ -24,6 +24,8 @@ const CODES := "user://ghosts.cfg"
 ## The ships turned quicker before this version of the game, so nobody races against a
 ## run from back then. The racers still learn from those.
 const FAIR_SINCE := "0.17"
+## The first start of this version or a newer one deletes the runs from before it, once.
+const CLEARED := "0.25"
 ## What a run from the project itself has for the version of the game.
 const PROJECT := "dev"
 ## The most bytes a run can take up. Whatever says it has more is no ghost.
@@ -67,7 +69,11 @@ var _by := ""
 var _pace: Pace
 ## Whether the run that was driven last is on this computer now.
 var is_kept := false
+## In a time trial, the next medal's ghost beside this one.
+var medal: MedalGhost
 var _kind: Variant = false
+var _every := EVERY
+var _color := COLOR
 
 
 ## `alone` is false in a race, where laps are only noted down. `best` is the player's best
@@ -83,6 +89,10 @@ func start(player: Ship, track: String, shape: String, kind: Variant, alone := t
 	var path := wanted
 	wanted = ""
 	_is_fastest = alone
+	if alone:
+		medal = MedalGhost.new()
+		add_sibling(medal)
+		medal.chase(self, Medals.of(track, shape, kind), best)
 	if not alone or path and race(path) or best <= 0.0:
 		return
 	for run in runs_of(track, shape, kind):
@@ -345,12 +355,37 @@ static func move_old() -> void:
 		DirAccess.remove_absolute(old)
 
 
+## Deletes the runs from before CLEARED, on this computer and only once. Best times stay, and
+## so do the runs from the project itself, which don't say how old they are.
+static func clear_old(version := Updater.version()) -> void:
+	var codes := _codes()
+	if not version or Updater.is_newer(CLEARED, version) or codes.get_value("cleared", CLEARED, false):
+		return
+	codes.set_value("cleared", CLEARED, true)
+	# Not without a note that it was done, or it would be done again.
+	if codes.save(CODES) == OK and DirAccess.dir_exists_absolute(DIR):
+		_clear(DIR)
+
+
+static func _clear(folder: String) -> void:
+	for inner in DirAccess.get_directories_at(folder):
+		_clear(folder.path_join(inner))
+		# Only goes if it is empty.
+		DirAccess.remove_absolute(folder.path_join(inner))
+	for file in DirAccess.get_files_at(folder):
+		var game: String = str(head_of(folder.path_join(file)).get("game", "")) if file.ends_with(".ghost") else ""
+		if game and game != PROJECT and Updater.is_newer(CLEARED, game):
+			DirAccess.remove_absolute(folder.path_join(file))
+
+
 ## Off the grid again, or out of it: no lap is under way.
 func stop() -> void:
 	_clock = -1.0
 	_notes.clear()
 	_drive.clear()
 	visible = false
+	if medal:
+		medal.stop()
 
 
 ## Into a new lap, at GO! or over the line. `time` is that of the one just driven, or 0.
@@ -365,6 +400,8 @@ func next_lap(time: float) -> void:
 	_clock = 0.0
 	_show()
 	reset_physics_interpolation()
+	if medal:
+		medal.next_lap(time)
 
 
 func _keep(time: float) -> void:
@@ -385,7 +422,7 @@ func _keep(time: float) -> void:
 			DirAccess.remove_absolute(slow.path)
 	# Not if there were enough faster ones.
 	is_kept = path != "" and FileAccess.file_exists(path)
-	if path and TrackLayout.current_path.get_base_dir() == Net.TRACKS:
+	if path and (TrackLayout.current_path.get_base_dir() == Net.TRACKS or Weekly.is_file(TrackLayout.current_path)):
 		Net.send_ghost(_track, path)
 
 
@@ -411,7 +448,7 @@ func _note() -> void:
 ## Puts the ghost where the fastest lap was by now.
 func _show() -> void:
 	var count := _best.size() / SIZE
-	var at := _clock * Engine.physics_ticks_per_second / EVERY
+	var at := _clock * Engine.physics_ticks_per_second / _every
 	visible = _model != null and at < count - 1 and (_is_replay or _is_picked or Settings.of("ghost"))
 	if not visible:
 		return
@@ -445,9 +482,9 @@ func _dress(look: Dictionary) -> void:
 		add_child(_model)
 		return
 	var glass := StandardMaterial3D.new()
-	glass.albedo_color = COLOR
+	glass.albedo_color = _color
 	glass.emission_enabled = true
-	glass.emission = Color(COLOR, 1.0) * 0.35
+	glass.emission = Color(_color, 1.0) * 0.35
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 	# It gets out of the way of the camera.
 	glass.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA

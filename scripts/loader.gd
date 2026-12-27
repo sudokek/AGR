@@ -6,7 +6,7 @@ extends Node
 const MAPS := "res://tracks/game"
 ## What a race looks like comes first, as WarmUp needs it.
 const FOLDERS: Array[String] = ["res://assets/track", "res://assets/scenery", "res://assets/ships", "res://assets/parts", "res://assets/audio", "res://assets/prompts/keys", "res://assets/prompts/ps4", "res://assets/prompts/ps5", "res://assets/prompts/xbox"]
-const SCENES: Array[String] = ["res://scenes/race.tscn", "res://scenes/garage.tscn", "res://scenes/career.tscn", "res://scenes/settings.tscn"]
+const SCENES: Array[String] = ["res://scenes/race.tscn", "res://scenes/garage.tscn", "res://scenes/career.tscn", "res://scenes/career_shed.tscn", "res://scenes/settings.tscn"]
 
 ## How much of the wait each part is.
 const PART_FILES := 0.04
@@ -185,6 +185,15 @@ func _work() -> void:
 		if ship == "":
 			break
 		ShipBuild.make_ahead(ship)
+	# The halls the menus stand in, which are kept from the first time on.
+	_lock.lock()
+	var halls := not _pause
+	_lock.unlock()
+	if halls:
+		PlaceHall.make_ahead()
+		GaragePlace.make_ahead()
+		CareerShedPlace.make_ahead()
+		CareerShedTrip.make_ahead()
 	# Maps have nothing to do with each other, so several are built at once.
 	_lock.lock()
 	var count := 0 if _pause else _to_build.size()

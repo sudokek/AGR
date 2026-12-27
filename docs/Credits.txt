@@ -2,8 +2,12 @@ SCRAMJET - CREDITS
 
 MUSIC
 
-"Another Step Back" (the loop from Loop Box #4), "Jellyfish", "Control", "Temples"
-and "Evolution" by Of Far Different Nature
+Race Tracks by Mettlesmith: all the songs in races, and "Celadon", "Lavender", "Onyx"
+and "Turquoise" in the menus
+    https://mettlesmith.itch.io/race-tracks
+
+"Jellyfish", "Control", "Temples", "Evolution" and "Another Step Back" (the loop from
+Loop Box #4) by Of Far Different Nature
     https://fardifferent.bandcamp.com
     CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 
@@ -13,10 +17,12 @@ and "Evolution" by Of Far Different Nature
 
 "Cloud Ride", "Tree" and "Adrenaline Hillbilly" by Red Antennae
     https://redantennae.itch.io
+    CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 
 SOUNDS
 
-Engine, wind, boost, hits, rain and thunder: Sonniss.com GameAudioGDC Bundle
+Boost, hits, sound barrier, rain and thunder: Sonniss.com GameAudioGDC Bundle
+Wind: "air_rush" by ChemiCatz and "Car Strong Wind Noise" by FunWithSound (freesound.org)
 Explosions: Sci-Fi Sounds by Kenney, kenney.nl
 Countdown: "Robotic Countdown" by bnewton103 (freesound.org) over "Race start
 countdown" by kheetor (opengameart.org)

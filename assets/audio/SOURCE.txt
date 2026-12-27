@@ -1,7 +1,5 @@
-All from the Sonniss GDC 2026 Game Audio Bundle (royalty-free, also in games that are sold, credit not required). Checked against the pack on 2026-12-25.
+Where nothing else is said, from the Sonniss GDC 2026 Game Audio Bundle (royalty-free, also in games that are sold, credit not required). Checked against the pack on 2026-12-25.
 
-engine.wav: "Scifi Loop Ship Reactor Synth Layer Layered Saw Buzz" by Epic Stock Media, Strange Game Ambient Loops 3
-wind.wav: "Loop Weather Wind Whipping Constricted Flow Turbulent 01" by Epic Stock Media, Synthesized Nature Loops and Sounds
 boost.wav: the first 5 seconds of "Blast Off Clean" by 344 Audio, Air Designed
 hit.wav: the first 2.5 seconds of "Metal Hit Thud Thump Low Ring Geofon 1" by The Noisery, Moaning Metal
 rain.wav, thunder.wav: cut from "Interior Wind Rain and Storms" by Jake Fielding
@@ -9,3 +7,9 @@ rain.wav, thunder.wav: cut from "Interior Wind Rain and Storms" by Jake Fielding
 countdown.wav: two CC0 sounds mixed, so credit is not required. Each word sits on its beep and the beeps are exactly one second apart, the first at 0.15 s (FIRST_BEEP in scripts/race.gd).
   Voice: "Robotic Countdown" by bnewton103, https://freesound.org/people/bnewton103/sounds/474474/
   Beeps: "Race start countdown" by kheetor, https://opengameart.org/content/race-start-countdown
+
+pass_small.wav, pass.wav, pass_large.wav: made for this game out of plain noise, so they belong to nobody else.
+barrier.wav: the first 3 seconds of "EffectiveTrailer_Booms_Vol2_075" by Federico Soler, Effective Trailer Booms Vol. 2 (Sonniss GDC 2026)
+coil.wav, coil_high.wav, coil_air.wav, coil_other.wav: the ships' engines, worked out tone by tone for this game, so they belong to nobody else.
+high_wind.wav: seconds 30 to 43 of "Car Strong Wind Noise" by FunWithSound, CC0, https://freesound.org/people/FunWithSound/sounds/439242/
+gusts.wav: seconds 26 to 35.5 of "air_rush" by ChemiCatz, CC0, https://freesound.org/people/ChemiCatz/sounds/267899/, with a little plain noise mixed in.

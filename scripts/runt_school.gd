@@ -8,6 +8,7 @@ extends CanvasLayer
 const LESSONS := {
 	"throttle": ["accelerate", "Hold to speed up"],
 	"steer": ["steer", "Steer. Half the stick is enough for most corners"],
+	"help": ["", "Near walls a light hand helps you steer. It lets go as you get better"],
 	"strafe": ["airbrakes", "Move sideways without turning. Good for gaps and walls"],
 	"brake": ["brake", "Brake before the tightest corners. You get speed back fast"],
 	"energy": ["", "The bar at the bottom right is your energy. Hits cost some, the glowing strips fill it"],
@@ -45,8 +46,12 @@ var _row := HBoxContainer.new()
 ## their moments allow.
 func start(race: Node3D, lessons: Array) -> void:
 	_race = race
-	_all = lessons
-	_left = lessons.duplicate()
+	race.ship.help = SteerHelp.new(race.ship, Career.race.number)
+	_all = lessons.duplicate()
+	# Told once, so that nobody wonders who is steering.
+	if Career.race.number == 0:
+		_all.insert(_all.find("steer") + 1, "help")
+	_left = _all.duplicate()
 	layer = 3
 	add_child(_card)
 	_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -63,6 +68,7 @@ func start(race: Node3D, lessons: Array) -> void:
 
 ## From the first lesson again, for a restart.
 func again() -> void:
+	_race.ship.help.again()
 	_left = _all.duplicate()
 	_glad = 0.0
 	_end()
@@ -139,6 +145,8 @@ func _is_time(lesson: String, ship: Ship) -> bool:
 			return "jump" not in _left and not ship.airborne and not _jump_ahead(ship)
 		"ground":
 			return ship.feel != ""
+		"help":
+			return Settings.of("steer_help")
 	return true
 
 

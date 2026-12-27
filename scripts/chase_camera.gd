@@ -22,6 +22,13 @@ enum View { FIRST, THIRD, FAR }
 ## How much closer to the road the 3rd person views sink by `fast_speed`, as a share of
 ## their height. The road rushes past faster the closer it is.
 @export var sink := 0.25
+## A boost widens the view so far that the ship would shrink to half its size. So the camera
+## is only knocked back for a moment and then comes in as the view widens: 1 keeps the ship as
+## big as it is at `fast_speed`, 0 stays out.
+@export var keep_size := 1.0
+## m and s. How far a boost knocks the camera back, and for how long.
+@export var kick_back := 2.5
+@export var kick_time := 0.3
 ## How far the right stick turns the view, in degrees.
 @export var look_side := 150.0
 @export var look_tilt := 35.0
@@ -39,6 +46,8 @@ var _along := 0.0
 var _lift := 0.0
 var _shake := 0.0
 var _pull_back := 0.0
+## Seconds since the boost began.
+var _boosted := 0.0
 var _sunk := 0.0
 var _look := Vector2.ZERO
 ## How far to either side the camera may go: as far as the walls, if there are any.
@@ -98,7 +107,9 @@ func _physics_process(delta: float) -> void:
 	var target_fov := boost_fov if ship.boosting else lerpf(lerpf(slow_fov, fast_fov, pow(pace, fov_early)), boost_fov, beyond)
 	fov = lerpf(fov, _fov(target_fov), 1.0 - exp(-4.0 * delta))
 	_sunk = lerpf(_sunk, sink * pace, 1.0 - exp(-3.0 * delta))
-	_pull_back = lerpf(_pull_back, 2.5 if ship.boosting else 0.0, 1.0 - exp(-5.0 * delta))
+	_boosted = _boosted + delta if ship.boosting else 0.0
+	var kicked := ship.boosting and (_boosted < kick_time or keep_size == 0.0)
+	_pull_back = lerpf(_pull_back, kick_back if kicked else 0.0, 1.0 - exp(-(9.0 if kicked else 4.0) * delta))
 	# In a pipe the ship may just have come past the top.
 	_x = ship.x - ship.layout.across(ship.s, _x, ship.x) * exp(-20.0 * delta)
 	_along = lerpf(_along, 0.0, 1.0 - exp(-20.0 * delta))
@@ -165,15 +176,23 @@ func _fov(wanted: float) -> float:
 	return slow_fov + (wanted - slow_fov) * Settings.share("widening") + Settings.of("fov")
 
 
+## The share of its distance at which the camera sees the ship as big as at `fast_speed`,
+## however wide the view is by now.
+func _nearer() -> float:
+	var usual := tan(deg_to_rad(_fov(fast_fov)) * 0.5)
+	return lerpf(1.0, minf(usual / tan(deg_to_rad(fov) * 0.5), 1.0), keep_size)
+
+
 ## Where the camera sits outside the ship. Being placed on the track itself, it
 ## can't cut through hills or loops.
 func _orbit(yaw: float, tilt: float) -> Vector3:
 	var far := view == View.FAR
-	var back := (far_distance if far else distance) + _pull_back
+	var near := _nearer()
+	var back := (far_distance if far else distance) * near + _pull_back
 	var angle := _heading + yaw
 	var wanted := _x - sin(angle) * back
 	var side := clampf(wanted, -_room, _room)
-	var rise := (far_height if far else height) * (1.0 - _sunk)
+	var rise := (far_height if far else height) * (1.0 - _sunk) * near
 	# Looking up drops the camera and looking down lifts it. When a wall leaves
 	# no room beside the ship it goes over the top instead of into the hull.
 	rise += -tilt * back * 0.4 + absf(wanted - side) * absf(sin(angle)) * 0.4

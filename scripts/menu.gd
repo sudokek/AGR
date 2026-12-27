@@ -26,7 +26,10 @@ var _back := Callable()
 
 func _ready() -> void:
 	TrackLayout.from_editor = false
+	Weekly.flown = ""
+	Weekly.current()
 	Ghost.move_old()
+	Ghost.clear_old()
 	Loader.resume()
 	Music.play("menu")
 	Music.started.connect(_on_song.unbind(2))
@@ -61,6 +64,10 @@ func _ready() -> void:
 		show_arcade()
 	else:
 		show_main()
+
+
+func _exit_tree() -> void:
+	Weekly.pause()
 
 
 func show_main() -> void:
@@ -134,6 +141,11 @@ func show_arcade() -> void:
 	_back = show_modes if Racers.wanted else show_trials
 	if Racers.wanted:
 		_add_levels()
+	var week: WeeklyCard = null
+	if not Racers.wanted:
+		week = WeeklyCard.new()
+		week.picked.connect(_race)
+		_list.add_child(week)
 	var sort := PickRow.new("Sort maps", 120.0)
 	sort.value.text = Settings.text("map_sort")
 	_list.add_child(sort)
@@ -151,6 +163,8 @@ func show_arcade() -> void:
 			if _first == null or map.path == _last_track:
 				_first = button
 	fill.call()
+	if week and (_last_track == "" or Weekly.is_file(_last_track)):
+		_first = week
 	sort.stepped.connect(func(by: int) -> void:
 		Settings.step("map_sort", by)
 		sort.value.text = Settings.text("map_sort")
@@ -206,6 +220,7 @@ func _go(scene: String) -> void:
 func _race(path: String) -> void:
 	_last_track = path
 	TrackLayout.current_path = path
+	Weekly.flown = Weekly.ship_for(path)
 	_go("res://scenes/race.tscn")
 
 

@@ -5,7 +5,10 @@ extends Node3D
 ## come closer, and they fade into the sky when the weather closes it. Stars too.
 
 const SHADER := preload("res://shaders/sky_body.gdshader")
-## How wide the models are (m), and how flat they are drawn along the line of sight, so
+## The globes of the planets people race on, by name, as wide as this without their rings (m).
+const GLOBE := "res://assets/scenery/flagship_%s.glb"
+const GLOBE_WIDE := 120.0
+## How wide the other models are (m), and how flat they are drawn along the line of sight, so
 ## that a big one still fits in front of the farthest thing the camera draws.
 const MODELLED := 200.0
 const SQUASH := 0.25
@@ -14,17 +17,18 @@ const AWAY := 0.8
 ## How closed the sky has to be for them to be gone: Environment.fog_sky_affect.
 const GONE := 0.45
 ## dusk: how much more of it is night than the sun's place says. haze: the air round it.
-const AIR := {"scorched_planet": {"dusk": 0.35, "haze": Color(1.0, 0.78, 0.55, 0.85)}}
+const AIR := {"Ochre": {"dusk": 0.35, "haze": Color(1.0, 0.78, 0.55, 0.85)}}
 
 var _bodies: Array[MeshInstance3D] = []
 ## For each: which way it lies, and the tangent of half the angle it takes up.
 var _ways: Array[Vector3] = []
 var _spans: PackedFloat32Array = []
+var _wides: PackedFloat32Array = []
 var _paint := ShaderMaterial.new()
 var _stars: MultiMeshInstance3D
 
 
-## bodies: [model, degrees across, degrees above the horizon, compass direction] each, and
+## bodies: [model or planet, degrees across, degrees above the horizon, compass direction] each, and
 ## how faint it is, from 0 to 1, for one that should stay in the background.
 ## low: how high the sun stands and where, as in Scenery.LOOKS.
 ## stars: how many stars there are.
@@ -42,10 +46,15 @@ func build(bodies: Array, low: Vector2, stars := 0) -> void:
 		models[String(node.name)] = node.mesh
 	scene.free()
 	for body: Array in bodies:
-		if not models.has(body[0]):
+		var id: String = body[0]
+		var globe := ResourceLoader.exists(GLOBE % id.to_lower())
+		if not globe and not models.has(id):
 			continue
 		var node := MeshInstance3D.new()
-		node.mesh = models[body[0]]
+		node.mesh = Scenery.models_in(["flagship_" + id.to_lower()])[id.to_lower()] if globe else models[id]
+		if globe:
+			# With fewer corners its colors would jump.
+			node.lod_bias = 100.0
 		node.material_override = _paint
 		node.set_instance_shader_parameter("faint", body[4] if body.size() > 4 else 0.0)
 		for key: String in AIR.get(body[0], {}):
@@ -59,6 +68,7 @@ func build(bodies: Array, low: Vector2, stars := 0) -> void:
 		_bodies.append(node)
 		_ways.append(way)
 		_spans.append(tan(deg_to_rad(body[1]) * 0.5))
+		_wides.append(GLOBE_WIDE if globe else MODELLED)
 
 
 ## Small squares at a distance of 1, which _process() moves out to where the sky is.
@@ -95,7 +105,7 @@ func _process(_delta: float) -> void:
 	var eye := camera.get_global_transform_interpolated().origin
 	var away := camera.far * AWAY
 	for i in _bodies.size():
-		var size := 2.0 * away * _spans[i] / MODELLED
+		var size := 2.0 * away * _spans[i] / _wides[i]
 		# Never so big that its far side is cut off.
 		away = minf(away, camera.far * 0.97 / (1.0 + _spans[i] * SQUASH))
 		_bodies[i].global_transform = Transform3D(Basis.looking_at(_ways[i], Vector3.UP).scaled_local(Vector3(size, size, size * SQUASH)), eye + _ways[i] * away)

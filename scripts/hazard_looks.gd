@@ -36,7 +36,7 @@ const LUMPS := {
 	"moon": ["boulder", ["8a8a8a", "626262", "b0b0b0"]],
 	"reef": ["boulder", ["2f4a56", "20343f", "3f5f68"], "ff8a40", 0.05],
 	"refinery": ["boulder", ["3a3132", "262022", "4a3c38"], "ffa02a", 0.09],
-	"swamp": ["boulder", ["4a3d28", "352c1e", "5d5030"], "9ad848", 0.03],
+	"swamp": ["boulder", ["b09a62", "8a764a", "c8b684"], "c4ff5a", 0.12],
 	"toxic": ["boulder", ["54501f", "39381a", "6b6428"], "a6f02c", 0.07],
 	"volcano": ["boulder", ["332c34", "221e26", "443a40"], "ff6a14", 0.09],
 }
@@ -46,7 +46,7 @@ const DUST := {
 	"city": "9a8f8c", "clouds": "fff4ea", "crystal": "7a64a4", "dunes": "e2c890", "forest": "a0a078", "glow": "4a6c7c",
 	"gorge": "9a96b0", "icemoon": "b8def6", "moon": "a8a8a8", "neon": "6a5a80", "peaks": "b4d8f2", "reef": "6faaa6",
 	"refinery": "8a6a56", "rigs": "a8bcb6", "rigs_ice": "b4d6f0", "ruins": "9a9a78", "sea": "cfe6ec", "station": "a8b0c0",
-	"swamp": "5a5c40", "towers": "b0b5ba", "toxic": "82824a", "volcano": "4a3e44", "wrecks": "c4b6d0", "wrecks_tide": "7a5a6a",
+	"swamp": "d2d6a6", "towers": "b0b5ba", "toxic": "82824a", "volcano": "4a3e44", "wrecks": "c4b6d0", "wrecks_tide": "7a5a6a",
 }
 
 

@@ -113,6 +113,11 @@ const SLIDES_FROM := 0.3
 const CLEAR := 0.12
 ## Higher up than this the ship clears the walls.
 const WALL_TOP := 3.0
+## m/s. The push forward that a perfect landing gives. It fades like the speed from a boost.
+## Off until the number is agreed on. Proposed: 8.0, which is 63 km/h.
+const PERFECT_PUSH := 0.0
+## m. With another jump this close ahead there is none, as it would still be felt there.
+const PUSH_CLEAR := 1000.0
 ## Seconds a fall can last, if there is no ground to hit before then.
 const LONGEST_FALL := 3.0
 
@@ -125,6 +130,8 @@ var look := {}
 ## Whether it drives like the ship it is, or like the plain one.
 var tuned := true
 var controls := Controls.new()
+## The light hand on the wheel in the career's learning races, or null.
+var help: SteerHelp
 ## Flown on somebody else's computer, which says where it is: see follow().
 var remote := false
 ## Kept on its spot until the race starts.
@@ -454,7 +461,7 @@ func _physics_process(delta: float) -> void:
 	var left := controls.left
 	var right := controls.right
 	var tilt := controls.tilt
-	var steer := _swing(clampf(controls.steer, -1.0, 1.0), delta)
+	var steer := _swing(help.stick(delta) if help else clampf(controls.steer, -1.0, 1.0), delta)
 	turn_input = steer
 	boosting = controls.boost and boost_ready and energy > 1.0
 	_drift = lerpf(_drift, float(controls.drift), 1.0 - exp(-stats.drift_response * delta))
@@ -1107,7 +1114,26 @@ func _land() -> void:
 			energy = 0.0
 			critical = true
 	_climb -= 6.0 + miss * 0.5
+	if lost == 0.0 and _gets_push():
+		velocity.x += PERFECT_PUSH
+		_boosted += PERFECT_PUSH
 	landed.emit(lost)
+
+
+## Like boost, the push of a perfect landing is only for whoever has a lap behind them. And
+## a row of jumps is laid out for the speed that ships have without it.
+func _gets_push() -> bool:
+	if PERFECT_PUSH <= 0.0 or not boost_ready or finished or velocity.x <= 0.0:
+		return false
+	for ahead in range(0, int(PUSH_CLEAR), 25):
+		var road := layout
+		var there := s + ahead
+		if road.parent and there >= road.length:
+			there += road.to_s - road.length
+			road = road.parent
+		if road.gap_at(there) != Vector2.ZERO:
+			return false
+	return true
 
 
 ## What landing this many degrees off costs: the share of speed, and the energy.
@@ -1403,6 +1429,7 @@ func _update_energy(delta: float) -> void:
 	var side := layout.recharge_side(s)
 	# A wing over the strip is enough.
 	recharging = side != 0 and x * side > Track.ENERGY.x - HALF_WIDTH and x * side < Track.ENERGY.y + HALF_WIDTH and lift < WALL_TOP
+	recharging = recharging or layout.on_roof_strip(s, x, HALF_WIDTH)
 	if recharging:
 		energy += stats.recharge_rate * delta
 		critical = false
@@ -1472,5 +1499,6 @@ func _animate_flames(throttle: float, delta: float) -> void:
 		flame.rotation.y = -turn_input * 0.16 - _strafe / stats.strafe_speed * 0.12
 		ShipBuild.fire_up(flame, _power + 0.4 * _burst)
 	_body.set_instance_shader_parameter("heat", _power + 0.4 * _burst)
+	_body.set_instance_shader_parameter("rush", smoothstep(SoundBarrier.SPEED, SoundBarrier.SPEED * 1.25, speed()))
 	if _shine:
 		_shine.light_energy = 0.4 + 2.2 * _power + 1.5 * _burst

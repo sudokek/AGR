@@ -51,6 +51,7 @@ const PAGES := {
 		["Wind", "Wind", 100, {from = 0, to = 100, step = 5, unit = "%"}],
 		["Effects", "Boost, crashes and explosions", 100, {from = 0, to = 100, step = 5, unit = "%"}],
 		["Alarm", "Low energy alarm", 100, {from = 0, to = 100, step = 5, unit = "%"}],
+		["Passing", "Ships and things going by", 100, {from = 0, to = 100, step = 5, unit = "%"}],
 		["Weather", "Rain and thunder", 100, {from = 0, to = 100, step = 5, unit = "%"}],
 		["mute_away", "Mute when in another window", false, ON_OFF],
 	],
@@ -84,6 +85,7 @@ const PAGES := {
 		["menu_show", "Behind the main menu", "all", [["all", "Tracks and my ghosts"], ["ghosts", "Only my ghosts"], ["tracks", "Tracks"], ["off", "Nothing"]]],
 		["units", "Speed shown in", "km/h", [["km/h", "km/h"], ["mph", "mph"]]],
 		["hints", "Show controls on the race screen", false, ON_OFF],
+		["steer_help", "Steering help", false, ON_OFF],
 		["pause_away", "Pause when in another window", true, ON_OFF],
 	],
 }
@@ -93,7 +95,7 @@ const PRESETS := {
 	"high": {render = 100, smoothing = "msaa4", shadows = 4096, glow = true, reflections = true, shadow_far = 250, soft = 2, occlusion = true, bounce = false, shafts = false, smoke = "normal"},
 	"ultra": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true, shadow_far = 1000, soft = 4, occlusion = true, bounce = true, shafts = true, smoke = "volumetric"},
 }
-const BUSES := ["Music", "Engine", "Wind", "Effects", "Alarm", "Weather"]
+const BUSES := ["Music", "Engine", "Wind", "Effects", "Alarm", "Weather", "Passing"]
 ## These touch the window, so they are left alone until they are changed.
 const WINDOW_OPTIONS := ["window", "size", "monitor", "vsync"]
 ## The stick axes that go up and down. "invert_y" is about these.
@@ -126,6 +128,10 @@ func _ready() -> void:
 	for bus: String in BUSES:
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+	# Boom, boost and a pack of ships at once must not crackle.
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = -0.5
+	AudioServer.add_bus_effect(0, limiter)
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
@@ -294,7 +300,7 @@ func _apply(id: String) -> void:
 			world.glow_enabled = value
 		"fog":
 			world.fog_enabled = value
-		"Master", "Music", "Engine", "Wind", "Effects", "Alarm", "Weather":
+		"Master", "Music", "Engine", "Wind", "Effects", "Alarm", "Weather", "Passing":
 			AudioServer.set_bus_volume_db(AudioServer.get_bus_index(id), linear_to_db(maxf(share(id), 0.0001)))
 		"dead_zone":
 			for action in ["steer_left", "steer_right", "look_left", "look_right", "look_up", "look_down", "nose_up", "nose_down"]:

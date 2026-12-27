@@ -1,5 +1,5 @@
 {
-	"_about": "What the drivers say in the career. grid: before a race, if they're your rival. passes: they go past you. passed: you go past them. hit: you hit them. out: your hit finished them. won: they came in before you, or you were wrecked. lost: they came in behind you. duel: they want to race you for money. duel_won, duel_lost: after that, from their side. More than one is a list to pick from. The names are the ships' ids.",
+	"_about": "What the drivers say in the career. grid: before a race, if they're your rival. passes: they go past you. passed: you go past them. hit: you hit them. out: your hit finished them. won: they came in before you, or you were wrecked. lost: they came in behind you. duel: they want to race you for money. cup_won, cup_lost: the same at the end of a cup that they won, or that you won ahead of them. duel_won, duel_lost: after that, from their side. More than one is a list to pick from. The names are the ships' ids.",
 	"apollo_01": {
 		"grid": "Good luck out there. I mean it.",
 		"passes": [
@@ -18,6 +18,8 @@
 		"won": "Good race. You had me worried for a while.",
 		"lost": "Well driven. Say hi to your mechanic for me.",
 		"duel": "Just you and me, fair and square. For a bit of money, so it counts?",
+		"cup_won": "The cup went my way, but you deserve a shot at me. Just us two?",
+		"cup_lost": "You earned that cup. Would you still give me one more try?",
 		"duel_won": "No hard feelings? I'll buy dinner with it.",
 		"duel_lost": "Fair is fair. Spend it on the ship."
 	},
@@ -39,6 +41,8 @@
 		"won": "Better than my sibling, yes? You can say it.",
 		"lost": "The light was in my eyes. All the lights.",
 		"duel": "You, me, and every camera on the planet. Bring money.",
+		"cup_won": "I've got the cup and the cameras are still rolling. Want to be in the sequel?",
+		"cup_lost": "They had my poster printed before you won that cup. One more race, and nobody films it.",
 		"duel_won": "That's going on a poster.",
 		"duel_lost": "We are cutting that part out."
 	},
@@ -60,6 +64,8 @@
 		"won": "You drove well. Now sit down for ten minutes.",
 		"lost": "Congratulations. Any headaches? Double vision?",
 		"duel": "The clinic needs a new scanner. Care to lose some money for it?",
+		"cup_won": "I won the cup and nobody got hurt! One more, if your pulse is steady?",
+		"cup_lost": "You won the cup and my heart rate is up. One more race. Doctor's orders.",
 		"duel_won": "The scanner thanks you.",
 		"duel_lost": "Well. The old scanner still works."
 	},
@@ -81,6 +87,8 @@
 		"won": "Good parts, good weld, good race.",
 		"lost": "Something was loose. I'll find it.",
 		"duel": "My hull against yours. Loser pays for the dents.",
+		"cup_won": "My ship won the cup. Bring yours and see why.",
+		"cup_lost": "She doesn't like that you have the cup. Neither do I. Just us two.",
 		"duel_won": "That buys a lot of rivets.",
 		"duel_lost": "Take it. You flew her straight."
 	},
@@ -102,6 +110,8 @@
 		"won": "Delivered on time! Did you see me? You saw me.",
 		"lost": "Fine, fine. I'll take another street next time.",
 		"duel": "Quick one? Just us? I still have rent to pay.",
+		"cup_won": "I won the cup! Me! Want a go at me? Say yes, say yes!",
+		"cup_lost": "That cup was addressed to me! One more run, just us, right now?",
 		"duel_won": "Paid in full! First time ever.",
 		"duel_lost": "There goes the rent. Paid on time, though!"
 	},
@@ -123,6 +133,8 @@
 		"won": "I knew it! Well, I hoped it.",
 		"lost": "You wouldn't lend me a little until next week?",
 		"duel": "I have a feeling about today. Put your money where my mouth is.",
+		"cup_won": "Friend! The cup is mine, so I feel generous. Care to try your luck?",
+		"cup_lost": "I had already sold that cup, friend. Give me one more chance.",
 		"duel_won": "See? Always listen to a feeling.",
 		"duel_lost": "Take it, friend. Before my creditors see it."
 	},
@@ -144,6 +156,8 @@
 		"won": "I won? I mean, I beat you! That counts!",
 		"lost": "I'll load it up tonight and try your line.",
 		"duel": "Would you race just me? I saved up.",
+		"cup_won": "I won a whole cup! A real one! Want to check it wasn't a glitch?",
+		"cup_lost": "I practiced for that cup all night. Can we do one more? Only us?",
 		"duel_won": "I can buy the big screen now!",
 		"duel_lost": "It's all right. It was for a screen."
 	},
@@ -165,6 +179,8 @@
 		"won": "Nine titles. Ask me how.",
 		"lost": "Luck. I've seen it come and go.",
 		"duel": "I don't race for money. I'll take yours, though.",
+		"cup_won": "The cup is home. You may lose to me once more, in private.",
+		"cup_lost": "You have my cup. Enjoy it, until we race alone.",
 		"duel_won": "Pocket change. The lesson was free.",
 		"duel_lost": "Take it. A tip, from a champion."
 	},
@@ -186,6 +202,8 @@
 		"won": "Didn't even want to win. Felt good, though.",
 		"lost": "Good run! Now do it in the rain.",
 		"duel": "Empty track, loser pays. Let's hope it pours.",
+		"cup_won": "I won the cup? Didn't even want it. Come on, one more for fun!",
+		"cup_lost": "Keep the cup, I never wanted it. I just want one more go at you!",
 		"duel_won": "Ha! New storm radar it is.",
 		"duel_lost": "Worth every credit. What a run."
 	},
@@ -207,6 +225,8 @@
 		"won": "I waited. That was all.",
 		"lost": "You were lighter today.",
 		"duel": "Money is heavy. Shall we see who carries it home?",
+		"cup_won": "The cup is quiet company. Race me once more.",
+		"cup_lost": "I have let go of the cup. Almost. One more race would help.",
 		"duel_won": "I'll give it to the mountain.",
 		"duel_lost": "Good. Less to carry."
 	},
@@ -228,6 +248,8 @@
 		"won": "Discipline wins. Fists help.",
 		"lost": "You fought well. I'd have you in my unit.",
 		"duel": "One on one. No rules I care to remember.",
+		"cup_won": "I took the cup. Now come at me alone, recruit.",
+		"cup_lost": "You won the war. I want one more battle.",
 		"duel_won": "To the victor. You know how it goes.",
 		"duel_lost": "You earned it, soldier."
 	},
@@ -249,6 +271,8 @@
 		"won": "I had you since the start.",
 		"lost": "You heard me coming. Few do.",
 		"duel": "I'd like to hunt you with nobody in the way.",
+		"cup_won": "I caught the cup. You're still out there. Run.",
+		"cup_lost": "You took the cup. Now I'm hunting you, and only you.",
 		"duel_won": "Clean shot.",
 		"duel_lost": "You got away. That makes it interesting."
 	},
@@ -270,6 +294,8 @@
 		"won": "It was all in the notebook.",
 		"lost": "I'll need a fresh page for you.",
 		"duel": "A test, with stakes. I've studied. Have you?",
+		"cup_won": "I won the cup, as planned. You may take a second test.",
+		"cup_lost": "You won the cup and I filled a notebook about it. Let me try it out.",
 		"duel_won": "Preparation pays.",
 		"duel_lost": "An expensive lesson. I kept notes."
 	},
@@ -291,6 +317,8 @@
 		"won": "Made good time today! Want to hear a song?",
 		"lost": "Drive safe on the way home, champ.",
 		"duel": "The wife says one bet is enough. You're it.",
+		"cup_won": "The cup's riding on my dashboard, friend. One more run, just us two?",
+		"cup_lost": "I'd cleared a spot on the dashboard for that cup. One more run, champ?",
 		"duel_won": "I'll tell her we won. She'll sing too.",
 		"duel_lost": "Don't tell the wife."
 	},
@@ -312,6 +340,8 @@
 		"won": "Good.",
 		"lost": "Better.",
 		"duel": "Race?",
+		"cup_won": "My cup. Try me.",
+		"cup_lost": "Nice cup. Again?",
 		"duel_won": "Warm boots.",
 		"duel_lost": "Fair."
 	},
@@ -333,6 +363,8 @@
 		"won": "One tenth a lap. It adds up.",
 		"lost": "A fine time. I'll write it in the book.",
 		"duel": "I have time for one more. For money, shall we say?",
+		"cup_won": "The cup is mine, by a few tenths. Would you like to look for them?",
+		"cup_lost": "At my age one doesn't wait for next year's cup. Once more, just us?",
 		"duel_won": "Time is money. Now I have both.",
 		"duel_lost": "Worth it. I shall remember the lap."
 	},
@@ -354,6 +386,8 @@
 		"won": "That buys a new barn door.",
 		"lost": "You earned it. Good, clean work.",
 		"duel": "One field's worth of money. You in?",
+		"cup_won": "The cup pays for the seed. If you want another go at me, I have time before milking.",
+		"cup_lost": "That cup was going to fix my roof. Give me one more go at you?",
 		"duel_won": "The farm says thank you.",
 		"duel_lost": "Well. We've had bad years before."
 	},
@@ -375,6 +409,8 @@
 		"won": "We won? We won! Drinks!",
 		"lost": "Come tonight anyway. Bring your ship.",
 		"duel": "Loser pays for the party. Winner has to come.",
+		"cup_won": "I won the cup! Race me before the guests get here!",
+		"cup_lost": "You won the cup and didn't invite me? One more race, loser brings the music.",
 		"duel_won": "Best kind of party: mine, and you paid.",
 		"duel_lost": "Then it's on me! See you tonight!"
 	},
@@ -396,6 +432,8 @@
 		"won": "I'm writing this one down. You're in it.",
 		"lost": "You were the better verse today.",
 		"duel": "I dreamed we raced alone, and I won. Shall we check?",
+		"cup_won": "I won the cup! But the poem still needs its last verse. Race me?",
+		"cup_lost": "My poem about the cup ends with you winning. Let me try another ending.",
 		"duel_won": "Just like the dream!",
 		"duel_lost": "It ended differently in the dream."
 	},
@@ -417,6 +455,8 @@
 		"won": "I'm so sorry for your loss.",
 		"lost": "A lively one. How refreshing.",
 		"duel": "A small wager? Flowers not included.",
+		"cup_won": "The cup will rest with me. Would you care for one last ride?",
+		"cup_lost": "My condolences to myself, for the cup. One more race, for closure?",
 		"duel_won": "I'll put it toward your arrangements.",
 		"duel_lost": "You'll be back. They all come back."
 	},
@@ -438,6 +478,8 @@
 		"won": "I knew. I didn't want to spoil it.",
 		"lost": "I must have held the card upside down.",
 		"duel": "The cards say one of us gets richer. They won't say who.",
+		"cup_won": "The cards gave me the cup. They say you get one more try.",
+		"cup_lost": "The cards had promised me that cup. Let's ask them again.",
 		"duel_won": "Now they'll say who.",
 		"duel_lost": "They were laughing. I should have known."
 	},
@@ -459,6 +501,8 @@
 		"won": "AND THE WINNER IS: NOT YOU!",
 		"lost": "NO COMMENT. FIRST TIME EVER. NO COMMENT.",
 		"duel": "ONE ON ONE! LIVE! SOLD OUT! BRING MONEY!",
+		"cup_won": "THE CUP IS MINE! WHO DARES TO RACE ME? YOU DO!",
+		"cup_lost": "SCANDAL! THE CUP IS IN THE WRONG HANDS! REMATCH! REMATCH!",
 		"duel_won": "WHAT A NIGHT! WHAT A PRIZE! WHAT A ME!",
 		"duel_lost": "WE GO TO A SHORT BREAK."
 	},
@@ -480,6 +524,8 @@
 		"won": "I beat YOU! And I hardly ever braked!",
 		"lost": "Okay, maybe I'll brake a LITTLE next time.",
 		"duel": "Me and you. Flat out. I've got my whole pay on me.",
+		"cup_won": "I won the cup! With hardly any brakes! Bet you can't catch me!",
+		"cup_lost": "You got the cup, but I was FASTER. In some places. Race me again!",
 		"duel_won": "I'm going to buy bigger engines.",
 		"duel_lost": "That was my whole pay. Worth it?"
 	},
@@ -501,6 +547,8 @@
 		"won": "You froze. They all do.",
 		"lost": "Come by the shop. First one's on me.",
 		"duel": "Loser gets a tattoo and pays for it.",
+		"cup_won": "The cup looks good in my shop window. Come and look me in the eye again.",
+		"cup_lost": "You looked right at me and took the cup. Nobody does that twice.",
 		"duel_won": "I'll warm up the needle.",
 		"duel_lost": "Fine. What color do you want?"
 	},
@@ -522,6 +570,8 @@
 		"won": "...",
 		"lost": "...",
 		"duel": "(points at you, then at a stack of money)",
+		"cup_won": "(holds up the cup, then points at you)",
+		"cup_lost": "(crosses out the cup on the list and writes your name above it)",
 		"duel_won": "(counts it, twice)",
 		"duel_lost": "(hands it over and writes something down)"
 	},
@@ -543,6 +593,8 @@
 		"won": "First of us two. It's a start.",
 		"lost": "So close. Again. Don't say anything.",
 		"duel": "I need to know I can beat you. Name a price.",
+		"cup_won": "I won a cup. Gold! Race me, so I know it was real.",
+		"cup_lost": "Second. Again. Race me now, before that medal goes on the shelf.",
 		"duel_won": "That one goes on the shelf.",
 		"duel_lost": "Of course. Of course I did."
 	},
@@ -564,6 +616,8 @@
 		"won": "I'd like to thank my trainer, my other trainer and Gravijuice.",
 		"lost": "We'll look at the data. The data is presented by Kneebula.",
 		"duel": "My agent says a duel is good for the brand. You pay if you lose.",
+		"cup_won": "This cup was made possible by Kneebula. So is your second chance.",
+		"cup_lost": "My sponsors ask why you have the cup. One more race, presented by Gravijuice?",
 		"duel_won": "This win was brought to you by you.",
 		"duel_lost": "Paid in full, with the kind support of Gravijuice."
 	},
@@ -585,6 +639,8 @@
 		"won": "Beaten by a junk heap! How's that feel?",
 		"lost": "Eh, you're all right. Want a used engine?",
 		"duel": "My scrap money against yours. Winner takes everything.",
+		"cup_won": "A junk heap won the cup! Want to see it from behind again?",
+		"cup_lost": "You won the cup without one sticker on your ship. Love it. Now race me.",
 		"duel_won": "Yes! That's a year of junk!",
 		"duel_lost": "Fine. I'd rather have paid in engines."
 	},
@@ -606,6 +662,8 @@
 		"won": "Great race! Your flying? Nine out of ten.",
 		"lost": "Wonderful! You were flying!",
 		"duel": "Just us two, nice and pretty? Loser buys the smoke.",
+		"cup_won": "I won the cup! Come and fly one more with me, you were wonderful!",
+		"cup_lost": "Lovely cup, lovely flying! How about an encore, just you and me?",
 		"duel_won": "Pink smoke this time!",
 		"duel_lost": "You deserved it. What a show!"
 	},
@@ -627,6 +685,8 @@
 		"won": "HAH! That's how you ride a swell!",
 		"lost": "You've got salt in you. I'll sink you next time.",
 		"duel": "One ship comes home rich. Are you in, sailor?",
+		"cup_won": "HAH! The cup is in my hold! Come and have a go, sailor!",
+		"cup_lost": "You sailed off with my cup! Turn around and face me!",
 		"duel_won": "A fine catch!",
 		"duel_lost": "Bah! The sea gives, the sea takes."
 	},
@@ -648,6 +708,8 @@
 		"won": "You'll notice something's missing. Your place, I think.",
 		"lost": "Beautifully done. I couldn't have stolen it better.",
 		"duel": "A quiet little wager. Nobody has to know.",
+		"cup_won": "The cup is mine, and this time I even won it. Care to try your luck?",
+		"cup_lost": "I could just take that cup at night. I'd rather beat you first.",
 		"duel_won": "Easier than a window.",
 		"duel_lost": "Keep it safe. I mean that."
 	},
@@ -669,6 +731,8 @@
 		"won": "There was some empty road. It was nice.",
 		"lost": "You can be in front. It's crowded there.",
 		"duel": "Could we race with just the two of us? I'd pay for that.",
+		"cup_won": "I won, and now everybody's looking. Can we race where it's empty?",
+		"cup_lost": "You can have the cup and the crowd. I'd just like one more race, us two.",
 		"duel_won": "It was quiet AND I got money.",
 		"duel_lost": "That's all right. It was quiet."
 	}

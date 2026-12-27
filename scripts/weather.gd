@@ -17,7 +17,7 @@ const KINDS := {
 		"fall": {"count": 2600, "speed": Vector3(4, -32, 2), "width": 0.03, "shutter": 0.022, "color": Color(0.75, 0.87, 1.0, 0.42)},
 	},
 	"storm": {
-		"name": "Lightning storm", "wet": 1.0, "rain_sound": 0.2, "lightning": true,
+		"name": "Lightning storm", "wet": 1.0, "rain_sound": 0.2, "wind_sound": 0.09, "lightning": true,
 		"haze": 0.002, "sun": 0.35,
 		"fall": {"count": 4200, "speed": Vector3(14, -38, 6), "width": 0.03, "shutter": 0.026, "color": Color(0.72, 0.82, 1.0, 0.46)},
 	},
@@ -39,18 +39,18 @@ const KINDS := {
 	"ore_dust": {"name": "Ore dust", "haze": 0.0016, "sun": 0.8, "fall": {"count": 1500, "speed": Vector3(0.7, -0.6, 0.4), "width": 0.08, "shutter": 0.004, "color": Color(0.42, 1, 0.82, 0.8), "round": 1, "flutter": 0.7, "shine": 2.2}},
 	"golden_pollen": {"name": "Golden pollen", "haze": 0.0011, "sun": 0.95, "fall": {"count": 1700, "speed": Vector3(2.4, -0.5, 1.4), "width": 0.13, "shutter": 0.004, "color": Color(1, 0.82, 0.36, 0.9), "round": 1, "flutter": 1.3, "shine": 2}},
 	"leaf_fall": {"name": "Falling leaves", "haze": 0.0016, "sun": 0.8, "fall": {"count": 700, "speed": Vector3(1.4, -1.8, 0.8), "width": 0.28, "shutter": 0.004, "color": Color(1, 0.66, 0.24, 0.9), "round": 0.7, "flutter": 2, "shine": 1.5}},
-	"high_wind": {"name": "High wind", "haze": 0.0012, "sun": 0.9, "fall": {"count": 1300, "speed": Vector3(34, -2, 12), "width": 0.05, "shutter": 0.03, "color": Color(1, 0.96, 0.9, 0.4), "round": 0, "flutter": 0.3, "shine": 1.2}},
-	"sandstorm": {"name": "Sandstorm", "haze": 0.0038, "sun": 0.65, "fall": {"count": 4200, "speed": Vector3(40, -3, 14), "width": 0.04, "shutter": 0.026, "color": Color(0.95, 0.78, 0.5, 0.5), "round": 0, "flutter": 0.25, "shine": 1}},
+	"high_wind": {"name": "High wind", "wind_sound": 0.13, "haze": 0.0012, "sun": 0.9, "fall": {"count": 1300, "speed": Vector3(34, -2, 12), "width": 0.05, "shutter": 0.03, "color": Color(1, 0.96, 0.9, 0.4), "round": 0, "flutter": 0.3, "shine": 1.2}},
+	"sandstorm": {"name": "Sandstorm", "wind_sound": 0.13, "haze": 0.0038, "sun": 0.65, "fall": {"count": 4200, "speed": Vector3(40, -3, 14), "width": 0.04, "shutter": 0.026, "color": Color(0.95, 0.78, 0.5, 0.5), "round": 0, "flutter": 0.25, "shine": 1}},
 	"spores": {"name": "Glowing spores", "haze": 0.0014, "sun": 0.8, "fall": {"count": 1500, "speed": Vector3(0.8, 0.9, 0.5), "width": 0.14, "shutter": 0.004, "color": Color(0.45, 1, 0.95, 0.9), "round": 1, "flutter": 1.4, "shine": 2.6}},
 	"falls_mist": {"name": "Falls mist", "wet": 0.5, "haze": 0.002, "sun": 0.7, "fall": {"count": 1600, "speed": Vector3(2, -4, 1.5), "width": 0.06, "shutter": 0.01, "color": Color(0.78, 0.95, 1, 0.5), "round": 1, "flutter": 1, "shine": 1.1}},
-	"blizzard": {"name": "Blizzard", "snow": 1, "haze": 0.0034, "sun": 0.55, "fall": {"count": 4600, "speed": Vector3(40, -7, 14), "width": 0.08, "shutter": 0.014, "color": Color(0.95, 0.98, 1, 0.85), "round": 0.5, "flutter": 0.5, "shine": 1}},
+	"blizzard": {"name": "Blizzard", "wind_sound": 0.13, "snow": 1, "haze": 0.0034, "sun": 0.55, "fall": {"count": 4600, "speed": Vector3(40, -7, 14), "width": 0.08, "shutter": 0.014, "color": Color(0.95, 0.98, 1, 0.85), "round": 0.5, "flutter": 0.5, "shine": 1}},
 	"bubbles": {"name": "Rising bubbles", "haze": 0.0018, "sun": 0.85, "fall": {"count": 1600, "speed": Vector3(1.5, 4, 1), "width": 0.16, "shutter": 0.005, "color": Color(0.78, 1, 0.98, 0.6), "round": 1, "flutter": 1, "shine": 1.3}},
 	"ice_dust": {"name": "Ice dust", "snow": 0.6, "haze": 0.0006, "sun": 0.9, "fall": {"count": 1500, "speed": Vector3(0.7, -0.9, 0.4), "width": 0.06, "shutter": 0.004, "color": Color(0.86, 0.96, 1, 0.9), "round": 1, "flutter": 1.3, "shine": 3}},
 	"fireflies": {"name": "Fireflies in the murk", "haze": 0.0028, "sun": 0.55, "fall": {"count": 800, "speed": Vector3(0.8, 0.4, 0.6), "width": 0.13, "shutter": 0.004, "color": Color(0.8, 1, 0.25, 0.95), "round": 1, "flutter": 1.8, "shine": 3}},
 	"sun_shower": {"name": "Sun shower", "haze": 0.0006, "sun": 1.1, "fall": {"count": 1500, "speed": Vector3(3, -30, 2), "width": 0.03, "shutter": 0.02, "color": Color(1, 0.96, 0.82, 0.5), "round": 0, "flutter": 0, "shine": 1.8}},
 	"acid_rain": {"name": "Acid rain", "haze": 0.0018, "sun": 0.5, "fall": {"count": 3000, "speed": Vector3(5, -30, 2), "width": 0.035, "shutter": 0.024, "color": Color(0.45, 1, 0.2, 0.5), "round": 0, "flutter": 0, "shine": 1.6}},
 	"ash": {"name": "Ash fall", "haze": 0.002, "sun": 0.5, "fall": {"count": 2200, "speed": Vector3(3, -5, 2), "width": 0.13, "shutter": 0.007, "color": Color(0.42, 0.39, 0.4, 0.9), "round": 1, "flutter": 0.9, "shine": 1}},
-	"salt_storm": {"name": "Salt storm", "haze": 0.0028, "sun": 0.7, "fall": {"count": 3600, "speed": Vector3(14, -1.2, 50), "width": 0.035, "shutter": 0.024, "color": Color(0.96, 0.92, 1, 0.5), "round": 0, "flutter": 0.2, "shine": 1.1}},
+	"salt_storm": {"name": "Salt storm", "wind_sound": 0.13, "haze": 0.0028, "sun": 0.7, "fall": {"count": 3600, "speed": Vector3(14, -1.2, 50), "width": 0.035, "shutter": 0.024, "color": Color(0.96, 0.92, 1, 0.5), "round": 0, "flutter": 0.2, "shine": 1.1}},
 	"tide_mist": {"name": "Evening mist", "haze": 0.0022, "sun": 0.6, "fall": {"count": 900, "speed": Vector3(2.2, 0.3, 1.2), "width": 0.12, "shutter": 0.004, "color": Color(1, 0.72, 0.42, 0.8), "round": 1, "flutter": 1.6, "shine": 2}},
 	# End of the worlds.
 }
@@ -121,6 +121,8 @@ var _flash := 0.0
 var _flash_light: DirectionalLight3D
 var _bolt: MeshInstance3D
 var _rain_sound: AudioStreamPlayer
+## The steady roar of a windy world, in the background and under the gusts of ShipSound.
+var _wind_sound: AudioStreamPlayer
 var _thunder: AudioStreamPlayer
 
 
@@ -286,6 +288,9 @@ func _add_kind(id: String) -> void:
 		var rain: AudioStreamWAV = _rain_sound.stream
 		rain.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		rain.loop_end = int(rain.get_length() * rain.mix_rate)
+	if kind.has("wind_sound") and not _wind_sound:
+		_wind_sound = _sound("res://assets/audio/high_wind.wav")
+		_wind_sound.bus = "Wind"
 	if kind.has("lightning"):
 		_thunder = _sound("res://assets/audio/thunder.wav")
 		_thunder.max_polyphony = 2
@@ -365,6 +370,18 @@ func _show_look() -> void:
 		_shimmer.set_shader_parameter("strength", heat)
 
 
+## As loud as there is of that weather now, and a quarter of it under a roof.
+func _sound_out(player: AudioStreamPlayer, what: String) -> void:
+	if not player:
+		return
+	var loud := 0.0
+	for id: String in _share:
+		loud += _shown(id) * float(kind_of(id).get(what, 0.0))
+	player.volume_db = linear_to_db(maxf(loud * lerpf(0.25, 1.0, _amount), 0.0001))
+	if player.playing != (loud > 0.0 and not silent):
+		player.playing = not player.playing
+
+
 func _sound(path: String) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
 	player.stream = load(path)
@@ -435,13 +452,8 @@ func _process(delta: float) -> void:
 	if changed:
 		_show_look()
 	_move_falls(delta)
-	if _rain_sound:
-		var loud := 0.0
-		for id: String in _share:
-			loud += _shown(id) * kind_of(id).get("rain_sound", 0.0)
-		_rain_sound.volume_db = linear_to_db(maxf(loud * lerpf(0.25, 1.0, _amount), 0.0001))
-		if _rain_sound.playing != (loud > 0.0 and not silent):
-			_rain_sound.playing = not _rain_sound.playing
+	_sound_out(_rain_sound, "rain_sound")
+	_sound_out(_wind_sound, "wind_sound")
 	if _thunder:
 		_storm(delta)
 

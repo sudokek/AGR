@@ -1,7 +1,7 @@
 extends Node
 ## Plays the music. A race has one fast song that goes round and round, and the next race
-## another. Everywhere else the calmer ones play one after another, never the same one
-## twice in a row. Songs that the player put in the music folder next to the game play along
+## another. In the garage, the career and the lobby the radio is on, and everywhere else the
+## calmer ones play. Both go on one song after another, never the same one twice in a row. Songs that the player put in the music folder next to the game play along
 ## with them. On a server everybody hears what the host hears, and then the host's own are
 ## left out, unless the host turns Sync music off. Autoloaded as Music. To move a song to the other list, move its line.
 
@@ -15,22 +15,44 @@ const KINDS: Array[String] = ["mp3", "ogg", "wav"]
 const NATURE := "Of Far Different Nature"
 const REPHIX := "Rephix"
 const ANTENNAE := "Red Antennae"
+const SMITH := "Mettlesmith"
+## The easier half of the game's maps gets the brighter songs, the harder half the darker
+## ones, which begins at this difficulty. A map without one gets any.
+const LIGHT := "light"
+const DARK := "dark"
+const DARK_FROM := 6.35
 ## By list, each song: its file, its name, the second it starts from, the dB that make it
 ## as loud as the others, and who made it (their licenses ask for the credit in docs/Credits.txt). The ones for races have one more: the second
 ## they go back to at their end, exactly on a beat, so that they go on without a gap. They
-## start a little before that, to get going right at GO.
+## start a little before that, to get going right at GO. Then the seconds one bar takes, and
+## the file with the harder part, for the final lap, the same of its bars, its ending,
+## and which half of the maps it is for.
 const LISTS := {
 	"race": [
-		["another_step_back.ogg", "Another Step Back", 7.9, -0.3, NATURE, 11.361],
-		["klock_theory.ogg", "Klock Theory", 12.5, -1.4, REPHIX, 2.215],
-		["overklocked.ogg", "OverKlocked", 14.8, 0.4, REPHIX, 18.332],
-		["red_antennae/cloud_ride.ogg", "Cloud Ride", 17.8, 2.4, ANTENNAE, 21.333],
-		["red_antennae/tree.ogg", "Tree", 19.6, 2.7, ANTENNAE, 23.133],
-		["red_antennae/adrenaline_hillbilly.ogg", "Adrenaline Hillbilly", 7.9, 4.4, ANTENNAE, 11.429],
+		["race_tracks/azure.ogg", "Azure", 6.61, 8.7, SMITH, 10.105, 1.26316, "race_tracks/azure_b.ogg", 1.26316, "race_tracks/azure_end.ogg", LIGHT],
+		["race_tracks/carmine.ogg", "Carmine", 9.65, 8.7, SMITH, 13.151, 1.64383, "race_tracks/carmine_b.ogg", 1.64384, "race_tracks/carmine_end.ogg", LIGHT],
+		["race_tracks/cerulean.ogg", "Cerulean", 3.61, 8.7, SMITH, 7.111, 1.77778, "race_tracks/cerulean_b.ogg", 1.77778, "race_tracks/cerulean_end.ogg", LIGHT],
+		["race_tracks/cinnabar.ogg", "Cinnabar", 8.35, 8.7, SMITH, 11.852, 1.48148, "race_tracks/cinnabar_b.ogg", 1.48148, "race_tracks/cinnabar_end.ogg", DARK],
+		["race_tracks/indigo.ogg", "Indigo", 5.23, 8.7, SMITH, 8.727, 1.09091, "race_tracks/indigo_b.ogg", 1.09091, "race_tracks/indigo_end.ogg", LIGHT],
+		["race_tracks/obsidian.ogg", "Obsidian", 11.27, 8.7, SMITH, 14.769, 1.84615, "race_tracks/obsidian_b.ogg", 1.84615, "race_tracks/obsidian_end.ogg", DARK],
+		["race_tracks/ochre.ogg", "Ochre", 6.66, 8.7, SMITH, 10.159, 1.26984, "race_tracks/ochre_b.ogg", 1.26984, "race_tracks/ochre_end.ogg", LIGHT],
+		["race_tracks/periwinkle.ogg", "Periwinkle", 9.30, 8.7, SMITH, 12.800, 1.60000, "race_tracks/periwinkle_b.ogg", 1.50000, "race_tracks/periwinkle_end.ogg", LIGHT],
+		["race_tracks/sable.ogg", "Sable", 7.47, 8.7, SMITH, 10.971, 1.37143, "race_tracks/sable_b.ogg", 1.36364, "race_tracks/sable_end.ogg", DARK],
+		["race_tracks/ultramarine.ogg", "Ultramarine", 7.66, 8.7, SMITH, 11.163, 1.39535, "race_tracks/ultramarine_b.ogg", 1.39535, "race_tracks/ultramarine_end.ogg", LIGHT],
+		["race_tracks/umber.ogg", "Umber", 11.86, 8.7, SMITH, 15.360, 1.92000, "race_tracks/umber_b.ogg", 1.92000, "race_tracks/umber_end.ogg", DARK],
+		["race_tracks/vermillion.ogg", "Vermillion", 9.74, 8.7, SMITH, 13.241, 1.65517, "race_tracks/vermillion_b.ogg", 1.65517, "race_tracks/vermillion_end.ogg", DARK],
+		["race_tracks/viridian.ogg", "Viridian", 7.53, 8.7, SMITH, 11.034, 1.37931, "race_tracks/viridian_b.ogg", 1.37931, "race_tracks/viridian_end.ogg", DARK],
+	],
+	"radio": [
+		["another_step_back.ogg", "Another Step Back", 0.0, -0.3, NATURE], ["klock_theory.ogg", "Klock Theory", 0.0, -1.4, REPHIX],
+		["overklocked.ogg", "OverKlocked", 0.0, 0.4, REPHIX], ["red_antennae/cloud_ride.ogg", "Cloud Ride", 0.0, 2.4, ANTENNAE],
+		["red_antennae/tree.ogg", "Tree", 0.0, 2.7, ANTENNAE], ["red_antennae/adrenaline_hillbilly.ogg", "Adrenaline Hillbilly", 0.0, 4.4, ANTENNAE],
 	],
 	"menu": [
 		["jellyfish.mp3", "Jellyfish", 0.0, 1.5, NATURE], ["control.mp3", "Control", 0.0, 0.3, NATURE],
 		["temples.mp3", "Temples", 0.0, -0.3, NATURE], ["evolution.mp3", "Evolution", 0.0, 0.6, NATURE],
+		["race_tracks/celadon.ogg", "Celadon", 0.0, 8.7, SMITH], ["race_tracks/lavender.ogg", "Lavender", 0.0, 8.7, SMITH],
+		["race_tracks/onyx.ogg", "Onyx", 0.0, 8.7, SMITH], ["race_tracks/turquoise.ogg", "Turquoise", 0.0, 8.7, SMITH],
 	],
 }
 ## dB. How loud it plays with the slider at 100%, and how much less while paused.
@@ -38,6 +60,14 @@ const LEVEL := -10.0
 const PAUSED := -9.0
 ## Seconds for one song to give way to another.
 const FADE := 0.8
+## The songs on the radio were made to go round, so they have no end of their own. They fade
+## out in this many seconds.
+const FADES_OUT := 6.0
+## A race song's harder part takes over on the first beat of a pair of bars, and its ending
+## on that of the next bar. They are started this many seconds early, so that their first
+## note lands on that beat, and come up in this many.
+const LEAD := 0.12
+const CROSS := 0.03
 ## Seconds that the player's song may be off the host's before it is put right.
 const OFF := 0.12
 ## Seconds that word from the host counts, and that a song that is over waits for it.
@@ -50,8 +80,19 @@ var _list := ""
 var _song := []
 var _player: AudioStreamPlayer
 var _quieter := 0.0
+## The song's harder part and its ending, how far the race is (see reach), the seconds until
+## the newer of the two takes over, and how much of each there is by now. The main part goes
+## on unheard, so that the players on a server stay together.
+var _harder: AudioStreamPlayer
+var _ending: AudioStreamPlayer
+var _part := 0
+var _until := 0.0
+var _taken := 0.0
+var _ended := 0.0
 ## By list: the songs still to come, and the one it was left at and where.
 var _coming := {}
+## Which half of the maps the race now is on.
+var _half := ""
 var _left := {}
 ## What the host plays: {list, song, at, when}. `at` is the second it was at, `when` on
 ## this computer's clock.
@@ -88,6 +129,67 @@ func play(list: String, new_song := false, file := "") -> void:
 		_start(_left[list][0], _left[list][1])
 
 
+## How far a race is: 1 in its final lap, where the song's harder part takes over, and 2
+## once it is finished, where the song comes to its end. It never goes back by itself.
+func reach(part: int) -> void:
+	_part = maxi(_part, part)
+
+
+## A race starts over. A song that was past its main part does too.
+func again() -> void:
+	if _part > 0 and _song and _list == "race":
+		_drop_parts()
+		_start(_song, _song[2])
+
+
+func _mix(delta: float) -> void:
+	if _list != "race" or _song.size() < 10 or not _player:
+		return
+	if _ending:
+		_until -= delta
+		_ended = clampf(1.0 - _until / CROSS, 0.0, 1.0)
+	elif _harder:
+		_until -= delta
+		_taken = clampf(1.0 - _until / CROSS, 0.0, 1.0)
+		if _part > 1 and _taken == 1.0:
+			_ending = _on_the_beat(_harder, 0.0, _song[8], _song[9], false)
+	elif _part > 0:
+		_harder = _on_the_beat(_player, _song[5], _song[6] * 2.0, _song[7], true)
+
+
+## Starts a part just before the next of these beats in what plays now. Null while that is
+## still too far off.
+func _on_the_beat(now_plays: AudioStreamPlayer, from: float, every: float, file: String, goes_round: bool) -> AudioStreamPlayer:
+	var at := now_plays.get_playback_position()
+	var left := every - fposmod(at - from, every)
+	if at < from or left > LEAD or left < CROSS:
+		return null
+	var stream: AudioStreamOggVorbis = load(FOLDER.path_join(file))
+	stream.loop = goes_round
+	var part := AudioStreamPlayer.new()
+	part.bus = "Music"
+	part.stream = stream
+	part.volume_db = -80.0
+	add_child(part)
+	# An ending has that much of what comes before it at its start.
+	part.play((stream.get_length() if goes_round else LEAD) - left)
+	_until = left
+	return part
+
+
+func _drop_parts() -> void:
+	for part: AudioStreamPlayer in [_harder, _ending]:
+		if part:
+			var fade := part.create_tween()
+			fade.tween_property(part, "volume_db", -50.0, FADE)
+			fade.tween_callback(part.queue_free)
+	_harder = null
+	_ending = null
+	_part = 0
+	_taken = 0.0
+	_ended = 0.0
+
+
 ## The next song of the list, or the one before.
 func skip(by: int) -> void:
 	if not _song or Time.get_ticks_msec() - _skipped < SKIP * 1000.0:
@@ -107,14 +209,16 @@ func title() -> String:
 ## it is one of the player's own, as they don't have that.
 func next_in(list: String) -> String:
 	_fill(list)
-	return "" if _is_own(_coming[list][0]) else _coming[list][0][0]
+	var songs: Array = _coming[_key(list)]
+	return "" if songs.is_empty() or _is_own(songs[0]) else songs[0][0]
 
 
 ## The songs of a list, those that the player put in the music folder included. They have
 ## the whole path for a file, and in a race they go round from the start.
 func _songs(list: String) -> Array:
-	var songs: Array = LISTS[list].duplicate()
-	var folder := DataPack.on_disk(OWN.path_join(list))
+	var songs: Array = LISTS[list].filter(func(song: Array) -> bool: return ResourceLoader.exists(FOLDER.path_join(song[0])) and not _bad.has(song[0]) and (song.size() < 11 or _half in ["", song[10]]))
+	# On the radio the player's songs for the menus play too.
+	var folder := DataPack.on_disk(OWN.path_join("menu" if list == "radio" else list))
 	if not _leads() and DirAccess.dir_exists_absolute(folder):
 		for file in DirAccess.get_files_at(folder):
 			if file.get_extension().to_lower() in KINDS and not _bad.has(folder.path_join(file)):
@@ -141,7 +245,9 @@ static func _is_own(song: Array) -> bool:
 
 func _next() -> void:
 	_fill(_list)
-	var song: Array = _coming[_list][0]
+	if _coming[_key(_list)].is_empty():
+		return
+	var song: Array = _coming[_key(_list)][0]
 	_start(song, song[2])
 
 
@@ -155,14 +261,24 @@ func _on_finished() -> void:
 	_next()
 
 
+## Which songs the races from now on get.
+func suit(difficulty: float) -> void:
+	_half = "" if difficulty <= 0.0 else (DARK if difficulty >= DARK_FROM else LIGHT)
+
+
+## Every half of the maps has its own songs still to come.
+func _key(list: String) -> String:
+	return list + _half if list == "race" else list
+
+
 ## Every song has its turn before any comes round again.
 func _fill(list: String) -> void:
-	if _coming.get(list, []).is_empty():
+	if _coming.get(_key(list), []).is_empty():
 		var songs := _songs(list)
 		songs.shuffle()
-		if songs[0] == _song:
+		if songs.size() > 1 and songs[0] == _song:
 			songs.append(songs.pop_front())
-		_coming[list] = songs
+		_coming[_key(list)] = songs
 
 
 ## What the game's own song in this file is called. Nothing if there is none.
@@ -239,6 +355,8 @@ func _start(song: Array, from: float) -> void:
 		_next()
 		return
 	var is_new := song != _song
+	if is_new:
+		_drop_parts()
 	if _player:
 		var old := _player
 		old.finished.disconnect(_on_finished)
@@ -248,7 +366,7 @@ func _start(song: Array, from: float) -> void:
 	_song = song
 	_player = AudioStreamPlayer.new()
 	_player.bus = "Music"
-	_player.volume_db = LEVEL + _song[3] + _quieter
+	_player.volume_db = LEVEL + _song[3] + _quieter + linear_to_db(maxf((1.0 - _taken) * (1.0 - _ended), 0.0001))
 	_player.finished.connect(_on_finished)
 	# The first word from the host counts at once.
 	_was_off = true
@@ -264,10 +382,14 @@ func _start(song: Array, from: float) -> void:
 	if is_new:
 		started.emit(song[1], song[4])
 	# The one after it is read in good time, so that a race never waits for it.
-	if _coming.has(_list):
-		_coming[_list].erase(song)
+	if _coming.has(_key(_list)):
+		_coming[_key(_list)].erase(song)
 	_fill(_list)
-	_read_ahead(_coming[_list][0])
+	if song.size() > 7:
+		ResourceLoader.load_threaded_request(FOLDER.path_join(song[7]))
+		ResourceLoader.load_threaded_request(FOLDER.path_join(song[9]))
+	if _coming[_key(_list)]:
+		_read_ahead(_coming[_key(_list)][0])
 
 
 func _read_ahead(song: Array) -> void:
@@ -314,5 +436,13 @@ static func _open(path: String) -> AudioStream:
 
 func _process(delta: float) -> void:
 	_quieter = move_toward(_quieter, PAUSED if get_tree().paused else 0.0, delta * 30.0)
+	_mix(delta)
 	if _player:
-		_player.volume_db = LEVEL + _song[3] + _quieter
+		var share := (1.0 - _taken) * (1.0 - _ended)
+		if _list == "radio":
+			share *= clampf((_player.stream.get_length() - _player.get_playback_position()) / FADES_OUT, 0.0, 1.0)
+		_player.volume_db = LEVEL + _song[3] + _quieter + linear_to_db(maxf(share, 0.0001))
+	if _harder:
+		_harder.volume_db = LEVEL + _song[3] + _quieter + linear_to_db(maxf(_taken * (1.0 - _ended), 0.0001))
+	if _ending:
+		_ending.volume_db = LEVEL + _song[3] + _quieter + linear_to_db(maxf(_ended, 0.0001))

@@ -18,6 +18,8 @@ const CLEARANCE := (ROAD_HALF_WIDTH + 7.5) * 2.0
 const PIECE_LENGTH := 11.846
 ## Where an energy strip starts and ends, from the middle of the road.
 const ENERGY := Vector2(2.58, 13.02) * WIDEN
+## One on the roof of a pipe is as wide, with its middle right over the road's.
+const ROOF_ENERGY := (ENERGY.y - ENERGY.x) / 2.0
 const WALL_SCALE := 0.55
 const PIECES_PER_CHUNK := 16
 ## How wide a strip of flat road can be, and how close to a split's start it is cut.
@@ -48,6 +50,7 @@ var _lap_surface: ShaderMaterial
 ## Where splits start and end on the lap.
 var _split_ends := PackedFloat32Array()
 var _scenery: Scenery
+var _frames: Array[Vector3] = []
 ## The modelled pieces once they are read, by their file. Maps are built on two threads.
 static var _read := {}
 static var _read_lock := Mutex.new()
@@ -103,6 +106,7 @@ func _build_road() -> void:
 			func(s: float, _part: int) -> bool: return _is_slab(s))
 	_build_surface()
 	_build_pipes(shell)
+	_build_roof_strips()
 	_build_big_tunnels()
 	_build_dividers(shell)
 	_build_posts()
@@ -581,6 +585,38 @@ func _build_pipe(from: float, to: float, shell: Material) -> void:
 	_add_mesh(verts, normals, PackedVector2Array(), PackedColorArray(), indices, light)
 
 
+## The energy strips on the roofs of pipes. They are the road's own strip, laid over the
+## roof: the paint takes where it is across the road from UV.x.
+func _build_roof_strips() -> void:
+	var across := PackedFloat32Array([-ROOF_ENERGY])
+	# Bent where the pipe is, or its flat sides would poke through.
+	var side := TAU * TrackLayout.PIPE / PIPE_SIDES
+	for n in range(-int(ROOF_ENERGY / side), int(ROOF_ENERGY / side) + 1):
+		across.append(n * side)
+	across.append(ROOF_ENERGY)
+	for roof in layout.roofs():
+		var verts := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		var colors := PackedColorArray()
+		var indices := PackedInt32Array()
+		var steps := ceili((roof.y - roof.x) / 6.0)
+		for k in steps + 1:
+			var s := lerpf(roof.x, roof.y, float(k) / steps)
+			for n in across.size():
+				var at := layout.on_road(s, PI * TrackLayout.PIPE + across[n])
+				# Under the rings of light, and clear of the roof itself.
+				verts.append(at * Vector3(0.0, 0.12, 0.0))
+				normals.append(at.basis.y)
+				uvs.append(Vector2(ENERGY.x + ROOF_ENERGY + across[n], s))
+				colors.append(Color(0.0, 1.0, 0.5, 0.0))
+				if k and n:
+					var v := verts.size() - 1
+					var was := v - across.size()
+					indices.append_array([was - 1, v - 1, was, was, v - 1, v])
+		_add_mesh(verts, normals, uvs, colors, indices, _surface)
+
+
 func _glass() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -629,6 +665,22 @@ func _build_posts() -> void:
 	Scenery.scatter(self, box, spots)
 
 
+## All that can be heard going by, as Scenery.passes: the lit frames, what the scenery has,
+## and both mouths of every tunnel.
+func passes() -> Array[Vector3]:
+	var all := _frames.duplicate()
+	if _scenery:
+		all.append_array(_scenery.passes)
+	var roofed: Callable = func(s: float) -> bool: return layout.piece_at(s).get("tunnel", false) or layout.in_pipe(s)
+	var was: bool = roofed.call(0.0)
+	for i in range(1, int(layout.length / 5.0)):
+		var now: bool = roofed.call(i * 5.0)
+		if now != was:
+			all.append(Vector3(i * 5.0, 0.0, 2.0))
+		was = now
+	return all
+
+
 ## Lit frames over the road, for something to shoot through.
 func _build_gantries() -> void:
 	var bars: Array[Transform3D] = []
@@ -638,6 +690,7 @@ func _build_gantries() -> void:
 		if layout.piece_at(s).get("tunnel", false) or layout.piece_at(s).get("type", "") == "jump" or _is_slab(s):
 			continue
 		var frame := layout.frame_at(s)
+		_frames.append(Vector3(s, 0.0, 1.0))
 		bars.append(frame * Transform3D(Basis.from_scale(Vector3(_across(20.5) * 2.0, 0.9, 1.4)), Vector3(0.0, 17.0, 0.0)))
 		for x in [_across(-20.2), _across(20.2)]:
 			bars.append(frame * Transform3D(Basis.from_scale(Vector3(0.9, 14.0, 1.4)), Vector3(x, 10.0, 0.0)))

@@ -1,0 +1,1 @@
+The .webp pictures are the game's own planet models, taken with tools/planet_pictures.gd.

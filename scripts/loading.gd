@@ -13,6 +13,9 @@ const TIP_TIME := 6.0
 const FADE := 0.35
 ## Seconds the word about controllers stays, while the game already loads behind it.
 const SPLASH_TIME := 2.4
+## How large the planet of the map in the picture is, and how far from its name.
+const GLOBE := 132.0
+const GLOBE_GAP := 18
 const CONTROLLER := preload("res://assets/loading/controller.svg")
 ## Seconds without getting any further before it goes on to the menu regardless.
 const STUCK := 30.0
@@ -30,6 +33,8 @@ const TIPS := [
 ]
 
 var _picture := TextureRect.new()
+## The map in the picture.
+var _map := ""
 var _tip := Hud._label(26, HORIZONTAL_ALIGNMENT_LEFT)
 var _doing := Hud._label(18, HORIZONTAL_ALIGNMENT_LEFT)
 var _percent := Hud._label(18, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -54,7 +59,12 @@ func _ready() -> void:
 	low.grow_vertical = GROW_DIRECTION_BEGIN
 	var title := Hud._label(120, HORIZONTAL_ALIGNMENT_LEFT)
 	title.text = "SCRAMJET"
-	low.add_child(title)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", GLOBE_GAP)
+	top.add_child(title)
+	_add_map(top)
+	low.add_child(top)
 	low.add_child(_tip)
 	_add_bar(low)
 	var words := HBoxContainer.new()
@@ -103,7 +113,9 @@ func _add_splash() -> void:
 func _add_picture() -> void:
 	var files := Array(ResourceLoader.list_directory(PICTURES)).filter(func(file: String) -> bool: return file.ends_with(".webp"))
 	if files:
-		_picture.texture = load(PICTURES.path_join(files.pick_random()))
+		var file: String = files.pick_random()
+		_map = file.get_basename()
+		_picture.texture = load(PICTURES.path_join(file))
 	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	add_child(_picture)
@@ -120,6 +132,26 @@ func _add_picture() -> void:
 	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	add_child(cover)
 	cover.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+
+
+## Which map the picture is of, and its planet, across from the game's name.
+func _add_map(row: Control) -> void:
+	var map := MapList.one(_map)
+	if not map:
+		return
+	var words := VBoxContainer.new()
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_theme_constant_override("separation", 0)
+	for line: Array in [[map.name, 30, 1.0], [map.planet, 20, 0.7]]:
+		var label := Hud._label(line[1], HORIZONTAL_ALIGNMENT_RIGHT)
+		label.text = line[0]
+		label.modulate.a = line[2]
+		words.add_child(label)
+	row.add_child(words)
+	var planet := MapList.globe(map.planet)
+	planet.custom_minimum_size = Vector2.ONE * GLOBE
+	planet.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(planet)
 
 
 func _add_bar(low: Control) -> void:

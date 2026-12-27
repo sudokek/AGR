@@ -14,6 +14,14 @@ uniform float roughness = 0.6;
 uniform float metallic = 0.0;
 // How hard the engines work: 0 is letting go, 1 full throttle and 2 a boost.
 instance uniform float heat = 1.0;
+// How much faster than sound it is, 0 to 1: what meets the air first glows from it.
+instance uniform float rush = 0.0;
+
+varying vec3 ahead;
+
+void vertex() {
+	ahead = normalize((MODELVIEW_MATRIX * vec4(0.0, 0.0, -1.0, 0.0)).xyz);
+}
 
 // Darker shades of the same color change along with it.
 vec3 swapped(vec3 color, vec3 from, vec3 to) {
@@ -38,6 +46,10 @@ void fragment() {
 		float most = max(shine.r, max(shine.g, shine.b));
 		shine = mix(shine, vec3(most), 0.22 * heat) * (0.35 + 0.9 * heat);
 	}
+	// Where the hull faces the way it flies, and thinner along its rims.
+	float front = pow(clamp(dot(normalize(NORMAL), ahead), 0.0, 1.0), 2.0);
+	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
+	shine += vec3(1.0, 0.42, 0.14) * rush * (front * 1.6 + rim * (0.35 + 0.65 * front));
 	EMISSION = shine;
 	ROUGHNESS = roughness;
 	METALLIC = metallic;

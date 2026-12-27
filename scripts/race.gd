@@ -33,8 +33,8 @@ const MENU_SCENE := "res://scenes/menu.tscn"
 @onready var ship: Ship = $Ship
 @onready var camera: ChaseCamera = $ChaseCamera
 @onready var hud: Hud = $Hud
-@onready var engine_sound: AudioStreamPlayer = $EngineSound
-@onready var wind_sound: AudioStreamPlayer = $WindSound
+var ship_sound := ShipSound.new()
+var sounds := RaceSounds.new()
 @onready var boost_sound: AudioStreamPlayer = $BoostSound
 @onready var hit_sound: AudioStreamPlayer = $HitSound
 
@@ -79,6 +79,8 @@ var _over_left := 0.0
 var _news := ""
 var _run := "Run"
 var _saved := ""
+## The medal the last run brought, as Medals.won says it.
+var _won := {}
 ## Whether the player isn't in this race and only watches. `ship` is then the one they
 ## are looking at.
 var _watching := false
@@ -132,8 +134,6 @@ func _ready() -> void:
 	add_child(pause_menu)
 	for sound in [_alarm, _alarm_slow, _warning, count_sound, _explosion, _explosion_low]:
 		add_child(sound)
-	engine_sound.bus = "Engine"
-	wind_sound.bus = "Wind"
 	for sound in [boost_sound, hit_sound, count_sound, _explosion, _explosion_low]:
 		sound.bus = "Effects"
 	for sound in [_alarm, _alarm_slow, _warning]:
@@ -172,9 +172,12 @@ func _ready() -> void:
 			results.close()
 			leave())
 	hud.map.start(ship, racers, null if racers else ghost)
-	engine_sound.play()
-	wind_sound.play()
+	add_child(sounds)
+	sounds.start(camera, track, racers)
+	add_child(ship_sound)
+	ship_sound.start()
 	# Test laps are short, so there the last song goes on.
+	Music.suit(track.layout.lap().difficulty)
 	Music.play("race", not TrackLayout.from_editor, Net.race_song())
 	restart()
 
@@ -197,6 +200,8 @@ func _on_setting_changed(id: String) -> void:
 			hud.show_hints(Settings.of(id))
 		"times":
 			best_lap = _load_best()
+			if ghost and ghost.medal:
+				ghost.medal.learn(best_lap)
 
 
 func _add_racers(layout: TrackLayout) -> void:
@@ -208,6 +213,15 @@ func _add_racers(layout: TrackLayout) -> void:
 	var wakes := Wakes.new()
 	wakes.racers = racers
 	add_child(wakes)
+	# Not while somebody still learns to drive.
+	if not (Career.racing() and Career.race.teaches):
+		racers.hazards = Hazards.new()
+		add_child(racers.hazards)
+		racers.hazards.set_up(racers, track)
+		racers.hazards.shook.connect(_on_shook)
+		if Net.racing:
+			racers.share_hazards()
+		ship.died.connect(func(_speed: Vector3) -> void: racers.hazards.leave_wreck(ship))
 	if Net.racing:
 		Net.race_is_up()
 	if Net.watching:
@@ -223,6 +237,8 @@ func _add_racers(layout: TrackLayout) -> void:
 	add_child(results)
 	results.leave_pressed.connect(leave)
 	if Career.racing():
+		# For the big screen in the hall.
+		add_child(RaceTape.Recorder.new(racers))
 		pause_menu.can_restart = Career.race.kind == "small"
 		if Career.race.teaches:
 			_school = RuntSchool.new()
@@ -286,18 +302,30 @@ func _back_to_lobby() -> void:
 	_go_to_lobby()
 
 
-func _go_to_lobby() -> void:
+## The map goes back to Loader, for the menu or the next race. It may not ask this race for its
+## ship or its pictures any more: they are gone soon.
+func _give_back_track() -> void:
+	track.set_target(Callable())
+	track.set_screen(Callable())
 	Loader.give_back(TrackLayout.current_path, track)
+
+
+func _go_to_lobby() -> void:
+	_give_back_track()
 	get_tree().paused = false
 	get_tree().change_scene_to_file(Net.SCREEN)
 
 
 func restart() -> void:
 	_over_left = 0.0
+	sounds.again()
+	ship_sound.again()
+	Music.again()
 	_warned = false
 	_done = ""
 	_news = ""
 	_saved = ""
+	_won = {}
 	_splits.clear()
 	_split_from = 0.0
 	_result = {}
@@ -368,7 +396,7 @@ func leave() -> void:
 		Net.leave()
 		_go_to_lobby()
 		return
-	Loader.give_back(TrackLayout.current_path, track)
+	_give_back_track()
 	if TrackLayout.from_editor and ResourceLoader.exists(EDITOR_SCENE):
 		get_tree().change_scene_to_file(EDITOR_SCENE)
 	else:
@@ -381,7 +409,7 @@ func _to_career() -> void:
 		_settle()
 	else:
 		Career.give_up()
-	Loader.give_back(TrackLayout.current_path, track)
+	_give_back_track()
 	get_tree().paused = false
 	get_tree().change_scene_to_file(Career.SCREEN)
 
@@ -520,12 +548,12 @@ func _process(delta: float) -> void:
 
 
 func _update_sound(delta: float) -> void:
-	var pace := ship.speed() / ship.stats.fast_speed
-	var pitch := 0.6 + pace * 0.9 + (0.25 if ship.boosting else 0.0)
-	engine_sound.pitch_scale = lerpf(engine_sound.pitch_scale, pitch, 1.0 - exp(-6.0 * delta))
-	engine_sound.volume_db = linear_to_db(0.25 + 0.3 * minf(pace, 1.0)) if ship.alive else -60.0
-	wind_sound.volume_db = linear_to_db(clampf(pace * pace * 0.4, 0.001, 0.8))
-	wind_sound.pitch_scale = 0.8 + pace * 0.5
+	ship_sound.follow(ship, _watching, delta)
+	if ship.lap >= Racers.LAPS and not _is_flying() and not TrackLayout.from_editor:
+		Music.reach(2 if ship.finished else 1)
+	# The boom of the sound barrier hushes a boost too. The rest is hushed where it is mixed.
+	if ship.boosting and boost_sound.playing:
+		boost_sound.volume_db = -8.0 + linear_to_db(sounds.barrier.loudness())
 	if ship.boosting and not _was_boosting:
 		boost_sound.play()
 		if not _watching:
@@ -607,6 +635,7 @@ func _on_lap_line_crossed() -> void:
 ## Hands a timed run to the ghosts.
 func _end_run(time: float) -> void:
 	_news = ghost.beaten(time) if ghost else ""
+	_won = Medals.won(TrackLayout.current_path.get_file().get_basename(), _shape(), three, best_lap, time)
 	if ghost:
 		ghost.next_lap(time)
 	_saved = _run + " saved" if ghost and ghost.is_kept else ""
@@ -630,7 +659,9 @@ func _on_uploaded(worked: bool) -> void:
 
 
 func _run_notes() -> String:
-	return "\n".join([_news, _saved].filter(func(text: String) -> bool: return text != ""))
+	# After three laps the medal has a line of its own, with the face of whoever set its time.
+	var medal := "" if three or _won.is_empty() else "%s!  %s" % [Medals.title(_won), Medals.beaten(_won)]
+	return "\n".join([medal, _news, _saved].filter(func(text: String) -> bool: return text != ""))
 
 
 ## Over the line in a race against others: how long that lap took, against the one before.
@@ -688,6 +719,7 @@ func _end_split() -> void:
 	say(_done)
 	_over_left = DONE_PAUSE
 	results.note(_run_notes())
+	results.show_medal(_won)
 	_send()
 
 

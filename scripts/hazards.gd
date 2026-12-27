@@ -63,6 +63,8 @@ const LIES := 75.0
 const WRECK_LIES := 45.0
 const MOST_WRECKS := 4
 const LUMP_LIES := 9.0
+## They get smaller before they go. In these last seconds there is too little left to hit.
+const CRUMB := 0.5
 ## Seconds a wreck slides on before it lies there.
 const WRECK_SLIDES := 1.6
 ## The road that breaks away: from how far out to how far out, and half its length (m).
@@ -104,6 +106,8 @@ const SWINGS := 19.0
 ## The opening of a door: half its width and its height, in a tunnel ships fly tall in.
 const DOORWAY := Vector2(30.6, 16.0)
 const PLANK := 2.4
+## Seconds a door takes to slide shut. It is in the way a moment before that.
+const SHUTS := 2.0
 
 var racers: Racers
 ## Everything there is or will be on the road: see _block().
@@ -357,12 +361,14 @@ static func _left(t: float, lasts: float) -> float:
 ## Lumps fly out of a vent beside the road, and some come down on it.
 func _plan_throw(at: float, s: float) -> void:
 	var vent: Dictionary = _stands["throw"][s]
+	var hits: Array[Dictionary] = []
 	for burst in _luck.randi_range(1, 4):
 		at += _luck.randf_range(4.0, 11.0)
 		vent.wakes.append(Vector2(at - SMOKES, at + 0.6))
 		_at(at, _erupt.bind(vent))
 		for i in _luck.randi_range(3, 6):
-			_throw(vent, at + _luck.randf_range(0.0, 0.5), s + _luck.randf_range(-80.0, 80.0), _luck.randf_range(-24.0, 34.0), _luck.randf_range(2.0, 2.9), _luck.randf_range(1.6, 3.2))
+			_throw(vent, at + _luck.randf_range(0.0, 0.5), s + _luck.randf_range(-80.0, 80.0), _luck.randf_range(-24.0, 34.0), _luck.randf_range(2.0, 2.9), _luck.randf_range(1.6, 3.2), hits)
+	_light_lamps(s, vent.wakes[0].x, hits)
 
 
 func _erupt(vent: Dictionary) -> void:
@@ -371,9 +377,9 @@ func _erupt(vent: Dictionary) -> void:
 	shook.emit(0.6, vent.mouth)
 
 
-func _throw(vent: Dictionary, at: float, s: float, x: float, flies: float, size: float) -> void:
+func _throw(vent: Dictionary, at: float, s: float, x: float, flies: float, size: float, hits: Array[Dictionary]) -> void:
 	# Beside the road it is only something to see, and comes down behind the wall.
-	var hits := x < Track.ROAD_HALF_WIDTH - 1.0
+	var on_road := x < Track.ROAD_HALF_WIDTH - 1.0
 	var kind := _scenery.kind_at(vent.s)
 	var mesh: Mesh = _rocks[kind + " lump"][_luck.randi() % 3]
 	var node := _mesh(mesh, _scenery.material)
@@ -381,26 +387,27 @@ func _throw(vent: Dictionary, at: float, s: float, x: float, flies: float, size:
 	var frame := _lap.frame_at(s)
 	x *= vent.side
 	var to := frame * Vector3(x, -mesh.get_aabb().position.y * size - 0.3, 0.0)
-	if not hits:
+	if not on_road:
 		to = frame * Vector3(vent.side * (Track.ROAD_HALF_WIDTH + 12.0 + absf(x)), 0.0, 0.0)
 		to.y = _scenery.surface_at(to.x, to.z)
 	var turned := frame.basis * Basis(Vector3.UP, _luck.randf_range(-PI, PI)).scaled(Vector3.ONE * size)
 	var axis := (to - from).cross(Vector3.DOWN).normalized()
 	var high := maxf(to.y - from.y, 0.0) + _luck.randf_range(30.0, 44.0)
-	var until := at + flies + (LUMP_LIES if hits else 0.0)
+	var until := at + flies + (LUMP_LIES if on_road else 0.0)
 	var trail := HazardLooks.cloud(vent.dust, 30, 1.0, 4.4)
 	trail.initial_velocity_min = 0.0
 	trail.initial_velocity_max = 2.0
 	trail.gravity = Vector3.ZERO
 	node.add_child(trail)
 	var block: Variant = null
-	if hits:
+	if on_road:
 		block = _block("throw", s, x, size + 0.6, size + 0.6, size * 1.6, at + flies, until, node)
+		hits.append(block)
 	_move(node, at, until, func(t: float) -> void:
 		var p := minf(t / flies, 1.0)
-		node.global_transform = Transform3D(Basis(axis, (1.0 - p) * 11.0) * turned * (_left(t, flies + LUMP_LIES) if hits else 1.0), from.lerp(to, p) + Vector3.UP * high * 4.0 * p * (1.0 - p))
+		node.global_transform = Transform3D(Basis(axis, (1.0 - p) * 11.0) * turned * (_left(t, flies + LUMP_LIES) if on_road else 1.0), from.lerp(to, p) + Vector3.UP * high * 4.0 * p * (1.0 - p))
 		trail.emitting = p < 1.0, block)
-	if not hits:
+	if not on_road:
 		return
 	# Its shadow says where it will come down.
 	var shadow := _mesh(_shadow, null, false)
@@ -545,7 +552,7 @@ func _plan_door(at: float, s: float) -> void:
 	var inner := _luck.randf_range(-3.0, 7.0)
 	door.merge({"shut": at, "open": at + _luck.randf_range(12.0, 24.0), "side": side, "inner": inner}, true)
 	var out := -1.0 if side == 0 else 1.0
-	door.block = _block("door", s, out * (inner + Track.ROAD_HALF_WIDTH) * 0.5, (Track.ROAD_HALF_WIDTH - inner) * 0.5, 2.0, 40.0, at + 1.2, door.open, null)
+	door.block = _block("door", s, out * (inner + Track.ROAD_HALF_WIDTH) * 0.5, (Track.ROAD_HALF_WIDTH - inner) * 0.5, 2.0, 40.0, at + SHUTS * 0.85, door.open, null)
 	_light_lamps(s, at - SIGN, [door.block], out)
 	for when: float in [at, door.open]:
 		_bits_at(when, _sparks(46), door.node.global_transform * Vector3(out * 26.0, 0.4, 0.0), 1.3)
@@ -883,6 +890,8 @@ func _touches(ship: Ship, s: float, block: Dictionary) -> bool:
 	var along := wrapf(s - block.s, -_lap.length * 0.5, _lap.length * 0.5)
 	if block.kind == "hole":
 		return absf(along) < HOLE_LONG and Geometry2D.is_point_in_polygon(Vector2(ship.x, block.s + along), block.rim)
+	if block.node and not block.where.is_valid() and racers.clock > block.until - CRUMB:
+		return false
 	return absf(along) < block.long + Ship.LENGTH * 0.4 and absf(ship.x - block.x) < block.wide + Ship.HALF_WIDTH
 
 
@@ -1097,7 +1106,7 @@ func _build_door(s: float) -> Dictionary:
 func _slide(door: Dictionary, clock: float) -> void:
 	var shut := 0.0
 	if clock >= door.shut:
-		shut = smoothstep(0.0, 1.4, clock - door.shut) * (1.0 - smoothstep(0.0, 1.4, clock - door.open))
+		shut = smoothstep(0.0, SHUTS, clock - door.shut) * (1.0 - smoothstep(0.0, 1.4, clock - door.open))
 	var out := -1.0 if door.side == 0 else 1.0
 	var edge := lerpf(DOORWAY.x + 1.0, door.inner, shut)
 	for i: int in door.planks.size():
@@ -1122,10 +1131,15 @@ static func _height_in(line: PackedVector2Array, x: float) -> float:
 func _build_socks(s: float) -> Dictionary:
 	var spots: Array[Transform3D] = []
 	var step := -GUST_LONG + SOCKS * 0.5
+	var apart := _lap.length / int(_lap.length / Track.POST_SPACING)
 	while step < GUST_LONG:
-		var at := fposmod(s + step, _lap.length)
+		# Halfway between two light posts.
+		var at := fposmod(roundf((s + step) / apart) * apart, _lap.length)
 		for side: float in [-1.0, 1.0]:
 			if _lap.piece_at(at).get("tunnel", false) or _lap.gap_at(at) != Vector2.ZERO:
+				continue
+			# The poles are as high as what passes close overhead.
+			if _scenery.overheads.any(func(over: Transform3D) -> bool: return over.origin.distance_to(_lap.point(at, 0.0, 0.0)) < Overheads.DEEP + 4.0):
 				continue
 			var wall := _track._wall(at, int(side))
 			if wall == Track.Wall.FULL:
@@ -1183,7 +1197,7 @@ func _build_vent(s: float, vent: Dictionary) -> void:
 	}
 	var colors := {
 		"icemoon": [Color("eef8ff"), Color("c4e6f8"), Color("d8f0ff")], "reef": [Color("e8f4ec"), Color("8fb8b8"), Color("ffb06a")],
-		"refinery": [Color("ffc65a"), Color("ff5a14"), Color("ffa62e")], "swamp": [Color("b8c47a"), Color("6a7444"), Color("5a4a2c")],
+		"refinery": [Color("ffc65a"), Color("ff5a14"), Color("ffa62e")], "swamp": [Color("b8c47a"), Color("6a7444"), Color("9cb04c")],
 		"toxic": [Color("c8f05a"), Color("7a9a2c"), Color("a6f02c")], "volcano": [Color("ff9a4a"), Color("463c42"), Color("ff7a1e")],
 	}
 	var look: Array = colors.get(kind, colors.volcano)
@@ -1208,14 +1222,15 @@ func _build_vent(s: float, vent: Dictionary) -> void:
 	add_child(idle)
 	idle.global_position = vent.mouth
 	# More of it before it goes, and then all at once.
-	var plume := HazardLooks.cloud(look[1].lerp(vent.dust, 0.5), 60, 2.6, wide * 1.1)
+	var gray: Color = vent.dust if burns else look[1].lerp(vent.dust, 0.5)
+	var plume := HazardLooks.cloud(gray, 60, 2.6, wide * 1.1)
 	plume.direction = Vector3.UP
 	plume.spread = 14.0
 	plume.gravity = Vector3.DOWN * 4.0
 	plume.initial_velocity_min = 16.0
 	plume.initial_velocity_max = 30.0
 	plume.emission_box_extents = Vector3(wide * 0.4, 0.5, wide * 0.4)
-	var burst := HazardLooks.cloud(look[1].lerp(vent.dust, 0.5), 60, 3.2, wide * 1.6, true)
+	var burst := HazardLooks.cloud(gray, 60, 3.2, wide * 1.6, true)
 	burst.direction = Vector3.UP
 	burst.spread = 20.0
 	burst.initial_velocity_min = 14.0
@@ -1242,6 +1257,8 @@ func _find_places() -> void:
 		for row: Array in Scenery.KINDS[id].get("over", []):
 			for spot: Transform3D in _scenery.placed.get(id + "/" + row[0], {}).get("spots", []):
 				_arches.append(spot.origin)
+	for spot in _scenery.overheads:
+		_arches.append(spot.origin)
 	var kinds := {}
 	var s := CLEAR_START
 	while s < _lap.length - CLEAR_START * 0.8:
@@ -1460,7 +1477,7 @@ func _light_lamps(s: float, from: float, hits: Array[Dictionary], on := 0.0) -> 
 				spots.append(frame * Transform3D(Basis.from_scale(Vector3(0.6, 0.12, 1.2)), Vector3(side * 29.5, 7.4, 0.0)))
 			elif _track._wall(at, int(side)) == Track.Wall.FULL:
 				spots.append(frame * Transform3D(Basis.from_scale(Vector3(1.3, 1.03, 1.2)), Vector3(side * Track._across(19.0), 7.0, 0.0)))
-			else:
+			elif _lap.open_at(at):
 				spots.append(frame * Transform3D(Basis.from_scale(Vector3(1.0, 0.1, 3.0)), Vector3(side * 29.4, 0.45, 0.0)))
 	# Where the road fades out into the ground, the stakes along it have lights, see Scenery.
 	for part in _lap.grounds():

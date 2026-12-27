@@ -17,9 +17,10 @@ A fast, low-poly anti-gravity racer made in Godot 4.9-dev1. Work in progress. AG
 Some files come from packs that may be used in a game but not handed out as files, so a fresh copy of this repository will not run as it is:
 
 - `assets/ships/pack/*` and `assets/track/*`: Lowpoly Sci-Fi Racer by Dark Palette Games
-- `assets/audio/`: `engine.wav`, `wind.wav`, `boost.wav`, `hit.wav`, `rain.wav` and `thunder.wav`
+- `assets/audio/`: `boost.wav`, `hit.wav`, `barrier.wav`, `rain.wav` and `thunder.wav`
 - `data/server.json`: where the multiplayer server is. See Multiplayer in [docs/STATS.md](docs/STATS.md)
 - `assets/music/red_antennae/*`: [Adrenaline Junkie - Refueled](https://redantennae.itch.io/adrenaline-junkie-refueled) by Red Antennae
+- `assets/music/race_tracks/*`: [Race Tracks](https://mettlesmith.itch.io/race-tracks) by Mettlesmith
 
 ## Licence
 

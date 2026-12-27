@@ -9,6 +9,7 @@ signal leave_pressed
 const ROWS := 16
 ## How big the faces in the table are.
 const FACE := 30
+const MEDAL_FACE := 64
 const YOU := Color(1.0, 0.85, 0.3)
 const OUT := Color(1.0, 1.0, 1.0, 0.45)
 ## How clear a racing number is next to its name.
@@ -24,6 +25,8 @@ var _cells: Array[Label] = []
 var _faces: Array[TextureRect] = []
 ## The laps of a time trial, as names and times.
 var _laps := GridContainer.new()
+## The medal it brought, and whose time that was.
+var _medal := HBoxContainer.new()
 var _note := Hud._label(24, HORIZONTAL_ALIGNMENT_CENTER)
 var _again: Button
 var _wait := 0.0
@@ -65,6 +68,10 @@ func _ready() -> void:
 	_laps.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_laps.add_theme_constant_override("h_separation", 40)
 	_list.add_child(_laps)
+	_medal.alignment = BoxContainer.ALIGNMENT_CENTER
+	_medal.add_theme_constant_override("separation", 14)
+	_medal.visible = false
+	_list.add_child(_medal)
 	_list.add_child(_note)
 	_note.visible = false
 	var buttons := HBoxContainer.new()
@@ -119,6 +126,29 @@ func open_laps(title: String, splits: Array[float]) -> void:
 			change.text = ""
 	get_tree().paused = true
 	_again.grab_focus()
+
+
+## A medal that was won, as Medals.won says it, with the face of the racer who had that time.
+## Empty for none.
+func show_medal(won: Dictionary) -> void:
+	_medal.visible = not won.is_empty()
+	for old in _medal.get_children():
+		old.free()
+	if won.is_empty():
+		return
+	var mark := Medals.mark(won.medal, 34.0)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_medal.add_child(mark)
+	var title := Hud._label(30, HORIZONTAL_ALIGNMENT_LEFT)
+	title.text = Medals.title(won)
+	title.modulate = Medals.COLORS[won.medal]
+	_medal.add_child(title)
+	var face := Portraits.frame(MEDAL_FACE)
+	face.texture = Portraits.of(won.racer)
+	_medal.add_child(face)
+	var beaten := Hud._label(24, HORIZONTAL_ALIGNMENT_LEFT)
+	beaten.text = Medals.beaten(won)
+	_medal.add_child(beaten)
 
 
 ## A line under the laps.

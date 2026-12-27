@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://6v3mk2yc2qqf"
-path="res://.godot/imported/wind.wav-26bd3f95e99896071b625821c2f0df7a.sample"
+uid="uid://crg70gdsmt855"
+path="res://.godot/imported/coil_other.wav-8b5847bc21e814232e9af90ff0c2c61a.sample"
 
 [deps]
 
-source_file="res://assets/audio/wind.wav"
-dest_files=["res://.godot/imported/wind.wav-26bd3f95e99896071b625821c2f0df7a.sample"]
+source_file="res://assets/audio/coil_other.wav"
+dest_files=["res://.godot/imported/coil_other.wav-8b5847bc21e814232e9af90ff0c2c61a.sample"]
 
 [params]
 

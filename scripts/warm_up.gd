@@ -28,6 +28,7 @@ var _wreck: ShipWreck
 var _map: Track
 var _map_path := ""
 var _done := {}
+var _halls: Array[PlaceHall] = []
 var _running := false
 
 
@@ -48,6 +49,9 @@ func resume() -> void:
 		# Not while maps are being built: the two get in each other's way on the graphics card.
 		if Loader.building():
 			await get_tree().create_timer(0.05).timeout
+			continue
+		if _halls.size() < 2:
+			await _show_hall()
 			continue
 		var next := ""
 		for file in DirAccess.get_files_at(DataPack.on_disk(Loader.MAPS)):
@@ -72,13 +76,37 @@ func pause() -> void:
 	_clear()
 
 
-func _show(path: String) -> void:
+## Draws the next of the halls the menus stand in, which stays here, asleep.
+func _show_hall() -> void:
+	if not await _begin():
+		return
+	var before := _prepared()
+	var hall := PlaceHall.make([PlaceHall.BAY, PlaceHall.ARRIVAL][_halls.size()])
+	_halls.append(hall)
+	add_child(hall)
+	_sun.hide()
+	_world.environment = hall.air
+	var view := PlaceHall.overview(PlaceHall.pad_count())
+	_camera.look_at_from_position(view[0] if hall.how.has("fan") else Vector3(-3.0, 6.8, 17.5), view[1])
+	if await _settle(before):
+		await _draw(FRAMES)
+	hall.hide()
+	_sun.show()
+
+
+## Gets it ready to draw. False if it was told to stop meanwhile.
+func _begin() -> bool:
 	_match_window()
 	if _ship == null:
 		_set_up()
 		# With nothing to see yet, this only settles how the picture is put together.
-		if not await _draw(FRAMES):
-			return
+		return await _draw(FRAMES)
+	return true
+
+
+func _show(path: String) -> void:
+	if not await _begin():
+		return
 	var before := _prepared()
 	_map_path = path
 	_map = Loader.lend(path)

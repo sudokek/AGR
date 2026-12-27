@@ -53,5 +53,7 @@ void fragment() {
 		// Shock waves standing in the jet.
 		float rings = pow(0.5 + 0.5 * cos(t * TAU * 5.0 - 1.2), 5.0) * boost * middle * (1.0 - t);
 		ALBEDO = color * outer * (0.5 + 1.1 * push + 0.6 * boost) + hot * (core * (0.1 + 0.5 * push + 0.7 * boost) + rings * 1.3);
+		// In a boost the camera comes in so close that the fire would fill the picture.
+		ALBEDO *= mix(1.0, smoothstep(1.3, 4.2, -VERTEX.z), boost);
 	}
 }

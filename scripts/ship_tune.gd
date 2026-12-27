@@ -150,11 +150,18 @@ static func points_of(choice: Dictionary, capped := false) -> Dictionary:
 		var gives := part(slot, choice.get(slot, ""))
 		for stat: String in gives:
 			sum[stat] += gives[stat]
+		if is_used(choice, slot) and Career.used_loses(slot):
+			sum[Career.used_loses(slot)] -= 1
 	return in_bounds(sum) if capped else sum
 
 
 static func part(slot: String, id: String) -> Dictionary:
 	return PARTS[slot].get(id, {})
+
+
+## Whether a ship's part is a used one. Only a ship of the career has any, see Career.USED.
+static func is_used(choice: Dictionary, slot: String) -> bool:
+	return choice.get(slot, "") in choice.get("used", {}).get(slot, [])
 
 
 ## The same points with none past MOST: what is over goes to where there is least, and

@@ -360,6 +360,8 @@ static func name_of_track(track: String) -> String:
 
 
 static func path_of(track: String) -> String:
+	if Weekly.owns(track):
+		return Weekly.path_of(track)
 	return TRACKS.path_join(track.get_file().validate_filename() + ".json")
 
 
@@ -458,6 +460,7 @@ func hears_others() -> bool:
 func _song_for_race() -> String:
 	if not music_from():
 		return ""
+	Music.suit(MapList.one(settings.track).get("hard", 0.0))
 	return settings.song if Music.name_of("race", settings.song) else Music.next_in("race")
 
 

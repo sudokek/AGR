@@ -151,6 +151,9 @@ static func flying() -> String:
 	# In a race of the career it is the ship of the career, whatever the garage shows.
 	if Career.racing():
 		return Career.SHIP
+	# And on the track of the week it is the one that everybody flies there.
+	if Weekly.flown:
+		return Weekly.flown
 	var id := str(_read("flying", Fleet.APOLLO))
 	return id if Fleet.has(id) or ships().has(id) else Fleet.APOLLO
 

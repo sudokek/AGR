@@ -8,12 +8,12 @@ AGR backup*/
 # From packs that may be used in the game but not handed out as files (see README)
 assets/ships/pack/*
 assets/track/*
-assets/audio/engine.wav
-assets/audio/wind.wav
 assets/audio/boost.wav
 assets/audio/hit.wav
 assets/audio/rain.wav
 assets/audio/thunder.wav
+assets/audio/barrier.wav
+assets/music/race_tracks/*
 assets/music/red_antennae/*
 !*.import
 
