@@ -124,6 +124,12 @@ static func newer() -> String:
 	return newest.version if newest and is_newer(newest.version, version()) else ""
 
 
+## Whether nobody can go online without the newer one. A third number, as in 0.25.1, is only
+## for small things that no race depends on, so 0.25 and 0.25.1 can race each other.
+static func is_needed() -> bool:
+	return newer() != "" and newest.version.split(".").slice(0, 2) != version().split(".").slice(0, 2)
+
+
 ## Whether the server wants this very version, so that it sent the player away for files
 ## that aren't like they came. Getting the version again puts them right.
 static func is_changed() -> bool:

@@ -1140,7 +1140,7 @@ If a key or button is already used, the two actions swap, so nothing is left wit
 
 ## Music
 
-Thirteen songs for races, six on the radio and eight for the menus and the track editor, in `assets/music`.
+Thirteen songs for races, six on the radio, and those six with eight others for the menus and the track editor, in `assets/music`.
 
 | By | Races | Radio | Menus |
 |---|---|---|---|
@@ -1151,7 +1151,7 @@ Thirteen songs for races, six on the radio and eight for the menus and the track
 
 The radio is on in the garage, in the career between races, and in the multiplayer lobby, where everybody hears the host's. Its songs were made to loop and have no end, so each fades out in its last 6 seconds (`FADES_OUT`) before the next one starts. A player's own songs for the menus play on it too.
 
-Each race gets one song, mixed live. Its intro builds up during the countdown, part A comes in at GO and loops, part B takes over on the beat in the final lap, and after the finish line the song's own ending plays on the next bar. Best lap has no final lap, so there part A goes on. A restart keeps the song, and starts it again if it was past part A.
+Each race gets one song, mixed live. Its intro builds up during the countdown, part A comes in at GO and loops, part B takes over on the beat in the final lap, and after the finish line the song's own ending plays on the next bar. Then the radio comes on for the results, and goes on in the career or the lobby. Best lap has no final lap, so there part A goes on. Whoever leaves a race or starts it over hears that ending too, on the next beat: then the menu music or the radio comes on, or the song starts again from its intro.
 
 The easier half of the game's maps (difficulty below 6.35, `DARK_FROM`) gets the seven brighter songs, the harder half the six darker ones, and a map without a difficulty any of them. Each half plays all its songs before one comes round again.
 

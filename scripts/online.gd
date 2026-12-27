@@ -151,13 +151,13 @@ func _join() -> void:
 		_connect_now()
 
 
-## Goes online if there is no newer version. Not if that is what the server just refused.
+## Goes online if there is no newer version that everybody needs. Not if that is what the server just refused.
 func _look(was_refused: bool) -> void:
 	var before := _note.text
 	_note.text = "Looking for a newer version..."
 	_updater = Updater.new()
 	_updater.looked.connect(func(newer: String) -> void:
-		if newer or was_refused and Updater.is_changed():
+		if Updater.is_needed() or was_refused and (newer or Updater.is_changed()):
 			_show_update()
 			return
 		_drop_updater()
