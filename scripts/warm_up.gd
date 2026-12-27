@@ -136,10 +136,18 @@ func _next_place() -> String:
 
 func _show_shed() -> void:
 	var before := _prepared()
+	await _a_moment()
 	var place := CareerShedPlace.new()
-	var ship := CareerShedShip.new()
+	place.slowly = true
 	add_child(place)
+	while not place.built:
+		await get_tree().process_frame
+	var ship := CareerShedShip.new()
 	add_child(ship)
+	if not _running:
+		place.queue_free()
+		ship.queue_free()
+		return
 	_camera.look_at_from_position(Vector3(4.2, 3.0, 7.6), Vector3(0.0, 1.4, -1.0))
 	_sun.hide()
 	var is_done := await _settle(before) and await _draw(FRAMES)
@@ -159,8 +167,20 @@ func _show_place(kind: String) -> void:
 		return
 	var before := _prepared()
 	var how := {"world": Garage.WORLD, "teams": Garage.TEAMS, "room": true} if kind == "bay" else {"world": Garage.WORLD, "teams": Garage.TEAMS}
+	var menu := kind != "bay"
+	if menu:
+		await _a_moment()
 	var place := GaragePlace.make(kind, GarageShips.choice_of(GarageShips.last_used()), how)
+	place.slowly = menu
+	if menu:
+		await get_tree().process_frame
 	add_child(place)
+	while not place.built:
+		await get_tree().process_frame
+	if not _running:
+		place.queue_free()
+		_camera.make_current()
+		return
 	if kind == "bay":
 		place.add_child(GarageArcadeRack.new())
 	place.look._travel({"eye": Vector3(5.6, 3.6, 13.4), "aim": Vector3(1.1, 2.3, 0), "fov": 60.0}, true)
@@ -171,6 +191,13 @@ func _show_place(kind: String) -> void:
 	_camera.make_current()
 	if is_done:
 		_places.append(kind)
+
+
+## A few frames for the menu, so that putting one thing away and building the next are never
+## in the same one.
+func _a_moment() -> void:
+	for i in 3:
+		await get_tree().process_frame
 
 
 ## Gets it ready to draw. False if it was told to stop meanwhile.

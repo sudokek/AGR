@@ -150,7 +150,7 @@ func show_ships(id := GarageShips.last_used()) -> void:
 
 
 func _go_back() -> void:
-	get_tree().change_scene_to_file.call_deferred(back_to)
+	Loader.go(back_to)
 
 
 ## The one on the stand is the one that races.

@@ -18,8 +18,10 @@ const SURGE := 0.83
 ## In a boost the engine is so much louder, and a rocket roars behind it: energy blown out on
 ## top of what the engine does. Seconds the engine takes to get there and back, and the rocket to
 ## swell up, slowly at first, and to die away.
-const BOOST_LOUDER := 0.19
-const ROCKET_LOUD := 0.3
+const BOOST_LOUDER := 0.08
+## By how much the wind steps back for it, as a share.
+const BOOST_CALMS := 0.35
+const ROCKET_LOUD := 0.26
 const BLOWS := Vector2(0.18, 0.3)
 const ROCKET_TIMES := Vector2(1.0, 0.5)
 ## Seconds a surge takes to come, to go when the gas is let go, and to give way to the engine
@@ -42,7 +44,7 @@ const FAST_HISS := 0.2
 const FAST_WIND := 0.3
 const FAST_HISS_LOUD := 0.35
 const FAST_WIND_LOUD := 0.2
-const FAST_ROCKET_LOUD := 0.15
+const FAST_ROCKET_LOUD := 0.05
 ## By then the wind dies down less between two gusts, and they come so much sooner.
 const FAST_CALM := 0.42
 const FAST_GUSTS := 0.3
@@ -142,7 +144,7 @@ func follow(ship: Ship, watching: bool, delta: float, from_crowd := false) -> vo
 	_hear("rocket", 0.9 + 0.1 * rocket, ROCKET_LOUD * rocket * (1.0 + FAST_ROCKET_LOUD * _past))
 	_blow(delta)
 	var blown := maxf(_gust, lerpf(CALM, FAST_CALM, minf(_past, 1.0)))
-	_hear("gusts", 0.72 + 0.5 * _pace + 0.12 * _gust + FAST_WIND * _past, GUSTS_LOUD * pow(minf(_pace, 1.35), 2.0) * blown * (1.0 + FAST_WIND_LOUD * _past))
+	_hear("gusts", 0.72 + 0.5 * _pace + 0.12 * _gust + FAST_WIND * _past, GUSTS_LOUD * pow(minf(_pace, 1.35), 2.0) * blown * (1.0 + FAST_WIND_LOUD * _past) * (1.0 - BOOST_CALMS * _blast))
 
 
 func _blow(delta: float) -> void:

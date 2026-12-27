@@ -211,6 +211,7 @@ func _finish() -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = _uvs
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	ToCard.sent_arrays(arrays)
 	_verts = PackedVector3Array()
 	_normals = PackedVector3Array()
 	_colors = PackedColorArray()

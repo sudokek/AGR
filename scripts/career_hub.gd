@@ -272,7 +272,7 @@ func _go_racing() -> void:
 
 ## A moment later, so that the press that asked for it is over before the hall is gone.
 func _go_to(scene: String) -> void:
-	get_tree().change_scene_to_file.call_deferred(scene)
+	Loader.go(scene)
 
 
 # --- The ship ---

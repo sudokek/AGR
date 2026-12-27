@@ -40,11 +40,7 @@ func build(bodies: Array, low: Vector2, stars := 0) -> void:
 		_add_stars(stars)
 	if bodies.is_empty():
 		return
-	var scene: Node = (load("res://assets/scenery/sky.glb") as PackedScene).instantiate()
-	var models := {}
-	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-		models[String(node.name)] = node.mesh
-	scene.free()
+	var models := Scenery.models_in(["sky"])
 	for body: Array in bodies:
 		var id: String = body[0]
 		var globe := ResourceLoader.exists(GLOBE % id.to_lower())
@@ -75,11 +71,8 @@ func build(bodies: Array, low: Vector2, stars := 0) -> void:
 func _add_stars(count: int) -> void:
 	var square := QuadMesh.new()
 	square.size = Vector2.ONE
-	var many := MultiMesh.new()
-	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.use_custom_data = true
-	many.mesh = square
-	many.instance_count = count
+	var places: Array[Transform3D] = []
+	var lights: Array[Color] = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	for i in count:
@@ -88,10 +81,10 @@ func _add_stars(count: int) -> void:
 		# Most are faint, few are bright.
 		var light := pow(rng.randf(), 4.0)
 		var side := Vector3.UP if absf(up) < 0.9 else Vector3.RIGHT
-		many.set_instance_transform(i, Transform3D(Basis.looking_at(way, side).scaled_local(Vector3.ONE * lerpf(0.0011, 0.0030, light)), way))
-		many.set_instance_custom_data(i, Color(lerpf(0.35, 1.0, light), rng.randf() * TAU, 0.0))
+		places.append(Transform3D(Basis.looking_at(way, side).scaled_local(Vector3.ONE * lerpf(0.0011, 0.0030, light)), way))
+		lights.append(Color(lerpf(0.35, 1.0, light), rng.randf() * TAU, 0.0))
 	_stars = MultiMeshInstance3D.new()
-	_stars.multimesh = many
+	ToCard.place(_stars, square, places, [], lights)
 	_stars.material_override = _paint.duplicate()
 	(_stars.material_override as ShaderMaterial).set_shader_parameter("star", 1.0)
 	_stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -783,6 +783,7 @@ func _add_faces(verts: PackedVector3Array, normals: PackedVector3Array, colors: 
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	ToCard.sent_arrays(arrays)
 	mesh.surface_set_material(0, land)
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
@@ -1061,6 +1062,7 @@ func _add_land() -> void:
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	ToCard.sent_arrays(arrays)
 	mesh.surface_set_material(0, land)
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
@@ -1219,6 +1221,7 @@ func _add_ground_part(part: Vector2, first: int, last: int, rows: int) -> void:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	ToCard.sent_arrays(arrays)
 	var paint := ShaderMaterial.new()
 	paint.shader = GROUND_SHADER
 	paint.set_shader_parameter("glow", shines)
@@ -1939,6 +1942,7 @@ func _with_longer_legs(mesh: Mesh, spots: Array[Transform3D], out := 0.0) -> Mes
 				verts[i].y = -deepest - 8.0
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		longer.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		ToCard.sent_arrays(arrays)
 	return longer
 
 
@@ -1969,6 +1973,7 @@ func _with_deeper_edge(mesh: Mesh, spots: Array[Transform3D]) -> Mesh:
 				verts[i].y -= deepest + 2.0
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		deeper.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		ToCard.sent_arrays(arrays)
 		deeper.surface_set_material(surface, mesh.surface_get_material(surface))
 	return deeper
 
@@ -1977,11 +1982,24 @@ func _with_deeper_edge(mesh: Mesh, spots: Array[Transform3D]) -> Mesh:
 static func models_in(files: Array) -> Dictionary:
 	var models := {}
 	for file: String in files:
-		var scene: Node = (load("res://assets/scenery/%s.glb" % file) as PackedScene).instantiate()
-		for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-			models[String(node.name)] = node.mesh
-		scene.free()
+		_model_lock.lock()
+		var known: Dictionary = _models_kept.get(file, {})
+		_model_lock.unlock()
+		if known.is_empty():
+			var scene: Node = (load("res://assets/scenery/%s.glb" % file) as PackedScene).instantiate()
+			for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+				known[String(node.name)] = node.mesh
+			scene.free()
+			_model_lock.lock()
+			_models_kept[file] = known
+			_model_lock.unlock()
+		models.merge(known, true)
 	return models
+
+
+## What models_in() has taken apart so far, by file.
+static var _models_kept := {}
+static var _model_lock := Mutex.new()
 
 
 ## Open space between two groups on the same side of the road.
@@ -2642,13 +2660,7 @@ func _add_plain() -> void:
 
 ## Many copies of one mesh, drawn in one go.
 static func scatter(parent: Node3D, mesh: Mesh, spots: Array[Transform3D], paint: Material = null) -> void:
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = mesh
-	multi.instance_count = spots.size()
-	for i in spots.size():
-		multi.set_instance_transform(i, spots[i])
 	var node := MultiMeshInstance3D.new()
-	node.multimesh = multi
+	ToCard.place(node, mesh, spots)
 	node.material_override = paint
 	parent.add_child(node)

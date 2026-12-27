@@ -89,6 +89,12 @@ const LAYER := 1 << 9
 const SPIN_TIME := 0.55
 ## How far a wingtip may dip into a wall before that counts as a hit.
 const WING_GRACE := 0.25
+## What is left when the energy bar counts as empty: boosting, scraping and embers stop here.
+const EMPTY := 10.0
+## Seconds after a crash into a wall in which bumps from other ships cost nothing.
+const WALL_SPARES := 2.0
+## How much harder than a wall the things on the road hit.
+const THING := 10.0 / 7.0
 const WALL_X := Track.ROAD_HALF_WIDTH - HALF_WIDTH + WING_GRACE
 ## A landing this far past the edge of the road still counts.
 const LANDING_SLACK := 1.0
@@ -169,7 +175,7 @@ var h := 1.1
 var heading := 0.0
 ## Speed along (x) and across (y) the track.
 var velocity := Vector2.ZERO
-var energy := 100.0
+var energy := 1000.0
 var boosting := false
 ## On ground instead of road: what that drives like (see Scenery.feel_of), and how much of
 ## it there is by now, 0 to 1.
@@ -290,6 +296,8 @@ var _loose := 0.0
 var _loose_way := 1.0
 var _spins_there := false
 var _grace_left := 0.0
+## Seconds in which bumps only shove, after a crash into a wall.
+var _spared := 0.0
 ## Sideways speed from the airbrakes, in m/s, positive to the right.
 var _strafe := 0.0
 ## How far the strafe has built up, from -1 (full left) to 1 (full right).
@@ -398,6 +406,7 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	_fire.emitting = false
 	_spin_left = 0.0
 	_grace_left = 0.0
+	_spared = 0.0
 	visible = true
 	_strafe = 0.0
 	_strafe_build = 0.0
@@ -473,6 +482,7 @@ func _physics_process(delta: float) -> void:
 	var real := delta
 	delta *= RUSH
 	_grace_left = maxf(_grace_left - real, 0.0)
+	_spared = maxf(_spared - real, 0.0)
 	if held or not controls_enabled and pilot == null:
 		controls.let_go()
 		controls.brake = float(held)
@@ -492,7 +502,7 @@ func _physics_process(delta: float) -> void:
 	var tilt := controls.tilt
 	var steer := _swing(help.stick(delta) if help else clampf(controls.steer, -1.0, 1.0), delta)
 	turn_input = steer
-	boosting = controls.boost and boost_ready and energy > 1.0
+	boosting = controls.boost and boost_ready and energy > EMPTY
 	_drift = lerpf(_drift, float(controls.drift), 1.0 - exp(-stats.drift_response * delta))
 	if airborne:
 		# Nothing to brake against.
@@ -792,11 +802,12 @@ func _move(delta: float) -> void:
 				velocity.x *= 1.0 - minf(impact * stats.wall_speed_loss, stats.most_wall_loss)
 				hit_wall.emit(impact)
 				take_hit(impact)
+				_spared = WALL_SPARES
 				if not alive:
 					return
 		# Scraping wears energy down but can't kill. A finished ship loses none.
 		if not finished:
-			energy = maxf(energy - stats.scrape_damage * delta, minf(energy, 1.0))
+			energy = maxf(energy - stats.scrape_damage * delta, minf(energy, EMPTY))
 			harmed += stats.scrape_damage * delta
 		velocity.x -= velocity.x * stats.scrape_drag * delta
 
@@ -1266,8 +1277,9 @@ func _hit_scenery() -> bool:
 ## Another ship ran into this one's side, or this one into theirs. `side` is where
 ## the other one is, 1 for the right, and `after` its new speed across the road.
 ## `harm` is how much more or less than usual the hit damages it, and `most` how
-## much more or less than usual one hit can take at the most: see Racers.
-func bump_side(side: float, impact: float, overlap: float, after: float, harm := 1.0, most := 1.0) -> void:
+## much more or less than usual one hit can take at the most: see Racers. `ram` is whether one
+## of the two did it on purpose.
+func bump_side(side: float, impact: float, overlap: float, after: float, harm := 1.0, most := 1.0, ram := false) -> void:
 	if remote:
 		return
 	x -= side * overlap
@@ -1278,28 +1290,28 @@ func bump_side(side: float, impact: float, overlap: float, after: float, harm :=
 		_strafe_build = 0.0
 	velocity.y = after - _aside()
 	velocity.x *= 1.0 - minf(impact * stats.ship_speed_loss, stats.most_wall_loss)
-	_bump(impact, harm, most)
+	_bump(impact, harm, most, ram)
 
 
 ## Nose to tail: from here on it goes at this speed, and `aside` is added to the side.
-func bump_along(speed_after: float, impact: float, harm := 1.0, most := 1.0, aside := 0.0) -> void:
+func bump_along(speed_after: float, impact: float, harm := 1.0, most := 1.0, aside := 0.0, ram := false) -> void:
 	if remote:
 		return
 	velocity.x = speed_after
 	velocity.y += aside
-	_bump(impact, harm, most)
+	_bump(impact, harm, most, ram)
 
 
 ## A ship on the other road of a crossing: `push` is what that does to its speed along
-## and across its own road, and `force` how much the other one's weight makes of the hit.
-func bump_across(push: Vector2, impact: float, most := 1.0, force := 1.0) -> void:
+## and across its own road.
+func bump_across(push: Vector2, impact: float, most := 1.0) -> void:
 	if remote:
 		return
 	var before := velocity.x
 	velocity += push
 	# Even that never stops it dead.
 	velocity.x = maxf(velocity.x, before * (1.0 - stats.most_wall_loss))
-	_bump(impact, force, most * force)
+	_bump(impact, 1.0, most, true)
 
 
 ## Something on the road that isn't a ship: `way` is the side it goes past on, and `slows`
@@ -1310,7 +1322,7 @@ func hit_thing(way: float, impact: float, slows: float) -> void:
 	velocity.x *= 1.0 - slows
 	velocity.y += way * impact * 0.25
 	hit_wall.emit(impact)
-	take_hit(impact)
+	take_hit(impact, THING)
 
 
 ## The road under it is gone.
@@ -1319,24 +1331,32 @@ func drop_through() -> void:
 		_fall()
 
 
-func _bump(impact: float, harm: float, most: float) -> void:
-	if impact > 2.0:
-		hit_ship.emit(impact)
-		take_hit(impact * harm, most)
+## A bump costs little, and nothing right after a wall, where the pack runs into whoever lost
+## their speed. A ram costs what it did, whatever the armor.
+func _bump(impact: float, harm: float, most: float, ram: bool) -> void:
+	if impact <= 2.0:
+		return
+	hit_ship.emit(impact)
+	if ram:
+		_take(minf(impact * harm * stats.ram_damage, stats.max_ram_damage * most))
+	elif _spared <= 0.0:
+		_take(minf(impact * harm * stats.bump_damage, stats.max_bump_damage * most))
 
 
-## Damage from a wall or another ship, by how hard the hit was in m/s.
-## It always takes several: one hit can only do so much, a hit that empties the
-## bar leaves the ship critical, and only another one after that kills it.
-## `most` moves how much one hit can do: the player's edge holds in the hardest hits too.
-func take_hit(strength: float, most := 1.0) -> void:
+## Damage from a wall, by how hard the hit was in m/s, or from something `harder` than one.
+func take_hit(strength: float, harder := 1.0) -> void:
+	_take(minf(strength * stats.hit_damage, stats.max_hit_damage) * harder)
+
+
+## It always takes several hits: one can only do so much, a hit that empties the bar leaves
+## the ship critical, and only another one after that kills it.
+func _take(cost: float) -> void:
 	if _grace_left > 0.0 or finished:
 		return
 	_grace_left = stats.hit_grace
 	if critical:
 		_die()
 		return
-	var cost := minf(strength * stats.hit_damage, stats.max_hit_damage * most)
 	energy -= cost
 	harmed += cost
 	if energy <= 0.0:
@@ -1481,10 +1501,10 @@ func _update_energy(delta: float) -> void:
 	# they wear the ship down but can't kill it, and they can make boosting cost more.
 	var over := layout.zone_at(s)
 	if boosting:
-		energy = maxf(energy - stats.boost_drain * Weather.boost_cost_of(over) * delta, minf(energy, 1.0))
+		energy = maxf(energy - stats.boost_drain * Weather.boost_cost_of(over) * delta, minf(energy, EMPTY))
 	var harm := Weather.harm_of(over)
 	if harm > 0.0 and not finished:
-		energy = maxf(energy - harm * delta, minf(energy, 1.0))
+		energy = maxf(energy - harm * delta, minf(energy, EMPTY))
 		harmed += harm * delta
 	energy = minf(energy, stats.max_energy)
 

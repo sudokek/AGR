@@ -77,14 +77,16 @@ So a ship's own 150 m/s are 546 m/s over the ground (`Ship.real_speed()`). The H
 | `short_fall` | 0.45 | share | How much of the gap is behind a ship that was too slow when the screen flashes red |
 | `edge_grace` | 0.55 | s | How long you have to steer back after going over an open edge |
 | `fall_gravity` | 70 | m/s² | How fast a ship drops once it falls |
-| `max_energy` | 100 | energy | Boost fuel and health in one bar |
-| `boost_drain` | 8.46 | energy/s | Cost of boosting: a full bar lasts nearly 12 s for the plain ship |
+| `max_energy` | 1,000 | energy | Boost fuel and health in one bar. From 800 to 1,600 by the ship's armor (`ARMOR` in `scripts/ship_tune.gd`) |
+| `boost_drain` | 84.6 | energy/s | Cost of boosting: a full bar lasts 10 s. A bigger bar burns as much faster, so boost uses the same share of every ship's bar |
 | `boost_reach` | 1 | x `fast_speed` | Up to which speed a boost pushes with all it has. Past that it fades quickly |
-| `recharge_rate` | 50 | energy/s | Gain on a green strip: empty to full in 2 s |
-| `hit_damage` | 0.3 | energy per m/s | Cost of a crash, by how fast you were moving sideways |
-| `max_hit_damage` | 22 | energy | The most one crash can take, so a full bar survives at least four |
+| `recharge_rate` | 500 | energy/s | Gain on a green strip: empty to full in 1.7 s, for every ship |
+| `hit_damage` | 2.1 | energy per m/s | Cost of a crash into a wall, by how fast you were moving sideways |
+| `max_hit_damage` | 154 | energy | The most one crash into a wall can take, so a full bar survives at least five |
+| `bump_damage`, `max_bump_damage` | 0.93, 60 | energy per m/s, energy | Cost of a bump with another ship, and the most of it |
+| `ram_damage`, `max_ram_damage` | 1.67, 140 | energy per m/s, energy | The same for a ram. Armor doesn't lower it |
 | `hit_grace` | 1 | s | After a crash, how long before another does damage |
-| `scrape_damage` | 3 | energy/s | Cost of rubbing along a wall. Can't kill you by itself |
+| `scrape_damage` | 30 | energy/s | Cost of rubbing along a wall. Can't kill you by itself |
 | `wall_bounce` | 0.35 | share | How much sideways speed throws you back off the wall |
 | `wall_speed_loss` | 0.00625 | share per m/s | Forward speed lost in a hit: a hard one (40 m/s sideways) costs a quarter |
 | `most_wall_loss` | 0.625 | share | The most forward speed one hit can take |
@@ -201,8 +203,8 @@ On Scorch's massive jump at full throttle, going in at 160 m/s: diving early and
 | 4° or less | None, "PERFECT LANDING" | None |
 | 10° | 2% | None |
 | 20° | 15% | None |
-| 30° | 35% | 8 |
-| 45° or more | 60% | 20 |
+| 30° | 35% | 80 |
+| 45° or more | 60% | 200 |
 
 The screen says "PERFECT LANDING", "GOOD LANDING", or "ROUGH LANDING" from about 17° off, without a number. A landing can't end the race by itself: with no energy left the ship is critical, and only another hit after that wrecks it.
 
@@ -286,7 +288,7 @@ At every Mach there is a boom and a skirt of vapor round the ship: at 1,235, 2,4
 
 ### Engine and wind
 
-`scripts/ship_sound.gd` plays your own ship. No sound on it is of a car. The engine is a reactor's buzz and a hiss, which get louder and rise a little in pitch with speed. The ships near you have the same one, drop when the gas is let go. In a boost the engine is 19% louder and a rocket roars behind it for as long as the boost lasts, swelling up from nothing over the first second (`ROCKET_TIMES`). When the gas comes on, the reactor surges: about 80% of the engine's loudness from a standstill, less at speed. On the grid you can rev it during the countdown.
+`scripts/ship_sound.gd` plays your own ship. No sound on it is of a car. The engine is a reactor's buzz and a hiss, which get louder and rise a little in pitch with speed. The ships near you have the same one, drop when the gas is let go. In a boost the engine is 8% louder, the wind steps back by 35% and a rocket roars behind it for as long as the boost lasts, swelling up from nothing over the first second (`ROCKET_TIMES`). When the gas comes on, the reactor surges: about 80% of the engine's loudness from a standstill, less at speed. On the grid you can rev it during the countdown.
 
 The wind comes as gusts that hit the ship: 1.4 to 4.5 s apart, each up to about three times as loud as the calm between them, and all of it louder with speed. On maps in a storm, high wind, a sandstorm, a blizzard or a salt storm there is also a steady, heavy roar in the background, just as loud at any speed and quieter than the gusts once you are fast (`wind_sound` in `scripts/weather.gd`).
 
@@ -503,7 +505,7 @@ Picked per track with **Weather** at the top of the track editor, and saved with
 | Weather here | What it does |
 |---|---|
 | Fog bank | Air nearly four times as thick as Thick fog (haze 0.009): about 250 m of sight |
-| Ember rain | Glowing embers and red air. Costs every ship in it 2 energy a second (`harm`), the player's and the racers' alike. Like scraping a wall it can't kill: it stops at 1 energy. A finished ship loses none. `boost_cost` can make boosting take more energy in it, and is 1 (no more) for now |
+| Ember rain | Glowing embers and red air. Costs every ship in it 20 energy a second (`harm`), the player's and the racers' alike. Like scraping a wall it can't kill: it stops at 10 energy. A finished ship loses none. `boost_cost` can make boosting take more energy in it, and is 1 (no more) for now |
 
 While weather costs the ship energy, the energy bar shows it: the bar flickers orange inside a glowing edge, sparks come off its end, and the weather's name stands over it. Ember rain shows even with weather turned off in the settings, as it costs energy either way. The 2 "works for right now" (the user, 2026-12-25), to look at again once a track uses it. Since 0.22 Caldera and Fire and Ice do.
 
@@ -695,7 +697,7 @@ These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your 
 
 **Crashing:** racers get corners wrong. They run wide, or turn in too late, pull hard to make up for it and slide. The bold more often do the second. How often comes from `steady`: on Medium from about 0.2 mistakes a minute (Chronos) to about 2 (Icarus, Grendel), and some are caught in time. That makes about 1.5 wall crashes per racer in a race. With those and the hits between ships, 2 to 4 of the 32 don't finish on Easy, 4 to 6 on Medium and 10 to 14 on Hard, where they save less energy. Close to dying they take more care, except the daring.
 
-**Ships hitting each other** are shoved apart and both take damage like from a wall (`hit_damage`, 0.3 energy per m/s they come together with):
+**Ships hitting each other** are shoved apart and both take damage by how fast they come together. A bump costs little (`bump_damage`), a ram on purpose more (`ram_damage`), both under [Ship](#ship):
 
 | Stat | Default | Unit | What it changes |
 |---|---|---|---|
@@ -708,16 +710,16 @@ These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your 
 |---|---|---|
 | One ship goes sideways into another (it brings 65% or more of the speed they meet with) | The one that was rammed takes 50% more damage | `RAM_BONUS` 0.5, `RAMMED_FROM` 0.65 |
 | The same, with the rammer at least 1.3 m ahead of the other | The one that was rammed takes 100% more | `AHEAD_BONUS` 0.5 on top, `AHEAD_BY` |
-| Both steer into each other | Both take the plain damage | |
-| One ship runs into the back of another | The one in front takes 50% more | `REAR_BONUS` 0.5 |
-| Ram: the same while the one behind is boosting | The one in front takes 50% more and is nudged aside. The one behind loses 60% less speed | `BOOST_RAM_SPARED` 0.6, `BOOST_RAM_ASIDE` 24 m/s |
+| Both steer into each other | A bump: both take the little damage of one | `bump_damage` |
+| One ship runs into the back of another | A bump. The one in front takes 50% more of it | `REAR_BONUS` 0.5 |
+| Ram: the same while the one behind is boosting | Damage of a ram. The one in front takes 50% more and is nudged aside. The one behind loses 60% less speed | `BOOST_RAM_SPARED` 0.6, `BOOST_RAM_ASIDE` 24 m/s |
 | Brake check: the one in front was on the brakes (half or more) with nothing to slow down for, or let go of them less than 0.5 s ago | The one that braked takes 100% more and is knocked aside. The one that ran into it takes 50% less and loses 20% less speed. The two can't hit each other again for 0.5 s, so there is a way past. With the one behind on boost it is a ram as well, and that one loses 60% less speed | `BRAKE_CHECK_BONUS` 1.0, `BRAKE_CHECK_LASTS` 0.5 s, `BRAKE_CHECK_ASIDE` 46 m/s, `BRAKE_CHECK_RELIEF` 0.5, `BRAKE_CHECK_SPARED` 0.2, `BRAKE_CHECK_AGAIN` 0.5 s, `NO_NEED` 0.8 |
 
 **What counts as something to slow down for:** within the road a gentle stop would take (speed² / 100 in metres, 225 m at 150 m/s, never less than 60 m), a corner the ship couldn't take at that speed without drifting, a jump it would fly too far over, or a slower ship in its way. Each with a fifth to spare (`NO_NEED`), so braking early or without drifting is never a brake check. A ship that stands still, as on the grid, isn't brake-checking either.
 
 **Your edge:** in a hit between you and a racer, you get 15% less of it and they get 15% more: speed lost, energy lost, and how hard you are shoved (`PLAYER_EDGE` 0.15). It comes on top of the rules above, and it does not count at walls.
 
-**Grace:** after any hit a ship takes no more damage for `hit_grace` (1 s), so several ships at once can't pile it on, and one hit never takes more than `max_hit_damage` (22). Your edge moves that limit too, so it holds in the hardest hits: the most a racer can take off you in one hit is 18.7, and the most that hit takes off the racer is 25.3. Racer against racer and walls stay at 22.
+**Grace:** after any hit a ship takes no more damage for `hit_grace` (1 s), so several ships at once can't pile it on. For 2 s after a wall (`WALL_SPARES` in `scripts/ship.gd`) bumps only shove and cost nothing, so losing your speed at a wall isn't paid for twice. Your edge moves the most a hit can take too: a bump takes 51 off you at the most and a ram 119, and a ram of yours takes up to 161 off a racer.
 
 **Racers lift for a ship right in front.** A racer that would be on a slower ship in its lane within half a second, which is too late to steer round it, comes off the throttle and brakes down to that ship's speed. Being slow off the grid no longer gets you run into from behind: with a start half a second late there is no hit at all, and a ship that never moves is nudged at about 10 m/s where it was hit at 37 before. Racers with the `stubborn` trait don't lift, and nobody does while attacking.
 
@@ -756,13 +758,13 @@ On a quiet world about one race in three has nothing, half have one thing, the r
 
 | What | Where | Running into it |
 |---|---|---|
-| Rocks come down on one side, and lie there for 75 s | Canyons, mountains, asteroids, wreck fields, forests of giants, volcanoes | 15 energy and 30% of your speed |
-| A crane's load hangs too low and swings over the road | Cities, mines, refineries, storm rigs | 15 energy and 30% |
-| A tunnel door sticks halfway | Cities, stations, mines, reefs | 18 energy and 35% |
-| Lumps thrown by a volcano, a geyser or a gas vent, for 9 s | Volcano, ice moon, swamp, acid world, reef | 10 energy and 15% |
-| Lightning, only in a storm | Any map with one | 10 energy and 15% |
-| Loose cargo drifts across | Space station | 13 energy and 25% |
-| A wreck lies where somebody blew up, for 45 s, four at most | Everywhere | 12 energy and 25% |
+| Rocks come down on one side, and lie there for 75 s | Canyons, mountains, asteroids, wreck fields, forests of giants, volcanoes | 150 energy and 30% of your speed |
+| A crane's load hangs too low and swings over the road | Cities, mines, refineries, storm rigs | 150 energy and 30% |
+| A tunnel door sticks halfway | Cities, stations, mines, reefs | 180 energy and 35% |
+| Lumps thrown by a volcano, a geyser or a gas vent, for 9 s | Volcano, ice moon, swamp, acid world, reef | 100 energy and 15% |
+| Lightning, only in a storm | Any map with one | 100 energy and 15% |
+| Loose cargo drifts across | Space station | 135 energy and 25% |
+| A wreck lies where somebody blew up, for 45 s, four at most | Everywhere | 120 energy and 25% |
 | A gust pushes sideways at up to 11 m/s for 3.4 s. It lets go near the wall, and wind socks show where it blows | Dunes, sea, clouds, mountains, storm rigs | |
 | A piece of the road cracks for 3 s, then drops out for good. Rare, and never twice in a race | Ice, clouds, ruins, crystal, acid world, station, storm rigs | You fall, unless you go round it |
 
@@ -857,7 +859,7 @@ The other habits belong to one or two racers each, such as `hates_passing` (Solo
 
 **The [?] marks:** each stat and Weight has a [?] in front of it. With the mouse on it, or the highlight (Square on a controller or Tab jumps to the stats and back), a box under the stats says in a few words what the stat does and what this ship gets from it.
 
-**Advanced** under the stats (E, or Triangle on a controller) opens the advanced page, and the garage remembers it. The ship moves over to the left, the driver's picture goes, and every stat lists what it comes to in driving: top speed, 1,000 to 1,500 km/h, 0 to 1,000 km/h, push off the line, boost push, how long a full bar lasts and where it takes you from 1,000 km/h, turning, turning in a drift, time to full turn, how many g it holds before it slides, sideways speed, time to full strafe, speed lost strafing, a wall hit at 300 km/h and the speed it costs, the most one hit can cost, scraping, and the damage you do to ships and they do to you. The last column is how far the figure is from the plain ship's, green where that is better. Each line says what it means next to it with the mouse or the highlight on it. While you change a part, each line shows the figure before and after: before is the ship as it was when you got to that part's row. A ship you built also lists its parts with what each gives. The figures are worked out with the ship's own sums on a flat straight (`scripts/ship_facts.gd`).
+**Advanced** under the stats (E, or Triangle on a controller) opens the advanced page, and the garage remembers it. The ship moves over to the left, the driver's picture goes, and every stat lists what it comes to in driving: top speed, 4,000 to 5,500 km/h, 0 to 4,000 km/h, push off the line, boost push, how long a full bar lasts and where it takes you from 4,000 km/h, turning, turning in a drift, time to full turn, how many g it holds before it slides, sideways speed, time to full strafe, speed lost strafing, the energy bar, a wall hit at 300 km/h and the speed it costs, the most a wall and a bump can cost, how far it is shoved and shoves others, and scraping. The last column is how far the figure is from the plain ship's, green where that is better. Each line says what it means next to it with the mouse or the highlight on it. While you change a part, each line shows the figure before and after: before is the ship as it was when you got to that part's row. A ship you built also lists its parts with what each gives. The figures are worked out with the ship's own sums on a flat straight (`scripts/ship_facts.gd`).
 
 A point below 0 costs less than one above gives, so a ship with a weakness can still win with what it is good at (`POINT` and `LESS` in `scripts/ship_tune.gd`).
 
@@ -868,7 +870,18 @@ A point below 0 costs less than one above gives, so a ship with a weakness can s
 | Boost | 11% on the thrust from the boost, which holds up to a 3.5% higher speed, and it uses 7% less energy | the same with 5%, 1.5%, 2% |
 | Handling | 3.3% faster turning and drifting, 6% more hold on the road, and full turning 6% sooner | the same with 1.6%, 3%, 5% |
 | Strafe | 10% faster strafing, full strafing 10% sooner, and 15% less drag from it | the same with 6%, 6%, 8% |
-| Armor | 11% less damage from walls and ships, 11% less speed lost at walls, and 14% less in hits with ships | the same with 5%, 5%, 5% |
+| Armor | 11% less speed lost at walls and 14% less in hits with ships, and what the next table says | the same with 5%, 5% |
+
+**What armor does to health and hits** (`ARMOR` in `scripts/ship_tune.gd`):
+
+| Armor | -5 | -4 | -3 | -2 | -1 | 0 | +1 | +2 | +3 | +4 | +5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Energy bar | 800 | 840 | 880 | 920 | 960 | 1,000 | 1,080 | 1,170 | 1,280 | 1,420 | 1,600 |
+| Share of the damage from walls, scraping and bumps it takes | 1 | 1 | 1 | 1 | 1 | 1 | 0.95 | 0.88 | 0.78 | 0.62 | 0.4 |
+| How far other ships shove it | 1.2 | 1.16 | 1.12 | 1.08 | 1.04 | 1 | 0.92 | 0.84 | 0.75 | 0.55 | 0.3 |
+| How far it shoves other ships | 1 | 1 | 1 | 1 | 1 | 1 | 1.1 | 1.2 | 1.3 | 1.5 | 1.7 |
+
+A ram hurts every ship the same, and nobody deals more damage for having armor. Past +5 each point adds 60 to the bar, below -5 each takes 30 (`PAST`).
 
 **Weight** is the seventh bar. It isn't picked and doesn't count for the sum of 0: it is half of Armor minus Acceleration, rounded (`weight_of`), so a ship you build gets it from its parts. The ready-made ships go from -5 to 5. Each point heavier, on top of the stats above:
 
@@ -876,10 +889,8 @@ A point below 0 costs less than one above gives, so a ship with a weakness can s
 |---|---|
 | Acceleration | 2% less thrust and push from banked turns, and the strong start ends 0.4% sooner |
 | Top speed | 0.2% more |
-| Damage it does to other ships | 5% more |
-| Damage other ships do to it | 5% less |
 
-A point lighter is the other way round. The most a hit can take moves along with it. Walls cost everybody the same, and how far a ship is shoved doesn't depend on weight. Strafing into the side of a ship at 35 m/s: Atlas (+3) takes 26 energy off Icarus (-2) and loses 6, and Icarus takes 9 off Atlas and loses 17.
+A point lighter is the other way round. Weight has no part in hits: how far ships shove each other is up to their armor. Strafing into the side of a ship at 35 m/s costs you 50 energy and it 101, whatever the two are, but Wayland (+5) throws Nemesis (-4) twice as far as the other way round it would be thrown.
 
 **Estimated weight** on the advanced page is about what the ship would weigh for real with its pilot, in kg, or in pounds and US tons where speed is shown in mph. It is only for show. `scripts/ship_weight.gd` works it out from the size of the hull, the wings and the engines as they are on the ship. The hull is titanium over titanium honeycomb with carbon fiber inside, the wings are carbon fiber with titanium edges, and the engines are small jets with ceramic in their hottest parts. Each point of Weight makes everything but the pilot 7% heavier, on the hull a quarter of a millimeter more titanium. The 32 ships go from 730 kg (Iris) to 2,260 kg (Atlas).
 
@@ -1210,7 +1221,7 @@ Everything here is saved in `settings.cfg` in the player's own folder. The list 
 | Controls | Vibration, stick dead zone, invert Y axis (on to begin with: pull the stick back to lift the nose), accelerate by itself, controller icons, and a key and a button for every action |
 | Game | km/h or mph, show controls on the race screen (off to begin with), steering help (off to begin with, only does something in the career's learning races), pause when in another window, clear best times, difficulty, order of the maps, track map, ghost of your best run, both ghost limits, what goes on behind the main menu, send best laps and ghosts to the server, use the Steam name |
 
-If a key or button is already used, the two actions swap, so nothing is left without one. **Quality** sets everything on its page together, except distance haze, weather effects, upscaling, color and contrast, and shows Custom once you change one of them. **Cinematic** is everything the engine can do: 150% render scale, the finest shadows, and Fine detail, which works out corner shading, bounced light, light in the air, lamp shadows, slanted textures and far models as finely as it goes.
+If a key or button is already used, the two actions swap, so nothing is left without one. **Quality** sets everything on its page together, except distance haze, weather effects, color and contrast, and shows Custom once you change one of them. **Cinematic** is Ultra with shadows farther out but less soft, the longest speed blur, no upscaling, and Fine detail, which works out corner shading, bounced light, light in the air, lamp shadows, slanted textures and far models as finely as it goes.
 
 **Smoke** comes from a ship that is nearly gone and from one blowing up. **Low** draws it as blocks, **Normal** as ragged puffs and **Volumetric** as clouds that light and shadow fall into. The rest of an explosion is the same on all three. It is in `scripts/smoke.gd` and `shaders/smoke.gdshader`.
 

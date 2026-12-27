@@ -68,6 +68,10 @@ var _beams: Array[MeshInstance3D] = []
 var _movers: Array[Dictionary] = []
 var _cranes: Array[Node3D] = []
 var _open := 0.0
+## Whether it takes a few frames to build itself instead of doing it all in one, and whether
+## it is there.
+var slowly := false
+var built := false
 
 
 ## Makes the hall with the player's place in one of LOOKS. What may be said more:
@@ -94,6 +98,7 @@ static func world_of(path: String) -> String:
 static func make_ahead() -> void:
 	for id: String in ["shell", "door", "platform", "liner"]:
 		_shape(id)
+	Scenery.models_in(["sky", ALIKE.get(Garage.WORLD, Garage.WORLD)])
 	for i in CARRIERS.size():
 		_shape("carrier %d" % i)
 	for slot: String in ShipBuild.SLOTS:
@@ -106,17 +111,20 @@ func _ready() -> void:
 	_look = Scenery.LOOKS[world]
 	add_child(_inside)
 	_inside.position = -(how.at as Vector3)
-	_add_air()
-	_add_building()
-	_add_outside()
 	add_child(people)
 	people.position = _inside.position
-	_add_teams()
+	var steps: Array[Callable] = [_add_air, _add_building, _add_outside, _add_teams]
 	if _what.get("screen"):
-		_add_screen(_what.screen)
-	_add_traffic()
+		steps.append(_add_screen.bind(_what.screen))
+	steps.append(_add_traffic)
+	if not slowly:
+		for step in steps:
+			step.call()
+	elif not await ToCard.one_by_one(self, steps, true):
+		return
 	Settings.changed.connect(_follow)
 	_follow("")
+	built = true
 
 
 ## Where a point of the hall is in this node's space, and the other way round for people.
@@ -410,16 +418,14 @@ func _add_far_things(turn: float) -> void:
 	var file := "res://assets/scenery/%s.glb" % from
 	if not ResourceLoader.exists(file):
 		return
-	var scene: Node = (load(file) as PackedScene).instantiate()
+	var models := Scenery.models_in([from])
 	var shapes: Array[Mesh] = []
 	if FAR_THINGS.has(from):
 		for id: String in FAR_THINGS[from]:
-			var node := scene.find_child(id, true, false) as MeshInstance3D
-			if node:
-				shapes.append(node.mesh)
+			if models.has(id):
+				shapes.append(models[id])
 	else:
-		shapes = _biggest(scene)
-	scene.free()
+		shapes = _biggest(models)
 	if shapes.is_empty():
 		return
 	var paint := ShaderMaterial.new()
@@ -437,10 +443,9 @@ func _add_far_things(turn: float) -> void:
 
 
 ## The four tallest things of a world nobody picked any for.
-static func _biggest(scene: Node) -> Array[Mesh]:
+static func _biggest(models: Dictionary) -> Array[Mesh]:
 	var shapes: Array[Mesh] = []
-	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-		shapes.append(node.mesh)
+	shapes.assign(models.values())
 	shapes.sort_custom(func(a: Mesh, b: Mesh) -> bool: return a.get_aabb().size.y > b.get_aabb().size.y)
 	return shapes.slice(0, 4)
 

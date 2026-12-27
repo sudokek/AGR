@@ -561,7 +561,7 @@ func _back() -> void:
 		Net.leave()
 		_show_door()
 	else:
-		get_tree().change_scene_to_file(MENU_SCENE)
+		Loader.go(MENU_SCENE)
 
 
 func _input(event: InputEvent) -> void:

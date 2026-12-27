@@ -440,7 +440,7 @@ func _bump() -> void:
 				_touch(ship, other)
 
 
-## Lets two ships collide if they overlap. They weigh the same.
+## Lets two ships collide if they overlap. How far each is thrown is up to both ships' armor.
 func _touch(a: Ship, b: Ship) -> void:
 	var road := a.layout.on_road(a.s, a.x).basis
 	var offset := b.position - a.position
@@ -482,10 +482,8 @@ func _touch(a: Ship, b: Ship) -> void:
 			harm_a += RAM_BONUS + (AHEAD_BONUS if ahead > AHEAD_BY else 0.0)
 		var share_a := _share(a, b)
 		var share_b := _share(b, a)
-		var force_a := ShipTune.force(b.stats.weight, a.stats.weight)
-		var force_b := ShipTune.force(a.stats.weight, b.stats.weight)
-		a.bump_side(way, closing * share_a, across * 0.5, lerpf(speed_a, middle - apart, share_a), harm_a * force_a, share_a * force_a)
-		b.bump_side(-way, closing * share_b, across * 0.5, lerpf(speed_b, middle + apart, share_b), harm_b * force_b, share_b * force_b)
+		a.bump_side(way, closing * share_a, across * 0.5, lerpf(speed_a, middle - apart, share_a * _thrown(a, b)), harm_a, share_a, rammer != null)
+		b.bump_side(-way, closing * share_b, across * 0.5, lerpf(speed_b, middle + apart, share_b * _thrown(b, a)), harm_b, share_b, rammer != null)
 		_tell(a, b, closing, rammer)
 		_credit(a, b)
 		return
@@ -500,11 +498,11 @@ func _touch(a: Ship, b: Ship) -> void:
 	var checked := checks_brakes(front)
 	var share := _share(behind, front)
 	var share_front := _share(front, behind)
-	var force_behind := ShipTune.force(front.stats.weight, behind.stats.weight)
-	var force_front := ShipTune.force(behind.stats.weight, front.stats.weight)
+	# On boost, or by braking right in front of somebody, it is done on purpose.
+	var ram := checked or behind.boosting
 	var knock := 0.0
 	var lost := share
-	if checked or behind.boosting:
+	if ram:
 		_checked[[behind, front]] = _ticking
 		lost *= 1.0 - (BOOST_RAM_SPARED if behind.boosting else BRAKE_CHECK_SPARED)
 		# Off to the side it is on already, or to where there is more room.
@@ -512,8 +510,8 @@ func _touch(a: Ship, b: Ship) -> void:
 		if way == 0.0 or Ship.WALL_X - front.x * way < 6.0:
 			way = -signf(front.x) if front.x else 1.0
 		knock = way * (BRAKE_CHECK_ASIDE if checked else BOOST_RAM_ASIDE) * share_front
-	behind.bump_along(lerpf(behind.velocity.x, middle - apart, lost), closing * share, (1.0 - BRAKE_CHECK_RELIEF if checked else 1.0) * force_behind, share * force_behind)
-	front.bump_along(middle + apart, closing * share_front, (1.0 + (BRAKE_CHECK_BONUS if checked else REAR_BONUS)) * force_front, share_front * force_front, knock)
+	behind.bump_along(lerpf(behind.velocity.x, middle - apart, lost * _thrown(behind, front)), closing * share, 1.0 - BRAKE_CHECK_RELIEF if checked else 1.0, share, 0.0, ram)
+	front.bump_along(lerpf(front.velocity.x, middle + apart, _thrown(front, behind)), closing * share_front, 1.0 + (BRAKE_CHECK_BONUS if checked else REAR_BONUS), share_front, knock * _thrown(front, behind), ram)
 	_tell(a, b, closing, front if checked else behind)
 	_credit(a, b)
 
@@ -612,11 +610,16 @@ func _clash(a: Ship, b: Ship) -> void:
 	for i in 2:
 		var ship: Ship = pair[i]
 		var share := _share(ship, pair[1 - i])
-		var push := way * closing * CROSS_PUSH * share * (-1.0 if i == 0 else 1.0)
+		var push := way * closing * CROSS_PUSH * share * _thrown(ship, pair[1 - i]) * (-1.0 if i == 0 else 1.0)
 		var road := ship.layout.on_road(ship.s, ship.x).basis
-		ship.bump_across(Vector2(-push.dot(road.z), clampf(push.dot(road.x), -CROSS_ASIDE, CROSS_ASIDE)), closing * share, share, ShipTune.force(pair[1 - i].stats.weight, ship.stats.weight))
+		ship.bump_across(Vector2(-push.dot(road.z), clampf(push.dot(road.x), -CROSS_ASIDE, CROSS_ASIDE)), closing * share, share)
 	_tell(a, b, closing, null)
 	_credit(a, b)
+
+
+## How far a hit with `other` throws this ship, next to two plain ships.
+func _thrown(ship: Ship, other: Ship) -> float:
+	return ship.stats.shoved * other.stats.shoves
 
 
 ## How much of a hit with `other` this ship gets: the player a little less than

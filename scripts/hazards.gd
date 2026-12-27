@@ -45,8 +45,8 @@ const HEIGHTS := {
 const VENTS := {"volcano": ["volcano/smoke_vent"], "reef": ["reef/vent"], "toxic": ["toxic/gas_vent"]}
 ## How many places a map has for each kind.
 const MOST := {"crane": 2, "door": 2, "hole": 2, "wind": 3}
-## How hard running into each is, as the m/s of a hit on a wall. 50 costs a ship with
-## plain armor 15 energy.
+## How hard running into each is, in m/s, see Ship.hit_thing(). 50 costs a ship with plain
+## armor 150 energy.
 const HARD := {"slide": 50.0, "wreck": 40.0, "throw": 33.0, "lightning": 33.0, "crane": 50.0, "door": 60.0, "drift": 45.0}
 ## The share of its speed a ship loses in one of them.
 const SLOWS := {"slide": 0.3, "wreck": 0.25, "throw": 0.15, "lightning": 0.15, "crane": 0.3, "door": 0.35, "drift": 0.25}

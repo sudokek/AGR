@@ -33,7 +33,7 @@ const STEP := {
 	"boost": {"boost_thrust": 0.05, "boost_drain": -0.05},
 	"handling": {"steer_rate": 0.04, "drift_steer_rate": 0.04, "hold": 0.04},
 	"strafe": {"strafe_speed": 0.06, "strafe_build_time": -0.06},
-	"armor": {"hit_damage": -0.06, "max_hit_damage": -0.06, "scrape_damage": -0.06, "wall_speed_loss": -0.06},
+	"armor": {"hit_damage": -0.06, "max_hit_damage": -0.06, "bump_damage": -0.06, "max_bump_damage": -0.06, "scrape_damage": -0.06, "wall_speed_loss": -0.06},
 }
 ## The same in words.
 const STEP_WORDS := {"speed": "4% more top speed", "accel": "10% more push", "boost": "5% more boost for 5% less energy", "handling": "4% tighter corners", "strafe": "6% faster strafing", "armor": "6% less damage"}
@@ -739,8 +739,8 @@ static func prize_for(place: int, first: int) -> int:
 
 
 ## What a race comes to, as lines of [text, credits]. `result` has the place (1 to 32), harm
-## (the energy lost to damage), and whether it was wrecked, clean, had the fastest lap and
-## beat the rival, and how many it took out.
+## (what it lost to damage, in hundredths of its energy bar), and whether it was wrecked, clean,
+## had the fastest lap and beat the rival, and how many it took out.
 static func bill(result: Dictionary) -> Array:
 	var lines := []
 	if race.kind == "duel":

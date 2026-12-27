@@ -69,6 +69,10 @@ var _flashes: Array[Dictionary] = []
 var _leaving := -1.0
 var _path := Curve3D.new()
 var _turn := 0.0
+## Whether it takes a few frames to build itself instead of doing it all in one, and whether
+## it is there.
+var slowly := false
+var built := false
 
 static var _spark: QuadMesh
 
@@ -100,29 +104,54 @@ static func make_ahead() -> void:
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var steps: Array[Callable] = [_add_hall, _add_ship, _add_crane, _add_shelves, _add_story, hall.people.finish, _add_views, show_ship.bind(_from), _add_spots]
+	if not slowly:
+		for step in steps:
+			step.call()
+	elif not await ToCard.one_by_one(self, steps, true):
+		return
+	built = true
+
+
+func _add_hall() -> void:
+	hall.slowly = slowly
 	add_child(hall)
+	while not hall.built:
+		await get_tree().process_frame
+
+
+func _add_ship() -> void:
 	add_child(ship)
 	ship.homemade = kind == "corner"
 	ship.hum = LOOKS[kind].hum
 	add_stand(ship, LOOKS[kind].stand)
+
+
+func _add_crane() -> void:
 	crane = GarageCrane.make(LOOKS[kind].crane)
 	if _room:
 		# The longest ships would turn through its post.
 		crane.kind = crane.kind.merged({"foot": Vector3(-6.2, 0, -2.6)}, true)
 	add_child(crane)
 	ship.roof = crane.room()
+
+
+func _add_shelves() -> void:
 	wall = GarageWall.make(LOOKS[kind].wall)
 	wall.position = WALL
 	wall.rotation.y = PI * 0.5
 	add_child(wall)
-	_add_story()
-	hall.people.finish()
+
+
+func _add_views() -> void:
 	add_child(camera)
 	camera.far = 9000.0
 	add_child(notes)
 	add_child(look)
 	look.ship = ship
-	show_ship(_from)
+
+
+func _add_spots() -> void:
 	for id: String in SPOTS:
 		look.add_spot(id, spot_for(SPOTS[id]))
 	look.home = "door"

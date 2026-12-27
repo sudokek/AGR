@@ -162,7 +162,7 @@ extends Resource
 ## What a landing further off than that costs: degrees off, the share of speed lost, and
 ## the energy. In between two of these it costs something in between, but energy only from
 ## the first that has any. Further off than the last costs no more than that one.
-@export var landing_costs: Array[Vector3] = [Vector3(10, 0.02, 0), Vector3(20, 0.15, 0), Vector3(30, 0.35, 8), Vector3(45, 0.6, 20)]
+@export var landing_costs: Array[Vector3] = [Vector3(10, 0.02, 0), Vector3(20, 0.15, 0), Vector3(30, 0.35, 80), Vector3(45, 0.6, 200)]
 ## Share of the gap a jump that was too slow still gets, before the ship drops.
 ## Under 70% of the speed it needed, it drops sooner.
 @export_range(0.0, 1.0) var short_fall := 0.45
@@ -200,19 +200,29 @@ extends Resource
 
 @export_group("Energy")
 ## Size of the energy bar. It is both health and boost fuel.
-@export var max_energy := 100.0
-## Energy per second used by boosting. Boost cuts out at 1.
-@export var boost_drain := 8.46
+@export var max_energy := 1000.0
+## Energy per second used by boosting. Boost cuts out at Ship.EMPTY.
+@export var boost_drain := 84.6
 ## Energy per second gained on a green strip.
-@export var recharge_rate := 50.0
-## Energy lost in a crash, per m/s of sideways speed.
-@export var hit_damage := 0.3
+@export var recharge_rate := 500.0
+## Energy lost in a crash into a wall, per m/s of sideways speed.
+@export var hit_damage := 2.1
 ## The most energy one crash can take.
-@export var max_hit_damage := 22.0
+@export var max_hit_damage := 154.0
+## Energy lost when another ship bumps into this one or the other way round, per m/s they
+## come together with, and the most of it.
+@export var bump_damage := 0.93
+@export var max_bump_damage := 60.0
+## The same for a ram: from the side, or into somebody's back on boost. Armor is no help there.
+@export var ram_damage := 1.67
+@export var max_ram_damage := 140.0
 ## Seconds after a crash in which another does no more damage.
 @export var hit_grace := 1.0
 ## Energy per second lost while touching a wall. Scraping alone can't kill.
-@export var scrape_damage := 3.0
+@export var scrape_damage := 30.0
+## How far this ship is shoved in a hit with another one, and how far it shoves that one.
+@export var shoved := 1.0
+@export var shoves := 1.0
 
 @export_group("Walls")
 ## Share of sideways speed that bounces the ship back off a wall.

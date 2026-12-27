@@ -571,7 +571,7 @@ func _pick_fight(road: TrackLayout) -> void:
 		var keen: float = traits.push if traits.push >= RAMS else 0.0
 		if other.ship.racer in traits.rivals:
 			keen += 0.3
-		if other.ship.energy < ship.stats.max_energy * 0.35:
+		if other.ship.energy < other.ship.stats.max_energy * 0.35:
 			keen += traits.finisher
 		if traits.edges_only > 0.0:
 			keen *= 2.0 if road.open_at(ship.s) else 0.4

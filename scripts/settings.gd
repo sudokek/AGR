@@ -92,12 +92,15 @@ const PAGES := {
 	],
 }
 const PRESETS := {
-	"low": {render = 70, smoothing = "off", shadows = 0, glow = false, reflections = false, shadow_far = 150, soft = 0, occlusion = false, bounce = false, shafts = false, smoke = "low", blur = "low", fine = "normal"},
-	"medium": {render = 100, smoothing = "fxaa", shadows = 2048, glow = true, reflections = false, shadow_far = 250, soft = 2, occlusion = false, bounce = false, shafts = false, smoke = "normal", blur = "medium", fine = "normal"},
-	"high": {render = 100, smoothing = "msaa4", shadows = 4096, glow = true, reflections = true, shadow_far = 250, soft = 2, occlusion = true, bounce = false, shafts = false, smoke = "normal", blur = "high", fine = "normal"},
-	"ultra": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true, shadow_far = 1000, soft = 4, occlusion = true, bounce = true, shafts = true, smoke = "volumetric", blur = "ultra", fine = "normal"},
-	"cinematic": {render = 150, smoothing = "msaa8", shadows = 16384, glow = true, reflections = true, shadow_far = 2000, soft = 5, occlusion = true, bounce = true, shafts = true, smoke = "volumetric", blur = "cinematic", fine = "cinematic"},
+	"low": {render = 70, smoothing = "off", shadows = 0, glow = false, reflections = false, shadow_far = 150, soft = 0, occlusion = false, bounce = false, shafts = false, smoke = "low", blur = "low", fine = "normal", upscale = "fsr1"},
+	"medium": {render = 100, smoothing = "fxaa", shadows = 2048, glow = true, reflections = false, shadow_far = 250, soft = 2, occlusion = false, bounce = false, shafts = false, smoke = "normal", blur = "medium", fine = "normal", upscale = "fsr1"},
+	"high": {render = 100, smoothing = "msaa4", shadows = 4096, glow = true, reflections = true, shadow_far = 250, soft = 2, occlusion = true, bounce = false, shafts = false, smoke = "normal", blur = "high", fine = "normal", upscale = "fsr1"},
+	"ultra": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true, shadow_far = 1000, soft = 4, occlusion = true, bounce = true, shafts = true, smoke = "volumetric", blur = "ultra", fine = "normal", upscale = "fsr1"},
+	"cinematic": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true, shadow_far = 2000, soft = 2, occlusion = true, bounce = true, shafts = true, smoke = "volumetric", blur = "cinematic", fine = "cinematic", upscale = "off"},
 }
+## Cinematic as it was in the first 0.26. Whoever saved that gets the one above, which looks
+## nearly the same and runs more than twice as fast.
+const OLD_CINEMATIC := {render = 150, soft = 5, shadows = 16384}
 const BUSES := ["Music", "Engine", "Wind", "Effects", "Alarm", "Weather", "Passing"]
 ## These touch the window, so they are left alone until they are changed.
 const WINDOW_OPTIONS := ["window", "size", "monitor", "vsync"]
@@ -318,11 +321,12 @@ func _apply(id: String) -> void:
 
 ## How finely everything that has a quality of its own is worked out: as the project has it, or as
 ## finely as the engine can. That goes for the shading in corners, bounced light, light in the air,
-## the shadows of lamps, the glow, textures seen at a slant, and models far away.
+## the shadows of lamps, the glow, textures seen at a slant, and models far away. The first two
+## are worked out at half the size even then: it can't be seen, and saves a lot.
 func _refine(most: bool) -> void:
 	var ask := func(what: String) -> Variant: return ProjectSettings.get_setting_with_override("rendering/" + what)
-	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_ULTRA if most else ask.call("environment/ssao/quality"), not most and ask.call("environment/ssao/half_size"), 1.0 if most else ask.call("environment/ssao/adaptive_target"), ask.call("environment/ssao/blur_passes"), ask.call("environment/ssao/fadeout_from"), ask.call("environment/ssao/fadeout_to"))
-	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_ULTRA if most else ask.call("environment/ssil/quality"), not most and ask.call("environment/ssil/half_size"), 1.0 if most else ask.call("environment/ssil/adaptive_target"), ask.call("environment/ssil/blur_passes"), ask.call("environment/ssil/fadeout_from"), ask.call("environment/ssil/fadeout_to"))
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_ULTRA if most else ask.call("environment/ssao/quality"), most or ask.call("environment/ssao/half_size"), 1.0 if most else ask.call("environment/ssao/adaptive_target"), ask.call("environment/ssao/blur_passes"), ask.call("environment/ssao/fadeout_from"), ask.call("environment/ssao/fadeout_to"))
+	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_ULTRA if most else ask.call("environment/ssil/quality"), most or ask.call("environment/ssil/half_size"), 1.0 if most else ask.call("environment/ssil/adaptive_target"), ask.call("environment/ssil/blur_passes"), ask.call("environment/ssil/fadeout_from"), ask.call("environment/ssil/fadeout_to"))
 	RenderingServer.environment_set_volumetric_fog_volume_size(160 if most else ask.call("environment/volumetric_fog/volume_size"), 128 if most else ask.call("environment/volumetric_fog/volume_depth"))
 	RenderingServer.environment_set_volumetric_fog_filter_active(most or ask.call("environment/volumetric_fog/use_filter") > 0)
 	RenderingServer.environment_glow_set_use_bicubic_upscale(most or ask.call("environment/glow/upscale_mode") > 0)
@@ -495,8 +499,10 @@ func _load() -> void:
 	# Whoever picked a quality before there was a speed blur gets the blur that goes with it.
 	if not config.has_section_key("options", "blur"):
 		for preset: String in PRESETS:
-			if PRESETS[preset].keys().all(func(part: String) -> bool: return part == "blur" or of(part) == PRESETS[preset][part]):
+			if PRESETS[preset].keys().all(func(part: String) -> bool: return part in ["blur", "upscale"] or of(part) == PRESETS[preset][part]):
 				_values["blur"] = PRESETS[preset].blur
+	if PRESETS.cinematic.keys().all(func(part: String) -> bool: return part == "upscale" or of(part) == OLD_CINEMATIC.get(part, PRESETS.cinematic[part])):
+		set_value("preset", "cinematic")
 	for action: String in ACTIONS:
 		var saved = config.get_value("controls", action) if config.has_section_key("controls", action) else null
 		if saved is Array and not saved.is_empty() and saved.all(func(code: Variant) -> bool: return code is String and code.length() > 1 and code[0] in "kba"):

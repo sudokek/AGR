@@ -13,6 +13,8 @@ const SCENES: Array[String] = ["res://scenes/race.tscn", "res://scenes/garage.ts
 const RACE := "res://scenes/race.tscn"
 const LOADING := "res://scenes/loading.tscn"
 ## Seconds a race may wait for what is being built at that moment, without a loading screen.
+## Seconds until it is black between two screens, and until the next one is seen.
+const DIP := Vector2(0.12, 0.25)
 const MOMENT := 0.7
 
 ## How much of the wait for the menu each part is.
@@ -42,6 +44,9 @@ var _doing := {}
 var _failed := {}
 ## Whether a race is about to start, see to_race().
 var _going := false
+## The black between two screens, see go(), and whether it is on its way there.
+var _black: ColorRect
+var _dips := false
 ## The one map that is wanted now, before anything else.
 var _only := ""
 ## Whether the halls of the menus are made.
@@ -71,6 +76,13 @@ func _ready() -> void:
 	_total = Vector3i(_to_load.size(), _to_make.size(), _to_build.size())
 	_warm_up = WarmUp.new()
 	add_child(_warm_up)
+
+
+## While a menu shows, the maps' models go to the graphics card a few in each frame.
+func _process(_delta: float) -> void:
+	var scene := get_tree().current_scene
+	ToCard.be_gentle(not _pause and scene != null and scene.scene_file_path != LOADING)
+	ToCard.next_frame()
 
 
 func _exit_tree() -> void:
@@ -150,22 +162,81 @@ func wanted() -> String:
 	return _only
 
 
+## Goes to another screen through a short moment of black, which is where it is built, so that
+## nobody sees the picture stop. `before` is done in the dark too.
+func go(scene: String, before := Callable()) -> void:
+	if _dips:
+		return
+	await _darken()
+	if before.is_valid():
+		before.call()
+	_open(scene)
+
+
+func _darken() -> void:
+	_dips = true
+	if _black == null:
+		var over := CanvasLayer.new()
+		over.layer = 120
+		add_child(over)
+		_black = ColorRect.new()
+		_black.color = Color.BLACK
+		over.add_child(_black)
+		_black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	get_tree().root.gui_disable_input = true
+	_black.show()
+	_black.modulate.a = 0.0
+	await _dip_to(1.0, DIP.x)
+
+
+func _open(scene: String) -> void:
+	get_tree().change_scene_to_file(scene)
+	for i in 4:
+		await get_tree().process_frame
+	get_tree().root.gui_disable_input = false
+	_dips = false
+	await _dip_to(0.0, DIP.y)
+	if not _dips:
+		_black.hide()
+
+
+func _dip_to(dark: float, seconds: float) -> void:
+	var dip := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	dip.tween_property(_black, "modulate:a", dark, seconds)
+	await dip.finished
+	# One picture that is all black, before anything is built.
+	if dark == 1.0:
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+
 ## Goes to the race on TrackLayout.current_path, over the loading screen if its map isn't ready.
-func to_race() -> void:
+## `before` is done in the dark, see go().
+func to_race(before := Callable()) -> void:
 	if _going:
 		return
 	_going = true
+	var online := Net.racing
+	# Another screen may still be opening, as when a race online starts right then.
+	while _dips:
+		await get_tree().process_frame
+	await _darken()
+	if before.is_valid():
+		before.call()
 	var began := Time.get_ticks_msec()
 	if _is_made(TrackLayout.current_path):
 		_pause = true
 		while building() and Time.get_ticks_msec() - began < MOMENT * 1000.0:
 			await get_tree().process_frame
 	_going = false
-	if is_set(TrackLayout.current_path):
-		get_tree().change_scene_to_file(RACE)
+	if online and not Net.racing:
+		# It is over already.
+		_open(Net.SCREEN)
+	elif is_set(TrackLayout.current_path):
+		_open(RACE)
 	else:
 		LoadingScreen.wants = TrackLayout.current_path
-		get_tree().change_scene_to_file(LOADING)
+		_open(LOADING)
 
 
 ## Every map that is ready.
@@ -267,6 +338,7 @@ func _stop() -> void:
 	_lock.lock()
 	_pause = true
 	_lock.unlock()
+	ToCard.be_gentle(false)
 	# It may itself be waiting for the graphics card's queue, which this thread runs.
 	while not WorkerThreadPool.is_task_completed(_task):
 		RenderingServer.force_sync()

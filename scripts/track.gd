@@ -734,6 +734,7 @@ func _add_mesh(verts: PackedVector3Array, normals: PackedVector3Array, uvs: Pack
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	ToCard.sent_arrays(arrays)
 	mesh.surface_set_material(0, material)
 	var node := MeshInstance3D.new()
 	node.mesh = mesh

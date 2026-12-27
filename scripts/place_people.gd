@@ -141,22 +141,13 @@ func finish() -> void:
 
 ## Many of one mesh that place_alive.gdshader moves. `how` is what it says about INSTANCE_CUSTOM.
 static func many(parent: Node3D, mesh: ArrayMesh, spots: Array, colors: Array, how: Array, shadow := false) -> MultiMeshInstance3D:
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.use_colors = true
-	multi.use_custom_data = true
-	multi.mesh = mesh
-	multi.instance_count = spots.size()
 	var box := AABB((spots[0] as Transform3D).origin, Vector3.ZERO)
 	for i in spots.size():
 		var at: Transform3D = spots[i]
 		var far: float = how[i].r
-		multi.set_instance_transform(i, at)
-		multi.set_instance_color(i, colors[i])
-		multi.set_instance_custom_data(i, how[i])
 		box = box.expand(at.origin).expand(at * Vector3(0, 0, -far))
 	var made := MultiMeshInstance3D.new()
-	made.multimesh = multi
+	ToCard.place(made, mesh, spots, colors, how)
 	made.material_override = paint()
 	made.custom_aabb = box.grow(4.0)
 	made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -277,9 +277,14 @@ func _ask_exit() -> void:
 
 
 func _go(scene: String) -> void:
-	_show.stop()
-	_show.set_process(false)
-	get_tree().change_scene_to_file(scene)
+	if scene == SETTINGS_SCENE:
+		_show.stop()
+		_show.set_process(false)
+		get_tree().change_scene_to_file(scene)
+		return
+	Loader.go(scene, func() -> void:
+		_show.stop()
+		_show.set_process(false))
 
 
 ## Whoever never picked a ship does so on the way. On the track of the week it is given.
@@ -295,9 +300,9 @@ func _race(path: String) -> void:
 	_last_track = path
 	TrackLayout.current_path = path
 	Weekly.flown = Weekly.ship_for(path)
-	_show.stop()
-	_show.set_process(false)
-	Loader.to_race()
+	Loader.to_race(func() -> void:
+		_show.stop()
+		_show.set_process(false))
 
 
 func _input(event: InputEvent) -> void:

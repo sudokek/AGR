@@ -61,7 +61,7 @@ const KINDS := {
 const ZONES := {
 	"fog_bank": {"name": "Fog bank", "haze": 0.009, "sun": 0.5},
 	"embers": {
-		"name": "Ember rain", "harm": 2.0, "boost_cost": 1.0, "glow": Color(0.62, 0.2, 0.06),
+		"name": "Ember rain", "harm": 20.0, "boost_cost": 1.0, "glow": Color(0.62, 0.2, 0.06),
 		"haze": 0.004, "sun": 0.55,
 		"fall": {"count": 1800, "speed": Vector3(5, -16, 3), "width": 0.16, "shutter": 0.012, "color": Color(1.0, 0.42, 0.08, 0.95), "round": 1.0, "flutter": 0.9, "shine": 3.0},
 	},

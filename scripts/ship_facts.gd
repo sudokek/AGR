@@ -4,6 +4,13 @@ class_name ShipFacts
 
 ## What the HUD shows for 1 m/s.
 const KMH := 7.92
+## The same for the speeds ShipStats has, which are before Ship.RUSH and the longer tracks:
+## to the side and along the road. Times are that much shorter too.
+const ASIDE := KMH * Ship.RUSH
+const ALONG := ASIDE * TrackLayout.LONGER
+## Where the figures on speeding up start and end, in km/h.
+const QUICK := 4000.0
+const FAST := 5500.0
 ## The seconds a run is worked out in. Small enough for the figures to hold.
 const STEP := 1.0 / 120.0
 ## A crash into a wall at this speed sideways is the one the garage quotes.
@@ -16,12 +23,12 @@ const G := 9.81
 ## see ShipWeight.
 const LINES := [
 	["speed", "top", "Top speed", "%s", "km/h", 1, "Where the engine and the air cancel out on a long flat straight, without boost. You close in on it slowly and rarely get there."],
-	["speed", "to_1500", "1,000 to 1,500 km/h", "%.1f", "s", -1, "Time from 1,000 to 1,500 km/h at full throttle on a flat straight, without boost."],
-	["accel", "to_1000", "0 to 1,000 km/h", "%.1f", "s", -1, "Time from a standstill to 1,000 km/h at full throttle on a flat straight."],
+	["speed", "to_fast", "4,000 to 5,500 km/h", "%.1f", "s", -1, "Time from 4,000 to 5,500 km/h at full throttle on a flat straight, without boost."],
+	["accel", "to_quick", "0 to 4,000 km/h", "%.1f", "s", -1, "Time from a standstill to 4,000 km/h at full throttle on a flat straight."],
 	["accel", "launch", "Push off the line", "%s", "km/h/s", 1, "How much speed the engine adds each second from a standstill. It fades as the ship gets faster."],
 	["boost", "kick", "Boost push", "%s", "km/h/s", 1, "Speed the boost adds each second below %s km/h. Above that it soon weakens."],
-	["boost", "bar", "A full bar lasts", "%.1f", "s", 1, "How long a full energy bar keeps the boost going. It cuts out with 1 energy left."],
-	["boost", "boosted", "Full bar from 1,000 km/h", "%s", "km/h", 1, "The speed a full bar of boost takes you to from 1,000 km/h on a flat straight."],
+	["boost", "bar", "A full bar lasts", "%.1f", "s", 1, "How long a full energy bar keeps the boost going. It cuts out with 1% of it left."],
+	["boost", "boosted", "Full bar from 4,000 km/h", "%s", "km/h", 1, "The speed a full bar of boost takes you to from 4,000 km/h on a flat straight."],
 	["handling", "turn", "Turning", "%.1f", "°/s", 1, "How fast the nose comes round at full steering."],
 	["handling", "drift_turn", "Turning in a drift", "%.1f", "°/s", 1, "How fast the nose comes round while drifting."],
 	["handling", "turn_time", "Time to full turn", "%.2f", "s", -1, "How long a turn takes to build up from straight ahead."],
@@ -29,13 +36,15 @@ const LINES := [
 	["strafe", "strafe", "Sideways speed", "%s", "km/h", 1, "Speed to the side with one airbrake held."],
 	["strafe", "strafe_time", "Time to full strafe", "%.2f", "s", -1, "How long a strafe takes to build to full speed."],
 	["strafe", "strafe_cost", "Speed lost strafing", "%.1f", "%/s", -1, "Share of your speed lost each second while one airbrake is held."],
-	["armor", "crash", "Wall hit at 300 km/h", "%.1f", "energy", -1, "Energy lost when you hit a wall at 300 km/h sideways. The bar holds 100."],
+	["armor", "energy", "Energy bar", "%s", "energy", 1, "The size of the ship's bar, which is its health and its boost fuel. Boost and green strips use and give the same share of every ship's bar."],
+	["armor", "crash", "Wall hit at 300 km/h", "%.0f", "energy", -1, "Energy lost when you hit a wall at 300 km/h sideways."],
 	["armor", "crash_speed", "Speed lost in that hit", "%.1f", "%", -1, "Share of your forward speed lost in the same wall hit."],
-	["armor", "worst", "Most one hit can cost", "%.1f", "energy", -1, "No single crash costs more energy than this."],
-	["armor", "scrape", "Scraping a wall", "%.1f", "energy/s", -1, "Energy lost each second while rubbing along a wall. Scraping alone never destroys the ship."],
+	["armor", "worst", "Most a wall can cost", "%.0f", "energy", -1, "No single crash into a wall costs more energy than this."],
+	["armor", "bump", "Most a bump can cost", "%.0f", "energy", -1, "The most energy a ship that bumps into you can cost you. A ram from the side, or on boost from behind, costs up to 140 whatever your armor."],
+	["armor", "shoved", "Shoved by other ships", "%.2f", "times", -1, "How far a ship of plain armor shoves you, next to the plain ship."],
+	["armor", "shoves", "Shoves other ships", "%.2f", "times", 1, "How far you shove a ship of plain armor, next to the plain ship."],
+	["armor", "scrape", "Scraping a wall", "%.0f", "energy/s", -1, "Energy lost each second while rubbing along a wall. Scraping alone never destroys the ship."],
 	["weight", "kg", "Estimated weight", "%s", "kg", 0, "About what this ship would weigh for real with its pilot. The hull is titanium and carbon fiber, the wings are carbon fiber, and the engines have ceramic in their hottest parts. Each point of Weight makes it 7% heavier. Only for show: the ship drives by its points."],
-	["weight", "deals", "Damage you do to ships", "%.2f", "times", 1, "How hard you hurt a ship of plain weight when you hit it, next to the plain ship: 5% more for each point of weight."],
-	["weight", "takes", "Damage ships do to you", "%.2f", "times", -1, "How hard a ship of plain weight hurts you, next to the plain ship: 5% less for each point of weight, and 11% less for each point of Armor above 0, or 5% more for each below."],
 ]
 
 ## Figures of ships seen before, by their points.
@@ -47,28 +56,29 @@ static func of(points: Dictionary) -> Dictionary:
 	var key := str(points)
 	if not _made.has(key):
 		var stats := ShipTune.stats_from(_six(points))
-		var weight := ShipTune.weight_of(_six(points))
 		_made[key] = {
-			"top": stats.balance_speed * KMH,
-			"to_1500": _run(stats, 1000.0 / KMH, false, 1500.0 / KMH).time,
-			"to_1000": _run(stats, 0.0, false, 1000.0 / KMH).time,
-			"launch": stats.thrust * KMH,
-			"kick": stats.boost_thrust * KMH,
-			"bar": (stats.max_energy - 1.0) / stats.boost_drain,
-			"boosted": _run(stats, 1000.0 / KMH, true, INF, (stats.max_energy - 1.0) / stats.boost_drain).speed * KMH,
-			"turn": rad_to_deg(stats.steer_rate),
-			"drift_turn": rad_to_deg(stats.drift_steer_rate),
-			"turn_time": stats.turn_build_time,
+			"top": stats.balance_speed * ALONG,
+			"to_fast": _run(stats, QUICK / ALONG, false, FAST / ALONG).time / Ship.RUSH,
+			"to_quick": _run(stats, 0.0, false, QUICK / ALONG).time / Ship.RUSH,
+			"launch": stats.thrust * ALONG * Ship.RUSH,
+			"kick": stats.boost_thrust * ALONG * Ship.RUSH,
+			"bar": (stats.max_energy - Ship.EMPTY) / stats.boost_drain / Ship.RUSH,
+			"boosted": _run(stats, QUICK / ALONG, true, INF, (stats.max_energy - Ship.EMPTY) / stats.boost_drain).speed * ALONG,
+			"turn": rad_to_deg(stats.steer_rate) * Ship.RUSH,
+			"drift_turn": rad_to_deg(stats.drift_steer_rate) * Ship.RUSH,
+			"turn_time": stats.turn_build_time / Ship.RUSH,
 			"hold": stats.hold / G,
-			"strafe": stats.strafe_speed * KMH,
-			"strafe_time": stats.strafe_build_time,
-			"strafe_cost": stats.airbrake_drag * 100.0,
-			"crash": minf(CRASH / KMH * stats.hit_damage, stats.max_hit_damage),
-			"crash_speed": minf(CRASH / KMH * stats.wall_speed_loss, stats.most_wall_loss) * 100.0,
+			"strafe": stats.strafe_speed * ASIDE,
+			"strafe_time": stats.strafe_build_time / Ship.RUSH,
+			"strafe_cost": stats.airbrake_drag * 100.0 * Ship.RUSH,
+			"crash": minf(CRASH / ASIDE * stats.hit_damage, stats.max_hit_damage),
+			"crash_speed": minf(CRASH / ASIDE * stats.wall_speed_loss, stats.most_wall_loss) * 100.0,
+			"energy": stats.max_energy,
 			"worst": stats.max_hit_damage,
-			"scrape": stats.scrape_damage,
-			"deals": ShipTune.force(weight, 0),
-			"takes": ShipTune.force(0, weight) * stats.hit_damage / ShipTune.BASE.hit_damage,
+			"bump": stats.max_bump_damage,
+			"shoved": stats.shoved,
+			"shoves": stats.shoves,
+			"scrape": stats.scrape_damage * Ship.RUSH,
 		}
 	return _made[key]
 
@@ -86,7 +96,7 @@ static func written(line: Array, value: float, with_unit := true) -> String:
 ## What a line says when pointed at.
 static func tip(line: Array) -> String:
 	var text: String = line[6]
-	return text % _thousands(ShipTune.BASE.fast_speed * KMH) if "%s" in text else text
+	return text % _thousands(ShipTune.BASE.fast_speed * ALONG) if "%s" in text else text
 
 
 ## A few words on a stat: what a point of it does, and what this ship gets from it.
@@ -110,8 +120,8 @@ static func about(stat: String, points: Dictionary) -> String:
 			plain_gets = "%s km/h" % _thousands(plain.top)
 		"accel":
 			rule = "ACCELERATION is how hard the engine pushes off the line. %s is %s%% %s push, and makes the ship %s." % [each, _share("accel", "thrust", up), more, "lighter" if up else "heavier"]
-			gets = "0 to 1,000 km/h in %.1f s" % mine.to_1000
-			plain_gets = "%.1f s" % plain.to_1000
+			gets = "0 to 4,000 km/h in %.1f s" % mine.to_quick
+			plain_gets = "%.1f s" % plain.to_quick
 		"boost":
 			rule = "BOOST: %s makes the boost push %s%% %s, up to a speed %s%% %s, and use the bar %s%% %s." % [each.to_lower(), _share("boost", "boost_thrust", up), "harder" if up else "softer", _share("boost", "boost_reach", up), "higher" if up else "lower", _share("boost", "boost_drain", up), "slower" if up else "faster"]
 			gets = "a full bar lasts %.1f s" % mine.bar
@@ -125,13 +135,12 @@ static func about(stat: String, points: Dictionary) -> String:
 			gets = "%s km/h to the side" % _thousands(mine.strafe)
 			plain_gets = "%s km/h" % _thousands(plain.strafe)
 		"armor":
-			rule = "ARMOR: every ship has the same bar of 100. %s makes hits and scrapes cost %s%% %s. A wall takes %s%% %s speed and a ship %s%% %s. It also makes the ship %s." % [each, _share("armor", "hit_damage", up), less, _share("armor", "wall_speed_loss", up), less, _share("armor", "ship_speed_loss", up), less, "heavier" if up else "lighter"]
-			gets = "a wall hit at 300 km/h costs %.1f energy" % mine.crash
-			plain_gets = "%.1f energy" % plain.crash
+			rule = "ARMOR is health and heft. More of it means a bigger energy bar, less damage from walls and bumps, and a ship that shoves others further and hardly gets shoved itself. A ram hurts every ship the same. %s also means %s%% %s speed lost at a wall." % [each, _share("armor", "wall_speed_loss", up), less]
+			gets = "%s energy, and a wall hit at 300 km/h costs %d of it" % [_thousands(mine.energy), roundi(mine.crash)]
+			plain_gets = "%s and %d" % [_thousands(plain.energy), roundi(plain.crash)]
 		_:
-			var by := roundi(ShipTune.WEIGHT_HIT * 100.0)
-			rule = "WEIGHT is half of Armor minus Acceleration. Each point: you hurt other ships %d%% more and they hurt you %d%% less. It also costs %s%% of the push off the line and adds a little top speed." % [by, by, _number(absf(ShipTune.WEIGHT.thrust) * 100.0)]
-			gets = "it hurts other ships %d%% %s, and they hurt it %d%% %s" % [absi(n * by), "more" if n > 0 else "less", absi(n * by), "less" if n > 0 else "more"]
+			rule = "WEIGHT is half of Armor minus Acceleration. Each point costs %s%% of the push off the line and adds %s%% top speed." % [_number(absf(ShipTune.WEIGHT.thrust) * 100.0), _number(ShipTune.WEIGHT.balance_speed * 100.0)]
+			gets = "%s%% %s push and %s%% %s top speed" % [_number(absf(n * ShipTune.WEIGHT.thrust) * 100.0), "less" if n > 0 else "more", _number(absf(n * ShipTune.WEIGHT.balance_speed) * 100.0), "more" if n > 0 else "less"]
 	if n == 0:
 		return "%s\nThis ship has 0, like the plain ship%s" % [rule, "." if stat == "weight" else ": %s." % gets]
 	return "%s\nThis ship has %+d: %s.%s" % [rule, n, gets, " The plain ship: %s." % plain_gets if plain_gets else ""]

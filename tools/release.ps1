@@ -17,7 +17,7 @@ param(
 	[switch]$Try
 )
 $ErrorActionPreference = 'Stop'
-$Repo = 'sudokek/AGR'
+$Repo = 'sudokek/SCRAMJET'
 # Not ready yet, or only for us. They are never committed.
 $LeaveOut = @('data/medals', 'docs/CAMPAIGN.md', 'docs/design_chat', 'tracks/drafts/static_circuit.json')
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)

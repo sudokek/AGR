@@ -167,15 +167,7 @@ func _add_beams(scenery: Scenery, kind: Dictionary) -> void:
 		paint.shader = BEAM
 		paint.set_shader_parameter("color", kind.get("beam", Color(1.0, 0.94, 0.78)))
 		var node := MultiMeshInstance3D.new()
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.use_custom_data = true
-		multi.mesh = _cone(beam[4], beam[4] * 0.075)
-		multi.instance_count = spots.size()
-		for i in spots.size():
-			multi.set_instance_transform(i, spots[i])
-			multi.set_instance_custom_data(i, custom[i])
-		node.multimesh = multi
+		ToCard.place(node, _cone(beam[4], beam[4] * 0.075), spots, [], custom)
 		node.material_override = paint
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.extra_cull_margin = beam[4]
@@ -689,21 +681,11 @@ func _many(mesh: ArrayMesh, spots: Array, custom: Array, colors: Array, how: Dic
 
 ## reach: how far the shader takes them from where they are placed.
 func _place(mesh: Mesh, spots: Array, custom: Array, colors: Array, reach: float) -> MultiMeshInstance3D:
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.use_custom_data = true
-	multi.use_colors = not colors.is_empty()
-	multi.mesh = mesh
-	multi.instance_count = spots.size()
-	var box := AABB(spots[0].origin if spots else Vector3.ZERO, Vector3.ZERO)
-	for i in spots.size():
-		multi.set_instance_transform(i, spots[i])
-		multi.set_instance_custom_data(i, custom[i])
-		if not colors.is_empty():
-			multi.set_instance_color(i, colors[i].srgb_to_linear())
-		box = box.expand(spots[i].origin)
 	var node := MultiMeshInstance3D.new()
-	node.multimesh = multi
+	ToCard.place(node, mesh, spots, colors.map(func(color: Color) -> Color: return color.srgb_to_linear()), custom)
+	var box := AABB(spots[0].origin if spots else Vector3.ZERO, Vector3.ZERO)
+	for spot: Transform3D in spots:
+		box = box.expand(spot.origin)
 	node.custom_aabb = box.grow(reach + 10.0)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)

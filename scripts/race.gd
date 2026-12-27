@@ -445,11 +445,7 @@ func leave() -> void:
 		Net.leave()
 		_go_to_lobby()
 		return
-	_give_back_track()
-	if TrackLayout.from_editor and ResourceLoader.exists(EDITOR_SCENE):
-		get_tree().change_scene_to_file(EDITOR_SCENE)
-	else:
-		get_tree().change_scene_to_file(MENU_SCENE)
+	Loader.go(EDITOR_SCENE if TrackLayout.from_editor and ResourceLoader.exists(EDITOR_SCENE) else MENU_SCENE, _give_back_track)
 
 
 ## Settles what the race came to and goes back to the career's own screen.
@@ -458,9 +454,9 @@ func _to_career() -> void:
 		_settle()
 	else:
 		Career.give_up()
-	_give_back_track()
-	get_tree().paused = false
-	get_tree().change_scene_to_file(Career.SCREEN)
+	Loader.go(Career.SCREEN, func() -> void:
+		_give_back_track()
+		get_tree().paused = false)
 
 
 func _settle() -> void:
@@ -478,7 +474,7 @@ func _close_books() -> void:
 	var quickest: float = racers.quickest.get(ship, INF)
 	var rival := "" if wrecked else Career.rival()
 	_result = {
-		"place": ship.place, "wrecked": wrecked, "harm": ship.harmed, "clean": ship.harmed < 1.0, "taken_out": racers.taken_out,
+		"place": ship.place, "wrecked": wrecked, "harm": ship.harmed / ship.stats.max_energy * 100.0, "clean": ship.harmed < Ship.EMPTY, "taken_out": racers.taken_out,
 		"fastest": not wrecked and racers.quickest.values().all(func(time: float) -> bool: return time >= quickest),
 		"beat_rival": not wrecked and racers.order.all(func(who: Ship) -> bool: return who.racer != rival or who.place > ship.place),
 	}

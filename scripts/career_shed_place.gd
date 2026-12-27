@@ -65,15 +65,25 @@ var _face := Sprite3D.new()
 var _face_lamp: SpotLight3D
 var _name: Label3D
 var _number: Label3D
+## Whether it takes a few frames to build itself instead of doing it all in one, and whether
+## it is there.
+var slowly := false
+var built := false
 
 static var _shapes := {}
 static var _lock := Mutex.new()
+## The poster and what the old screen shows, kept so that nobody waits for them to load.
+static var _pictures: Array[Texture2D] = []
 
 
 ## Makes the big shapes ahead, on any thread.
 static func make_ahead() -> void:
 	for id: String in ["shed", "things", "left", "land", "far"]:
 		_shape(id)
+	for track: String in [Career.CUPS[-1].tracks[0], Career.CUPS[-1].tracks[-1]]:
+		var picture := "res://assets/loading/%s.webp" % track
+		if ResourceLoader.exists(picture):
+			_pictures.append(load(picture))
 	CareerShedShip.make_ahead()
 	CareerShedWork.make_ahead()
 	CareerShedPilot.make_ahead({"pilot": Portraits.pilot_of(Career.now), "woman": Portraits.is_woman(Career.now), "head": str(Career.now.get("head", ""))})
@@ -83,21 +93,23 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(inside)
 	add_child(outside)
-	_add_air()
+	var steps: Array[Callable] = [_add_air, _add_walls, _add_lamps, _add_screen, _add_plate, _add_mirror, _add_wall, _add_scrap, _add_poster, inside.add_child.bind(work), _add_outside]
+	set_process(false)
+	if not slowly:
+		for step in steps:
+			step.call()
+	elif not await ToCard.one_by_one(self, steps, true):
+		return
+	set_process(true)
+	Settings.changed.connect(_follow)
+	_follow("")
+	built = true
+
+
+func _add_walls() -> void:
 	for id: String in ["shed", "things"]:
 		PlaceKit.show(inside, _shape(id), GarageKit.paint())
 	_left = PlaceKit.show(inside, _shape("left"), GarageKit.paint())
-	_add_lamps()
-	_add_screen()
-	_add_plate()
-	_add_mirror()
-	_add_wall()
-	_add_scrap()
-	_add_poster()
-	inside.add_child(work)
-	_add_outside()
-	Settings.changed.connect(_follow)
-	_follow("")
 
 
 func _follow(_id: String) -> void:

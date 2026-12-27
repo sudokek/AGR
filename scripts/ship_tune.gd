@@ -19,7 +19,7 @@ const POINT := {
 	"boost": {"boost_thrust": 0.11, "boost_drain": -0.07, "boost_reach": 0.035},
 	"handling": {"steer_rate": 0.033, "drift_steer_rate": 0.033, "hold": 0.06, "turn_build_time": -0.06},
 	"strafe": {"strafe_speed": 0.1, "strafe_build_time": -0.1, "airbrake_drag": -0.15},
-	"armor": {"hit_damage": -0.11, "max_hit_damage": -0.11, "scrape_damage": -0.11, "wall_speed_loss": -0.11, "ship_speed_loss": -0.14},
+	"armor": {"wall_speed_loss": -0.11, "ship_speed_loss": -0.14},
 }
 ## The same for a point below 0. It costs less than one above gives, so that a ship with a
 ## weakness can still win with what it is good at.
@@ -29,13 +29,24 @@ const LESS := {
 	"boost": {"boost_thrust": 0.05, "boost_drain": -0.02, "boost_reach": 0.015},
 	"handling": {"steer_rate": 0.016, "drift_steer_rate": 0.016, "hold": 0.03, "turn_build_time": -0.05},
 	"strafe": {"strafe_speed": 0.06, "strafe_build_time": -0.06, "airbrake_drag": -0.08},
-	"armor": {"hit_damage": -0.05, "max_hit_damage": -0.05, "scrape_damage": -0.05, "wall_speed_loss": -0.05, "ship_speed_loss": -0.05},
+	"armor": {"wall_speed_loss": -0.05, "ship_speed_loss": -0.05},
 }
+## What else armor does, from -5 to +5 points: the size of the energy bar, how much of the
+## damage from walls and bumps gets through, how far other ships shove this one, and how far it
+## shoves them. A ram on purpose hurts every ship the same, whatever its armor.
+const ARMOR := {
+	"energy": [800, 840, 880, 920, 960, 1000, 1080, 1170, 1280, 1420, 1600],
+	"hurt": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.95, 0.88, 0.78, 0.62, 0.4],
+	"shoved": [1.2, 1.16, 1.12, 1.08, 1.04, 1.0, 0.92, 0.84, 0.75, 0.55, 0.3],
+	"shoves": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.1, 1.2, 1.3, 1.5, 1.7],
+}
+## What a point past those adds to the bar, for ships of the player's own.
+const PAST := {"more": 60, "less": 30}
+## The damage that armor holds off.
+const HURTS: Array[String] = ["hit_damage", "max_hit_damage", "bump_damage", "max_bump_damage", "scrape_damage"]
 
 ## The same for a point of weight, on top of that.
 const WEIGHT := {"thrust": -0.02, "bank_push": -0.02, "punch_until": -0.004, "fast_speed": 0.002, "balance_speed": 0.002}
-## How much more a point of weight hurts the ships it hits, and how much less they hurt it.
-const WEIGHT_HIT := 0.05
 
 ## The ready-made ships, matched to how they look and who flies them.
 const FLEET := {
@@ -201,9 +212,12 @@ static func weight_of(points: Dictionary) -> int:
 	return roundi((points.armor - points.accel) * 0.5)
 
 
-## How much of the damage one ship does to another gets through, by how heavy both are.
-static func force(by: int, on: int) -> float:
-	return (1.0 + WEIGHT_HIT * by) * (1.0 - WEIGHT_HIT * on)
+## One of the rows of ARMOR for this many points.
+static func armor(what: String, points: int) -> float:
+	var row: Array = ARMOR[what]
+	var past := points - clampi(points, -MOST, MOST)
+	var more: int = past * (PAST.more if past > 0 else PAST.less) if what == "energy" else 0
+	return float(row[clampi(points + MOST, 0, row.size() - 1)]) + more
 
 
 ## The numbers a ship drives by.
@@ -220,6 +234,14 @@ static func stats_from(points: Dictionary) -> ShipStats:
 			for number: String in gives:
 				# Nothing is ever free, however many points a ship of the player's own has.
 				stats.set(number, BASE.get(number) * maxf(1.0 + gives[number] * points[stat], 0.1))
+		stats.max_energy = armor("energy", points.armor)
+		# A boost and a green strip take and give the same share of every ship's bar.
+		stats.boost_drain *= stats.max_energy / BASE.max_energy
+		stats.recharge_rate *= stats.max_energy / BASE.max_energy
+		for number in HURTS:
+			stats.set(number, BASE.get(number) * armor("hurt", points.armor))
+		stats.shoved = armor("shoved", points.armor)
+		stats.shoves = armor("shoves", points.armor)
 		stats.weight = weight_of(points)
 		for number: String in WEIGHT:
 			stats.set(number, stats.get(number) * (1.0 + WEIGHT[number] * stats.weight))
