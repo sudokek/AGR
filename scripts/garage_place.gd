@@ -27,7 +27,7 @@ const SPOTS := {
 	"parts": {
 		"name": "Parts", "eye": [Vector3(-2.6, 2.1, 4.6), Vector3(-1.2, 3.3, 7.4), Vector3(-1.0, 3.6, 8.2)],
 		"aim": [Vector3(-11.0, 1.8, -1.0), Vector3(-11.0, 3.2, -1.3), Vector3(-11.0, 3.4, -1.3)], "fov": 50.0, "turn": 0.0, "soft": 30.0,
-		"left": "bench", "right": "door", "up": "hangar", "down": "ship", "tag": [Vector3(-11.0, 3.8, 0.5), Vector3(-11.0, 8.5, 3.4), Vector3(-11.0, 8.9, 3.4)]},
+		"left": "bench", "right": "door", "up": "hangar", "down": "ship", "tag": [Vector3(-11.0, 3.6, 4.5), Vector3(-11.0, 8.5, 3.4), Vector3(-11.0, 8.9, 3.4)]},
 	"ship": {
 		"name": "Ship", "eye": [Vector3(3.2, 2.6, 6.2), Vector3(3.7, 3.1, 7.7), Vector3(3.8, 3.8, 8.2)],
 		"aim": [Vector3(1.3, 1.75, 0.1), Vector3(1.3, 2.0, 0.1), Vector3(1.4, 2.5, 0.1)], "fov": 46.0, "turn": -0.95, "soft": 12.0, "spin": true,
@@ -46,6 +46,7 @@ var kind := ""
 var hall: GarageHall
 var ship := GarageShip.new()
 var crane: GarageCrane
+var _room_made := 0.0
 var wall: GarageWall
 var camera := Camera3D.new()
 var look := GarageLook.new()
@@ -107,6 +108,7 @@ func _ready() -> void:
 		# The longest ships would turn through its post.
 		crane.kind = crane.kind.merged({"foot": Vector3(-6.2, 0, -2.6)}, true)
 	add_child(crane)
+	ship.roof = crane.room()
 	wall = GarageWall.make(LOOKS[kind].wall)
 	wall.position = WALL
 	wall.rotation.y = PI * 0.5
@@ -194,6 +196,7 @@ func ships() -> GarageShips:
 static func add_stand(under: GarageShip, which: String) -> void:
 	var kit := PlaceKit.new()
 	var still := PlaceKit.new()
+	var props := PlaceKit.new()
 	match which:
 		"cart":
 			_draw_cart(kit)
@@ -203,9 +206,11 @@ static func add_stand(under: GarageShip, which: String) -> void:
 			kit.turned(disc, Vector3.ZERO, 24, Color("3a404c"), PlaceKit.SATIN)
 			GarageKit.ring(kit, 4.35, 0.27, Color.WHITE, PlaceKit.tinted(1.6))
 			for z: float in [-1.6, 1.7]:
-				kit.box(Vector3(0, 0.75, z), Vector3(0.5, 0.95, 0.5), GarageKit.STEEL, PlaceKit.SATIN, Basis.IDENTITY, 0.08)
-				kit.box(Vector3(0, 1.22, z), Vector3(1.9, 0.14, 0.4), Color(0.9, 0.9, 0.9), GarageKit.YOURS, Basis.IDENTITY, 0.05)
+				props.box(Vector3(0, 0.75, z), Vector3(0.5, 0.95, 0.5), GarageKit.STEEL, PlaceKit.SATIN, Basis.IDENTITY, 0.08)
+				props.box(Vector3(0, 1.22, z), Vector3(1.9, 0.14, 0.4), Color(0.9, 0.9, 0.9), GarageKit.YOURS, Basis.IDENTITY, 0.05)
 			under.high = 1.3
+			under.props_down = 1.05
+			under.props_gone = 0.45
 		"stage":
 			var low: Array[Vector2] = [Vector2(7.4, 0.0), Vector2(7.4, 0.3), Vector2(7.1, 0.42), Vector2(0, 0.42)]
 			still.turned(low, Vector3.ZERO, 32, Color("2b2f38"), PlaceKit.SATIN)
@@ -215,10 +220,14 @@ static func add_stand(under: GarageShip, which: String) -> void:
 			kit.turned(disc, Vector3.ZERO, 32, Color("3a404c"), PlaceKit.SATIN)
 			GarageKit.ring(kit, 5.05, 0.78, Color.WHITE, PlaceKit.tinted(2.6))
 			for z: float in [-1.7, 1.9]:
-				kit.box(Vector3(0, 0.98, z), Vector3(0.9, 0.34, 0.9), GarageKit.STEEL, PlaceKit.SATIN, Basis.IDENTITY, 0.1)
-				kit.box(Vector3(0, 1.17, z), Vector3(0.6, 0.06, 0.6), Color.WHITE, PlaceKit.tinted(3.0))
+				props.box(Vector3(0, 0.98, z), Vector3(0.9, 0.34, 0.9), GarageKit.STEEL, PlaceKit.SATIN, Basis.IDENTITY, 0.1)
+				props.box(Vector3(0, 1.17, z), Vector3(0.6, 0.06, 0.6), Color.WHITE, PlaceKit.tinted(3.0))
 			under.high = 1.62
+			under.props_down = 0.45
+			under.props_gone = 0.97
 	GarageKit.put(kit, under.table)
+	if under.props_down > 0.0:
+		under.props = GarageKit.put(props, under.table)
 
 
 ## A cart that belongs to somebody else, with trestles on it.
@@ -323,7 +332,8 @@ func _draw_bay(kit: PlaceKit) -> void:
 	# The first people who came to see this ship.
 	_add_seats(kit, 1.0, 17.0, 4, Vector2(-7.0, 13.0), 0.22, 3)
 	GarageKit.lamp(self, Vector3(12.0, 9.0, 3.0), Vector3(19.0, 2.0, 3.0), Color("cfe0ff"), 5.0, 18.0, 60.0, false, 0.2)
-	_person(PlacePeople.Pose.STAND, Vector3(10.6, 0, -2.4), Vector3(-1, 0, 0.3), Color(0.85, 0.87, 0.9))
+	# In the arcade the next ship's name is where they stand in the career.
+	_person(PlacePeople.Pose.STAND, Vector3(10.4, 0, -6.4) if _room else Vector3(10.6, 0, -2.4), Vector3(-1, 0, 0.3), Color(0.85, 0.87, 0.9))
 	for i in 6:
 		_walker(Vector3(-15.5 - i * 2.4, 0, 30 - i * 5), Vector3(-14.5 - i * 2.4, 0, -62 + i * 6), i, 1.25)
 	_add_drone(Vector3(6.4, 5.6, -7.5), 1.6, 0.35)
@@ -446,6 +456,9 @@ func _add_drone(middle: Vector3, radius: float, speed: float) -> void:
 
 func _process(delta: float) -> void:
 	var time := Time.get_ticks_msec() * 0.001
+	if ship.room != _room_made:
+		_room_made = ship.room
+		crane.make_room(_room_made)
 	for one in _drones:
 		one.at += one.speed * delta
 		var node: Node3D = one.node

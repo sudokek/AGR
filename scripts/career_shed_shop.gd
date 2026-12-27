@@ -237,3 +237,8 @@ func _tell_price(note: Node) -> void:
 
 func _what_select_does() -> String:
 	return super() if not _is_part() else "Put it on" if can_pay() else "Not enough credits"
+
+
+## The shed is too small for a camera that goes round with the ship.
+func drift() -> Vector3:
+	return Vector3.ZERO

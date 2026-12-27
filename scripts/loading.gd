@@ -57,9 +57,9 @@ func _ready() -> void:
 	add_child(low)
 	low.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE, PRESET_MODE_MINSIZE, EDGE)
 	low.grow_vertical = GROW_DIRECTION_BEGIN
-	var title := Hud._label(120, HORIZONTAL_ALIGNMENT_LEFT)
-	title.text = "SCRAMJET"
+	var title := GameName.new(true)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.size_flags_vertical = SIZE_SHRINK_CENTER
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", GLOBE_GAP)
 	top.add_child(title)

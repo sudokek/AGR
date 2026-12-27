@@ -287,7 +287,7 @@ def enter(player, message):
         return "nonsense"
     player.files = clean(message.get("files"), 64)
     known = newest()
-    if known and player.files != known["sum"]:
+    if known and not fits(player, known):
         # Another version, or somebody changed a file. The project itself isn't a build and
         # has no files to show, so it says that with "", and needs the key.
         if message.get("files") != "" or not host_key:
@@ -372,7 +372,7 @@ def send_out_old(server):
     if not known or server.race is not None:
         return
     for player in list(server.players.values()):
-        if player.files and player.files != known["sum"]:
+        if player.files and not fits(player, known):
             player.tell(refusal("version"))
             leave(player, "needs the new version")
             player.writer.close()
@@ -852,6 +852,12 @@ async def take_crash(message, reader):
 
 # --- The newest version of the game ---
 
+def fits(player, known):
+    """Whether these files are the newest version's, or those of another one that only the
+    third number sets apart, as in 0.25 and 0.25.1. No race depends on what changes there."""
+    return player.files in (known["sum"], *known["also"])
+
+
 def newest():
     """Its version, and one sum of all its files, which a game has to show to get in.
     "tools/Set version on the server.bat" puts it here. Without it anybody gets in."""
@@ -861,7 +867,8 @@ def newest():
         if newest_known.get("at") != at:
             with open(path, "rb") as file:
                 what = dictionary(json.load(file))
-            newest_known.update(at=at, version=clean(what.get("version"), 10), sum=clean(what.get("sum"), 64))
+            newest_known.update(at=at, version=clean(what.get("version"), 10), sum=clean(what.get("sum"), 64),
+                                also=[clean(one, 64) for one in dictionary(what.get("also")).values()])
     except (OSError, ValueError):
         newest_known.clear()
     return newest_known if kept_in and newest_known.get("sum") else {}

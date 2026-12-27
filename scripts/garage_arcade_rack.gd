@@ -106,7 +106,8 @@ static func _disc(kit: PlaceKit, from: float, till: float, radius: float, color:
 static func _draw_shelf(kit: PlaceKit) -> void:
 	for row in STEPS.size():
 		var step := STEPS[row]
-		kit.box(Vector3(0, step.x * 0.5 + 0.05, step.y), Vector3(WIDE, step.x - 0.1, DEEP), GarageKit.PANEL, PlaceKit.SATIN)
+		# It ends inside the plate on top. Two faces at the same height would flicker.
+		kit.box(Vector3(0, step.x * 0.5 + 0.035, step.y), Vector3(WIDE, step.x - 0.13, DEEP), GarageKit.PANEL, PlaceKit.SATIN)
 		kit.box(Vector3(0, step.x - 0.02, step.y), Vector3(WIDE, 0.04, DEEP + 0.02), Color("6d7686"), PlaceKit.SATIN)
 	var back := STEPS[0]
 	for side: float in [-1.0, 1.0]:

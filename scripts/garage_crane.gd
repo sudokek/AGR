@@ -21,6 +21,7 @@ var _bars: Array[MeshInstance3D] = []
 var _top := 0.0
 var _busy := false
 var _away := 1.0
+var _rest_z := 0.0
 
 static var _bar: BoxMesh
 
@@ -116,6 +117,7 @@ func hang(ship: GarageShip, lift: float) -> void:
 		middle += ends[i] / ends.size()
 	var beam: Vector2 = kind.get("beam", Vector2(-6, 6))
 	_hook.position.z = clampf(middle.z, beam.x + 0.4, beam.y - 0.4)
+	_rest_z = _hook.position.z
 	if kind.has("flies"):
 		_hook.position.x = middle.x
 	var from := Vector3(_hook.position.x, _top + _hook.position.y, _hook.position.z)
@@ -126,6 +128,18 @@ func hang(ship: GarageShip, lift: float) -> void:
 		_bars[i + 1].visible = i < ends.size()
 		if i < ends.size():
 			_stretch(_bars[i + 1], knot, ends[i], 0.035)
+
+
+## How high something may reach under it (m).
+func room() -> float:
+	return INF if kind.has("flies") else kind.high - (0.75 if kind.lamps else 0.35)
+
+
+## The trolley runs to the end of its beam while the ship is tilted, 0 to 1.
+func make_room(share: float) -> void:
+	if not _busy and not kind.has("flies"):
+		_hook.position.z = lerpf(_rest_z, kind.beam.x + 0.4, share)
+		_rest()
 
 
 ## Nothing hangs there any more.

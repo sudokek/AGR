@@ -207,6 +207,7 @@ func _show_line() -> void:
 	_line.add_child(GarageArcadeStats.small_button(Prompts.icons("look"), "Drag to turn the ship" if Prompts.style == "keys" else "Turn the ship"))
 	if look._to.get("spin", false):
 		_line.add_child(GarageArcadeStats.small_button(Prompts.icons("view"), "Spin: on" if Settings.of("garage_spin") else "Spin: off", _lock_spin))
+	_line.add_child(GarageExtras.new(look))
 
 
 func _lock_spin() -> void:

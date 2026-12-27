@@ -58,6 +58,11 @@ var active := true
 var hand: GarageHand
 ## What the camera bumps into while it is swung. Without it, it can't be.
 var bumps: GarageBumps
+## The view of the whole ship, as a Callable that gives its pose, and whether it is on.
+var whole := Callable()
+var _is_whole := false
+## How far a part may move (m) before the camera goes along.
+const BEHIND := 0.6
 ## How far the camera is swung round the ship and up (radians), and how much of its distance
 ## from there is left.
 var _swing := Vector2.ZERO
@@ -202,8 +207,34 @@ func go(spot: String, thing := 0, at_once := false) -> void:
 func follow_hand(stay := false) -> void:
 	if hand:
 		if not stay:
-			_travel(hand.pose(), false)
+			_travel(_hand_pose(), false)
 		_tell(stay)
+
+
+## What the hand wants to see, or the whole ship if the player asked for that.
+func _hand_pose() -> Dictionary:
+	if not _is_whole:
+		return hand.pose()
+	return whole.call() if whole.is_valid() else _pose_for("hangar" if spots.has("hangar") else home)
+
+
+## Puts the camera and the ship back as they are to begin with. On a page about a part it goes to
+## the view of the whole ship, and the next time back to the part.
+func reset_view() -> void:
+	if camera == null or not active:
+		return
+	if hand:
+		_is_whole = not _is_whole and hand is GarageShop and (whole.is_valid() or spots.has(home))
+		_travel(_hand_pose(), false)
+	elif spots.has(at):
+		_travel(_pose_for(at), false)
+	if ship:
+		ship.settle()
+
+
+## Whether what the hand wants to see is somewhere else by now than where the camera went.
+func is_behind() -> bool:
+	return hand != null and not _is_whole and (_pose_with(hand.pose()).eye as Vector3).distance_to(_to.eye) > BEHIND
 
 
 ## Writes the note again, after something about it changed. Not while a name is being typed in it:
@@ -218,6 +249,7 @@ func take(new_hand: GarageHand) -> void:
 	if hand:
 		_let_go()
 	hand = new_hand
+	_is_whole = false
 	hand.look = self
 	_mark()
 	hand.begin()
@@ -327,6 +359,15 @@ func _stand() -> void:
 	var sway := Vector3(sin(time * 0.43) * 0.025, sin(time * 0.61) * 0.018, 0.0) * Settings.share("shake")
 	var eye: Vector3 = _pose.eye
 	var aim: Vector3 = _pose.aim
+	if hand and not _is_whole:
+		# It stays with the part that is being changed, however the ship is turned.
+		var along := hand.drift() * smoothstep(0.0, 1.0, _t)
+		for step in 8:
+			if bumps == null or not bumps.is_inside(space.to_global(eye + along)):
+				break
+			along *= 0.8
+		eye += along
+		aim += along
 	if _swing or _close < 1.0:
 		var left := 1.0 - smoothstep(0.0, 1.0, _t) if _t < 1.0 else 1.0
 		eye = _swung(eye, _swing * left, lerpf(1.0, _close, left))
@@ -564,6 +605,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		back()
 	elif pad and pad.pressed and pad.button_index == JOY_BUTTON_X or key and key.pressed and not key.echo and key.physical_keycode == KEY_TAB:
 		extra()
+	elif pad and pad.pressed and pad.button_index == JOY_BUTTON_LEFT_STICK or key and key.pressed and not key.echo and key.physical_keycode == KEY_F:
+		reset_view()
+	elif pad and pad.pressed and pad.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER] or key and key.pressed and not key.echo and key.physical_keycode == KEY_M:
+		Music.skip(-1 if pad and pad.button_index == JOY_BUTTON_LEFT_SHOULDER else 1)
 	elif event.is_action_pressed("change_view") and ship and _to.get("spin", false):
 		Settings.set_value("garage_spin", not Settings.of("garage_spin"))
 		ship.spins = Settings.of("garage_spin")

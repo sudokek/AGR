@@ -234,6 +234,16 @@ static func clean(choice: Variant) -> Dictionary:
 	return ship
 
 
+## Whether this is one of the racers' ships in other colors than it came in.
+static func is_repainted(choice: Dictionary) -> bool:
+	return Fleet.has(str(choice.get("ship", ""))) and _colors(choice) != _colors({})
+
+
+## The same ship in the colors it came in.
+static func in_own_colors(choice: Dictionary) -> Dictionary:
+	return choice.merged(_colors({}), true)
+
+
 static func _colors(from: Dictionary) -> Dictionary:
 	var colors := {}
 	for slot: String in ShipPaint.SLOTS:

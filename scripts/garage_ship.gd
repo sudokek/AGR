@@ -12,8 +12,8 @@ const TURN_SPEED := 0.5
 const REST := 4.0
 const SPIN_UP := 5.0
 const MOST_TILT := 1.1
-## How high it floats off its stand when tilted all the way (m), so that nothing touches.
-const TILT_LIFT := 1.6
+## Between these tilts what it stands on and what hangs over it get out of its way, if they can.
+const SINKS := [0.03, 0.3]
 ## Cheap parts come in whatever color they had. That lasts until the ship is painted.
 const OLD_PAINT: Array[Array] = [
 	["a7a294", "7d786b", "26251f", "c4682c", "5fb7c0", "ffd27a", "7d7a70", "ffffff"],
@@ -59,6 +59,15 @@ var choice := {}
 var spots := {}
 ## Holds the ship and turns with it. A stand's own shape goes in here.
 var table := Node3D.new()
+## The part of the stand that sinks while it is tilted, or null: how far that goes down, and
+## how high the lowest point of the ship is then (m).
+var props: Node3D
+var props_down := 0.0
+var props_gone := 0.0
+## How high it may reach when it is tilted (m).
+var roof := INF
+## How far everything is out of its way, 0 to 1.
+var room := 0.0
 ## The ship itself.
 var body := Node3D.new()
 ## The slot whose part is held up, or "", and how much of its way up it is: 0 is on the ship.
@@ -75,6 +84,8 @@ var _skins: Array[Array] = []
 var _shape_shown := ""
 var _slots := {}
 var _low := 0.0
+var _up := 0.0
+var _boxes: Array[AABB] = []
 var _yaw := 0.0
 var _tilt := 0.0
 var _spin := 0.0
@@ -145,10 +156,12 @@ func _build() -> void:
 		_build_parts()
 	var boxes := {}
 	_low = 0.0
+	_boxes.clear()
 	for slot: String in _slots:
 		var whole := AABB()
 		for piece: MeshInstance3D in _slots[slot]:
 			var box := piece.transform * piece.get_aabb()
+			_boxes.append(box)
 			whole = box if whole.size == Vector3.ZERO else whole.merge(box)
 		boxes[slot] = whole
 		spots[slot] = whole.get_center()
@@ -361,10 +374,34 @@ func _place() -> void:
 	if body.top_level:
 		return
 	table.rotation.y = heading + _yaw
-	# It tilts towards whoever looks, however it is turned.
-	var turn := Basis(Vector3.UP, -table.rotation.y) * Basis(tilt_round, _tilt) * Basis(Vector3.UP, table.rotation.y)
 	var hover := sin(Time.get_ticks_msec() * 0.0011) * hum if held_slot == "" else 0.0
-	body.transform = Transform3D(turn.scaled(Vector3.ONE * SIZE), Vector3(0, high - _low * SIZE + hover + absf(sin(_tilt)) * TILT_LIFT, 0))
+	# It is tilted as far as there is room for between the stand and what is over it.
+	while true:
+		# It tilts towards whoever looks, however it is turned.
+		var turn := Basis(Vector3.UP, -table.rotation.y) * Basis(tilt_round, _tilt) * Basis(Vector3.UP, table.rotation.y)
+		room = smoothstep(SINKS[0], SINKS[1], absf(_tilt))
+		# Its lowest corner stays where its belly rests otherwise, so that it goes through nothing.
+		var ends := _ends(turn) * SIZE
+		var up := (lerpf(high, props_gone, room) if props else high) - ends.x
+		if up + ends.y <= roof or absf(_tilt) < 0.1:
+			_up = up
+			body.transform = Transform3D(turn.scaled(Vector3.ONE * SIZE), Vector3(0, up + hover, 0))
+			break
+		_tilt *= 0.97
+	if props:
+		props.position.y = -props_down * room
+
+
+## The heights of its lowest and highest corners once it is turned like this, without its size.
+func _ends(turn: Basis) -> Vector2:
+	if is_zero_approx(_tilt):
+		return Vector2(_low, 0.0)
+	var ends := Vector2.ZERO
+	for box in _boxes:
+		for i in 8:
+			var at := (turn * box.get_endpoint(i)).y
+			ends = Vector2(minf(ends.x, at), maxf(ends.y, at))
+	return ends
 
 
 ## Where a slot's part is, in this node's space, while the ship stands as its stand points with
@@ -373,6 +410,14 @@ func spot(slot: String, turn := 0.0) -> Vector3:
 	var at: Vector3 = spots.get(slot, spots.get("body", Vector3.ZERO))
 	at.x = 0.0
 	return Vector3(0, high - _low * SIZE, 0) + Basis(Vector3.UP, turn) * at * SIZE
+
+
+## How far that place has moved by turning and tilting the ship by hand.
+func drift(slot: String) -> Vector3:
+	if body.top_level or _yaw == 0.0 and _tilt == 0.0:
+		return Vector3.ZERO
+	var at: Vector3 = spots.get(slot, spots.get("body", Vector3.ZERO)) * Vector3(0, 1, 1)
+	return Vector3(0, _up, 0) + table.basis * body.basis * at - spot(slot, heading)
 
 
 ## Where whatever holds up a part has to take hold of it, in the world.

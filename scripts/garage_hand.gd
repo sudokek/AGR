@@ -54,6 +54,11 @@ func pose() -> Dictionary:
 	return {}
 
 
+## How far what the player changes has gone from where pose() has it, by turning the ship.
+func drift() -> Vector3:
+	return Vector3.ZERO
+
+
 ## Writes the note.
 func tell() -> void:
 	pass

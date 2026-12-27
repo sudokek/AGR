@@ -5,6 +5,7 @@ extends SubViewport
 ## way that happens behind the loading screen instead of in a race. What it drew stays here
 ## for as long as the game runs, as the preparations go when the last user does.
 
+const MENU := "res://scenes/menu.tscn"
 const SHIP_AT := 40.0
 ## Frames each map and each effect is drawn for.
 const FRAMES := 4
@@ -29,6 +30,10 @@ var _map: Track
 var _map_path := ""
 var _done := {}
 var _halls: Array[PlaceHall] = []
+## The garages in the order they are drawn, the arcade's behind the loading screen, and those
+## that are done.
+const PLACES: Array[String] = ["bay", "corner", "middle", "transport", "flagship"]
+var _places: Array[String] = []
 var _running := false
 
 
@@ -53,6 +58,9 @@ func resume() -> void:
 		if _halls.size() < 2:
 			await _show_hall()
 			continue
+		if _places.is_empty():
+			await _show_place("bay")
+			continue
 		var next := ""
 		for file in DirAccess.get_files_at(DataPack.on_disk(Loader.MAPS)):
 			var path: String = Loader.MAPS.path_join(file)
@@ -61,6 +69,9 @@ func resume() -> void:
 				break
 		if next:
 			await _show(next)
+		elif _places.size() < PLACES.size() and get_tree().current_scene and get_tree().current_scene.scene_file_path == MENU:
+			# The career's places, while the player is on the main menu.
+			await _show_place(PLACES[_places.size()])
 		else:
 			await get_tree().create_timer(0.1).timeout
 
@@ -92,6 +103,25 @@ func _show_hall() -> void:
 		await _draw(FRAMES)
 	hall.hide()
 	_sun.show()
+
+
+func _show_place(kind: String) -> void:
+	if not await _begin():
+		return
+	var before := _prepared()
+	var how := {"world": Garage.WORLD, "teams": Garage.TEAMS, "room": true} if kind == "bay" else {"world": Garage.WORLD, "teams": Garage.TEAMS}
+	var place := GaragePlace.make(kind, GarageShips.choice_of(GarageShips.last_used()), how)
+	add_child(place)
+	if kind == "bay":
+		place.add_child(GarageArcadeRack.new())
+	place.look._travel({"eye": Vector3(5.6, 3.6, 13.4), "aim": Vector3(1.1, 2.3, 0), "fov": 60.0}, true)
+	_sun.hide()
+	var is_done := await _settle(before) and await _draw(FRAMES)
+	place.queue_free()
+	_sun.show()
+	_camera.make_current()
+	if is_done:
+		_places.append(kind)
 
 
 ## Gets it ready to draw. False if it was told to stop meanwhile.

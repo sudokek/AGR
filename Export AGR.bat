@@ -3,6 +3,10 @@ rem Builds the game in the Builds folder: a folder to play from and a .zip of it
 rem send. Each build gets the next number (0.1, 0.2, 0.3 ...), so older ones are
 rem never overwritten.
 rem
+rem A small one, with nothing in it that a race depends on, gets a third number (0.25.1), and
+rem can race those with 0.25:
+rem     "Export AGR.bat" small
+rem
 rem A build looks for a newer one, and gets that if the player says so. For Steam, or anywhere else that keeps the game up to date, run it as
 rem     "Export AGR.bat" noupdates
 rem
@@ -18,13 +22,20 @@ if not exist "%GODOT%" (
 )
 if not exist Builds mkdir Builds
 set LAST=0
-for %%F in (Builds\0.*.exe Builds\0.*.zip) do for %%G in ("%%~nF") do (
-    set "PART=%%~xG"
-    set "PART=!PART:~1!"
+rem A third number, as in 0.25.1, counts as well.
+for %%F in (Builds\0.*.exe Builds\0.*.zip) do for /f "tokens=2,3 delims=." %%G in ("%%~nF") do (
+    set "SMALL=%%H"
+    if not defined SMALL set SMALL=0
+    set /a PART=%%G*1000+SMALL
     if !PART! gtr !LAST! set LAST=!PART!
 )
-set /a NEXT=LAST+1
-set "NAME=SCRAMJET 0.%NEXT%"
+set /a BIG=LAST/1000, SMALL=LAST%%1000
+set KIND=big
+for %%A in (%*) do if /i "%%~A"=="small" set KIND=small
+if "%KIND%"=="small" (set /a SMALL+=1) else (set /a BIG+=1, SMALL=0)
+set "NUMBER=0.%BIG%"
+if %SMALL% gtr 0 set "NUMBER=0.%BIG%.%SMALL%"
+set "NAME=SCRAMJET %NUMBER%"
 if exist "Builds\%NAME%" (
     echo There is already a folder called Builds\%NAME%, but no .zip of it.
     echo Rename or remove it, then try again.
@@ -34,7 +45,7 @@ if exist "Builds\%NAME%" (
 mkdir "Builds\%NAME%"
 set "UPDATES=true"
 for %%A in (%*) do if /i "%%~A"=="noupdates" set "UPDATES=false"
-> data\build.json echo {"version": "0.%NEXT%", "updates": %UPDATES%}
+> data\build.json echo {"version": "%NUMBER%", "updates": %UPDATES%}
 echo Building %NAME% ...
 rem Every ship's shape is written down first, so the game doesn't have to work it out while it starts.
 "%GODOT%" --headless --path . --import > Builds\last_export.log 2>&1
@@ -82,11 +93,11 @@ if errorlevel 1 (
     if not "%1"=="quiet" pause
     exit /b 1
 )
-powershell -NoProfile -Command "Compress-Archive -Path 'Builds\%NAME%' -DestinationPath 'Builds\0.%NEXT%.zip'"
-if not exist "Builds\0.%NEXT%.zip" (
+powershell -NoProfile -Command "Compress-Archive -Path 'Builds\%NAME%' -DestinationPath 'Builds\%NUMBER%.zip'"
+if not exist "Builds\%NUMBER%.zip" (
     echo The game is in Builds\%NAME%, but making the .zip didn't work.
     if not "%1"=="quiet" pause
     exit /b 1
 )
-echo Done: Builds\0.%NEXT%.zip
+echo Done: Builds\%NUMBER%.zip
 if not "%1"=="quiet" pause

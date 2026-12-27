@@ -261,7 +261,7 @@ func redraw_plans() -> void:
 ## or "back". Clicking on it emits clicked(what). Without `can` it is dim.
 func act(parent: Node, hint: String, words: String, what: String, can := true, high := MID) -> HBoxContainer:
 	var made := _clickable(parent, what, 9)
-	for icon: Variant in Prompts.icons(hint):
+	for icon: Variant in Prompts.icons(hint) if hint else []:
 		if icon is Texture2D:
 			var picture := TextureRect.new()
 			picture.texture = icon

@@ -202,7 +202,8 @@ func move(way: Vector2i) -> void:
 func show_value(id: Variant) -> void:
 	trial[now_at()] = id
 	_hang(true)
-	look.follow_hand(true)
+	# Another engine position can be at the other end of the ship.
+	look.follow_hand(not look.is_behind())
 	_prepare()
 
 
@@ -325,6 +326,10 @@ func _spot_of(at: String) -> Vector3:
 
 func _stand() -> Transform3D:
 	return look.space.global_transform.affine_inverse() * ship.global_transform
+
+
+func drift() -> Vector3:
+	return _stand().basis * ship.drift(_about(now_at()).get("near", "body")) if _is_part() or now_at() in COLORS else Vector3.ZERO
 
 
 func pose() -> Dictionary:

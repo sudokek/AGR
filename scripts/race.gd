@@ -550,7 +550,7 @@ func _process(delta: float) -> void:
 func _update_sound(delta: float) -> void:
 	ship_sound.follow(ship, _watching, delta)
 	if ship.lap >= Racers.LAPS and not _is_flying() and not TrackLayout.from_editor:
-		Music.reach(2 if ship.finished else 1)
+		Music.reach(2 if ship.finished else 1, true)
 	elif racers is OnlineRacers and racers.is_final():
 		Music.reach(1)
 	# The boom of the sound barrier hushes a boost too. The rest is hushed where it is mixed.

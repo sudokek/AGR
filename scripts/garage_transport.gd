@@ -206,10 +206,6 @@ func screen_place() -> Transform3D:
 	return PlaceKit.facing(at, Vector3(to.x, to.y * 0.35, to.z).normalized())
 
 
-func screen_tag() -> Vector3:
-	return screen_place() * Vector3(0, -SCREEN.y * 0.5 - 2.6, 0)
-
-
 func _add_screen(picture: Texture2D) -> void:
 	var node := Node3D.new()
 	screen = node

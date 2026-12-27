@@ -81,7 +81,7 @@ static func fit(label: Label, wide: float) -> void:
 
 
 func _ready() -> void:
-	Music.play("radio")
+	Music.play("garage")
 	var first := GarageShips.last_used()
 	place = GaragePlace.make("bay", GarageShips.choice_of(first), {"world": WORLD, "teams": TEAMS, "room": true})
 	add_child(place)
@@ -129,6 +129,10 @@ func show_ships(id := GarageShips.last_used()) -> void:
 		else:
 			_change(picked)
 	_ships.make = make_ship
+	place.look.whole = _ships.pose
+	_ships.revert = func(id: String) -> void:
+		_repaint(ShipBuild.in_own_colors(place.ship.choice), id)
+		place.look.follow_hand()
 	# Not in the middle of the press that asked for it.
 	_ships.leave = func() -> void: get_tree().change_scene_to_file.call_deferred(back_to)
 	_ships.open(place.look, id)
@@ -181,15 +185,19 @@ func _change(id: String) -> void:
 	_shop.open_ship(place.look, id)
 
 
+func _repaint(choice: Dictionary, id: String) -> void:
+	ShipBuild.paint(id, choice)
+	place.ship.show_ship(choice)
+	_wear(choice)
+	Net.tell_look()
+
+
 ## Paints the ship on the stand, and keeps each color right away.
 func _paint_shown(id: String) -> void:
 	if id == GarageShips.NEW:
 		make_ship()
 		return
-	var paint := _paint(place.ship.choice, func(choice: Dictionary) -> void:
-		ShipBuild.paint(id, choice)
-		_wear(choice)
-		Net.tell_look(), show_ships)
+	var paint := _paint(place.ship.choice, _repaint.bind(id), show_ships)
 	paint.beyond_words = "Number"
 	paint.beyond = func() -> void: number.open(place.look)
 
@@ -246,6 +254,7 @@ func _show_line() -> void:
 		_line.add_child(GarageArcadeStats.small_button(Prompts.icons("look"), "Drag to turn the ship" if keys else "Turn the ship"))
 	if place.look._to.get("spin", false):
 		_line.add_child(GarageArcadeStats.small_button(Prompts.icons("view"), "Spin: on" if Settings.of("garage_spin") else "Spin: off", _lock_spin))
+	_line.add_child(GarageExtras.new(place.look))
 
 
 func _lock_spin() -> void:

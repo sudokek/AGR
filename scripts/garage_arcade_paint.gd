@@ -71,6 +71,17 @@ func _to_row(to: int) -> void:
 
 func _take(color: String) -> void:
 	choice[slot()] = color
+	_put_on()
+
+
+## One of the racers' ships gets the colors back that it came in.
+func extra() -> void:
+	if ShipBuild.is_repainted(choice):
+		choice = ShipBuild.in_own_colors(choice)
+		_put_on()
+
+
+func _put_on() -> void:
 	ship.show_ship(choice)
 	rack.show_colors(choice, row)
 	painted.emit(choice)
@@ -126,4 +137,6 @@ func tell() -> void:
 	var above: String = NAMES[GarageArcadeRack.ROWS[row - 1]] if row > 0 else str(choice.name)
 	var below: String = NAMES[GarageArcadeRack.ROWS[row + 1]] if row < 2 else beyond_words
 	notes.act(note, "select", "Done", "select")
+	if ShipBuild.is_repainted(choice):
+		notes.act(note, "stats", "Revert", "extra", true, GarageNotes.SMALL)
 	notes.steps(note, above, below)

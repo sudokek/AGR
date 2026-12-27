@@ -49,7 +49,7 @@ func _ready() -> void:
 	Career.leave_race()
 	TrackLayout.from_editor = false
 	Loader.resume()
-	Music.play("radio")
+	Music.play("garage")
 	var known := Career.open()
 	if known and Career.now.built:
 		_go_to.call_deferred(Career.SCREEN)
@@ -68,6 +68,7 @@ func _ready() -> void:
 	pilot.ship = ship
 	pilot.look = look
 	add_child(pilot)
+	GarageExtras.at_the_bottom(look, self)
 	place.inside.add_child(pilot.cover)
 	look.home = "frame"
 	look.left.connect(_leave_for_menu)
@@ -186,7 +187,7 @@ func _add_spots() -> void:
 		"tell": _tell_frame, "select": _use_frame, "extra": _use_frame_too})
 	look.add_spot("plate", {
 		"name": "Name and number",
-		"eye": plate + Vector3(0.8, -0.35, 3.0), "aim": plate + Vector3(0.65, -0.1, 0), "fov": 42.0, "soft": 8.0, "tag": plate + Vector3(0, 0.62, 0),
+		"eye": plate + Vector3(0.8, -0.35, 3.0), "aim": plate + Vector3(0.65, -0.1, 0), "fov": 42.0, "soft": 8.0, "tag": plate + Vector3(0, 0.85, 0),
 		"news": func() -> bool: return is_ready() and _ship_name() == cheap.name and not _was_there,
 		"left": "pilot", "right": "frame", "hold": NUMBER_STEP, "first": func(_way: Vector2i) -> int: return ShipBuild.number(),
 		"next": func(_index: int, way: Vector2i) -> int: return posmod(ShipBuild.number() - way.y, ShipBuild.NUMBERS) if way.y else -1,
@@ -200,7 +201,7 @@ func _add_spots() -> void:
 		"tell": _tell_pilot, "extra": _swap_pilots, "select": func(_i: int) -> void: look.go("plate", ShipBuild.number())})
 	look.add_spot("screen", {
 		"name": "The grand final",
-		"eye": screen * Vector3(0.0, 0.05, 2.35), "aim": screen * Vector3(0.0, -0.02, 0.0), "fov": 40.0, "soft": 8.0, "tag": screen * Vector3(0, 1.0, 0),
+		"eye": screen * Vector3(0.0, 0.05, 2.35), "aim": screen * Vector3(0.0, -0.02, 0.0), "fov": 40.0, "soft": 8.0, "tag": screen * Vector3(0, 1.5, 0),
 		"left": "frame", "select": func(_i: int) -> void: look.go("frame")})
 	# How it all begins, see _watch_first().
 	look.add_spot("watch", {

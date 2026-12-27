@@ -184,7 +184,7 @@ func _draw_row(i: int, at: Vector2) -> void:
 	_say(str(i + 1), at + Vector2(6, 19.5), 18, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 28)
 	_say(ShipBuild.plate(_numbers.get(id, 0)), at + Vector2(52, 19.5), 17, FAINT)
 	if mine:
-		_badge("YOU", Rect2(at + Vector2(77, 4), Vector2(33, ROW - 9.5)), 13)
+		_badge("YOU", Rect2(at + Vector2(78.5, 4), Vector2(30, ROW - 9.5)), 12)
 	else:
 		_canvas.draw_texture_rect(_face_of(id), Rect2(at + Vector2(81, 0.5), Vector2.ONE * (ROW - 2.5)), false)
 	_say(_name_of(id), at + Vector2(114, 19.5), 18, YOU if mine else Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 175)

@@ -49,7 +49,7 @@ var _placed := Vector2.ZERO
 func _ready() -> void:
 	TrackLayout.from_editor = false
 	Loader.resume()
-	Music.play("radio")
+	Music.play("garage")
 	add_child(_stage)
 	move_child(_stage, 0)
 	_stage.set_anchors_and_offsets_preset(PRESET_FULL_RECT)

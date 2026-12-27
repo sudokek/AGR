@@ -320,6 +320,7 @@ static func picture(parent: Node3D, texture: Texture2D, at: Transform3D, size: V
 	var look := StandardMaterial3D.new()
 	look.albedo_texture = texture
 	look.roughness = 0.9
+	look.texture_repeat = false
 	look.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS if sharp else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if texture and texture.has_alpha():
 		look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR

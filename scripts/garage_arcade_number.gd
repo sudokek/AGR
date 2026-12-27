@@ -114,7 +114,7 @@ func _digit_under(at: Vector2) -> int:
 
 
 func pose() -> Dictionary:
-	return {"eye": Vector3(-1.5, 6.0, 14.2), "aim": Vector3(-1.5, 0.0, 7.3), "fov": 46.0, "turn": -0.95, "soft": 30.0}
+	return {"eye": Vector3(-1.5, 6.0, 14.2), "aim": Vector3(-1.5, 0.0, 7.3), "fov": 46.0, "turn": GarageArcadeShips.NOSE, "soft": 30.0}
 
 
 func tell() -> void:

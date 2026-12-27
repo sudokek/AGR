@@ -347,10 +347,6 @@ func screen_pose(fov := 40.0) -> Dictionary:
 	return pose
 
 
-func screen_tag() -> Vector3:
-	return SCREEN_AT + Vector3(0, SCREEN.y * 0.5 * float(how.screen_size) + 1.1, 0)
-
-
 func screen_place() -> Transform3D:
 	return _screen_at(1.0)
 

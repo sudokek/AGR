@@ -595,11 +595,6 @@ func screen_pose(fov := 40.0) -> Dictionary:
 	return {"eye": there.origin + there.basis.z * high * 0.5 / tan(deg_to_rad(fov * 0.5)) * 1.22, "aim": there.origin, "fov": fov, "soft": 400.0}
 
 
-## Where the screen's name hangs: over it, or below where it hangs right in front.
-func screen_tag() -> Vector3:
-	return screen_place() * Vector3(0, SCREEN.y * 0.5 + 1.6 if how.screen_size > 0.73 else -SCREEN.y * 0.5 - 2.4, 0)
-
-
 ## A block with a picture on every side that can be seen, on steel from the roof, as in an arena.
 func _add_screen(picture: Texture2D) -> void:
 	var node := Node3D.new()

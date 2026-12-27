@@ -34,7 +34,7 @@ func _ready() -> void:
 	Career.leave_race()
 	TrackLayout.from_editor = false
 	Loader.resume()
-	Music.play("radio")
+	Music.play("garage")
 	if not Career.open() or not Career.now.built:
 		_go_to(FIRST_SCENE)
 		return
@@ -97,6 +97,7 @@ func _build() -> void:
 	look.left.connect(func() -> void: look.go("exit"))
 	look.moved.connect(func(spot: String, _i: int) -> void: _shade.visible = look.spots[spot].get("strip", true))
 	words.strip()
+	GarageExtras.at_the_bottom(look, self)
 
 
 ## Whoever offers a duel is always among the callers.

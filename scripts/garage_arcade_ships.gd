@@ -17,8 +17,13 @@ var own_words := "Change it"
 var ready_words := "Paint it"
 ## Where the words stand, right of the ship: in heights of the screen from its middle.
 var beside := Vector2(0.37, -0.2)
+## Which way the ship's nose points to begin with: to the front, and a bit to the left.
+const NOSE := 2.8
 ## How far the ship moves over for the advanced page (m).
 var slides := 2.3
+## Gives one of the racers' ships the colors back that it came in, as a Callable. Only with the
+## mouse: the buttons are taken, and the paint has it on one too.
+var revert := Callable()
 
 
 func _init(on_ship: GarageShip, with_stats: GarageArcadeStats) -> void:
@@ -27,6 +32,7 @@ func _init(on_ship: GarageShip, with_stats: GarageArcadeStats) -> void:
 	hold_step = 0.1
 	eye = Vector3(5.6, 3.6, 13.4)
 	aim = Vector3(1.1, 2.3, 0)
+	turn = NOSE
 
 
 func begin() -> void:
@@ -58,6 +64,11 @@ func select() -> void:
 		stats.stop_reading()
 	elif id_now() == NEW or _pick_words():
 		super()
+
+
+func asked(what: String) -> void:
+	if what == "revert":
+		revert.call(id_now())
 
 
 func _pick_words() -> String:
@@ -147,3 +158,5 @@ func tell() -> void:
 	notes.space(note, 6)
 	if pick.is_valid() and _pick_words():
 		notes.act(note, "select", _pick_words(), "select")
+	if revert.is_valid() and ShipBuild.is_repainted(choice):
+		notes.act(note, "", "Revert", "revert", true, GarageNotes.SMALL)
