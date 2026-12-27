@@ -12,12 +12,17 @@ const KINDS := {
 	"white": {"high": 7.6, "foot": Vector3(-5.6, 0, 0.4), "beam": Vector2(-4.6, 5.0), "thick": 0.46, "lamps": true, "color": Color("dfe3ea")},
 	"flying": {"high": 5.6, "flies": true},
 }
-const CHAIN := Color("6d7480")
+const STRAP := Color("f0a020")
+## How thick the straps are, and the one from the trolley (m).
+const THICK := 0.075
+const MAIN := 0.1
 
 var kind := {}
 var _hook := Node3D.new()
 var _knot := MeshInstance3D.new()
 var _bars: Array[MeshInstance3D] = []
+## One where each strap grips the part.
+var _clamps: Array[MeshInstance3D] = []
 var _top := 0.0
 var _busy := false
 var _away := 1.0
@@ -43,12 +48,23 @@ func _ready() -> void:
 		_top = high - 0.86
 		_add_arm(high)
 	var knot := PlaceKit.new()
-	knot.box(Vector3.ZERO, Vector3(0.18, 0.22, 0.18), GarageKit.AMBER)
+	knot.box(Vector3.ZERO, Vector3(0.3, 0.34, 0.3), GarageKit.AMBER)
 	_knot.mesh = knot.mesh()
 	_knot.material_override = GarageKit.paint()
 	add_child(_knot)
 	for i in 5:
 		_bars.append(_add_bar())
+	var clamp_kit := PlaceKit.new()
+	clamp_kit.box(Vector3(0, 0.03, 0), Vector3(0.46, 0.14, 0.46), GarageKit.IRON)
+	clamp_kit.box(Vector3(0, 0.16, 0), Vector3(0.22, 0.16, 0.22), GarageKit.AMBER)
+	var clamp_mesh := clamp_kit.mesh()
+	for i in 4:
+		var made := MeshInstance3D.new()
+		made.mesh = clamp_mesh
+		made.material_override = GarageKit.paint()
+		made.hide()
+		add_child(made)
+		_clamps.append(made)
 	pull_up()
 
 
@@ -56,9 +72,8 @@ func _add_bar() -> MeshInstance3D:
 	if _bar == null:
 		_bar = BoxMesh.new()
 		var iron := StandardMaterial3D.new()
-		iron.albedo_color = CHAIN
-		iron.metallic = 0.45
-		iron.roughness = 0.4
+		iron.albedo_color = STRAP
+		iron.roughness = 0.6
 		_bar.material = iron
 	var made := MeshInstance3D.new()
 	made.mesh = _bar
@@ -123,11 +138,13 @@ func hang(ship: GarageShip, lift: float) -> void:
 	var from := Vector3(_hook.position.x, _top + _hook.position.y, _hook.position.z)
 	var knot := Vector3(from.x, minf(from.y - 0.5, middle.y + 1.5), from.z)
 	_knot.position = knot
-	_stretch(_bars[0], from, knot, 0.05)
+	_stretch(_bars[0], from, knot, MAIN)
 	for i in 4:
 		_bars[i + 1].visible = i < ends.size()
 		if i < ends.size():
-			_stretch(_bars[i + 1], knot, ends[i], 0.035)
+			_stretch(_bars[i + 1], knot, ends[i], THICK)
+			_clamps[i].position = ends[i]
+		_clamps[i].visible = i < ends.size()
 
 
 ## How high something may reach under it (m).
@@ -147,13 +164,14 @@ func pull_up() -> void:
 	_busy = false
 	for i in range(1, _bars.size()):
 		_bars[i].hide()
+		_clamps[i - 1].hide()
 	_rest()
 
 
 func _rest() -> void:
 	var from := Vector3(_hook.position.x, _top + _hook.position.y, _hook.position.z)
 	_knot.position = from + Vector3(0, -0.78, 0)
-	_stretch(_bars[0], from, _knot.position, 0.035)
+	_stretch(_bars[0], from, _knot.position, THICK)
 
 
 static func _stretch(bar: MeshInstance3D, from: Vector3, till: Vector3, thick: float) -> void:

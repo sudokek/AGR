@@ -432,13 +432,33 @@ func holds() -> Array[Vector3]:
 		var middle := box.get_center()
 		if held_slot == "wings":
 			for side: float in [-0.5, 0.5]:
-				found.append(_held.global_transform * Vector3(box.size.x * 0.5 * side, middle.y, middle.z))
+				found.append(_held.global_transform * _top_at(one, box.size.x * 0.5 * side))
 		elif middle.x == 0.0 or absf(middle.x) < 0.01:
 			for side: float in [-0.35, 0.35]:
 				found.append(_held.global_transform * Vector3(side, top, middle.z))
 		else:
 			found.append(_held.global_transform * Vector3(middle.x, top, middle.z))
 	return found
+
+
+## The highest spot of a part this far to the side, so that a strap ends on it.
+static func _top_at(one: MeshInstance3D, x: float) -> Vector3:
+	var best := Vector3(x, -INF, 0.0)
+	var faces := one.mesh.get_faces()
+	for i in range(0, faces.size(), 3):
+		var a := one.transform * faces[i]
+		var b := one.transform * faces[i + 1]
+		var c := one.transform * faces[i + 2]
+		# Where the triangle is cut through at that x.
+		var cut: Array[Vector3] = []
+		for edge: Array in [[a, b], [b, c], [c, a]]:
+			var from: Vector3 = edge[0]
+			var till: Vector3 = edge[1]
+			if (from.x - x) * (till.x - x) < 0.0:
+				cut.append(from.lerp(till, (x - from.x) / (till.x - from.x)))
+		if cut.size() == 2 and maxf(cut[0].y, cut[1].y) > best.y + 0.02:
+			best = (cut[0] + cut[1]) * 0.5
+	return best if is_finite(best.y) else one.transform * one.get_aabb().get_center()
 
 
 # --- What the last race did to it ---
