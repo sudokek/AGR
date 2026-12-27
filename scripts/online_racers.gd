@@ -9,12 +9,22 @@ extends Racers
 signal starts_in(seconds: float)
 ## The player isn't in this race and watches the others.
 signal only_watching
+## Another computer flies the player's ship on, as theirs couldn't be reached, or no longer.
+signal taken(on: bool)
 
 ## Physics ticks between two reports: 4 is 30 a second. The racers take turns, half of
 ## them each time.
 const EVERY := 4
 ## Seconds the host waits for somebody who is still loading.
 const PATIENCE := 45.0
+## Seconds without a word from a player after which the host's computer flies their ship on,
+## and how slow it may get before that (m/s).
+const COAST := 2.0
+const SLOWEST := 60.0
+## Once so many are home, everybody else has this many seconds. With no more than that many
+## in the race it goes by the first.
+const FIRST_HOME := 3
+const TIME_LEFT := 30.0
 ## Numbers in a report are for the last this many seconds at most. Older ones came
 ## round the long way.
 const OLDEST := 1.0
@@ -70,6 +80,16 @@ var _apart := {}
 var _newest := {}
 
 
+## By place on the grid: the ships of players that the host flies now.
+var _flown := {}
+## By place on the grid: seconds since their player was heard, for the host.
+var _quiet := {}
+## When the race is over for all who aren't home by then, on the race's clock.
+var _ends_at := NAN
+## Those it was over for.
+var late := {}
+
+
 ## In the order of the grid, so that it comes out the same for everybody.
 func _picked_numbers() -> Dictionary:
 	var picked := {}
@@ -100,7 +120,7 @@ func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 			ship.look = {"ship": entry.ai, "name": Fleet.all()[entry.ai].name}
 		else:
 			# Somebody who has left by now is taken off again when the host says how it stands.
-			var who: Dictionary = Net.players.get(entry.p, {"name": "", "look": ShipBuild.clean(null)})
+			var who: Dictionary = Net.players.get(entry.p, Net.away.get(entry.p, {"name": "", "look": ShipBuild.clean(null)}))
 			ship.look = who.look
 			ship.set_meta("name", who.name)
 			ship.set_meta("number", who.get("number", ShipBuild.NUMBER))
@@ -114,8 +134,16 @@ func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 		player = crew[0]
 	_watch()
 	for ship in crew:
-		if not ship.remote:
-			_speak_for(ship)
+		_speak_for(ship)
+	if Net.is_returning and _own:
+		# Somebody else flies it until this computer has caught up.
+		_flown[crew.find(_own)] = true
+		_own.remote = true
+	Net.is_back.connect(_on_back)
+	Net.player_back.connect(func(id: int) -> void:
+		# Their clock may have begun again.
+		_newest.erase(id)
+		_apart.erase(id))
 	Net.heard.connect(_on_heard)
 	Net.packet.connect(_on_packet)
 	Net.player_left.connect(_on_player_left)
@@ -130,9 +158,116 @@ func everybody() -> Array[Ship]:
 
 ## The others get to know what happens to a ship this computer flies.
 func _speak_for(ship: Ship) -> void:
-	ship.died.connect(func(speed: Vector3) -> void: _tell_all("out", ship, speed))
-	ship.started_falling.connect(func(clear: bool) -> void: _tell_all("falls", ship, ship.fall_velocity, {"clear": clear}))
+	ship.died.connect(func(speed: Vector3) -> void:
+		if not ship.remote:
+			_tell_all("out", ship, speed))
+	ship.started_falling.connect(func(clear: bool) -> void:
+		if not ship.remote:
+			_tell_all("falls", ship, ship.fall_velocity, {"clear": clear}))
 
+
+# --- Whose connection is lost ---
+
+## For the host: flies the ships on whose players can't be heard. Each rolls on for a moment
+## first, as most are back by then.
+func _look_after(delta: float) -> void:
+	for i in crew.size():
+		var ship := crew[i]
+		if not _grid[i].has("p") or _grid[i].p == Net.me or not ship.remote or not ship.alive or ship.finished or outs.has(ship):
+			continue
+		# A frame of this computer's that took long says nothing about the others.
+		_quiet[i] = _quiet.get(i, 0.0) + minf(delta, 0.05)
+		if _quiet[i] > COAST or _quiet[i] > COAST * 0.5 and ship.velocity.x < SLOWEST and ship.lap > 0:
+			_fly_for(i)
+
+
+func _fly_for(number: int) -> void:
+	var ship := crew[number]
+	_flown[number] = true
+	_quiet.erase(number)
+	ship.take_over()
+	ship.pilot = _pilot_for(ship)
+	ship.pilot.get_ready()
+	Net.say({"e": "flown", "n": number, "on": true})
+
+
+## The player is there again and wants their ship.
+func _hand_back(number: int) -> void:
+	if not _flown.has(number):
+		return
+	_flown.erase(number)
+	var ship := crew[number]
+	if ship.alive and not ship.finished:
+		ship.pilot = null
+		ship.remote = true
+	Net.say({"e": "flown", "n": number, "on": false})
+
+
+func _on_flown(number: int, on: bool) -> void:
+	if number < 0 or number >= crew.size() or not _grid[number].has("p"):
+		return
+	var ship := crew[number]
+	if on:
+		_flown[number] = true
+	else:
+		_flown.erase(number)
+	if ship != _own or ship.finished or not ship.alive:
+		return
+	if on:
+		ship.pilot = null
+		ship.remote = true
+		taken.emit(true)
+		Net.say({"e": "mine", "n": number}, Net.host)
+	elif ship.remote:
+		ship.take_over()
+		taken.emit(false)
+
+
+## This computer can be reached again. The others say how it stands, and this one what
+## became of the player's ship meanwhile.
+func _on_back() -> void:
+	_on_host_changed()
+	if Net.is_host():
+		return
+	if _own and _own in outs and not late.has(_own):
+		_tell_all("out", _own)
+	elif _own and times.has(_own):
+		_tell_all("done", _own, Vector3.ZERO, {"time": times[_own]})
+	Net.say({"e": "here"}, Net.host)
+
+
+# --- When it ends ---
+
+## For the host. Nobody has to wait for the last ones for long.
+func _watch_the_time() -> void:
+	var going := crew.filter(func(ship: Ship) -> bool: return ship.alive and not times.has(ship) and not outs.has(ship) and ship in order)
+	if is_nan(_ends_at):
+		if times.size() >= (FIRST_HOME if times.size() + going.size() > FIRST_HOME else 1) and going:
+			_ends_at = clock + TIME_LEFT
+			Net.say({"e": "ends", "at": _ends_at})
+	elif clock >= _ends_at:
+		for ship: Ship in going:
+			Net.say({"e": "late", "n": crew.find(ship)})
+			_end_for(ship)
+
+
+## Too late. Whoever got further is placed better.
+func _end_for(ship: Ship) -> void:
+	if times.has(ship) or outs.has(ship):
+		return
+	late[ship] = true
+	outs[ship] = clock + ship.raced() * 1e-6
+	ship.finished = true
+	_rank()
+	over.emit(ship)
+
+
+## Seconds the player has left to get home, or NAN while there is no hurry.
+func time_left() -> float:
+	return maxf(_ends_at - clock, 0.0) if _own and _own.alive and not _own.finished else NAN
+
+
+# --- The start ---
 
 ## Whether this computer flies the ship in a place on the grid.
 func _flies(entry: Dictionary) -> bool:
@@ -156,6 +291,8 @@ func _catch_up() -> void:
 func go() -> void:
 	super()
 	clock = _missed
+	if _own and _flown.has(crew.find(_own)):
+		_on_flown.call_deferred(crew.find(_own), true)
 
 
 static func _name_tag(text: String) -> Label3D:
@@ -173,7 +310,8 @@ static func _name_tag(text: String) -> Label3D:
 
 
 func line_up() -> void:
-	level = LEVELS[Net.race.difficulty]
+	# Without racers it is only for those who lose their connection, and nobody picked one.
+	level = LEVELS[Net.race.difficulty if _grid.any(func(entry: Dictionary) -> bool: return entry.has("ai")) else "hard"]
 	_to_grid(crew.duplicate())
 
 
@@ -218,6 +356,11 @@ func _say_go(id := 0) -> void:
 	if id and hazards:
 		stands.broke = hazards.broken_so_far()
 		stands.wrecks = hazards.wrecks().map(func(wreck: Dictionary) -> Array: return [crew.find(wreck.ship), wreck.spot.x, wreck.spot.y, wreck.spot.z, wreck.at])
+	if id:
+		stands.flown = _flown.keys()
+		stands.late = late.keys().map(func(ship: Ship) -> int: return crew.find(ship))
+		if not is_nan(_ends_at):
+			stands.ends = _ends_at
 	Net.say({"e": "go", "at": _went, "late": Net.delay() + (Time.get_ticks_msec() - _went) / 1000.0, "in": _there}.merged(stands), id)
 
 
@@ -240,6 +383,12 @@ func _on_go(what: Dictionary) -> void:
 		if ship:
 			_take_off(ship)
 			outs[ship] = float(what.lost[number])
+	for number: Variant in _list(what.get("late")):
+		var ship := _remote(int(number))
+		if ship:
+			late[ship] = true
+	if what.has("ends"):
+		_ends_at = float(what.ends)
 	if hazards:
 		for id: Variant in _list(what.get("broke")):
 			hazards.break_up(str(id).left(LONGEST_ID))
@@ -248,9 +397,17 @@ func _on_go(what: Dictionary) -> void:
 			if spot and spot[0] >= 0.0 and spot[0] < crew.size():
 				_put_wreck(crew[int(spot[0])], spot.slice(1, 4), clampf(spot[4], 0.0, 3600.0))
 	for entry: Dictionary in _grid:
-		if entry.has("p") and not Net.players.has(entry.p):
+		if entry.has("p") and not Net.players.has(entry.p) and not Net.away.has(entry.p):
 			_on_player_left(entry.p)
 	_rank()
+	# Once the race runs here, as whoever flies the ship has to know where it is.
+	if what.has("flown"):
+		var there := _list(what.flown).map(func(number: Variant) -> int: return int(number))
+		for number: int in _flown.keys().filter(func(one: int) -> bool: return one not in there):
+			_on_flown(number, false)
+	for number: Variant in _list(what.get("flown")):
+		if crew.find(_own) != int(number) or running:
+			_on_flown(int(number), true)
 	if watching:
 		only_watching.emit()
 
@@ -260,21 +417,31 @@ func _on_go(what: Dictionary) -> void:
 func _on_host_changed() -> void:
 	if not Net.is_host():
 		_went = 0
+		for i in crew.size():
+			# Only after a while without a connection: somebody else flies these by now.
+			if crew[i] != _own and not crew[i].remote and crew[i].alive:
+				crew[i].pilot = null
+				crew[i].remote = true
 		if not _off:
 			# The new one doesn't know yet who has loaded.
 			Net.say({"e": "here"}, Net.host)
 		return
 	_waited = 0.0
+	_quiet.clear()
 	if _off:
 		_went = int(_began * 1000.0) if not is_nan(_began) else Time.get_ticks_msec() - int((clock + COUNTDOWN) * 1000.0)
 	for i in crew.size():
 		var ship := crew[i]
-		if not _grid[i].has("ai") or not ship.remote or not ship.alive:
+		if ship == _own:
+			if _flown.has(i):
+				_on_flown(i, false)
+				Net.say({"e": "flown", "n": i, "on": false})
+			continue
+		if not (_grid[i].has("ai") or _flown.has(i)) or not ship.remote or not ship.alive:
 			continue
 		ship.take_over()
 		ship.pilot = _pilot_for(ship)
 		ship.pilot.get_ready()
-		_speak_for(ship)
 
 
 func _take_off(ship: Ship) -> void:
@@ -317,6 +484,9 @@ func _physics_process(delta: float) -> void:
 	_ticks += 1
 	if _ticks % EVERY == 0:
 		_report()
+	if running and Net.is_host():
+		_look_after(delta)
+		_watch_the_time()
 
 
 ## A computer that hangs for a moment falls behind. So the race clock goes by when the
@@ -347,13 +517,13 @@ func portrait_of(ship: Ship) -> Texture2D:
 	if ship != _own:
 		return Portraits.in_ship(ship.look)
 	if not _player_face:
-		_player_face = Portraits.in_ship(ShipBuild.load_choice())
+		_player_face = Portraits.mine()
 	return _player_face
 
 
 func name_of(ship: Ship) -> String:
 	if ship == _own:
-		return "YOU"
+		return player_name()
 	return ship.get_meta("name") if _is_person(ship) else _driver_of(ship)
 
 
@@ -418,8 +588,23 @@ func _on_heard(from: int, what: Dictionary) -> void:
 			if from == Net.host and not Net.is_host():
 				_on_go(what)
 			return
+		"flown", "ends", "late":
+			if from == Net.host and not Net.is_host():
+				var numbers := _numbers([what.get("n", 0)], 1)
+				if what.e == "ends":
+					_ends_at = float(what.get("at", INF))
+				elif numbers and what.e == "flown":
+					_on_flown(int(numbers[0]), bool(what.get("on", true)))
+				elif numbers and numbers[0] >= 0.0 and numbers[0] < crew.size():
+					_end_for(crew[int(numbers[0])])
+			return
+		"mine":
+			var numbers := _numbers([what.get("n")], 1)
+			if Net.is_host() and numbers and numbers[0] >= 0.0 and numbers[0] < crew.size() and _grid[int(numbers[0])].get("p") == from:
+				_hand_back(int(numbers[0]))
+			return
 	var number := _numbers([what.get("n")], 1)
-	var ship := _theirs(from, int(number[0])) if number else null
+	var ship := _spoken_for(from, int(number[0])) if number else null
 	if ship == null:
 		return
 	var v := _numbers(what.get("v"), 3)
@@ -427,13 +612,16 @@ func _on_heard(from: int, what: Dictionary) -> void:
 	match what.get("e"):
 		"done":
 			if not times.has(ship) and not outs.has(ship):
+				_let_go(ship)
 				times[ship] = maxf(float(what.get("time", clock)), 0.0)
 				ship.finished = true
 				_rank()
 				over.emit(ship)
 		"falls":
+			_let_go(ship)
 			ship.fall_there(speed, bool(what.get("clear", true)))
 		"out":
+			_let_go(ship)
 			ship.end_there(speed)
 		"broke":
 			if hazards:
@@ -450,12 +638,25 @@ func _remote(number: int) -> Ship:
 
 ## A ship by its number, if whoever says something about it is the one flying it.
 func _theirs(from: int, number: int) -> Ship:
-	if number < 0 or number >= crew.size():
+	if number < 0 or number >= crew.size() or not crew[number].remote:
 		return null
-	var entry: Dictionary = _grid[number]
-	if entry.get("p", Net.host) != from or not crew[number].remote:
-		return null
-	return crew[number]
+	return crew[number] if from == (Net.host if _flown.has(number) else int(_grid[number].get("p", Net.host))) else null
+
+
+## The same for what became of it, which its own player may say too while the host flies it:
+## it happened to them before they got through again.
+func _spoken_for(from: int, number: int) -> Ship:
+	if number >= 0 and number < crew.size() and _grid[number].get("p") == from:
+		return crew[number]
+	return _theirs(from, number)
+
+
+## The host doesn't have to fly it any more.
+func _let_go(ship: Ship) -> void:
+	if not ship.remote and ship != _own:
+		ship.pilot = null
+		ship.remote = true
+	_flown.erase(crew.find(ship))
 
 
 ## What a ship flown here breaks or leaves on the road is so for everybody.
@@ -568,6 +769,8 @@ func _on_packet(from: int, waited: float, packed: PackedByteArray) -> void:
 		there.energy = data.get_u8() / 255.0
 		there.turn = data.get_8() / 127.0
 		there.strafe = data.get_8() / 127.0
+		if ship:
+			_quiet.erase(crew.find(ship))
 		if ship and ship.alive and there.road < roads.size() and there.values().all(func(value: float) -> bool: return is_finite(value)):
 			there.road = roads[there.road]
 			ship.follow(there, age)

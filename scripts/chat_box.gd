@@ -7,6 +7,8 @@ extends CanvasLayer
 const WIDTH := 330.0
 const HEIGHT := 340.0
 const SIDE := 20.0
+## How high it is while something lies under it.
+const LIFTED := 170.0
 ## Clear of the controls, while the race screen shows those.
 const OVER_HINTS := 130.0
 const LONGEST := 200
@@ -20,6 +22,8 @@ const NOTE := Color(0.72, 0.78, 0.85)
 ## Whether the player is typing, so that the ship and the menus leave the keys alone.
 static var typing := false
 
+## What lies along the bottom of the screen takes this much of it.
+var over := 0.0
 ## By line: {who, color, text, at}.
 var _lines: Array[Dictionary] = []
 var _from := 0
@@ -121,7 +125,8 @@ func _process(_delta: float) -> void:
 	if _first_shown() != _from:
 		_draw_lines()
 	_hint.visible = not typing and not Net.racing
-	_box.offset_bottom = -OVER_HINTS if Net.racing and Settings.of("hints") else -SIDE
+	_box.offset_bottom = -OVER_HINTS if Net.racing and Settings.of("hints") else -maxf(over, SIDE)
+	_log.custom_minimum_size.y = LIFTED if over > 0.0 and not Net.racing else HEIGHT
 	# It takes the height it needs, upwards.
 	_box.offset_top = _box.offset_bottom
 	_hint.text = "[%s]  Chat and commands" % Settings.key_name("chat")

@@ -21,6 +21,8 @@ func _ready() -> void:
 ## Along the bottom of the screen, for places whose top line is taken.
 static func at_the_bottom(for_look: GarageLook, under: Node) -> void:
 	var layer := CanvasLayer.new()
+	# Over the shade behind the pictures of parts.
+	layer.layer = 2
 	under.add_child(layer)
 	var made := GarageExtras.new(for_look)
 	layer.add_child(made)

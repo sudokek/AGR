@@ -466,7 +466,7 @@ func _follow_zone(delta: float) -> bool:
 	var was := _in_zone
 	var here := _ship.layout.zone_at(_ship.s)
 	if here not in _zones:
-		here = _ship.layout.zone_at(_ship.s + _ship.velocity.x * ZONE_FADE)
+		here = _ship.layout.zone_at(_ship.s + _ship.velocity.x * Ship.RUSH * _ship.layout.big * ZONE_FADE)
 	# One kind has to clear before the next comes up.
 	var near: bool = here in _zones and (here == _zone or _in_zone == 0.0)
 	if near:

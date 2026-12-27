@@ -35,6 +35,9 @@ signal clicked(what: String)
 
 ## The name under the mouse, by its spot.
 var hover := ""
+## Pictures of what there is to pick from, along the bottom. Nothing is shown there until
+## somebody fills it.
+var tray := GarageTray.new()
 var _root := Control.new()
 var _strip := HBoxContainer.new()
 var _tags := Control.new()
@@ -82,6 +85,7 @@ func _init() -> void:
 	_strip.position = Vector2(EDGE, 34)
 	_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_strip)
+	_root.add_child(tray)
 
 
 static func _fade(colors: Array[Color], at: Array[float], round_it := false) -> GradientTexture2D:
@@ -270,6 +274,9 @@ func act(parent: Node, hint: String, words: String, what: String, can := true, h
 			picture.custom_minimum_size = Vector2(ICON, ICON)
 			picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			made.add_child(picture)
+		else:
+			# A key without a picture stands there by its name.
+			text(made, str(icon), SMALL, SOFT).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	text(made, words, high).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	made.modulate.a = 1.0 if can else 0.45
 	return made
@@ -414,6 +421,8 @@ func _draw_tags() -> void:
 		taken.append(_strip_area().grow(6.0))
 	if _note:
 		taken.append(_note.get_rect().grow(6.0))
+	if tray.visible:
+		taken.append(tray.get_rect().grow(6.0))
 	for one in _names:
 		var long := font.get_string_size(one.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x
 		var half := Vector2(long * 0.5 + 26.0, 20.0) if one.way == "" else Vector2(KEY_PAD * 2.0 + KEY + long + WORD_PAD, BUTTON) * 0.5
@@ -531,7 +540,7 @@ func _process(delta: float) -> void:
 	elif _at is Vector2:
 		at = full * (_at as Vector2)
 	at.x = clampf(at.x, EDGE, maxf(full.x - EDGE - size.x, EDGE))
-	at.y = clampf(at.y, 86.0, maxf(full.y - 46.0 - size.y, 86.0))
+	at.y = clampf(at.y, 86.0, maxf(full.y - maxf(46.0, tray.room()) - size.y, 86.0))
 	_note.position = at.round()
 	var grow := Vector2(150, 110)
 	var at_side: bool = _at is Vector2 and at.x > full.x * 0.5

@@ -5,7 +5,6 @@ extends Node3D
 ## about each thing, and this is what the buttons then do. Career keeps all of it.
 
 const MENU_SCENE := "res://scenes/menu.tscn"
-const RACE_SCENE := "res://scenes/race.tscn"
 ## Where a career begins, until its first ship is there.
 const FIRST_SCENE := "res://scenes/career_shed.tscn"
 const PICTURES := "res://assets/loading/%s.webp"
@@ -35,7 +34,8 @@ func _ready() -> void:
 	TrackLayout.from_editor = false
 	Loader.resume()
 	Music.play("garage")
-	if not Career.open() or not Career.now.built:
+	# Careers from before the player had a name go home for one first.
+	if not Career.open() or not Career.now.built or not Career.is_signed():
 		_go_to(FIRST_SCENE)
 		return
 	_add_shade()
@@ -90,6 +90,7 @@ func _build() -> void:
 	look = place.look
 	words = CareerWords.new(place)
 	words.next = next
+	Loader.hurry(Career.track_path(next.track) if next.get("track") else "")
 	words.earned = Career.earned
 	Career.earned = 0
 	_add_spots()
@@ -117,7 +118,7 @@ func _add_spots() -> void:
 		"parts": {"tell": words.parts, "select": _open_shop.unbind(1), "name": func() -> String: return "Colors" if racer.call() else "Parts"},
 		"ship": {"tell": words.ship, "select": _tend_ship, "extra": _tend_ship_too, "name": func() -> String: return "Repairs" if Career.repair_price() else "Your ship", "news": func() -> bool: return Career.now.wrecked},
 		"bench": {"tell": words.upgrade, "select": _add_step},
-		"call": {"tell": words.call_from, "select": _take_duel, "extra": _refuse_duel, "name": func() -> String: return "Duel offer" if Career.now.duel else "Calls", "news": func() -> bool: return not Career.now.duel.is_empty()},
+		"call": {"tell": words.call_from, "select": _take_duel, "extra": _refuse_duel, "third": _change_bet, "name": func() -> String: return "Duel offer" if Career.now.duel else "Calls", "news": func() -> bool: return not Career.now.duel.is_empty()},
 		"board": {"tell": words.cup, "select": _pick_cup},
 		"exit": {"tell": words.way_out, "select": _use_exit},
 		"screen": {"tell": words.table, "select": func(_i: int) -> void: look.go("door")},
@@ -136,6 +137,7 @@ func _refresh(spot := "", index := 0) -> void:
 		return
 	next = after
 	words.next = next
+	Loader.hurry(Career.track_path(next.track) if next.get("track") else "")
 	words.earned = 0
 	garage.refresh()
 	words.strip()
@@ -188,6 +190,12 @@ func _take_duel(index: int) -> void:
 	if words.is_offer(index) and CareerWords.can_duel():
 		Career.line_up_duel()
 		_set_off()
+
+
+func _change_bet(index: int) -> void:
+	if words.is_offer(index):
+		Career.change_bet()
+		look.retell()
 
 
 func _refuse_duel(index: int) -> void:
@@ -259,7 +267,7 @@ func _go_racing() -> void:
 	Racers.wanted = true
 	Racers.three_laps = false
 	TrackLayout.current_path = Career.track_path(Career.race.track)
-	_go_to(RACE_SCENE)
+	Loader.to_race.call_deferred()
 
 
 ## A moment later, so that the press that asked for it is over before the hall is gone.
@@ -286,7 +294,7 @@ func _mend_quickly(_index: int) -> void:
 ## What the first button does at the ship, in the order CareerWords.ship() says it.
 func _tend_ship(_index: int) -> void:
 	if Career.repair_price() == 0:
-		_open_shop("name")
+		_open_shop("number")
 	else:
 		_mend(Career.now.money == 0 or Career.now.wrecked and Career.now.money < Career.repair_price())
 
@@ -295,7 +303,7 @@ func _tend_ship_too(_index: int) -> void:
 	if Career.repair_price() == 0:
 		return
 	if Career.now.money >= Career.repair_price():
-		_open_shop("name")
+		_open_shop("number")
 	elif not Career.now.wrecked and Career.now.money > 0:
 		_mend(true)
 
@@ -316,7 +324,7 @@ func _open_shop(first := "") -> void:
 		_refresh(look.at, look.index)
 	var racer := Career.is_racer_ship(Career.now.ship)
 	shop.open(look, Career.now.ship, "" if racer else first)
-	if racer and first == "name":
+	if racer and first == "number":
 		shop._go_to("number")
 
 

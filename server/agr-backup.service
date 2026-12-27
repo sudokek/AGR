@@ -1,0 +1,9 @@
+# See agr-backup.
+[Unit]
+Description=Backup of the AGR server
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/agr-backup
+Nice=15
+IOSchedulingClass=idle

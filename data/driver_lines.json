@@ -176,13 +176,13 @@
 			"Do you know who I am?"
 		],
 		"out": "I'll have your license for this.",
-		"won": "Nine titles. Ask me how.",
+		"won": "Nine titles. Ten sounds better.",
 		"lost": "Luck. I've seen it come and go.",
 		"duel": "I don't race for money. I'll take yours, though.",
 		"cup_won": "The cup is home. You may lose to me once more, in private.",
 		"cup_lost": "You have my cup. Enjoy it, until we race alone.",
 		"duel_won": "Pocket change. The lesson was free.",
-		"duel_lost": "Take it. A tip, from a champion."
+		"duel_lost": "Take it. A tip, from a nine-time champion."
 	},
 	"zeus_02": {
 		"grid": "I was hoping for a storm. You'll have to do.",
@@ -486,7 +486,7 @@
 	"helios_01": {
 		"grid": "AND HERE THEY ARE, LADIES AND GENTLEMEN, ME!",
 		"passes": [
-			"AND IT'S HELIOS! WHAT A MOVE! INCREDIBLE!",
+			"AND IT'S JERICHO! WHAT A MOVE! INCREDIBLE!",
 			"AND THE CROWD GOES WILD!"
 		],
 		"passed": [
@@ -497,7 +497,7 @@
 			"FOUL! DID YOU SEE THAT? FOUL!",
 			"OUT OF MY SPOTLIGHT!"
 		],
-		"out": "AND THE SUN... GOES... DOWN...",
+		"out": "AND THE WALLS... COME... DOWN...",
 		"won": "AND THE WINNER IS: NOT YOU!",
 		"lost": "NO COMMENT. FIRST TIME EVER. NO COMMENT.",
 		"duel": "ONE ON ONE! LIVE! SOLD OUT! BRING MONEY!",

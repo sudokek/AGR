@@ -76,7 +76,7 @@ static func make_ahead() -> void:
 		_shape(id)
 	CareerShedShip.make_ahead()
 	CareerShedWork.make_ahead()
-	CareerShedPilot.make_ahead({"pilot": Portraits.pilot_of(Career.now), "woman": Portraits.is_woman(Career.now)})
+	CareerShedPilot.make_ahead({"pilot": Portraits.pilot_of(Career.now), "woman": Portraits.is_woman(Career.now), "head": str(Career.now.get("head", ""))})
 
 
 func _ready() -> void:

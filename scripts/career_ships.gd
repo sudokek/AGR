@@ -41,7 +41,7 @@ func _show() -> void:
 
 
 func _price() -> int:
-	return Career.SHIP_PRICE if id_now() == NEW else Career.racer_ship_price()
+	return Career.SHIP_PRICE if id_now() == NEW else Career.RACER_SHIP_PRICE
 
 
 func select() -> void:
@@ -67,7 +67,7 @@ func tell() -> void:
 	var shown := _ship_of(id_now())
 	if id_now() == NEW:
 		notes.text(note, "New ship", GarageNotes.BIG)
-		notes.text(note, "A copy of %s, without its upgrades" % shown.name, GarageNotes.SMALL, GarageNotes.SOFT)
+		notes.text(note, "You buy its GravCore, the heart of every ship. The rest is a copy of %s, without the upgrades." % shown.name, GarageNotes.SMALL, GarageNotes.SOFT, 380.0)
 	else:
 		var line := notes.row(note, 16)
 		notes.face(line, Portraits.of(id_now()), 84)

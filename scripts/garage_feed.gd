@@ -3,7 +3,7 @@ extends PlaceScreen
 ## The broadcast on the screens of the campaign's hall: the stars of the season in the best
 ## seconds of their last race (see RaceReplay), the next race and the first of the standings.
 ## Whoever looks at the screen itself reads the whole table. The player's own face is never on
-## it: they are their ship, their name and a badge.
+## it: they are their ship, their name and their pilot with the helmet on.
 
 ## How many people watch, in billions, by the cup the player is in: the bigger, the more.
 const VIEWERS := {"": 0.4, "dirt": 1.2, "frost": 1.9, "neon": 3.4, "middle_1": 6.8, "middle_2": 11.0, "top": 38.0}
@@ -46,7 +46,8 @@ func show_season(next: Dictionary, known: int) -> void:
 	stars.erase(Career.YOU)
 	if known > 0:
 		stars.insert(0 if known > 1 else 1, Career.YOU)
-	var pages: Array[Dictionary] = []
+	# What happened in the last race comes first.
+	var pages: Array[Dictionary] = CareerNews.pages()
 	for id: String in stars.slice(0, 4):
 		pages.append(_star(id, next.get("picture")))
 		pages.append(_first_rows())
@@ -71,7 +72,7 @@ func _first_rows() -> Dictionary:
 	for at: int in shown:
 		var id: String = _rows[at][0]
 		var line := {"name": "%d  %s" % [at + 1, _name_of(id)], "value": str(int(_rows[at][1])), "color": _color_of(id), "lit": id == Career.YOU}
-		lines.append(line.merged({"badge": "YOU"} if id == Career.YOU else {"face": _face_of(id)}))
+		lines.append(line.merged({"face": _face_of(id)}))
 	return {"title": "Season %d" % Career.now.season, "lines": lines}
 
 
@@ -98,9 +99,9 @@ func _get_replay() -> void:
 				_left = PAGE_TIME
 				_wait = 0.0
 	_runs = film != null and _is_ready
-	mark = "REPLAY" if film else "LIVE"
+	mark = "REPLAY" if film else "NEWS" if page.has("headline") else "BOOTH" if page.has("talk") else "LIVE"
 	var planet := _replay_from if film else _live_from
-	band[0] = "FROM " + planet.to_upper() if planet else ""
+	band[0] = "FROM " + planet.to_upper() if planet and not (page.has("headline") or page.has("talk")) else ""
 	# The map sleeps while nobody sees it.
 	_replay.process_mode = Node.PROCESS_MODE_INHERIT if _runs else Node.PROCESS_MODE_DISABLED
 
@@ -131,17 +132,20 @@ func _before_drawing() -> void:
 
 ## Only for the racers, see at the top.
 static func _face_of(id: String) -> Texture2D:
-	return Portraits.of(id)
+	return Portraits.in_ship({"ship": "custom", "pilot": Career.now.pilot}) if id == Career.YOU else Portraits.of(id)
 
 
 static func _color_of(id: String) -> Color:
 	return GarageKit.color_of(Career.now.ship) if id == Career.YOU else GarageHall.team_color(id)
 
 
-## The player goes by the name of their ship, unless that is a racer's one, who is in the list too.
+## The player goes by the name they race under. A career from before there was one goes by the
+## ship's, unless that is a racer's one, who is in the list too.
 static func _name_of(id: String) -> String:
 	if id != Career.YOU:
 		return Career.name_of(id)
+	if Career.now.racer:
+		return Career.now.racer
 	return "You" if Career.is_racer_ship(Career.now.ship) else str(Career.now.ship.name)
 
 
@@ -183,10 +187,7 @@ func _draw_row(i: int, at: Vector2) -> void:
 	_canvas.draw_rect(Rect2(at, Vector2(4, ROW - 1.5)), _color_of(id))
 	_say(str(i + 1), at + Vector2(6, 19.5), 18, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 28)
 	_say(ShipBuild.plate(_numbers.get(id, 0)), at + Vector2(52, 19.5), 17, FAINT)
-	if mine:
-		_badge("YOU", Rect2(at + Vector2(78.5, 4), Vector2(30, ROW - 9.5)), 12)
-	else:
-		_canvas.draw_texture_rect(_face_of(id), Rect2(at + Vector2(81, 0.5), Vector2.ONE * (ROW - 2.5)), false)
+	_canvas.draw_texture_rect(_face_of(id), Rect2(at + Vector2(81, 0.5), Vector2.ONE * (ROW - 2.5)), false)
 	_say(_name_of(id), at + Vector2(114, 19.5), 18, YOU if mine else Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 175)
 	if id == Career.rival():
 		_say("Rival", at + Vector2(290, 19.5), 16, RED.lightened(0.25), HORIZONTAL_ALIGNMENT_RIGHT, 70)

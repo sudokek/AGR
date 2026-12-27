@@ -141,6 +141,11 @@ static func ships() -> Dictionary:
 	return found
 
 
+## Whether a part is cut from the ship of one of the racers. It is named after that ship.
+static func is_from_racer(slot: String, id: Variant) -> bool:
+	return SLOTS.has(slot) and Fleet.has(str(id))
+
+
 ## Every ship there is to pick, by id.
 static func everything() -> Array:
 	return Fleet.all().keys() + ships().keys()
@@ -515,9 +520,9 @@ static func _engines(choice: Dictionary) -> Array:
 static func _pieces(choice: Dictionary) -> Array:
 	var body: Dictionary = BODIES[choice.body]
 	var pieces := [
-		{kind = "hull", tris = _tris("nose_" + str(choice.nose)), caps = []},
-		{kind = "body", tris = _tris("body_" + str(choice.body)), caps = []},
-		{kind = "extra", tris = _tris("cockpit_" + str(choice.cockpit), Transform3D(Basis.IDENTITY, body.seat)), caps = []}]
+		{kind = "hull", tris = ShipFit.nose(choice), caps = []},
+		{kind = "body", tris = ShipFit.body(choice), caps = []},
+		{kind = "extra", tris = ShipFit.cockpit(choice), caps = []}]
 	var strut := "mount_" + str(choice.mount)
 	var arms := {tris = [], caps = []}
 	if ResourceLoader.exists(DIR + strut + ".glb"):
@@ -526,6 +531,8 @@ static func _pieces(choice: Dictionary) -> Array:
 			for tri: Array in arms.tris:
 				for corner: Array in tri:
 					corner[0].y += body.back
+	elif choice.mount in BESIDE:
+		arms.tris = ShipFit.struts(choice)
 	var sides := ShipParts._slice(arms, Plane(Vector3.RIGHT, 0.0))
 	for engine: Array in _engines(choice):
 		var radius: float = engine[4] / MODEL_RADIUS

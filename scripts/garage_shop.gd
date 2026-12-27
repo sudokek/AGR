@@ -1,8 +1,10 @@
 class_name GarageShop
 extends GarageHand
-## Changing a ship on the ship itself. Left and right go along it from its engines to its nose
-## and on to its colors, up and down go through what fits there. What is looked at hangs over
-## its place on a crane until the player takes it, with what the ship is like before and after.
+## Changing a ship on the ship itself. Everything that fits a place of it lies along the bottom of
+## the screen in pictures (GarageTray): left and right go through them, up and down go along the
+## ship from its engines to its nose and on to its colors, and a click goes to any of them. What
+## is looked at hangs over its place on a crane until the player takes it, with what the ship is
+## like before and after.
 ## Without more being said everything is free, and the ship with its changes is in `fitted`.
 
 const PARTS: Array[String] = ["engine", "mount", "wings", "body", "cockpit", "nose"]
@@ -32,7 +34,7 @@ const GOES := 0.2
 ## How close to a part (px at 900 lines) a click still means it.
 const CLICK := 170.0
 ## A held direction goes along the ship slower than through the parts.
-const STEP_ALONG := 0.3
+const STEP_ALONG := 0.22
 const STEP_PARTS := 0.11
 
 ## Something was put on: which stop, and what.
@@ -68,7 +70,7 @@ var more := Callable()
 var own_stops := {}
 ## Closer than 1 brings the camera nearer, for places with little room. `side` -1 looks at the
 ## ship from its other side.
-var reach := 1.0
+var reach := GarageShip.NEARER
 var side := 1.0
 var _lifting: Tween
 var _last_step := 0
@@ -119,10 +121,19 @@ func open(with: GarageLook, choice: Dictionary, first := "") -> void:
 
 
 func begin() -> void:
+	var tray := look.notes.tray
+	tray.picked.connect(_on_picked)
+	tray.turned_to.connect(_on_turned)
+	tray.rolled.connect(roll)
 	_start_stop()
 
 
 func end() -> void:
+	var tray := look.notes.tray
+	tray.picked.disconnect(_on_picked)
+	tray.turned_to.disconnect(_on_turned)
+	tray.rolled.disconnect(roll)
+	tray.hide()
 	if _lifting:
 		_lifting.kill()
 	ship.show_ship(fitted)
@@ -185,9 +196,9 @@ func is_fitted() -> bool:
 # --- Going through them ---
 
 func move(way: Vector2i) -> void:
-	if way.x:
+	if way.y:
 		hold_step = STEP_ALONG
-		stop = posmod(stop + way.x, here.size())
+		stop = posmod(stop + way.y, here.size())
 		_start_stop()
 		look.follow_hand()
 		return
@@ -195,7 +206,13 @@ func move(way: Vector2i) -> void:
 	if all.is_empty():
 		return
 	hold_step = STEP_PARTS
-	show_value(all[posmod(all.find(trial[now_at()]) + way.y, all.size())])
+	show_value(all[posmod(all.find(trial[now_at()]) + way.x, all.size())])
+
+
+## The wheel goes through what there is, as left and right do.
+func roll(way: int) -> void:
+	if not look.is_busy():
+		move(Vector2i(way, 0))
 
 
 ## Hangs this part or shows this color, at the stop where the player is.
@@ -345,6 +362,7 @@ func pose() -> Dictionary:
 # --- What is said ---
 
 func tell() -> void:
+	fill_tray()
 	var at := now_at()
 	var notes := look.notes
 	var note := notes.begin(NOTE)
@@ -372,7 +390,6 @@ func tell() -> void:
 			more.call(note, fitted, trial)
 		notes.space(note, 8)
 	_tell_acts(note)
-	notes.steps(note, _next_word(-1), _next_word(1))
 
 
 ## What the buttons do with what is looked at.
@@ -402,21 +419,78 @@ func _what_select_does() -> String:
 	return "Buy it" if cost() > 0 else "Put it on"
 
 
-func _next_word(by: int) -> String:
-	var all := values(now_at())
-	return word(now_at(), all[posmod(all.find(trial[now_at()]) + by, all.size())])
+# --- The pictures along the bottom ---
+
+## Fills the tray with what there is at this stop.
+func fill_tray() -> void:
+	var tray := look.notes.tray
+	var at := now_at()
+	var names: Array[String] = []
+	for one in here:
+		names.append(_about(one).name)
+	var items: Array[Dictionary] = []
+	var all := [] if _is_plain(at) else values(at)
+	var ship_now := _whole(trial)
+	for id: Variant in all:
+		var one := _picture_of(at, id, ship_now)
+		if _is_part() and price.is_valid():
+			one.merge(_price_tag(at, id))
+		items.append(one)
+	tray.show_tabs(names, stop)
+	tray.show_row(_tray_key(at, ship_now), items, all.find(trial.get(at)), all.find(_on_ship(at)) if all else -1)
 
 
-func names() -> Array[Dictionary]:
-	var found: Array[Dictionary] = []
-	var middle := _spot_of(now_at())
-	for by: int in [-1, 1]:
-		var at := here[posmod(stop + by, here.size())]
-		var there := _spot_of(at)
-		# A name of something else on the same part goes to the edge of the screen.
-		var apart := at in PARTS and there.distance_to(middle) > 0.4
-		found.append({"spot": str(by), "text": _about(at).name, "way": "left" if by < 0 else "right", "at": there if apart else there + Vector3.DOWN * 500.0})
-	return found
+## The pictures only change along with the stop and the ship's colors, or with the whole ship
+## where they show all of it.
+func _tray_key(at: String, ship_now: Dictionary) -> String:
+	var key := "%s %s" % [at, Portraits.picks_women if at == "pilot" else false]
+	if ShipBuild.SLOTS.has(at):
+		key += " %s %s %s" % [ship_now.main, ship_now.accent, ship_now.flame]
+	return key + " " + GarageShip._fit_name(ship_now.merged({"mount": ""}, true)) + str(ship_now.nose, ship_now.cockpit) if at == "mount" else key
+
+
+## The ship with something in every slot.
+func _whole(choice: Dictionary) -> Dictionary:
+	return choice
+
+
+func _paint_of(_slot: String, _id: String, ship_now: Dictionary) -> Material:
+	return ShipPaint.from_tones(ShipPaint.PARTS_PAINT, ship_now)
+
+
+func _picture_of(at: String, id: Variant, ship_now: Dictionary) -> Dictionary:
+	if ShipBuild.SLOTS.has(at):
+		return GarageTray.part(at, id, ship_now, _paint_of(at, id, ship_now))
+	match at:
+		"pilot":
+			return {"kind": "face", "picture": Portraits.of(id)}
+		"number":
+			return {"kind": "word", "letters": ShipBuild.plate(id)}
+	return {"kind": "color", "color": GarageArcadeRack.color_on(ship_now.merged({at: id}, true), at), "word": word(at, id)}
+
+
+## What a part costs, in small print under its picture.
+func _price_tag(at: String, id: Variant) -> Dictionary:
+	if fitted[at] == id or owned.is_valid() and owned.call(at, id):
+		return {"less": "Yours", "less_color": GarageNotes.GOOD}
+	var needs := int(price.call(at, id))
+	return {"less": Career.count(needs), "less_color": GarageNotes.YOU if not money.is_valid() or needs <= int(money.call()) else GarageNotes.BAD}
+
+
+## A click shows it, and one on what is shown already puts it on.
+func _on_picked(index: int) -> void:
+	if look.is_busy():
+		return
+	var id: Variant = values(now_at())[index]
+	if trial[now_at()] == id:
+		select()
+	else:
+		show_value(id)
+
+
+func _on_turned(index: int) -> void:
+	if not look.is_busy() and index != stop:
+		_go_to(here[index])
 
 
 # --- The name ---
@@ -449,7 +523,7 @@ func _named(words: String) -> void:
 
 func point(at: Vector2) -> void:
 	var part := _part_under(at) if _stop_under(at) == "" else {}
-	var tags := names()
+	var tags: Array[Dictionary] = []
 	if part:
 		tags.append({"spot": "part", "text": word(part.slot, part.id), "way": "", "at": look.space.to_local(part.at)})
 	var lit := look.notes.hover

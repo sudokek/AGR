@@ -10,9 +10,15 @@ signal closed(why: String)
 ## The host left, and somebody else is it now.
 signal host_changed
 signal race_over
+## The connection was lost in a race, and this tries to get it back. `is_back` is when it has:
+## the player has the same number as before, and the others may be further on.
+signal lost
+signal is_back
 ## Somebody with the host's rights wants the race to start with those who are there.
 signal hurried
 signal player_left(id: int)
+## Somebody whose connection was lost has their place again, maybe with a game started anew.
+signal player_back(id: int)
 signal heard(from: int, what: Dictionary)
 signal packet(from: int, waited: float, data: PackedByteArray)
 ## Everything that waited has gone to the server, or it stopped halfway.
@@ -25,7 +31,6 @@ const KEPT := "user://online.cfg"
 ## computer of whoever runs them. See Multiplayer in docs/STATS.md.
 const KEY := "user://host.key"
 const TRACKS := "res://tracks/game"
-const RACE := "res://scenes/race.tscn"
 const SCREEN := "res://scenes/online.tscn"
 ## Tracks that hosts sent, each named by its fingerprint. The player's own stay as they are.
 const SENT := "user://tracks_from_others"
@@ -42,6 +47,11 @@ const MOST_PLAYERS := Racers.PLACES
 const NAME_LENGTH := 16
 ## Seconds between two words from the host about where its music is.
 const MUSIC_EVERY := 2.0
+## Seconds this tries to get back into a race, and between two tries.
+const BACK_WITHIN := 45.0
+const AGAIN_EVERY := 1.5
+## Seconds after which nobody can be in the same race any more, once the game was closed.
+const TICKET_LASTS := 900.0
 const REASONS := {
 	"no server": "The server can't be reached.",
 	"lost": "The connection was lost.",
@@ -70,16 +80,18 @@ var number := 0
 ## as that player has it, so that nobody races on another version of it. `takes` is whether
 ## they let hosts send them tracks, and `sync` whether the others are to hear their music.
 var players := {}
-## {track, name, print, from, bots, difficulty, wild}. `from` is who picked the track and can
+## {track, name, print, from, bots, difficulty, wild, hazards}. `from` is who picked the track and can
 ## send it. `bots` is whether they fill the grid, and the difficulty is theirs. `wild` is
 ## whether ships may have more than ShipTune.MOST points in a stat.
 var settings := {}
-## The race under way: {track, print, difficulty, grid, wild}. The grid has {p: a player} or {ai: a
+## The race under way: {track, print, difficulty, grid, wild, hazards}. The grid has {p: a player} or {ai: a
 ## bot} for each place, first to last. Its order also numbers the ships.
 var race := {}
 var racing := false
 ## Whether the player came in the middle of it, and only watches.
 var watching := false
+## Whether they were in it before their game went down, so that their ship is in it already.
+var is_returning := false
 ## Whether the server sent the player away as it needs the newest version, until the
 ## multiplayer screen has seen it.
 var needs_newest := false
@@ -96,6 +108,16 @@ var in_front := false
 ## What the others said while this computer was still loading the track, as [from, what,
 ## when it came].
 var early := []
+## What the players who lost their connection during this race had said about themselves.
+var away := {}
+## Seconds left to get back into a race after the connection was lost, or 0, the connection
+## that is being tried for that, and the seconds until the next one.
+var _back_left := 0.0
+var _new_link: NetLink
+var _again_in := 0.0
+var _ticket := ""
+## What Updater.sum_of_files said.
+var _sum := ""
 var _music_in := 0.0
 ## Takes lap times and ghosts to the server, one after another.
 var _post: NetLink
@@ -111,9 +133,16 @@ func _ready() -> void:
 	get_tree().create_timer(5.0).timeout.connect(Updater.tidy)
 
 
+func _exit_tree() -> void:
+	if link:
+		link.close()
+
+
 func _process(delta: float) -> void:
 	if link:
 		link.poll(delta)
+	if _back_left > 0.0:
+		_get_back(delta)
 	if _post:
 		_post.poll(delta)
 	if _to_send and link:
@@ -159,18 +188,24 @@ func is_on() -> bool:
 func play() -> void:
 	if _connect():
 		# For whoever is there first.
-		settings = _with_print({"track": tracks()[0][0], "bots": true, "difficulty": Settings.of("difficulty"), "song": "", "wild": false})
+		settings = _with_print({"track": tracks()[0][0], "bots": true, "difficulty": Settings.of("difficulty"), "song": "", "wild": false, "hazards": true})
 		var mine := link
 		var sum := [""]
 		var task := WorkerThreadPool.add_task(func() -> void: sum[0] = Updater.sum_of_files())
 		while not WorkerThreadPool.is_task_completed(task):
 			await get_tree().process_frame
 		WorkerThreadPool.wait_for_task_completion(task)
+		_sum = sum[0]
 		if link == mine:
-			link.play(fingerprint(), about_me(), settings, sum[0])
+			# They may have been in a race when their game or their computer went down.
+			var kept: Variant = _kept("in_race", {})
+			var is_fresh: bool = kept is Dictionary and Time.get_unix_time_from_system() - float(kept.get("at", 0.0)) < TICKET_LASTS
+			link.play(fingerprint(), about_me(), settings, _sum, str(kept.get("ticket", "")) if is_fresh else "")
 
 
 func leave() -> void:
+	if _ticket:
+		_keep_ticket(false)
 	if link:
 		link.close()
 	_forget()
@@ -183,6 +218,11 @@ func _connect() -> bool:
 		_say_why.call_deferred("This copy of the game has no server set up.")
 		return false
 	link = NetRelay.new(str(server.get("host", "")), int(server.get("port", 0)))
+	_listen()
+	return true
+
+
+func _listen() -> void:
 	link.opened.connect(_on_opened)
 	link.closed.connect(_on_closed)
 	link.joined.connect(_on_told)
@@ -203,7 +243,100 @@ func _connect() -> bool:
 	link.packet.connect(func(from: int, waited: float, data: PackedByteArray) -> void:
 		if from != me:
 			packet.emit(from, waited, data))
-	return true
+
+
+# --- Back into a race after the connection was lost ---
+
+## Keeps what gets the player back in, for as long as they are in a race.
+func _keep_ticket(has_one: bool) -> void:
+	_ticket = link.ticket() if has_one and link else ""
+	_keep("in_race", {"ticket": _ticket, "at": Time.get_unix_time_from_system()} if _ticket else null)
+
+
+## The race stays as it is, and the player flies on, while this tries to get through again.
+func _start_getting_back() -> void:
+	# One that does nothing, so that nobody has to ask whether there is one.
+	link = NetLink.new()
+	trusted = false
+	_back_left = BACK_WITHIN
+	_again_in = 0.0
+	lost.emit()
+
+
+func _get_back(delta: float) -> void:
+	_back_left -= minf(delta, 0.1)
+	if not racing or _back_left <= 0.0:
+		var was_racing := racing
+		_stop_getting_back()
+		if was_racing:
+			_on_closed("lost")
+		return
+	if _new_link:
+		_new_link.poll(delta)
+		return
+	_again_in -= delta
+	if _again_in > 0.0:
+		return
+	_again_in = AGAIN_EVERY
+	var server := address()
+	_new_link = NetRelay.new(str(server.get("host", "")), int(server.get("port", 0)))
+	_new_link.closed.connect(func(why: String) -> void:
+		_new_link = null
+		if why not in ["no server", "lost", "blocked"]:
+			# The server doesn't want them.
+			_stop_getting_back()
+			_on_closed(why))
+	_new_link.opened.connect(_on_back_opened)
+	_new_link.play(fingerprint(), about_me(), settings, _sum, _ticket)
+
+
+## Whether the connection was lost in a race and may still come back.
+func is_getting_back() -> bool:
+	return _back_left > 0.0
+
+
+func _stop_getting_back() -> void:
+	_back_left = 0.0
+	if _new_link:
+		_new_link.close()
+	_new_link = null
+
+
+func _on_back_opened(mine: int, server: int, first: int, picked: Dictionary, others: Dictionary, under_way: Dictionary) -> void:
+	var found := _new_link
+	_new_link = null
+	_back_left = 0.0
+	if not found.is_back or mine != me:
+		# That race is over. They are in the lobby of whichever server this is.
+		_forget()
+		link = found
+		_listen()
+		_on_opened(mine, server, first, picked, others, under_way)
+		news = "The race went on without you."
+		race_over.emit()
+		return
+	link = found
+	link.is_strict = true
+	_listen()
+	host = first
+	players.clear()
+	for id: int in others:
+		_meet(id, others[id])
+	_learn_away()
+	if FileAccess.file_exists(KEY):
+		link.prove(FileAccess.get_file_as_string(KEY).strip_edges().to_utf8_buffer())
+	link.tell(about_me())
+	_keep_ticket(true)
+	is_back.emit()
+
+
+func _learn_away() -> void:
+	var here := players
+	players = {}
+	for id: int in link.away:
+		_meet(id, link.away[id])
+	away = players
+	players = here
 
 
 ## Where the server is, or empty if this copy of the game doesn't know.
@@ -234,6 +367,8 @@ func _forget() -> void:
 	in_front = false
 	_asked = ""
 	_to_send = ""
+	away = {}
+	_stop_getting_back()
 
 
 func _on_opened(mine: int, server: int, first: int, picked: Dictionary, others: Dictionary, under_way: Dictionary) -> void:
@@ -253,11 +388,16 @@ func _on_opened(mine: int, server: int, first: int, picked: Dictionary, others: 
 	if not under_way.is_empty():
 		race = read_race(under_way)
 	_on_settings(picked)
+	_learn_away()
 	if race and file_of(race.track, race.print):
-		_go_to_race(true)
+		is_returning = link.is_back
+		_go_to_race(not is_returning)
 
 
 func _on_closed(why: String) -> void:
+	if why == "lost" and racing and not watching and _ticket:
+		_start_getting_back()
+		return
 	_forget()
 	needs_newest = why == "version"
 	_say_why(REASONS.get(why, "That didn't work."))
@@ -268,9 +408,13 @@ func _say_why(why: String) -> void:
 	closed.emit(why)
 
 
-func _on_left(id: int) -> void:
+func _on_left(id: int, dropped: bool) -> void:
+	if dropped and players.has(id):
+		# Their ship goes on, see OnlineRacers.
+		away[id] = players[id]
 	players.erase(id)
-	player_left.emit(id)
+	if not dropped:
+		player_left.emit(id)
 	changed.emit()
 
 
@@ -303,6 +447,8 @@ func _meet(id: int, about: Dictionary) -> void:
 
 func _on_told(id: int, about: Dictionary) -> void:
 	_meet(id, about)
+	if away.erase(id):
+		player_back.emit(id)
 	changed.emit()
 
 
@@ -312,6 +458,15 @@ func _on_told(id: int, about: Dictionary) -> void:
 func my_name() -> String:
 	var typed := str(_kept("name", ""))
 	return clean_name(typed if typed else SteamName.find() if Settings.of("steam_name") else "")
+
+
+## What the player is called in a race: the name they race under in the career, and else the one
+## they typed or have on Steam.
+func racing_name() -> String:
+	if Career.racing() and Career.now.racer:
+		return Career.now.racer
+	var known := my_name()
+	return "YOU" if known == clean_name("") else known
 
 
 ## With nothing typed it is up to Steam again.
@@ -393,7 +548,7 @@ static func _clean_print(text: Variant) -> String:
 
 ## Everything that decides how ships drive. It has to be the same for everybody.
 static func fingerprint() -> String:
-	var rules := "%d %s %s %s %s %s" % [VERSION, ShipTune.POINT, ShipTune.FLEET, ShipTune.PARTS, ShipTune.WEIGHT, ShipTune.WEIGHT_HIT]
+	var rules := "%d %s %s %s %s %s %s" % [VERSION, ShipTune.POINT, ShipTune.LESS, ShipTune.FLEET, ShipTune.PARTS, ShipTune.WEIGHT, ShipTune.WEIGHT_HIT]
 	for number in ShipTune.BASE.get_property_list():
 		if number.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			rules += " %s=%s" % [number.name, ShipTune.BASE.get(number.name)]
@@ -412,13 +567,15 @@ func change(what: String, value: Variant) -> void:
 	players[me].has = _what_i_have()
 	link.set_settings(settings)
 	link.tell(about_me())
+	Loader.hurry(file_of(settings.track, settings.print))
 	changed.emit()
 
 
 func _on_settings(picked: Dictionary) -> void:
-	settings = {"track": str(picked.get("track", "")), "bots": bool(picked.get("bots", true)), "difficulty": str(picked.get("difficulty", "medium")), "print": _clean_print(picked.get("print")), "name": str(picked.get("name", "")).left(60), "from": int(picked.get("from", 0)), "song": str(picked.get("song", "")).left(60), "wild": bool(picked.get("wild", false))}
+	settings = {"track": str(picked.get("track", "")), "bots": bool(picked.get("bots", true)), "difficulty": str(picked.get("difficulty", "medium")), "print": _clean_print(picked.get("print")), "name": str(picked.get("name", "")).left(60), "from": int(picked.get("from", 0)), "song": str(picked.get("song", "")).left(60), "wild": bool(picked.get("wild", false)), "hazards": bool(picked.get("hazards", true))}
 	players[me].has = _what_i_have()
 	link.tell(about_me())
+	Loader.hurry(file_of(settings.track, settings.print))
 	_ask_for_track()
 	changed.emit()
 
@@ -591,7 +748,7 @@ func start_race() -> void:
 	var from := mini(Racers.PLAYER_PLACE - 1 - people.size() / 2, grid.size())
 	for id: int in people:
 		grid.insert(maxi(from, 0), {"p": id})
-	link.start({"track": settings.track, "print": settings.print, "difficulty": settings.difficulty, "grid": grid, "song": _song_for_race(), "wild": bool(settings.get("wild", false)), "luck": randi() % 1000000})
+	link.start({"track": settings.track, "print": settings.print, "difficulty": settings.difficulty, "grid": grid, "song": _song_for_race(), "wild": bool(settings.get("wild", false)), "hazards": bool(settings.get("hazards", true)), "luck": randi() % 1000000})
 
 
 func _on_started(what: Dictionary) -> void:
@@ -615,17 +772,22 @@ func _on_started(what: Dictionary) -> void:
 func race_is_up() -> void:
 	in_front = true
 	link.tell(about_me())
+	link.is_strict = true
+	if not watching:
+		_keep_ticket(true)
 
 
 func _go_to_race(only_watch: bool) -> void:
 	racing = true
 	watching = only_watch
+	if only_watch:
+		is_returning = false
 	early.clear()
 	TrackLayout.from_editor = false
 	TrackLayout.current_path = file_of(race.track, race.print)
 	Racers.wanted = true
 	get_tree().paused = false
-	get_tree().change_scene_to_file(RACE)
+	Loader.to_race()
 
 
 ## A race as the host sent it, with nothing in it that can't be. Those who have left
@@ -638,7 +800,7 @@ func read_race(what: Dictionary) -> Dictionary:
 		elif entry is Dictionary and Fleet.has(str(entry.get("ai", ""))):
 			grid.append({"ai": str(entry.ai)})
 	var level := str(what.get("difficulty", ""))
-	return {"track": str(what.get("track", "")), "print": _clean_print(what.get("print")), "difficulty": level if Racers.LEVELS.has(level) else "medium", "grid": grid.slice(0, Racers.PLACES), "song": str(what.get("song", "")), "wild": bool(what.get("wild", false)), "luck": int(str(what.get("luck", 0)))}
+	return {"track": str(what.get("track", "")), "hazards": bool(what.get("hazards", true)), "print": _clean_print(what.get("print")), "difficulty": level if Racers.LEVELS.has(level) else "medium", "grid": grid.slice(0, Racers.PLACES), "song": str(what.get("song", "")), "wild": bool(what.get("wild", false)), "luck": int(str(what.get("luck", 0)))}
 
 
 func _on_said(from: int, what: Dictionary) -> void:
@@ -662,6 +824,7 @@ func _on_said(from: int, what: Dictionary) -> void:
 
 func _on_ended() -> void:
 	race = {}
+	_out_of_race()
 	watching = false
 	in_front = false
 	link.tell(about_me())
@@ -678,8 +841,18 @@ func back_to_lobby() -> void:
 		race = {}
 	racing = false
 	in_front = false
+	_out_of_race()
 	if link:
 		link.tell(about_me())
+
+
+func _out_of_race() -> void:
+	away.clear()
+	is_returning = false
+	if link:
+		link.is_strict = false
+	if _ticket:
+		_keep_ticket(false)
 
 
 ## Ends the race for everybody, for whoever isn't in it.

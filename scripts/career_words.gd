@@ -116,10 +116,10 @@ func ship(_index: int) -> void:
 	notes.stats(note, points, points)
 	notes.space(note, 8)
 	if price == 0:
-		notes.act(note, "select", "Change the number" if Career.is_racer_ship(now.ship) else "Change name or number", "select")
+		notes.act(note, "select", "Change the number", "select")
 	elif now.money >= price:
 		notes.act(note, "select", "Repair it for %s" % Career.count(price), "select")
-		notes.act(note, "stats", "Change the number" if Career.is_racer_ship(now.ship) else "Change name or number", "extra")
+		notes.act(note, "stats", "Change the number", "extra")
 	elif now.wrecked or now.money == 0:
 		notes.act(note, "select", "Repair it now, pay %s later" % Career.count(price), "select")
 	else:
@@ -213,7 +213,12 @@ func call_from(index: int) -> void:
 	var about := notes.row(words, 14)
 	notes.text(about, map.planet, GarageNotes.SMALL, GarageNotes.SOFT)
 	notes.bars(about, map.hard)
-	notes.text(note, "The winner takes %s from the other" % Career.count(duel.stake), GarageNotes.MID, GarageNotes.YOU)
+	var bets := Career.bets()
+	notes.text(note, "You both bet %s" % Career.count(duel.stake), GarageNotes.MID, GarageNotes.YOU)
+	var pips := notes.row(note, 6)
+	for bet: int in bets:
+		notes.dab(pips, GarageNotes.YOU if bet <= int(duel.stake) else Color(GarageNotes.SOFT, 0.35), 46.0)
+	notes.text(pips, " up to %s" % Career.count(bets[-1]), GarageNotes.SMALL, GarageNotes.SOFT)
 	if duel.stake > Career.now.money:
 		notes.text(note, "You don't have that much", GarageNotes.SMALL, GarageNotes.BAD)
 	elif not can_duel():
@@ -221,6 +226,7 @@ func call_from(index: int) -> void:
 	notes.space(note, 4)
 	var acts := notes.row(note, 26)
 	notes.act(acts, "select", "Race", "select", can_duel())
+	notes.act(acts, "third", "Change the bet", "third", bets[0] <= int(Career.now.money))
 	notes.act(acts, "stats", "Turn it down", "extra")
 
 
@@ -319,7 +325,7 @@ func other_ship(index: int) -> void:
 	var note := notes.begin(Vector2(0.66, 0.16))
 	if index >= Career.now.hangar.size():
 		notes.text(note, "Room for a ship", GarageNotes.NAME)
-		notes.text(note, "From %s credits" % Career.count(mini(Career.racer_ship_price(), Career.SHIP_PRICE)), GarageNotes.MID, GarageNotes.YOU)
+		notes.text(note, "From %s credits" % Career.count(mini(Career.RACER_SHIP_PRICE, Career.SHIP_PRICE)), GarageNotes.MID, GarageNotes.YOU)
 		notes.text(note, "Parts you own fit all ships you built", GarageNotes.SMALL, GarageNotes.SOFT)
 		notes.space(note, 4)
 		notes.act(note, "select", "Get another ship", "select")
@@ -351,7 +357,7 @@ func champion(_index: int) -> void:
 	notes.text(note, "%d races, %d of them won, in %s" % [now.races, now.wins, "one season" if now.season == 1 else "%d seasons" % now.season], GarageNotes.SMALL, GarageNotes.SOFT)
 	notes.space(note, 14)
 	# The rival may be one of the other two.
-	for who: String in {"zeus_01": true, "nike_01": true}.merged({Career.rival(): true}):
+	for who: String in {Career.CHAMPION: true, "zeus_01": true}.merged({Career.rival(): true}):
 		var line := notes.row(note, 16)
 		notes.face(line, Portraits.of(who), 72)
 		var words := notes.column(line, -2)

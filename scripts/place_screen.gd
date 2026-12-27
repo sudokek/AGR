@@ -5,13 +5,17 @@ extends SubViewport
 ##
 ## A page has any of: title, note, picture (a Texture2D behind it all, seen moving slowly),
 ## face (a Texture2D as high as the screen), color (behind the face), and lines, up to six of
-## {face, badge, name, value, color, lit}. The badge is a short word in the place of a face.
+## {face, badge, name, value, color, lit}. Or it has a headline, written large over the picture.
+## The badge is a short word in the place of a face. Or it has a talk, of [who, words] in turn.
 
 const SIZE := Vector2(960, 540)
 const BAND := 60.0
 const RED := Color("ff4a38")
 const INK := Color(0.03, 0.035, 0.05)
 const YOU := Color(1.0, 0.85, 0.3)
+## The other one in the booth, and how long after one of them the next one speaks.
+const OTHER := Color(0.45, 0.85, 1.0)
+const TURN_TIME := 1.7
 ## Seconds a page stays, and between two drawings.
 const PAGE_TIME := 7.0
 const REDRAW := 0.05
@@ -107,7 +111,11 @@ func _draw_page() -> void:
 	var lines: Array = page.get("lines", [])
 	var title := str(page.get("title", ""))
 	var note := str(page.get("note", ""))
-	if face:
+	if page.get("headline"):
+		_draw_headline(page.headline)
+	elif page.get("talk"):
+		_draw_talk(page.talk)
+	elif face:
 		_canvas.draw_rect(Rect2(0, 0, SIZE.x, high), Color(INK, 0.5))
 		_canvas.draw_colored_polygon([Vector2(0, 0), Vector2(460, 0), Vector2(375, high), Vector2(0, high)], color.darkened(0.4))
 		_canvas.draw_colored_polygon([Vector2(460, 0), Vector2(475, 0), Vector2(390, high), Vector2(375, high)], color.lightened(0.3))
@@ -147,6 +155,33 @@ func _draw_film(page: Dictionary, color: Color) -> void:
 		_canvas.draw_texture_rect(face, Rect2(strip.position, Vector2.ONE * strip.size.y), false)
 	_say(title, Vector2(x, strip.position.y + 47), 42, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 560)
 	_say(note, Vector2(x + 1, strip.position.y + 76), 24, color.lerp(Color.WHITE, 0.7), HORIZONTAL_ALIGNMENT_LEFT, 560)
+
+
+## In as many lines as it takes, in a box over the lower half.
+func _draw_headline(text: String) -> void:
+	var font := ThemeDB.fallback_font
+	var high := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, SIZE.x - 150.0, 58).y
+	var top := SIZE.y - BAND - high - 74.0
+	_canvas.draw_rect(Rect2(0, top, SIZE.x, high + 48.0), Color(INK, 0.82))
+	_canvas.draw_rect(Rect2(0, top, 14, high + 48.0), RED)
+	_canvas.draw_multiline_string(font, Vector2(50, top + 20.0 + font.get_ascent(58)), text, HORIZONTAL_ALIGNMENT_LEFT, SIZE.x - 150.0, 58)
+
+
+## What the two in the booth say to each other, one after the other.
+func _draw_talk(turns: Array) -> void:
+	var high := 104.0
+	var top := SIZE.y - BAND - 20.0 - turns.size() * high
+	for i in turns.size():
+		var since := PAGE_TIME - _left - i * TURN_TIME
+		if since < 0.0:
+			break
+		var aside := 90.0 if turns[i][0] != turns[0][0] else 0.0
+		var y := top + i * high + 14.0 * (1.0 - minf(since / 0.15, 1.0))
+		var tint := YOU if aside == 0.0 else OTHER
+		_canvas.draw_rect(Rect2(24 + aside, y, SIZE.x - 138, high - 10), Color(INK, 0.86))
+		_canvas.draw_rect(Rect2(24 + aside, y, 8, high - 10), tint)
+		_say(str(turns[i][0]).to_upper(), Vector2(50 + aside, y + 32), 24, tint)
+		_say(turns[i][1], Vector2(50 + aside, y + 76), 38, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, SIZE.x - 186)
 
 
 ## A small yellow box with a short word in it.

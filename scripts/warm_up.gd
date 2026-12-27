@@ -33,6 +33,7 @@ var _halls: Array[PlaceHall] = []
 ## The garages in the order they are drawn, the arcade's behind the loading screen, and those
 ## that are done.
 const PLACES: Array[String] = ["bay", "corner", "middle", "transport", "flagship"]
+const SHED := "shed"
 var _places: Array[String] = []
 var _running := false
 
@@ -62,18 +63,35 @@ func resume() -> void:
 			await _show_place("bay")
 			continue
 		var next := ""
-		for file in DirAccess.get_files_at(DataPack.on_disk(Loader.MAPS)):
-			var path: String = Loader.MAPS.path_join(file)
-			if not _done.has(path) and Loader.map_ready(path):
+		for path in Loader.ready_maps():
+			if not _done.has(path) and (next == "" or path == Loader.wanted()):
 				next = path
-				break
 		if next:
 			await _show(next)
-		elif _places.size() < PLACES.size() and get_tree().current_scene and get_tree().current_scene.scene_file_path == MENU:
+		elif Loader.wanted():
+			Loader.more()
+			await get_tree().process_frame
+		elif _next_place() and get_tree().current_scene and get_tree().current_scene.scene_file_path == MENU:
 			# The career's places, while the player is on the main menu.
-			await _show_place(PLACES[_places.size()])
+			await _show_place(_next_place())
 		else:
+			# A moment without any work, for the menu.
+			Loader.more()
 			await get_tree().create_timer(0.1).timeout
+
+
+func has_drawn(path: String) -> bool:
+	return _done.has(path)
+
+
+## Whether the halls and the arcade's garage are drawn.
+func has_places() -> bool:
+	return _halls.size() >= 2 and not _places.is_empty()
+
+
+## How far it is with what the menu waits for, 0 to 1.
+func share() -> float:
+	return (_halls.size() + mini(_places.size(), 1) + mini(_done.size(), 1)) / 4.0
 
 
 ## How many maps it is done with.
@@ -105,8 +123,39 @@ func _show_hall() -> void:
 	_sun.show()
 
 
+## Where the player's career is comes first after the arcade's: the shed, or their garage.
+func _next_place() -> String:
+	var first: String = Career.garage_look() if Career.open() and Career.now.built else SHED
+	if first not in _places:
+		return first
+	for kind in PLACES:
+		if kind not in _places:
+			return kind
+	return ""
+
+
+func _show_shed() -> void:
+	var before := _prepared()
+	var place := CareerShedPlace.new()
+	var ship := CareerShedShip.new()
+	add_child(place)
+	add_child(ship)
+	_camera.look_at_from_position(Vector3(4.2, 3.0, 7.6), Vector3(0.0, 1.4, -1.0))
+	_sun.hide()
+	var is_done := await _settle(before) and await _draw(FRAMES)
+	place.queue_free()
+	ship.queue_free()
+	_sun.show()
+	_camera.make_current()
+	if is_done:
+		_places.append(SHED)
+
+
 func _show_place(kind: String) -> void:
 	if not await _begin():
+		return
+	if kind == SHED:
+		await _show_shed()
 		return
 	var before := _prepared()
 	var how := {"world": Garage.WORLD, "teams": Garage.TEAMS, "room": true} if kind == "bay" else {"world": Garage.WORLD, "teams": Garage.TEAMS}

@@ -1,7 +1,8 @@
+class_name LoadingScreen
 extends Control
 ## The first thing the game shows: that it plays best with a controller, for a moment,
-## and then a picture of one of its maps, a tip, and how far along Loader is. The menu comes up once everything is ready, so that no race has
-## to wait for anything. tools/loading_pictures.gd takes the pictures.
+## and then a picture of one of its maps, a tip, and how far along Loader is, until the menus are ready. It also comes up before a race
+## on a map that Loader hasn't got to yet. tools/loading_pictures.gd takes the pictures.
 
 const PICTURES := "res://assets/loading"
 const MENU_SCENE := "res://scenes/menu.tscn"
@@ -19,12 +20,16 @@ const GLOBE_GAP := 18
 const CONTROLLER := preload("res://assets/loading/controller.svg")
 ## Seconds without getting any further before it goes on to the menu regardless.
 const STUCK := 30.0
+## Before a race it stays at least this long, so that it never just flashes by (s).
+const LEAST := 1.8
+## The map of the race that it comes before, or "" when the game starts.
+static var wants := ""
 const TIPS := [
 	"Turning hard at speed makes your ship slide. Strafe into the turn to hold it.",
 	"Boost unlocks on lap 2. It burns the same energy that keeps you alive.",
 	"Fly over the green strips to get energy back.",
 	"Point your nose along the slope as you land a jump and you keep more speed.",
-	"Hold both strafes in a corner to drift: you turn much sharper, but you lose speed.",
+	"Drift in a tight corner, with the drift button or both strafes at once: you turn much sharper, but you lose speed.",
 	"Go sideways into another ship and it takes more damage than you do.",
 	"Don't brake in front of somebody for no reason. The crash hurts you twice as much.",
 	"Too slow into a jump and you won't reach the other side.",
@@ -47,6 +52,9 @@ var _known := 0.0
 var _waited := 0.0
 var _leaving := false
 var _splash_left := 0.0
+var _race := ""
+var _online := false
+var _here := 0.0
 
 
 func _ready() -> void:
@@ -76,9 +84,19 @@ func _ready() -> void:
 	_black.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_black)
 	_black.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_add_splash()
 	_tips.shuffle()
 	_next_tip()
+	if wants:
+		_race = wants
+		wants = ""
+		create_tween().tween_property(_black, "modulate:a", 0.0, FADE)
+		Loader.want(_race)
+		_online = Net.racing
+		if _online:
+			Net.race_over.connect(_leave_for_lobby)
+			Net.closed.connect(_leave_for_lobby.unbind(1))
+		return
+	_add_splash()
 	Loader.resume()
 	Music.play("menu")
 
@@ -114,8 +132,14 @@ func _add_picture() -> void:
 	var files := Array(ResourceLoader.list_directory(PICTURES)).filter(func(file: String) -> bool: return file.ends_with(".webp"))
 	if files:
 		var file: String = files.pick_random()
-		_map = file.get_basename()
+		if wants and wants.get_file().get_basename() + ".webp" in files:
+			file = wants.get_file().get_basename() + ".webp"
+		# There is no picture of a track of the player's own, and no name under another's.
 		_picture.texture = load(PICTURES.path_join(file))
+		if wants and file.get_basename() != wants.get_file().get_basename():
+			_picture.modulate = Color(0.45, 0.45, 0.45)
+			file = ""
+		_map = file.get_basename()
 	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	add_child(_picture)
@@ -177,6 +201,9 @@ func _process(delta: float) -> void:
 		_tip_left -= delta
 	if _tip_left <= 0.0:
 		_next_tip()
+	if _race:
+		_wait_for_race(delta)
+		return
 	var ready_now := not Loader.busy()
 	var now := 1.0 if ready_now else Loader.progress()
 	_waited = 0.0 if now > _known else _waited + minf(delta, 0.1)
@@ -187,6 +214,29 @@ func _process(delta: float) -> void:
 	_doing.text = "Ready" if ready_now else Loader.doing()
 	if not _leaving and _splash_left <= -FADE and (ready_now and _shown > 0.995 or _waited > STUCK):
 		_leave()
+
+
+## The bar can't know how long one map takes, so it goes on slower and slower until it is there.
+func _wait_for_race(delta: float) -> void:
+	_here += minf(delta, 0.1)
+	var is_ready: bool = Loader.is_set(_race) or Loader.has_failed(_race) or _here > STUCK
+	_shown = move_toward(_shown, 1.0, delta * 2.5) if is_ready and _here > LEAST - FADE else lerpf(_shown, 0.9, 1.0 - exp(-0.8 * delta))
+	_bar.value = _shown
+	_percent.text = "%d%%" % floori(_shown * 100.0)
+	_doing.text = "Ready" if is_ready else "Building the track"
+	if is_ready and _shown >= 1.0 and not _leaving:
+		_leaving = true
+		var fade := create_tween()
+		fade.tween_property(_black, "modulate:a", 1.0, FADE)
+		fade.tween_callback(func() -> void: get_tree().change_scene_to_file(Loader.RACE if Net.racing or not _online else Net.SCREEN))
+
+
+## The race online is over before it was there.
+func _leave_for_lobby() -> void:
+	if not _leaving:
+		_leaving = true
+		Loader.settle()
+		get_tree().change_scene_to_file(Net.SCREEN)
 
 
 func _next_tip() -> void:

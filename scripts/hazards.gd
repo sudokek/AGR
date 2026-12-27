@@ -55,7 +55,9 @@ const SLOWS := {"slide": 0.3, "wreck": 0.25, "throw": 0.15, "lightning": 0.15, "
 const GUST := 11.0
 const GUST_LASTS := 3.4
 const LEE := 7.0
-## How far it reaches along the road, either way (m), and the space between wind socks.
+## How far it reaches along the road, either way (m), and the space between wind socks. This
+## and the other distances along the road are on one as long as the ships think it is, so on a
+## longer track they are that much longer too, see TrackLayout.big.
 const GUST_LONG := 260.0
 const SOCKS := 65.0
 ## Seconds rocks and wrecks lie on the road if nobody runs into them, and how many wrecks at most.
@@ -69,7 +71,7 @@ const CRUMB := 0.5
 const WRECK_SLIDES := 1.6
 ## The road that breaks away: from how far out to how far out, and half its length (m).
 const HOLE := Vector2(7.0, 30.0)
-const HOLE_LONG := 22.0
+const HOLE_LONG := 26.0
 ## The seconds that each gives itself away before: cracks in the road, stones that trickle
 ## down, a vent that smokes, and a road that crackles.
 const CRACKS := 3.0
@@ -87,6 +89,10 @@ const SEEN_FROM := 330.0
 const SEEN_NEAR := 260.0
 ## Two things in one race never happen closer together than this (m).
 const APART := 400.0
+## A map with fewer places than this for everything together gets more of them, also behind an easy
+## bend, for the kinds that are fair there: they come with a sign of their own beforehand.
+const ENOUGH := 8
+const FAIR_IN_BENDS := ["wind", "lightning", "slide", "throw"]
 ## The most seconds something can start late and still be heard and seen starting.
 const TOO_LATE := 1.0
 const TOP_SPEED := 125.0
@@ -95,6 +101,11 @@ const LAMPS := [300.0, 15.0]
 ## Seconds they blink before anything moves. With the time it takes until it is in the way,
 ## whoever is too close to steer round it is past it by then.
 const SIGN := 1.5
+## Goes up when the same number would give another race than before. A run that was driven with
+## other rules is shown without its hazards.
+const RULES := 3
+## The most a run can say about what was broken in it. Nobody needs more.
+const MOST_NOTED := 400
 const EASY_PIECES := ["straight", "turn", "hill", "rise", "drop"]
 ## A crane: how far out it stands, how high its arm is, and what it carries, up there and
 ## how far from side to side when it hangs low.
@@ -127,6 +138,13 @@ var _luck := RandomNumberGenerator.new()
 var _later: Array = []
 ## What somebody has broken so far, by its name.
 var _broken := {}
+## The number of this race, and what happened in it that wasn't clear from the start, see record().
+var _number := 0
+var _breaks: Array = []
+var _left_wrecks: Array = []
+## What is still to come of that, in a run that is shown again.
+var _notes: Array = []
+var _is_shown := false
 ## Where the map has room for each kind, and what stands there for it, by kind and place.
 var _places := {}
 var _stands := {}
@@ -177,6 +195,8 @@ func set_up(all: Racers, track: Track) -> void:
 ## The road is kept for the next race, and has to be whole again.
 func _exit_tree() -> void:
 	_mend_road()
+	if _is_shown:
+		racers.free()
 
 
 ## A new race. The same number always gives the same race.
@@ -188,6 +208,9 @@ func begin(luck: int) -> void:
 	blocks.clear()
 	_later.clear()
 	_broken.clear()
+	_number = luck
+	_breaks.clear()
+	_left_wrecks.clear()
 	_moving.clear()
 	_gusts.clear()
 	_wrecks.clear()
@@ -207,6 +230,68 @@ func begin(luck: int) -> void:
 	_later.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
 
+# --- A run that is shown again ---
+
+## All it takes to have the hazards of this race again, for a run that began `from` seconds
+## into it and is over now: see play_back(). A ghost keeps it.
+func record(from: float) -> Dictionary:
+	return {"rules": RULES, "luck": _number, "from": from, "breaks": _breaks.slice(-MOST_NOTED), "wrecks": _left_wrecks.duplicate()}
+
+
+## Whether that is something to play back. It can come from somebody else's file.
+static func is_sound(kept: Variant) -> bool:
+	if not kept is Dictionary or kept.get("rules") != RULES or not kept.get("luck") is int or not kept.get("from") is float or not is_finite(kept.from):
+		return false
+	if not kept.get("breaks") is Array or kept.breaks.size() > MOST_NOTED or not kept.get("wrecks") is Array or kept.wrecks.size() > Racers.PLACES:
+		return false
+	return kept.breaks.all(func(one: Variant) -> bool: return one is Array and one.size() == 2 and one[0] is float and one[1] is String) \
+		and kept.wrecks.all(func(one: Variant) -> bool: return one is Array and one.size() == 4 and one[0] is float and one[1] is Vector3 and one[1].is_finite() and one[2] is Vector2 and one[2].is_finite() and one[3] is Dictionary)
+
+
+## The hazards of a race that is over, on the same map, for a run that is shown again. They go
+## by the seconds show_at() is given, and nobody is hit by them.
+func play_back(track: Track, kept: Dictionary) -> void:
+	_is_shown = true
+	# Only for its clock: there is nobody in it.
+	var nobody := Racers.new()
+	nobody.running = true
+	set_up(nobody, track)
+	begin(kept.luck)
+	for one: Array in kept.breaks:
+		_notes.append([one[0], break_up.bind(one[1])])
+	for one: Array in kept.wrecks:
+		_notes.append([one[0], _wreck_again.bind(one[3], one[1], one[0], one[2])])
+	_notes.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+
+
+## Puts everything where it was at this second of the race. Only ever goes on, never back.
+func show_at(clock: float) -> void:
+	while _notes and clock >= _notes[0][0]:
+		var next: Array = _notes.pop_front()
+		racers.clock = next[0]
+		# Long over: only what is left of it.
+		racers.running = clock - next[0] < TOO_LATE
+		next[1].call()
+	racers.running = true
+	racers.clock = clock
+
+
+## A wreck of a ship that isn't there any more: a hidden one that looks the same leaves it.
+func _wreck_again(look: Dictionary, spot: Vector3, at: float, was: Vector2) -> void:
+	if racers.clock > at + WRECK_LIES:
+		return
+	var ship := Ship.new()
+	ship.look = ShipBuild.clean(look)
+	ship.layout = _lap
+	ship.controls_enabled = false
+	ship.hide()
+	_made.add_child(ship)
+	ship.set_physics_process(false)
+	ship.s = fposmod(was.x, _lap.length)
+	ship.x = was.y
+	put_wreck(ship, Vector3(fposmod(spot.x, _lap.length), clampf(spot.y, -24.0, 24.0), spot.z), at)
+
+
 # --- What happens in this race ---
 
 ## Often one small thing, in some races nothing, now and then a lot. More on wild planets.
@@ -219,7 +304,7 @@ func _draw() -> void:
 		wild = maxf(wild, WORLDS[id][1] if WORLDS.has(id) else 0.0)
 	var roll := _luck.randf()
 	var count := 0 if roll < lerpf(0.35, 0.12, wild) else 1 if roll < lerpf(0.85, 0.5, wild) else 2 if roll < lerpf(0.97, 0.8, wild) else 4
-	var lasts := _lap.length * Racers.LAPS / TOP_SPEED
+	var lasts := _lap.length / _lap.big * Racers.LAPS / (TOP_SPEED * Ship.RUSH)
 	var taken: Array[float] = []
 	for i in count:
 		var kind: String = can[_luck.randi() % can.size()]
@@ -229,7 +314,7 @@ func _draw() -> void:
 			if others.is_empty():
 				continue
 			kind = others[_luck.randi() % others.size()]
-		var places: Array = _places[kind].filter(func(there: float) -> bool: return taken.all(func(other: float) -> bool: return absf(other - there) > APART))
+		var places: Array = _places[kind].filter(func(there: float) -> bool: return taken.all(func(other: float) -> bool: return absf(other - there) > APART * _lap.big))
 		if places.is_empty():
 			continue
 		var s: float = places[_luck.randi() % places.size()]
@@ -367,7 +452,7 @@ func _plan_throw(at: float, s: float) -> void:
 		vent.wakes.append(Vector2(at - SMOKES, at + 0.6))
 		_at(at, _erupt.bind(vent))
 		for i in _luck.randi_range(3, 6):
-			_throw(vent, at + _luck.randf_range(0.0, 0.5), s + _luck.randf_range(-80.0, 80.0), _luck.randf_range(-24.0, 34.0), _luck.randf_range(2.0, 2.9), _luck.randf_range(1.6, 3.2), hits)
+			_throw(vent, at + _luck.randf_range(0.0, 0.5), s + _luck.randf_range(-80.0, 80.0), _luck.randf_range(-24.0, 34.0), _luck.randf_range(2.0, 2.9), _luck.randf_range(0.7, 1.3), hits)
 	_light_lamps(s, vent.wakes[0].x, hits)
 
 
@@ -481,10 +566,10 @@ func _plan_wind(at: float, s: float) -> void:
 	var side := _side()
 	var kind := _scenery.kind_at(s)
 	var air: Array[CPUParticles3D] = []
-	for step in range(-220, 221, 88):
-		air.append_array(_air(_lap.frame_at(s + step), side, kind))
+	for step in range(-220, 221, 44 if _lap.big > 1.5 else 88):
+		air.append_array(_air(_lap.frame_at(s + step * _lap.big), side, kind))
 	for i in _luck.randi_range(3, 7):
-		_gusts.append({"at": at, "s": s, "from": s - GUST_LONG, "to": s + GUST_LONG, "way": side * _luck.randf_range(0.6, 1.0)})
+		_gusts.append({"at": at, "s": s, "from": s - GUST_LONG * _lap.big, "to": s + GUST_LONG * _lap.big, "way": side * _luck.randf_range(0.6, 1.0)})
 		_at(at - 0.7, func() -> void:
 			for bits in air:
 				bits.emitting = true)
@@ -699,7 +784,7 @@ func _show_hole(clock: float) -> void:
 func leave_wreck(ship: Ship) -> void:
 	if ship.remote or ship.fell or ship.layout != _lap or _lap.in_pipe(ship.s):
 		return
-	var s := fposmod(ship.s + randf_range(40.0, 110.0), _lap.length)
+	var s := fposmod(ship.s + randf_range(40.0, 110.0) * _lap.big, _lap.length)
 	if not _in_sight(s, true) or _lap.open_at(s) or blocks.any(func(block: Dictionary) -> bool: return block.kind == "hole" and absf(block.s - s) < HOLE_LONG + 10.0):
 		return
 	var spot := Vector3(s, clampf(ship.x + randf_range(-7.0, 7.0), -24.0, 24.0), randf_range(-PI, PI))
@@ -715,6 +800,8 @@ func put_wreck(ship: Ship, spot: Vector3, at: float) -> void:
 	if hull.is_empty() or _wrecks.any(func(other: Dictionary) -> bool: return other.ship == ship):
 		return
 	_wrecks.append(_lay_wreck(ship, hull, spot, at))
+	if not _is_shown:
+		_left_wrecks.append([at, spot, Vector2(ship.s, ship.x), ship.look.duplicate() if ship.look else ShipBuild.load_choice()])
 	# The oldest go, and those are the same everywhere, whoever heard of which first.
 	_wrecks.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.at < b.at)
 	while _wrecks.size() > MOST_WRECKS:
@@ -763,7 +850,7 @@ func _lay_wreck(ship: Ship, hull: Array, spot: Vector3, at: float) -> Dictionary
 	block.merge({"ship": ship, "spot": spot, "at": at, "fire": fire})
 	fire.block = block
 	# From where it blew up, slower and slower, and round once.
-	var from := Vector2(minf(fposmod(spot.x - ship.s, _lap.length), 150.0), ship.x)
+	var from := Vector2(minf(fposmod(spot.x - ship.s, _lap.length), 150.0 * _lap.big), ship.x)
 	_move(node, at, at + WRECK_LIES, func(t: float) -> void:
 		var left := 1.0 - minf(t / WRECK_SLIDES, 1.0)
 		left *= left
@@ -892,7 +979,7 @@ func _touches(ship: Ship, s: float, block: Dictionary) -> bool:
 		return absf(along) < HOLE_LONG and Geometry2D.is_point_in_polygon(Vector2(ship.x, block.s + along), block.rim)
 	if block.node and not block.where.is_valid() and racers.clock > block.until - CRUMB:
 		return false
-	return absf(along) < block.long + Ship.LENGTH * 0.4 and absf(ship.x - block.x) < block.wide + Ship.HALF_WIDTH
+	return absf(along) < block.long + ship.long * 0.4 and absf(ship.x - block.x) < block.wide + ship.half_wide
 
 
 func _hit(ship: Ship, block: Dictionary) -> void:
@@ -914,6 +1001,8 @@ func _hit(ship: Ship, block: Dictionary) -> void:
 ## Whoever runs into something clears the road for the rest: a rock bursts, a door gives
 ## way, and a crane pulls its load up.
 func break_up(id: String) -> void:
+	if not _broken.has(id) and not _is_shown:
+		_breaks.append([racers.clock, id])
 	_broken[id] = true
 	for block in blocks:
 		if block.id == id and not block.gone:
@@ -972,11 +1061,11 @@ func ahead_of(ship: Ship, speed: float, look: float) -> Array[Dictionary]:
 		if block.gone or block.kind == "lightning":
 			continue
 		var gap: float = wrapf(block.s - s, -_lap.length * 0.5, _lap.length * 0.5)
-		var there: float = gap / maxf(speed, 20.0)
-		if gap < -block.long - Ship.LENGTH or there > look or racers.clock + there > block.until or racers.clock + there < block.from:
+		var there: float = gap / maxf(speed * Ship.RUSH * _lap.big, 20.0)
+		if gap < -block.long - Ship.LENGTH or there * Ship.RUSH > look or racers.clock + there > block.until or racers.clock + there < block.from:
 			continue
 		var x: float = block.where.call(racers.clock + there) if block.where.is_valid() else block.x
-		found.append({"id": block.id, "gap": maxf(gap - block.long, 0.0), "from": x - block.wide, "to": x + block.wide})
+		found.append({"id": block.id, "gap": maxf(gap - block.long, 0.0) / _lap.big, "from": x - block.wide, "to": x + block.wide})
 	return found
 
 
@@ -1130,9 +1219,10 @@ static func _height_in(line: PackedVector2Array, x: float) -> float:
 ## Wind socks on both walls, all along where it blows.
 func _build_socks(s: float) -> Dictionary:
 	var spots: Array[Transform3D] = []
-	var step := -GUST_LONG + SOCKS * 0.5
+	var long := GUST_LONG * _lap.big
+	var step := -long + SOCKS * 0.5
 	var apart := _lap.length / int(_lap.length / Track.POST_SPACING)
-	while step < GUST_LONG:
+	while step < long:
 		# Halfway between two light posts.
 		var at := fposmod(roundf((s + step) / apart) * apart, _lap.length)
 		for side: float in [-1.0, 1.0]:
@@ -1260,8 +1350,9 @@ func _find_places() -> void:
 	for spot in _scenery.overheads:
 		_arches.append(spot.origin)
 	var kinds := {}
-	var s := CLEAR_START
-	while s < _lap.length - CLEAR_START * 0.8:
+	var big := _lap.big
+	var s := CLEAR_START * big
+	while s < _lap.length - CLEAR_START * big * 0.8:
 		var id := _scenery.kind_at(s)
 		var can: Array = (WORLDS[id][0] if WORLDS.has(id) else []) + (["lightning"] if _storm_from else [])
 		# Nothing is upright out in space.
@@ -1269,15 +1360,29 @@ func _find_places() -> void:
 		for kind: String in can:
 			if (easy or kind == "drift" and _in_sight(s, true)) and _has_room(kind, s) and not (kind != "door" and _under_arch(s, 130.0 if kind == "crane" else 30.0, 30.0)):
 				kinds.get_or_add(kind, []).append(s)
-		s += 45.0
+		s += 45.0 * big
 	var stood: Array[Vector3] = []
+	_pick_places(kinds, rng, stood)
+	if _places.values().reduce(func(sum: int, some: Array) -> int: return sum + some.size(), 0) < ENOUGH:
+		_pick_places(_places_in_bends(), rng, stood)
+	# Two that stand in the way of each other would be too much.
+	for there: float in _places.get("crane", []):
+		if _places.has("door"):
+			_places.door = _places.door.filter(func(other: float) -> bool: return absf(other - there) > 250.0 * big)
+	for kind: String in _places.keys():
+		if _places[kind].is_empty():
+			_places.erase(kind)
+
+
+## Adds to a map's places: a few of its own for each kind, where there is also room for what it
+## comes from.
+func _pick_places(kinds: Dictionary, rng: RandomNumberGenerator, stood: Array[Vector3]) -> void:
 	for kind: String in kinds:
-		# A map has a few of its own for each, where there is also room for what it comes from.
 		var all: Array = kinds[kind]
-		var few: Array = []
+		var few: Array = _places.get(kind, [])
 		while not all.is_empty() and few.size() < MOST.get(kind, 4):
 			var there: float = all.pop_at(rng.randi() % all.size())
-			if not few.all(func(other: float) -> bool: return absf(other - there) > APART):
+			if not few.all(func(other: float) -> bool: return absf(other - there) > APART * _lap.big):
 				continue
 			if kind in ["slide", "throw", "crane"]:
 				var source := _find_source(kind, there, rng, stood)
@@ -1287,13 +1392,23 @@ func _find_places() -> void:
 				stood.append(source.takes)
 			few.append(there)
 		_places[kind] = few
-	# Two that stand in the way of each other would be too much.
-	for there: float in _places.get("crane", []):
-		if _places.has("door"):
-			_places.door = _places.door.filter(func(other: float) -> bool: return absf(other - there) > 250.0)
-	for kind: String in _places.keys():
-		if _places[kind].is_empty():
-			_places.erase(kind)
+
+
+## Where else something can happen on a map that hardly has a straight, by kind.
+func _places_in_bends() -> Dictionary:
+	var kinds := {}
+	var big := _lap.big
+	var s := CLEAR_START * big
+	while s < _lap.length - CLEAR_START * big * 0.8:
+		var id := _scenery.kind_at(s)
+		var can: Array = (WORLDS[id][0] if WORLDS.has(id) else []) + (["lightning"] if _storm_from else [])
+		can = can.filter(func(kind: String) -> bool: return kind in FAIR_IN_BENDS)
+		if not can.is_empty() and _in_sight(s, true) and not _under_arch(s, 30.0, 30.0):
+			for kind: String in can:
+				if _has_room(kind, s):
+					kinds.get_or_add(kind, []).append(s)
+		s += 15.0 * big
+	return kinds
 
 
 ## Whether the scenery spans the road here, from so far before it to so far behind it (m).
@@ -1308,18 +1423,19 @@ func _under_arch(s: float, before: float, behind: float) -> bool:
 ## nothing but road between it and somebody who is still far off. `near` is for what may lie
 ## behind a bend, or where the road leans.
 func _in_sight(s: float, near := false) -> bool:
+	var big := _lap.big
 	for back in range(-120, 241, 30):
-		var at := fposmod(s - back, _lap.length)
+		var at := fposmod(s - back * big, _lap.length)
 		if _lap.piece_at(at).get("type", "") not in EASY_PIECES or _lap.gap_at(at) != Vector2.ZERO or _lap.in_pipe(at):
 			return false
-		if back > -60 and back < 70 and absf(_lap.turn_curve(at)) > (0.004 if near else 0.002) or not near and _lap.frame_at(at).basis.y.y < 0.9:
+		if back > -60 and back < 70 and absf(_lap.turn_curve(at)) * big > (0.004 if near else 0.002) or not near and _lap.frame_at(at).basis.y.y < 0.9:
 			return false
 	for paths: Array in _lap.splits.values():
-		if s > paths[0].from_s - SEEN_FROM * 0.5 and s < paths[0].to_s + SEEN_FROM * 0.7:
+		if s > paths[0].from_s - SEEN_FROM * big * 0.5 and s < paths[0].to_s + SEEN_FROM * big * 0.7:
 			return false
 	if _lap.recharge_side(s) != 0 or not _lap.flat_at(s).is_empty():
 		return false
-	var far := SEEN_NEAR if near else SEEN_FROM
+	var far := (SEEN_NEAR if near else SEEN_FROM) * big
 	return [1.0, 0.75, 0.5].all(func(share: float) -> bool: return _sees(s - far * share, s))
 
 
@@ -1327,7 +1443,7 @@ func _in_sight(s: float, near := false) -> bool:
 func _sees(from: float, to: float, high := 2.5) -> bool:
 	var eye := _lap.point(fposmod(from, _lap.length), 0.0, 3.5)
 	var goal := _lap.point(to, 0.0, high)
-	var steps := int((to - from) / 20.0)
+	var steps := int((to - from) / 20.0 / _lap.big)
 	for i in range(1, steps):
 		var at := fposmod(lerpf(from, to, float(i) / steps), _lap.length)
 		var p := _lap.frame_at(at).affine_inverse() * eye.lerp(goal, float(i) / steps)
@@ -1356,7 +1472,7 @@ func _has_room(kind: String, s: float) -> bool:
 			return not roofed and not _lap.open_at(s)
 		"hole":
 			# It lies flat, so nothing may hide the road itself.
-			return not roofed and _can_break(s) and _sees(s - 300.0, s, 0.4) and _sees(s - 180.0, s, 0.4) and _sees(s - 110.0, s + HOLE_LONG, 0.4)
+			return not roofed and _can_break(s) and _sees(s - 300.0 * _lap.big, s, 0.4) and _sees(s - 180.0 * _lap.big, s, 0.4) and _sees(s - 110.0 * _lap.big, s + HOLE_LONG, 0.4)
 	return not roofed
 
 
@@ -1416,14 +1532,14 @@ func _find_source(kind: String, s: float, rng: RandomNumberGenerator, stood: Arr
 				var foot := _lap.point(s + more, side * out, 0.0)
 				foot.y = _scenery.ground_at(foot.x, foot.z)
 				var tall := road + over - foot.y
-				if not is_finite(foot.y) or tall < 14.0 or tall > 260.0:
+				if not is_finite(foot.y) or tall < 14.0 or tall > 260.0 * _scenery.vast:
 					continue
 				var size := 1.0
 				var wide := 5.0 if id == "refinery" else tall * 0.34 + 6.0
 				if models:
 					var box := Scenery.size_of(models[0])
 					size = tall / box.end.y
-					if size > 1.7 or size < 0.2:
+					if size > 1.7 * _scenery.vast or size < 0.2:
 						continue
 					wide = maxf(box.size.x, box.size.z) * 0.5 * size
 				if out - wide < Scenery.ROAD_EDGE + 2.0 or out - wide > Scenery.ROAD_EDGE + 26.0 or not _is_clear(foot, wide, stood):
@@ -1465,7 +1581,9 @@ func _light_lamps(s: float, from: float, hits: Array[Dictionary], on := 0.0) -> 
 	var spots: Array[Transform3D] = []
 	var count := int(_lap.length / Track.POST_SPACING)
 	var apart := _lap.length / count
-	for i in range(ceili((s - LAMPS[0]) / apart - 0.5), ceili((s - LAMPS[1]) / apart - 0.5)):
+	# The faster the ships live, the sooner it has to be seen.
+	var early: float = LAMPS[0] * _lap.big * Ship.RUSH
+	for i in range(ceili((s - early) / apart - 0.5), ceili((s - LAMPS[1]) / apart - 0.5)):
 		var at := fposmod((i + 0.5) * apart, _lap.length)
 		var frame := _lap.frame_at(at)
 		if _lap.ground_at(at) > 0.5:
@@ -1484,7 +1602,7 @@ func _light_lamps(s: float, from: float, hits: Array[Dictionary], on := 0.0) -> 
 		for i in int((part.y - part.x) / 36.0):
 			var at := part.x + (i + 0.5) * 36.0
 			var before := wrapf(s - at, -_lap.length * 0.5, _lap.length * 0.5)
-			if _lap.ground_at(at) < 0.55 or before > LAMPS[0] or before < LAMPS[1]:
+			if _lap.ground_at(at) < 0.55 or before > early or before < LAMPS[1]:
 				continue
 			for side: float in [-1.0, 1.0]:
 				if side == -on:

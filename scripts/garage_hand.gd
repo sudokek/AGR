@@ -22,6 +22,11 @@ func move(_way: Vector2i) -> void:
 	pass
 
 
+## The mouse wheel, -1 or 1.
+func roll(way: int) -> void:
+	move(Vector2i(0, way))
+
+
 func select() -> void:
 	pass
 
@@ -47,6 +52,17 @@ func point(_at: Vector2) -> void:
 ## Any other line of a note that was clicked, by its own word.
 func asked(_what: String) -> void:
 	pass
+
+
+## Whether a click of the right stick or the R key puts random parts or colors on right now, see
+## asked().
+func randomizes() -> bool:
+	return false
+
+
+## Whether triangle, Y or the Delete key asks to delete something right now, see asked().
+func deletes() -> bool:
+	return false
 
 
 ## Where the camera should be, as in GarageLook.spots.

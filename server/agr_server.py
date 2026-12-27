@@ -7,7 +7,8 @@ port and nobody learns where the others are. All it writes down is who is banned
 everywhere, and the lap times, ghosts and crash logs that players send in.
 
 The first player on a server is its host. When the host leaves, whoever has been there
-longest is the next one. Whoever has the key of --key can do what a host can, on every
+longest is the next one. Whoever's connection is lost during a race keeps their place in it,
+and gets it back with the token they had. Whoever has the key of --key can do what a host can, on every
 server, and can take the host's place between two races.
 
 Whatever is said in the chat and starts with a / is a command. The host's count for their
@@ -56,6 +57,10 @@ PACKETS_A_SECOND, PACKETS_AT_ONCE = 90.0, 180.0
 # Seconds without a word after which a player is gone. The game says something every 4,
 # but not while it loads a track.
 SILENCE = 30.0
+# The same in a race, where the others wait for them.
+SILENCE_RACING = 10.0
+# Seconds a race is kept for when nobody is there any more, but might come back.
+HOLD = 60.0
 # Seconds somebody gets to say what they want.
 FIRST_WORD = 8.0
 # Bytes waiting for a player who doesn't take them.
@@ -84,9 +89,9 @@ SHARED_FILE = re.compile(r"([A-Z0-9]{4}) \[.+\]\.ghost")
 BIGGEST_CRASH, ROOM_FOR_CRASHES = 1500000, 500000000
 CRASH_AT = re.compile(r"[0-9]{2}\.[0-9]{2}\.[0-9]{2} [0-9]{4}-[0-9]{2}-[0-9]{2}")
 GHOST_KINDS = ("3lap", "best lap", "online")
-# The best of these can be raced by everybody, this many for each map. Ships turned quicker
-# before that version, so older runs don't count.
-LEADER_KINDS, LEADERS, FAIR_SINCE = ("3lap", "best lap"), 3, [0, 17]
+# The best of these can be raced by everybody, this many for each map. Ships are far quicker
+# since that version, so older runs don't count.
+LEADER_KINDS, LEADERS, FAIR_SINCE = ("3lap", "best lap"), 3, [0, 26]
 # How often all players together can ask for that, or for a ghost.
 LOOKS_A_SECOND, LOOKS_AT_ONCE = 20, 100
 GHOST_FILE = re.compile(r"ghost(\d+) \[(\d+)\.(\d\d)\.(\d\d\d)\] (.+)\.ghost")
@@ -159,6 +164,11 @@ class Player:
         self.laps = []
         self.token = secrets.token_bytes(8)
         self.address = None
+        # Whether their game says goodbye when it leaves, as those after 0.25 do. Only then
+        # does silence mean that the connection was lost.
+        self.says_bye = False
+        # The server they have a place on while they are away.
+        self.kept_by = None
         self.heard = time.monotonic()
         self.lines = Allowance(LINES_A_SECOND, LINES_AT_ONCE)
         self.packets = Allowance(PACKETS_A_SECOND, PACKETS_AT_ONCE)
@@ -193,6 +203,8 @@ class Server:
         self.race = None
         # The numbers of those who left during it, which nobody else gets meanwhile.
         self.gone = set()
+        # By number, those whose connection was lost during it.
+        self.away = {}
         # Who the host doesn't want here: names by address. It goes when the server does.
         self.banned = {}
         # What was raced last.
@@ -225,11 +237,27 @@ class Server:
                 player.tell(message)
 
     def add(self, player):
+        if not self.players:
+            # Whoever was in a race here before is gone for good.
+            self.race = None
+            self.gone.clear()
+            self.away.clear()
+            self.host = 0
         player.id = next(n for n in range(1, 256) if n not in self.players and n not in self.gone)
         player.server = self
         self.players[player.id] = player
         by_token[player.token] = player
         self.host = self.host or player.id
+
+    def take_back(self, player, was):
+        """Somebody who was away has their place again."""
+        del self.away[was.id]
+        self.gone.discard(was.id)
+        player.id, player.laps, player.server = was.id, was.laps, self
+        if not self.players:
+            self.host = was.id
+        self.players[player.id] = player
+        by_token[player.token] = player
 
     def note(self, text, but=None):
         """Something the players should know that nobody of them said."""
@@ -239,7 +267,7 @@ class Server:
         return player.id == self.host or player.master
 
     def has_place(self):
-        return len(self.players) < MOST_PLAYERS and len(self.players) + len(self.gone) < 255
+        return len(self.players) + len(self.away) < MOST_PLAYERS and len(self.players) + len(self.gone) < 255
 
     def next_host(self):
         """The one who has been here longest. During a race that is one of those who
@@ -275,6 +303,24 @@ def find_place(game, place):
     return server
 
 
+def was_here(player, message):
+    """The one who lost their connection and is back now, if the race is still on."""
+    try:
+        token = bytes.fromhex(message.get("back"))
+    except (TypeError, ValueError):
+        return None
+    before = by_token.get(token)
+    if before is not None and before.server is not None and before.server.race is not None:
+        # That one's line is dead, only nobody has noticed yet.
+        leave(before, "lost the connection", True)
+        before.writer.close()
+    for server in servers.values():
+        for was in server.away.values():
+            if hmac.compare_digest(was.token, token) and server.game == str(message.get("game", ""))[:64] and player.place not in server.banned:
+                return was
+    return None
+
+
 def enter(player, message):
     """The first message. Returns why not, if the player can't come in."""
     if message.get("protocol") != PROTOCOL:
@@ -293,15 +339,20 @@ def enter(player, message):
         if message.get("files") != "" or not host_key:
             return "version"
         player.unproven = True
-    server = find_place(str(message.get("game", ""))[:64], player.place)
+    player.says_bye = isinstance(message.get("back"), str)
+    was = was_here(player, message)
+    server = was.kept_by if was else find_place(str(message.get("game", ""))[:64], player.place)
     if server is None:
         return "busy"
-    if not server.players:
+    if not server.players and not was:
         server.settings = dictionary(message.get("settings"))
     player.tells_about(message.get("about"))
-    server.add(player)
-    log(server, "%s came" % player.name)
-    player.tell({"is": "in", "server": server.number, "you": player.id, "host": server.host, "token": player.token.hex(), "settings": server.settings, "race": server.race,
+    if was:
+        server.take_back(player, was)
+    else:
+        server.add(player)
+    log(server, "%s %s" % (player.name, "is back" if was else "came"))
+    player.tell({"is": "in", "back": was is not None, "away": {str(n): other.about for n, other in server.away.items()}, "server": server.number, "you": player.id, "host": server.host, "token": player.token.hex(), "settings": server.settings, "race": server.race,
                  "players": {str(n): other.about for n, other in server.players.items()}})
     server.tell({"is": "joined", "id": player.id, "about": player.about}, player)
     return ""
@@ -312,7 +363,9 @@ def follow(player, message):
     server = player.server
     hosts = server.has_rights(player)
     do = message.get("do")
-    if do == "say":
+    if do == "bye":
+        leave(player)
+    elif do == "say":
         said = {"is": "said", "from": player.id, "what": dictionary(message.get("what"))}
         to = message.get("to")
         if to is None:
@@ -343,6 +396,7 @@ def follow(player, message):
         server.race = dictionary(message.get("race"))
         server.raced = map_name(server.race.get("track"))
         server.gone.clear()
+        server.away.clear()
         for other in server.players.values():
             other.laps = []
         server.tell({"is": "start", "race": server.race})
@@ -358,6 +412,7 @@ def follow(player, message):
     elif hosts and do == "over":
         server.race = None
         server.gone.clear()
+        server.away.clear()
         server.tell({"is": "over"}, player)
 
 
@@ -385,22 +440,36 @@ async def look_for_newer():
             send_out_old(server)
 
 
-def leave(player, how="left"):
+def leave(player, how="left", dropped=False):
+    """`dropped` is when they never said so. In a race the others then fly their ship on."""
     by_token.pop(player.token, None)
     server = player.server
     if server is None:
         return
     player.server = None
     server.players.pop(player.id, None)
-    log(server, "%s %s" % (player.name, how))
+    dropped = dropped and player.says_bye and server.race is not None and player.about.get("racing") is True
+    log(server, "%s %s" % (player.name, "lost the connection" if dropped else how))
+    if dropped:
+        server.away[player.id] = player
+        player.kept_by = server
     if not server.players:
-        servers.pop((server.game, server.number), None)
+        if server.away:
+            asyncio.get_running_loop().call_later(HOLD, give_up, server)
+        else:
+            servers.pop((server.game, server.number), None)
         return
     if server.race is not None:
         server.gone.add(player.id)
-    server.tell({"is": "left", "id": player.id})
+    server.tell({"is": "left", "id": player.id, "dropped": dropped})
     if player.id == server.host:
         server.next_host()
+
+
+def give_up(server):
+    """Nobody came back to it."""
+    if not server.players and servers.get((server.game, server.number)) is server:
+        servers.pop((server.game, server.number))
 
 
 # --- Chat and commands ---
@@ -1047,7 +1116,7 @@ async def serve(reader, writer):
             await asyncio.wait_for(writer.drain(), 5.0)
             return
         while player.server:
-            message = await read_line(reader, SILENCE)
+            message = await read_line(reader, SILENCE_RACING if player.says_bye and player.server.race is not None and player.about.get("racing") is True else SILENCE)
             if message is None or not player.lines.take():
                 break
             follow(player, message)
@@ -1060,7 +1129,7 @@ async def serve(reader, writer):
         # IncompleteReadError, which is an EOFError.
         pass
     finally:
-        leave(player)
+        leave(player, dropped=True)
         places[place] -= 1
         if places[place] <= 0:
             del places[place]

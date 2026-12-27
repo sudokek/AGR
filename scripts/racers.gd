@@ -73,8 +73,8 @@ const WAKE_FROM := 0.5
 const WAKE_FULL := 0.9
 ## Ticks between two looks at who is in whose wake. The ships take turns.
 const TOW_EVERY := 4
-const LENGTH := Ship.LENGTH * 0.95
-const WIDTH := Ship.HALF_WIDTH * 2.0 - Ship.WING_GRACE
+## The share of its length that counts when a ship touches another one.
+const LONG := 0.95
 const HEIGHT := 2.2
 
 ## Whether the next race is against the others.
@@ -89,11 +89,14 @@ var player: Ship
 var hazards: Hazards
 ## The player's own face, looked up once for each race.
 var _player_face: Texture2D
+var _player_name := ""
 var lap: TrackLayout
 ## What the weather is like, for those who care.
 var weather := "clear"
 ## Everybody, first to last. Those who are out come after all the others.
 var order: Array[Ship] = []
+## The grid of the next start, once, if somebody has already shown it. Empty for a new draw.
+var next_grid: Array[Ship] = []
 ## Seconds since the start.
 var clock := 0.0
 ## By ship: when it finished, or when it was destroyed.
@@ -199,6 +202,11 @@ func everybody() -> Array[Ship]:
 func line_up() -> void:
 	# It may have been changed since the last start.
 	level = LEVELS[Settings.of("difficulty")]
+	if next_grid:
+		var given := next_grid
+		next_grid = []
+		_to_grid(given)
+		return
 	var others := everybody()
 	others.erase(player)
 	var chance := {}
@@ -250,12 +258,13 @@ func _physics_process(delta: float) -> void:
 	if running:
 		clock += delta
 		_time(delta)
-	_ticking += delta
+	# The ships' own seconds, like all they do to each other.
+	_ticking += delta * Ship.RUSH
 	_circle()
 	_note_brakes()
 	_bump()
 	_cross()
-	_draft(delta)
+	_draft(delta * Ship.RUSH)
 	_sort_wait -= delta
 	if _sort_wait <= 0.0:
 		_sort_wait = 0.1
@@ -328,20 +337,26 @@ func take_over() -> void:
 	player.pilot.get_ready()
 
 
-## The face of whoever flies a ship. The player has the face of the racer whose
-## ship they took, or their pilot in a ship of their own.
+## The face of whoever flies a ship. The player has their own pilot, whichever ship they took.
 func portrait_of(ship: Ship) -> Texture2D:
 	if ship != player:
 		return Portraits.of(ship.racer)
 	if not _player_face:
-		_player_face = Portraits.in_ship(ShipBuild.load_choice())
+		_player_face = Portraits.mine()
 	return _player_face
+
+
+## Found out once, as lists ask for it all the time.
+func player_name() -> String:
+	if _player_name == "":
+		_player_name = Net.racing_name()
+	return _player_name
 
 
 ## Names what a ship is called in lists.
 func name_of(ship: Ship) -> String:
 	if ship == player:
-		return "YOU"
+		return player_name()
 	return _driver_of(ship)
 
 
@@ -359,7 +374,7 @@ func ease(ship: Ship) -> float:
 	# In the career only Easy lets the player catch up.
 	if Career.racing() and Settings.of("difficulty") != "easy":
 		return 0.0
-	return level.ease * smoothstep(EASE_FROM, EASE_FULL, ship.raced() - player.raced())
+	return level.ease * smoothstep(EASE_FROM, EASE_FULL, (ship.raced() - player.raced()) / lap.big)
 
 
 # --- Neighbours ---
@@ -378,8 +393,8 @@ func _circle() -> void:
 		_ring[k + 1] = ship
 
 
-## The living ships within sight, as {ship, gap, x}: metres ahead of this one (below
-## 0 is behind), and where that is across its road. Nearest first on each side.
+## The living ships within sight, as {ship, gap, x}: metres ahead of this one, as the ships read
+## the road (below 0 is behind), and where that is across its road. Nearest first on each side.
 func near(ship: Ship, sight: float) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var here := _ring.find(ship)
@@ -387,7 +402,7 @@ func near(ship: Ship, sight: float) -> Array[Dictionary]:
 		var seen := 0
 		for step in range(1, _ring.size()):
 			var other := _ring[posmod(here + step * way, _ring.size())]
-			var gap: float = wrapf(_at[other] - _at[ship], -lap.length * 0.5, lap.length * 0.5)
+			var gap: float = wrapf(_at[other] - _at[ship], -lap.length * 0.5, lap.length * 0.5) / lap.big
 			if gap * way < 0.0 or absf(gap) > sight or seen >= 7:
 				break
 			if not other.alive:
@@ -419,7 +434,7 @@ func _bump() -> void:
 			continue
 		for step in range(1, count):
 			var other := _ring[(i + step) % count]
-			if fposmod(_at[other] - _at[ship], lap.length) > LENGTH + 6.0:
+			if fposmod(_at[other] - _at[ship], lap.length) > Ship.BOX_LONG.y + 6.0:
 				break
 			if other.alive and other != ship:
 				_touch(ship, other)
@@ -431,13 +446,17 @@ func _touch(a: Ship, b: Ship) -> void:
 	var offset := b.position - a.position
 	var side := offset.dot(road.x)
 	var ahead := -offset.dot(road.z)
-	var across := WIDTH - absf(side)
-	var along := LENGTH - absf(ahead)
+	# The middle of a ship is a little ahead of where it is.
+	var from_middle := ahead + b.middle * cos(b.heading) - a.middle * cos(a.heading)
+	var wide := a.half_wide + b.half_wide - Ship.WING_GRACE
+	var long := (a.long + b.long) * 0.5 * LONG
+	var across := wide - absf(side)
+	var along := long - absf(from_middle)
 	if across <= 0.0 or along <= 0.0 or absf(offset.dot(road.y)) > HEIGHT:
 		return
 	if _ticking - maxf(_checked.get([a, b], -INF), _checked.get([b, a], -INF)) < BRAKE_CHECK_AGAIN:
 		return
-	if across / WIDTH < along / LENGTH:
+	if across / wide < along / long:
 		var way := 1.0 if side >= 0.0 else -1.0
 		var speed_a := a.velocity.y + a._aside()
 		var speed_b := b.velocity.y + b._aside()
@@ -470,8 +489,8 @@ func _touch(a: Ship, b: Ship) -> void:
 		_tell(a, b, closing, rammer)
 		_credit(a, b)
 		return
-	var behind := a if ahead >= 0.0 else b
-	var front := b if ahead >= 0.0 else a
+	var behind := a if from_middle >= 0.0 else b
+	var front := b if from_middle >= 0.0 else a
 	var closing := behind.velocity.x - front.velocity.x
 	if closing <= 0.0:
 		return
@@ -508,7 +527,7 @@ func _draft(delta: float) -> void:
 		var by: Ship = null
 		for step in range(1, _ring.size()):
 			var other := _ring[(i + step) % _ring.size()]
-			var gap := fposmod(_at[other] - _at[ship], lap.length) - Ship.LENGTH
+			var gap := (fposmod(_at[other] - _at[ship], lap.length) - (ship.long + other.long) * 0.5) / lap.big
 			if gap > ship.stats.tow_far or not ship.alive:
 				break
 			var gives := tow_from(other, ship, gap)
@@ -531,12 +550,12 @@ func tow_from(other: Ship, ship: Ship, gap: float) -> float:
 	if other.layout != ship.layout:
 		# On another path, near where the two run together.
 		var offset := other.position - ship.position
-		if offset.length() > gap + Ship.LENGTH * 2.0:
+		if offset.length() > gap * lap.big + Ship.LENGTH * 2.0:
 			return 0.0
 		var road := ship.layout.on_road(ship.s, ship.x).basis
 		side = offset.dot(road.x)
 		above = offset.dot(road.y)
-	return wake_of(other) * (1.0 - smoothstep(ship.stats.tow_near, ship.stats.tow_far, gap)) * (1.0 - smoothstep(Ship.HALF_WIDTH, ship.stats.tow_side, absf(side))) * (1.0 - smoothstep(2.0, 5.0, absf(above)))
+	return wake_of(other) * (1.0 - smoothstep(ship.stats.tow_near, ship.stats.tow_far, gap)) * (1.0 - smoothstep(other.half_wide, ship.stats.tow_side, absf(side))) * (1.0 - smoothstep(2.0, 5.0, absf(above)))
 
 
 ## How much air a ship drags along, 0 to 1.
@@ -560,7 +579,7 @@ func _cross() -> void:
 				two.append(ship)
 		for a in one:
 			for b in two:
-				if a.alive and b.alive and a.position.distance_squared_to(b.position) < LENGTH * LENGTH * 1.3:
+				if a.alive and b.alive and a.position.distance_squared_to(b.position) < Ship.BOX_LONG.y * Ship.BOX_LONG.y * 1.3:
 					_clash(a, b)
 
 
@@ -569,13 +588,13 @@ func _clash(a: Ship, b: Ship) -> void:
 	var pair := [a, b]
 	if _ticking - _crossed.get(pair, -INF) < CROSS_AGAIN:
 		return
-	var offset := b.position - a.position
+	var offset := b.position - a.position - b.basis.z * b.middle + a.basis.z * a.middle
 	var least := INF
 	var way := Vector3.ZERO
 	for axis: Vector3 in [a.basis.x, a.basis.z, b.basis.x, b.basis.z]:
 		var reach := 0.0
 		for ship: Ship in pair:
-			reach += absf(axis.dot(ship.basis.x)) * WIDTH * 0.5 + absf(axis.dot(ship.basis.z)) * LENGTH * 0.5
+			reach += absf(axis.dot(ship.basis.x)) * (ship.half_wide - Ship.WING_GRACE * 0.5) + absf(axis.dot(ship.basis.z)) * ship.long * LONG * 0.5
 		var over := reach - absf(offset.dot(axis))
 		if over <= 0.0:
 			return
@@ -626,7 +645,7 @@ func brakes_for_nothing(ship: Ship) -> bool:
 	var reach := maxf(v * v / 100.0, 60.0)
 	for step in range(0, int(reach), 8):
 		var road := ship.layout
-		var at := ship.s + step
+		var at := ship.s + step * road.big
 		if road.parent and at > road.length:
 			# Past the end of a path, which is back on the lap.
 			at += road.to_s - road.length
@@ -634,11 +653,11 @@ func brakes_for_nothing(ship: Ship) -> bool:
 		if v > ship.stats.overshoot_speed * NO_NEED and road.gap_at(at) != Vector2.ZERO:
 			return false
 		# The inside is the tighter way round, as in RaceLine.
-		var bend := absf(road.turn_curve(at))
+		var bend := absf(road.turn_curve(at)) * road.big
 		if bend / maxf(1.0 - bend * RaceLine.INSIDE, 0.3) * v > ship.stats.steer_rate * NO_NEED:
 			return false
 	for other in near(ship, reach):
-		if other.gap > 0.0 and absf(other.x - ship.x) < WIDTH + 1.0 and other.ship.velocity.x < v:
+		if other.gap > 0.0 and absf(other.x - ship.x) < ship.half_wide + other.ship.half_wide + 0.75 and other.ship.velocity.x < v:
 			return false
 	return true
 

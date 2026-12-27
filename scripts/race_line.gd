@@ -46,6 +46,10 @@ const FORK_AFTER := 60.0
 const PATHS := "res://data/paths"
 
 var _lap: TrackLayout
+## Metres of road between two spots. All that is worked out goes by the road as ships read it,
+## which is `big` times shorter.
+var _step := STEP
+var _big := 1.0
 ## By road: the lap itself, and each other path through a split.
 var _fastest := {}
 var _best := {}
@@ -68,6 +72,8 @@ var _forks := {}
 
 func _init(lap: TrackLayout) -> void:
 	_lap = lap
+	_big = lap.big
+	_step = STEP * _big
 	for road in lap.roads():
 		_survey(road)
 	learn(Practice.tallies_of(lap))
@@ -77,10 +83,10 @@ func _init(lap: TrackLayout) -> void:
 
 
 func _survey(road: TrackLayout) -> void:
-	var n := maxi(ceili(road.length / STEP), 2)
+	var n := maxi(ceili(road.length / _step), 2)
 	var curve := PackedFloat32Array()
 	for i in n:
-		curve.append(road.turn_curve(i * STEP))
+		curve.append(road.turn_curve(i * _step) * _big)
 	var best := PackedFloat32Array()
 	var fastest := PackedFloat32Array()
 	for i in n:
@@ -90,7 +96,7 @@ func _survey(road: TrackLayout) -> void:
 		best.append(clampf(sum / (SMOOTH * 2 + 1) * 3500.0, -1.0, 1.0) * INSIDE)
 		# The inside is the tighter way round.
 		var tight := absf(curve[i]) / maxf(1.0 - curve[i] * best[i], 0.3)
-		fastest.append(minf(TURNING / maxf(tight, 0.0001), _held_at(road, i * STEP, tight)))
+		fastest.append(minf(TURNING / maxf(tight, 0.0001), _held_at(road, i * _step, tight)))
 	_leave_room_to_brake(road, fastest, _fastest)
 	_fastest[road] = fastest
 	_best[road] = best
@@ -112,7 +118,7 @@ func _speeds_on(road: TrackLayout, curve: PackedFloat32Array, line: PackedFloat3
 		var before := line[maxi(i - 2, 0) if road.parent else posmod(i - 2, n)]
 		var after := line[mini(i + 2, n - 1) if road.parent else (i + 2) % n]
 		var bend := absf(curve[i] / maxf(1.0 - curve[i] * line[i], 0.3) + (before - 2.0 * line[i] + after) / pow(2.0 * STEP, 2.0))
-		fastest.append(minf(TURNING / maxf(bend, 0.0001), _held_at(road, i * STEP, bend)))
+		fastest.append(minf(TURNING / maxf(bend, 0.0001), _held_at(road, i * _step, bend)))
 	return fastest
 
 
@@ -151,7 +157,7 @@ func _take_paths(lap: TrackLayout) -> void:
 		for road in roads:
 			var curve := PackedFloat32Array()
 			for i in ways.x[road].size():
-				curve.append(road.turn_curve(i * STEP))
+				curve.append(road.turn_curve(i * _step) * _big)
 			var fastest := _speeds_on(road, curve, ways.x[road])
 			_leave_room_to_brake(road, fastest, ways.fastest)
 			ways.fastest[road] = fastest
@@ -178,7 +184,7 @@ func _leave_room_to_brake(road: TrackLayout, fastest: PackedFloat32Array, known:
 func _measure_room(road: TrackLayout, n: int) -> PackedFloat32Array:
 	var room := PackedFloat32Array()
 	for i in n:
-		var s := i * STEP
+		var s := i * _step
 		room.append(ROOM_GAP if road.gap_at(s) != Vector2.ZERO else ROOM_OPEN if road.open_at(s) else ROOM)
 	for way: int in [1, -1]:
 		for k in n * (1 if road.parent else 2):
@@ -216,7 +222,7 @@ func _number_corners(road: TrackLayout, fastest: PackedFloat32Array) -> void:
 	care.resize(count)
 	care.fill(1.0)
 	for i in n:
-		if bends[i] and road.open_at(i * STEP):
+		if bends[i] and road.open_at(i * _step):
 			care[corner[i]] = OPEN_CARE
 	_care[road] = care
 	_lesson[road] = care.duplicate()
@@ -275,8 +281,8 @@ func _straightest(road: TrackLayout, curve: PackedFloat32Array) -> PackedFloat32
 	var around := road.parent == null
 	var line := PackedFloat32Array([0.0, 0.0])
 	for step: float in LINE_STEPS:
-		var n := maxi(roundi(road.length / step), 8)
-		var long := road.length / n
+		var n := maxi(roundi(road.length / _big / step), 8)
+		var long := road.length / _big / n
 		var bend := PackedFloat32Array()
 		var most := PackedFloat32Array()
 		var next := PackedFloat32Array()
@@ -286,7 +292,7 @@ func _straightest(road: TrackLayout, curve: PackedFloat32Array) -> PackedFloat32
 			for k in share:
 				sum += curve[mini(int((i + (k + 0.5) / share - 0.5) * long / STEP) if i > 0 else 0, curve.size() - 1)]
 			bend.append(sum / share * long * long)
-			most.append(_value(_room, road, i * long) - LINE_ROOM)
+			most.append(_value(_room, road, i * long * _big) - LINE_ROOM)
 			next.append(_between(line, float(i) / n, around))
 		line = next
 		for round in LINE_ROUNDS:
@@ -318,7 +324,7 @@ func _sort_paths(paths: Array) -> Array[float]:
 	var frame := _lap.frame_at(paths[0].from_s)
 	var sides := []
 	for path: TrackLayout in paths:
-		sides.append((path.point(minf(90.0, path.length * 0.5), 0.0, 0.0) - frame.origin).dot(frame.basis.x))
+		sides.append((path.point(minf(90.0 * _big, path.length * 0.5), 0.0, 0.0) - frame.origin).dot(frame.basis.x))
 	var places: Array[float] = []
 	for side: float in sides:
 		var left_of := sides.filter(func(other: float) -> bool: return other < side).size()
@@ -350,17 +356,17 @@ func _value(of: Dictionary, road: TrackLayout, s: float) -> float:
 	if road.parent and (s < 0.0 or s >= road.length):
 		s = road.from_s + s if s < 0.0 else road.to_s + s - road.length
 		road = road.parent
-	return of[road][mini(int((s if road.parent else fposmod(s, road.length)) / STEP), of[road].size() - 1)]
+	return of[road][mini(int((s if road.parent else fposmod(s, road.length)) / _step), of[road].size() - 1)]
 
 
 ## The split that is just ahead or being left, or -1.
 func fork_at(road: TrackLayout, s: float) -> int:
 	if road.parent:
-		return road.split if s < FORK_AFTER or s > road.length - FORK_AFTER else -1
+		return road.split if s < FORK_AFTER * _big or s > road.length - FORK_AFTER * _big else -1
 	for split: int in _lap.splits:
 		var from: float = _lap.seg_start[split]
 		var to: float = from + _lap.seg_length[split]
-		if s > from - FORK_BEFORE and s < from + FORK_AFTER or s > to - FORK_AFTER and s < to:
+		if s > from - FORK_BEFORE * _big and s < from + FORK_AFTER * _big or s > to - FORK_AFTER * _big and s < to:
 			return split
 	return -1
 

@@ -11,7 +11,8 @@ signal opened(me: int, server: int, host: int, settings: Dictionary, players: Di
 ## It didn't work, or it is over. `why` is a key of Net.REASONS.
 signal closed(why: String)
 signal joined(id: int, about: Dictionary)
-signal left(id: int)
+## `dropped` is when they never said that they would: during a race they may be back.
+signal left(id: int, dropped: bool)
 ## The host left or was replaced, and this player is the next one.
 signal host_changed(id: int)
 signal told(id: int, about: Dictionary)
@@ -39,12 +40,25 @@ signal packet(from: int, waited: float, data: PackedByteArray)
 
 ## Seconds a message takes to the middle of the way, where the server is, at its quickest.
 var delay := 0.0
+## Whether a connection that has gone quiet counts as lost. In a race every second does.
+var is_strict := false
+## Once it has opened: whether the player has the place in a race again that they had when
+## their connection was lost, and what the others who lost theirs have said about themselves,
+## by number.
+var is_back := false
+var away := {}
 
 
 ## Goes to where the others are. `game` has to be the same for everybody there, and
-## `settings` are for whoever comes first. `files` is what Updater.sum_of_files says.
-func play(_game: String, _about: Dictionary, _settings: Dictionary, _files := "") -> void:
+## `settings` are for whoever comes first. `files` is what Updater.sum_of_files says, and `back`
+## is what ticket() said on the connection that was lost.
+func play(_game: String, _about: Dictionary, _settings: Dictionary, _files := "", _back := "") -> void:
 	pass
+
+
+## What gets the player their place in a race back.
+func ticket() -> String:
+	return ""
 
 
 ## Something new about this player.

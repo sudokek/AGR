@@ -6,9 +6,16 @@ extends RaceView
 
 const PICTURE := Vector2i(960, 480)
 ## When each camera takes over, in seconds.
-const CAMERAS := {"ahead": 0.0, "beside": 2.4, "behind": 4.6}
+const CAMERAS := {"drone": 0.0, "post": 2.6, "chaser": 4.8}
 ## Seconds before and after now that say which way they are going.
 const AROUND := 0.3
+## If they come past the audience (see CrowdSeats), it is seen from there for so long before
+## and after that (s), and the seat is no further away than this then (m).
+const CROWD := Vector2(1.7, 0.9)
+const CROWD_NEAR := 90.0
+
+## No camera has the picture for less than this (s).
+const SHORTEST := 0.6
 
 ## Who it is about, what is played, and from when on.
 var _star := ""
@@ -19,6 +26,10 @@ var _cast: Array[String] = []
 var _side := 1.0
 ## Every ship that was in the picture so far, as {look, node}.
 var _ships := {}
+## The seat it is seen from, and from when to when, if there is one.
+var _seat := {}
+var _seat_time := Vector2.ZERO
+var _seats: CrowdSeats
 
 
 func _init() -> void:
@@ -34,10 +45,11 @@ func is_on() -> bool:
 
 ## The one of the last race, or else one of the cup the player is in, or any that is ready.
 static func _pick_map() -> String:
-	if _last() and Loader.map_ready(_last().path):
+	var shown: Array[String] = Loader.shown_maps()
+	if _last() and _last().path in shown:
 		return _last().path
 	for cup: Dictionary in [Career.best_cup()] + Career.CUPS:
-		var ready_now: Array = cup.tracks.map(Career.track_path).filter(Loader.map_ready)
+		var ready_now: Array = cup.tracks.map(Career.track_path).filter(func(path: String) -> bool: return path in shown)
 		if ready_now:
 			return ready_now.pick_random()
 	return ""
@@ -52,6 +64,7 @@ func _begin() -> void:
 	super()
 	# Drawn the same way as in a race, so that the graphics card knows all of it already.
 	msaa_3d = get_window().msaa_3d
+	_seats = CrowdSeats.new(_map)
 
 
 ## Gets the seconds of this one ready, with these behind them if there is nothing to replay.
@@ -88,9 +101,39 @@ func _set_up(others: Array[String]) -> void:
 		_from = _tape.best(_star)
 	_cast = _tape.near(_star, _from)
 	_cast.push_front(_star)
-	_side = -1.0 if _tape.across_at(_star, _from + float(CAMERAS.beside)) > 0.0 else 1.0
+	_side = -1.0 if _tape.across_at(_star, _from + float(CAMERAS.post)) > 0.0 else 1.0
+	_find_seat()
 	for one: Dictionary in _ships.values():
 		(one.node as Node3D).hide()
+
+
+## The first seat they come past with enough time before and after.
+func _find_seat() -> void:
+	_seat = {}
+	for i in range(roundi(CROWD.x * 10.0), roundi((RaceTape.LONG - CROWD.y) * 10.0)):
+		var now := _from + i * 0.1
+		if now + CROWD.y > _tape.end_of(_star):
+			return
+		var s := fposmod(_tape.raced_at(_star, now), _map.layout.length)
+		for seat in _seats.seats:
+			if absf(_seats.past(seat, s)) < 25.0 and _tape.ship_at(_star, now).origin.distance_to(seat.eye) < CROWD_NEAR:
+				var before := fposmod(_tape.raced_at(_star, now - CROWD.x), _map.layout.length)
+				if _seats.sees(seat, before) and _seats.sees(seat, fposmod(_tape.raced_at(_star, now + CROWD.y), _map.layout.length)):
+					_seat = seat
+					_seat_time = Vector2(i * 0.1 - CROWD.x, i * 0.1 + CROWD.y)
+					_seat_time = Vector2(_to_cut(_seat_time.x, -1.0), _to_cut(_seat_time.y, 1.0))
+					return
+
+
+## Moves an end of the time from the seat to the cut that is just outside of it, or, if that
+## can't be seen from there, further away from it.
+func _to_cut(end: float, way: float) -> float:
+	for cut: float in CAMERAS.values() + [RaceTape.LONG]:
+		var out := (cut - end) * way
+		if out > 0.0 and out < SHORTEST:
+			var there := fposmod(_tape.raced_at(_star, _from + cut), _map.layout.length)
+			return cut if _seats.sees(_seat, there) else cut - way * SHORTEST
+	return end
 
 
 ## Draws the picture as it is `time` seconds after its start.
@@ -106,10 +149,17 @@ func draw(time: float) -> void:
 	_show(_tape.raced_at(_star, now))
 
 
-## The cameras fly along with them, and up is up from their road, so that they are right in
-## a loop and in the air too.
+## What flies along with them has its up from their road, so that it is right in a loop and in
+## the air too. See RaceFilm.
 func _see(time: float, now: float) -> void:
 	var here := _tape.ship_at(_star, now)
+	if _seat and time >= _seat_time.x and time < _seat_time.y:
+		var eye: Vector3 = _seat.eye
+		# Whoever films it turns a little late.
+		var at := _tape.ship_at(_star, maxf(now - 0.04, 0.0)).origin
+		_camera.fov = CrowdSeats.fov_at(eye.distance_to(at))
+		_look(eye, at + Vector3.UP * 0.6, Vector3.UP)
+		return
 	var way := _tape.ship_at(_star, now + AROUND).origin - _tape.ship_at(_star, now - AROUND).origin
 	var up := _tape.up_at(_star, now - AROUND) + _tape.up_at(_star, now) + _tape.up_at(_star, now + AROUND)
 	if way.length() < 2.0:
@@ -117,24 +167,24 @@ func _see(time: float, now: float) -> void:
 	if way.cross(up).length() < 0.1:
 		up = here.basis.y
 	var there := Transform3D(Basis.looking_at(way, up), here.origin)
-	var which := "ahead"
+	var which := "drone"
 	for id: String in CAMERAS:
 		if time >= CAMERAS[id]:
 			which = id
-	var since := time - float(CAMERAS[which])
-	var from := Vector3.ZERO
-	var to := Vector3.ZERO
-	match which:
-		"ahead":
-			_camera.fov = 46.0
-			from = Vector3(_side * (4.6 - since * 0.9), 2.7, -11.5 - since * 0.7)
-			to = Vector3(_side * -0.6, 0.7, 6.0)
-		"beside":
-			_camera.fov = 48.0
-			from = Vector3(_side * (9.0 + since * 0.5), 1.7 + since * 0.2, 2.6 - since * 2.2)
-			to = Vector3(0, 0.5, 0.4 - since * 0.5)
-		"behind":
-			_camera.fov = 56.0
-			from = Vector3(_side * (2.4 - since * 0.9), 4.6 + since * 0.5, 12.0 + since * 1.2)
-			to = Vector3(0, 0.4, -12.0)
-	_look(there * from, there * to, there.basis.y)
+	var ends: float = {"drone": CAMERAS.post, "post": CAMERAS.chaser, "chaser": RaceTape.LONG}[which]
+	var road := _map.layout
+	var s := fposmod(_tape.raced_at(_star, now), road.length)
+	var roofed: bool = road.piece_at(s).get("tunnel", false) or road.in_pipe(s)
+	if which == "post":
+		# It stands where they come past in the middle of the shot.
+		var half := (CAMERAS.post + CAMERAS.chaser) * 0.5
+		var eye := RaceFilm.post(road, _tape.raced_at(_star, minf(_from + half, _tape.end_of(_star))), _side)
+		if not roofed and not road.in_pipe(fposmod(s + 100.0, road.length)) and eye.distance_to(here.origin) < 420.0:
+			_camera.fov = RaceFilm.zoom(eye.distance_to(here.origin))
+			_look(eye, here.origin, Vector3.UP)
+			return
+	var shot := RaceFilm.beside(which != "chaser", (time - float(CAMERAS[which])) / (ends - float(CAMERAS[which])), _side, _tape.across_at(_star, now), roofed, road.in_pipe(s))
+	var from: Vector3 = shot[0]
+	from.z = RaceFilm.reach(road, s, from.z)
+	_camera.fov = shot[2]
+	_look(there * from, there * (shot[1] as Vector3), there.basis.y)

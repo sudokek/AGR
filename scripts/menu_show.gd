@@ -82,6 +82,8 @@ func stop() -> void:
 		Loader.give_back(_path, _map)
 		_map = null
 	if _ghost:
+		if _ghost.hazards:
+			_ghost.hazards.queue_free()
 		_ghost.queue_free()
 		_ghost = null
 
@@ -103,11 +105,7 @@ func _process(delta: float) -> void:
 
 
 func _begin() -> void:
-	var ready_now: Array[String] = []
-	for file in DirAccess.get_files_at(DataPack.on_disk(Loader.MAPS)):
-		var path: String = Loader.MAPS.path_join(file)
-		if Loader.map_ready(path):
-			ready_now.append(path)
+	var ready_now := Loader.shown_maps().filter(func(path: String) -> bool: return path.begins_with(Loader.MAPS))
 	if ready_now.is_empty():
 		return
 	ready_now.shuffle()
@@ -140,7 +138,7 @@ func _begin() -> void:
 	if lap:
 		_ghost = Ghost.new()
 		add_child(_ghost)
-		_ghost.replay(lap.kept, randf() * maxf(lap.kept.time - _time, 0.0))
+		_ghost.replay(lap.kept, randf() * maxf(lap.kept.time - _time, 0.0), _map)
 	_way = Vector3.ZERO
 	_process(0.0)
 	_camera.reset_physics_interpolation()

@@ -71,7 +71,7 @@
 		"look": ["blacksmith", "burn scars"],
 		"person": "Built their ship out of scrap after a factory fire. Talks to it more than to people.",
 		"on_the_track": "Same line every lap, and moves for nobody. Uses the hull like a hammer.",
-		"knows": {"pan_01": "sells Pan parts, and wishes they'd stop breaking them"},
+		"knows": {"pan_01": "sells Grendel parts, and wishes they'd stop breaking them"},
 		"habits": {"skill": 0.7, "stubborn": 1}
 	},
 	"hermes_01": {
@@ -87,7 +87,7 @@
 		"driver": "",
 		"driving": ["gambler", "booster"],
 		"look": ["smuggler", "flashy"],
-		"person": "Hermes 01's old boss. Charming, and owes money to half the grid.",
+		"person": "Hermes' old boss. Charming, and owes money to half the grid.",
 		"on_the_track": "Spends all their energy on one big move. It wins the race or ruins it.",
 		"knows": {"hermes_01": "old boss, and still owed wages", "hecate_01": "reads the cards for them, and they always bet against it"},
 		"habits": {"skill": 0.62, "all_in": 1, "friends": ["hecate_01"]}
@@ -105,16 +105,16 @@
 		"driver": "",
 		"driving": ["blocker", "vengeful"],
 		"look": ["king", "gray beard"],
-		"person": "Nine-time champion who thinks the track is theirs and you are renting.",
+		"person": "Nine titles, and none since Nemesis came along. Still thinks the track is theirs and you are renting.",
 		"on_the_track": "Sits right in front of you. Get past and they come after you.",
-		"knows": {"zeus_02": "parent and kid, not on speaking terms", "nike_01": "the champion and the one who wants the title most"},
+		"knows": {"zeus_02": "parent and kid, not on speaking terms", "nike_01": "both want the title Nemesis has", "nemesis_01": "took the title from Solomon three years ago"},
 		"habits": {"skill": 0.84, "block": 1.0, "hates_passing": 15, "rivals": ["nike_01"]}
 	},
 	"zeus_02": {
 		"driver": "",
 		"driving": ["booster", "reckless"],
 		"look": ["storm chaser", "wild hair"],
-		"person": "Zeus 01's kid. Chases storms between races and doesn't want the crown.",
+		"person": "Solomon's kid. Chases storms between races and doesn't want the crown.",
 		"on_the_track": "Faster and braver when the weather turns bad. Hits walls laughing.",
 		"knows": {"zeus_01": "parent and kid, not on speaking terms"},
 		"habits": {"skill": 0.66, "weather": {"rain": 0.12, "storm": 0.2}, "rivals": ["zeus_01"]}
@@ -188,7 +188,7 @@
 		"look": ["farmer", "tough"],
 		"person": "Races to keep the family farm. The prize money goes into seed and repairs.",
 		"on_the_track": "Takes no risks with a ship they can't replace. Bully them and they push right back.",
-		"knows": {"hades_01": "Hades wants to buy the farm"},
+		"knows": {"hades_01": "Abaddon wants to buy the farm"},
 		"habits": {"skill": 0.56, "grudge": 6, "rivals": ["hades_01"]}
 	},
 	"dionysus_01": {
@@ -215,7 +215,7 @@
 		"look": ["undertaker", "pale"],
 		"person": "Runs a funeral home. Very polite, and hands out business cards on the grid.",
 		"on_the_track": "Waits until you're low on energy, then finishes you off.",
-		"knows": {"ascelpius": "one saves them, one buries them, and they have lunch together", "demeter_01": "Hades wants to buy the farm"},
+		"knows": {"ascelpius": "one saves them, one buries them, and they have lunch together", "demeter_01": "Abaddon wants to buy the farm"},
 		"habits": {"skill": 0.76, "push": 0.1, "finisher": 1.0, "friends": ["ascelpius"]}
 	},
 	"hecate_01": {
@@ -258,10 +258,10 @@
 		"driver": "",
 		"driving": ["vengeful", "sneaky"],
 		"look": ["silent", "masked"],
-		"person": "Never says a word to anyone. Keeps a list.",
-		"on_the_track": "Ignores you completely until you hit them. After that, you're on the list.",
-		"knows": {"medusa_01": "did the tattoo nobody else has seen"},
-		"habits": {"skill": 0.7, "push": 0, "grudge": 600, "friends": ["medusa_01"]}
+		"person": "Champion three years running, and booed everywhere. Never says a word to anyone. Keeps a list.",
+		"on_the_track": "Ignores you completely until you hit him. After that, you're on the list.",
+		"knows": {"medusa_01": "did the tattoo nobody else has seen", "zeus_01": "took the title from Solomon three years ago"},
+		"habits": {"skill": 0.95, "push": 0, "grudge": 600, "friends": ["medusa_01"]}
 	},
 	"nike_01": {
 		"driver": "",
@@ -269,7 +269,7 @@
 		"look": ["contender", "medals"],
 		"person": "A shelf full of medals and not one title yet. Terrified of coming second again.",
 		"on_the_track": "Leads early and drives perfectly. Falls apart a little once passed.",
-		"knows": {"zeus_01": "the champion and the one who wants the title most"},
+		"knows": {"zeus_01": "both want the title Nemesis has"},
 		"habits": {"skill": 0.9, "rattled": 6, "rivals": ["zeus_01"]}
 	},
 	"orion_01": {
@@ -287,7 +287,7 @@
 		"look": ["punk", "junkyard"],
 		"person": "Grew up in a junkyard. Hates sponsors, rules and Orion's haircut.",
 		"on_the_track": "Heads for the thick of the pack and bounces off everything in it.",
-		"knows": {"dionysus_01": "best friends", "hephaestus": "sells Pan parts, and wishes they'd stop breaking them"},
+		"knows": {"dionysus_01": "best friends", "hephaestus": "sells Grendel parts, and wishes they'd stop breaking them"},
 		"habits": {"skill": 0.54, "push": 0.7, "crowd": 0.12, "friends": ["dionysus_01"]}
 	},
 	"pegasus_01": {

@@ -11,8 +11,9 @@ class_name Overheads
 ## for so many meters.
 const BURSTS := Vector2(2.0, 5.0)
 const ONE_FOR := 1500.0
-## How many there are in one, and the meters between two of them: a third of a second to a
-## full one at 1,200 km/h.
+## How many there are in one, and the meters between two of them: a third of a second to two
+## thirds at full speed. Like every other length along the road here, that is on a road as
+## long as the ships think it is, so a longer track has as many, that much further apart.
 const FEWEST := 3
 const MOST := 7
 const BEAT := Vector2(50.0, 110.0)
@@ -55,7 +56,7 @@ static func places(scenery: Scenery, spanned: Array[Vector2]) -> Array[Dictionar
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([layout.shape(), "overhead"])
 	var hard := clampf((layout.difficulty - 1.0) / 9.0, 0.0, 1.0) if layout.difficulty > 0.0 else 0.35
-	var wanted := mini(roundi(lerpf(BURSTS.x, BURSTS.y, hard)), int(layout.length / ONE_FOR))
+	var wanted := mini(roundi(lerpf(BURSTS.x, BURSTS.y, hard)), int(layout.length / layout.big / ONE_FOR))
 	var bursts: Array[Vector2] = []
 	var first := rng.randi()
 	var calm := _calm(layout, spanned, LEANS.x)
@@ -92,10 +93,10 @@ static func _find(scenery: Scenery, calm: Array[bool], bursts: Array[Vector2], w
 			var many := wish - int(attempt / float(TRIES))
 			if best and many < best.many:
 				break
-			var beat := rng.randf_range(BEAT.x, BEAT.y)
+			var beat := rng.randf_range(BEAT.x, BEAT.y) * layout.big
 			var from := starts[rng.randi() % starts.size()] * 10.0
 			var till := from + beat * (many - 1)
-			if till > layout.length or bursts.any(func(other: Vector2) -> bool: return from < other.y + sky and till > other.x - sky):
+			if till > layout.length or bursts.any(func(other: Vector2) -> bool: return from < other.y + sky * layout.big and till > other.x - sky * layout.big):
 				continue
 			var id := scenery.kind_at(from)
 			var fits := func(k: int) -> bool:
@@ -110,7 +111,7 @@ static func _find(scenery: Scenery, calm: Array[bool], bursts: Array[Vector2], w
 			# The straighter the way there, the faster everybody is.
 			var bends := 0.0
 			for back in range(0, 600, 60):
-				bends += absf(layout.turn_curve(from - back))
+				bends += absf(layout.turn_curve(from - back * layout.big))
 			if best.is_empty() or bends < best.bends:
 				best = {"from": from, "many": many, "beat": beat, "bends": bends, "id": id}
 		if best:
@@ -134,7 +135,8 @@ static func _over(layout: TrackLayout, s: float) -> float:
 ## For every 10 m of the lap, whether the road is level and straight or nearly so, and far
 ## enough from everything that throws a ship up or hangs over it.
 static func _calm(layout: TrackLayout, spanned: Array[Vector2], leans: float) -> Array[bool]:
-	var taken: Array[Vector2] = [Vector2(0.0, START.x), Vector2(layout.length - START.y, layout.length)]
+	var big := layout.big
+	var taken: Array[Vector2] = [Vector2(0.0, START.x * big), Vector2(layout.length - START.y * big, layout.length)]
 	for part in spanned:
 		taken.append(part + Vector2(-DEEP, DEEP))
 	for i in layout.pieces.size():
@@ -142,13 +144,13 @@ static func _calm(layout: TrackLayout, spanned: Array[Vector2], leans: float) ->
 		var from: float = layout.piece_start[i]
 		var till: float = from + layout.piece_length[i]
 		if piece.get("type", "") == "jump":
-			taken.append(Vector2(layout.gap_of(i).x - JUMP, till + JUMP))
+			taken.append(Vector2(layout.gap_of(i).x - JUMP * big, till + JUMP * big))
 		elif piece.get("type", "straight") not in ["straight", "turn"] or piece.has("hop") or piece.has("dip") or piece.has("hill"):
-			taken.append(Vector2(from - THROWN, till + THROWN))
+			taken.append(Vector2(from - THROWN * big, till + THROWN * big))
 		elif piece.get("tunnel", false) or piece.get("pipe", false):
 			taken.append(Vector2(from - ROOF, till + ROOF))
 	for paths: Array in layout.splits.values():
-		taken.append(Vector2(paths[0].from_s - THROWN, paths[0].to_s + THROWN))
+		taken.append(Vector2(paths[0].from_s - THROWN * big, paths[0].to_s + THROWN * big))
 	var frames := int(layout.length / Track.GANTRY_SPACING)
 	for i in frames:
 		var at := (i + 0.5) * layout.length / frames
@@ -160,6 +162,6 @@ static func _calm(layout: TrackLayout, spanned: Array[Vector2], leans: float) ->
 		# Something level would look slanted over a road that leans, or that did just before it.
 		var before := layout.frame_at(s - 45.0).basis
 		var level: bool = absf(before.x.dot(road.y)) < leans if Scenery.KINDS[Scenery.kind_on(layout, s)].has("floats") else absf(road.x.y) < leans and absf(before.x.y) < leans and road.y.y > 0.99
-		var good: bool = absf(layout.turn_curve(s)) < GENTLE and absf(layout.pitch_curve(s)) < 0.0006 and level and not layout.in_pipe(s)
+		var good: bool = absf(layout.turn_curve(s)) * big < GENTLE and absf(layout.pitch_curve(s)) * big < 0.0006 and level and not layout.in_pipe(s)
 		calm.append(good and not taken.any(func(part: Vector2) -> bool: return s > part.x and s < part.y or s + layout.length < part.y or s - layout.length > part.x))
 	return calm

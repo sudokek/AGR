@@ -42,6 +42,7 @@ static var _spark: BoxMesh
 signal cover_changed
 
 ## Who it is: {"pilot": id of Portraits.PILOTS, "woman": bool, "covered": bool} for the player,
+## with "head" if they have picked another face (PilotLooks.FULL), or
 ## {"crew": Color, "woman": bool, "seed": int} for somebody of their crew.
 var look := {}
 ## What they stand on, if it moves and carries them along. Without it that is the world, and
@@ -142,18 +143,30 @@ static func _outfit(who: Dictionary, masked: bool) -> Array:
 		tones = [color, Color("2e323c"), Color("d5dade"), Color("4a4038"), Color("2b2724"), skin, PilotBody.SOLE, skin, color, PilotGear.IRON]
 		return [PilotBody.dressed(woman, true, tones), PilotGear.crew_head(woman, number, color, masked), null]
 	var pilot := str(who.get("pilot", Portraits.MASKED))
-	var colors := PilotLooks.of(pilot, woman)
+	var head := str(who.get("head", ""))
+	var colors := PilotLooks.of(pilot, woman, head)
 	for part: String in ["suit", "second", "trim", "gloves", "boots", "skin", "", "neck", "sleeves", "metal"]:
 		var color: Color = colors[part] if part != "" else PilotBody.SOLE
 		tones.append(color)
 	var cover := PilotLooks.cover(pilot)
 	if cover == null:
 		cover = PilotGear.plain_helmet(tones[PilotBody.Tone.SUIT], tones[PilotBody.Tone.TRIM])
-	var bare := PilotLooks.bare(pilot, woman)
+	var bare := PilotLooks.bare(pilot, woman, head)
 	if bare == null:
 		var hair: Color = colors.hair
 		bare = PilotGear.plain_head(woman, tones[PilotBody.Tone.SKIN], hair)
 	return [PilotBody.dressed(woman, false, tones), bare, cover]
+
+
+## The shapes stand 1.81 and 1.71 m tall. People are as tall as they are on average: 1.75 m for
+## men and 1.62 m for women, without hair or a helmet.
+static func _tall(woman: bool) -> float:
+	return 1.62 / 1.71 if woman else 1.75 / 1.81
+
+
+## How high the middle of their head is while they stand (m).
+static func eyes_of(woman: bool) -> float:
+	return (1.6 if woman else 1.7) * _tall(woman)
 
 
 static func _is_woman(who: Dictionary) -> bool:
@@ -219,6 +232,7 @@ func _wake() -> void:
 func wear(who: Dictionary) -> void:
 	look = who.duplicate()
 	_bones = PilotBody.bones(_is_woman(who))
+	_body.scale = Vector3.ONE * _tall(_bones.woman)
 	if who.has("crew"):
 		var number: int = who.get("seed", 0)
 		_salt = number * 1.7 + 0.4
@@ -781,7 +795,8 @@ func _sit() -> void:
 	var s := _bones.hip / 0.92
 	var forward := _way == 1 and not her
 	var breath := sin(_time * 1.4 + _salt) * 0.01
-	_goal[HIPS] = Vector3(0.0, 0.45 + 0.1 * s, 0.03)
+	# The seat is 0.45 m high, however tall they are.
+	_goal[HIPS] = Vector3(0.0, 0.45 / _tall(her) + 0.1 * s, 0.03)
 	_goal[HIPS_TURN] = Vector3(-0.22 if forward else 0.06, 0.0, 0.0)
 	_goal[CHEST_TURN] = Vector3((-0.62 if forward else -0.06) + breath, _drift(0.3, 4.0) * 0.05, _drift(0.24, 5.0) * 0.02)
 	for side in 2:

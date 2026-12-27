@@ -18,6 +18,8 @@ var leave := Callable()
 ## The next thing below the last row, as a Callable, and what it is called.
 var beyond := Callable()
 var beyond_words := ""
+## The colors that random ones may replace without asking, as `colors`, see GarageArcadeShop.
+var free := {}
 var row := 0
 
 
@@ -81,6 +83,18 @@ func extra() -> void:
 		_put_on()
 
 
+func randomizes() -> bool:
+	return true
+
+
+func asked(what: String) -> void:
+	if what == "random":
+		ShipRandom.ask(look, free.get("colors", {}) == ShipRandom.only(choice, GarageArcadeRack.ROWS), func() -> void:
+			choice = ShipRandom.colors(choice)
+			free["colors"] = ShipRandom.only(choice, GarageArcadeRack.ROWS)
+			_put_on())
+
+
 func _put_on() -> void:
 	ship.show_ship(choice)
 	rack.show_colors(choice, row)
@@ -137,6 +151,7 @@ func tell() -> void:
 	var above: String = NAMES[GarageArcadeRack.ROWS[row - 1]] if row > 0 else str(choice.name)
 	var below: String = NAMES[GarageArcadeRack.ROWS[row + 1]] if row < 2 else beyond_words
 	notes.act(note, "select", "Done", "select")
+	notes.act(note, "random", "Randomize colors", "random", true, GarageNotes.SMALL)
 	if ShipBuild.is_repainted(choice):
 		notes.act(note, "stats", "Revert", "extra", true, GarageNotes.SMALL)
 	notes.steps(note, above, below)

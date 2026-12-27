@@ -79,12 +79,12 @@ func _push() -> float:
 		if road.in_pipe(s) or road.gap_at(s) != Vector2.ZERO:
 			return 0.0
 		var bend := road.bend_at(s, x)
-		var turned := bend.x * along * step
+		var turned := bend.x * road.big * along * step
 		heading += _ship._yaw_rate * step - turned
 		across = lerpf(across - turned * along, along * tan(clampf(heading, -1.0, 1.0)), grip)
 		var was := absf(x)
 		x += across * step
-		s += along / maxf(bend.y, 0.3) * step
+		s += along * road.big / maxf(bend.y, 0.3) * step
 		if absf(x) > limit and absf(x) > was:
 			var left := (i + clampf(inverse_lerp(was, absf(x), limit), 0.0, 1.0)) * step
 			return -signf(x) * (1.0 - smoothstep(ALL_OF_IT, BEGINS, left))

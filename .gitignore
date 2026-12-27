@@ -13,6 +13,8 @@ assets/audio/hit.wav
 assets/audio/rain.wav
 assets/audio/thunder.wav
 assets/audio/barrier.wav
+assets/audio/double_boom.wav
+assets/audio/reactor.wav
 assets/music/race_tracks/*
 assets/music/red_antennae/*
 !*.import
@@ -33,8 +35,14 @@ data/server.json
 # Which build this is, only there while Export AGR.bat makes one
 data/build.json
 
+# Words that may not be in the public project
+tools/private_words.txt
+
 # What lets whoever runs the servers host on all of them
 *.key
 
 # Left behind by Python
 __pycache__/
+
+# Research and pictures, only for whoever works on the game
+/research/

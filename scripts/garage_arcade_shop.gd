@@ -11,7 +11,7 @@ signal done(id: String)
 signal wears(choice: Dictionary)
 
 const NEW := GarageShips.NEW
-const PILOT_WIDE := 128
+const PILOT_WIDE := 256
 ## How far each part moves over for the advanced page (m). Further forward there is less ship to
 ## the right of it.
 const SLIDES := {"engine": 1.9, "mount": 1.9, "wings": 1.9, "body": 1.4, "cockpit": 0.8, "nose": 0.1}
@@ -24,6 +24,12 @@ var to_paint := Callable()
 ## Another view for a stop, by its name, as in GarageLook.spots. With `note` in it, a spot in the
 ## world, its words stand there.
 var views := {}
+## Keeps what was changed when the player leaves, without asking.
+var saves_itself := false
+## The parts and the colors that random ones may replace without asking: what a new ship starts
+## with, and the last random ones.
+var free := {}
+var _rolling := false
 var _was := {}
 var _typing: LineEdit
 
@@ -46,14 +52,13 @@ func open_ship(with: GarageLook, which := NEW, first := "") -> void:
 	if id == NEW:
 		choice.name = next_name()
 	_was = choice.duplicate()
+	free = {"parts": ShipRandom.only(choice, PARTS), "colors": ShipRandom.only(choice, COLORS)} if id == NEW else {}
 	stops.assign(PARTS)
 	if to_paint.is_valid():
 		add_stop("paint", {"name": "Paint", "act": "Pick colors", "does": to_paint})
 	else:
 		stops.append_array(COLORS)
 	stops.append_array(["pilot", "name"])
-	if id != NEW:
-		add_stop("delete", {"name": "Delete", "act": "Delete", "does": _ask_delete, "aside": 1.6})
 	add_stop("save", {"name": "Save", "act": "Save", "does": save, "aside": 1.6})
 	open(with, choice, first)
 	wears.emit(fitted)
@@ -82,12 +87,20 @@ func _ask_first() -> void:
 	if not is_changed():
 		_drop()
 		return
+	if saves_itself:
+		save()
+		return
 	AskBox.ask(look, "Save %s first?" % fitted.name, [["Save", save], ["Don't save", _drop], ["Keep editing", func() -> void: pass]])
 
 
 func _drop() -> void:
 	fitted = _was.duplicate()
 	done.emit(id)
+
+
+## Only on the page where it is saved, and only for a ship that has been saved before.
+func deletes() -> bool:
+	return now_at() == "save" and id != NEW
 
 
 func _ask_delete() -> void:
@@ -99,6 +112,51 @@ func _delete() -> void:
 	done.emit(ShipBuild.flying())
 
 
+# --- Random ones ---
+
+## At a part it is all parts, at a color all colors.
+func randomizes() -> bool:
+	return not stats.reading and (_is_part() or _is_color())
+
+
+func _is_color() -> bool:
+	return now_at() in COLORS or now_at() == "paint"
+
+
+func _ask_random() -> void:
+	var kind := "colors" if _is_color() else "parts"
+	ShipRandom.ask(look, free.get(kind, {}) == ShipRandom.only(fitted, COLORS if kind == "colors" else PARTS), _randomize.bind(kind))
+
+
+func _randomize(kind: String) -> void:
+	if _rolling:
+		return
+	var made := ShipRandom.colors(fitted) if kind == "colors" else ShipRandom.parts(fitted)
+	# The shapes take a moment, so another thread works them out while everything keeps moving.
+	_rolling = true
+	var from := fitted
+	var task := WorkerThreadPool.add_task(GarageShip.ready_ship.bind(made), true, "A random ship")
+	while not WorkerThreadPool.is_task_completed(task):
+		await Engine.get_main_loop().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	_rolling = false
+	# Left, or changed by hand meanwhile.
+	if fitted != from or look.hand != self:
+		return
+	fitted = made
+	free[kind] = ShipRandom.only(fitted, COLORS if kind == "colors" else PARTS)
+	if _lifting:
+		_lifting.kill()
+	_start_stop()
+	wears.emit(fitted)
+	look.follow_hand(not look.is_behind())
+	look.retell()
+
+
+func _tell_random(note: Node) -> void:
+	look.notes.act(note, "random", "Randomize colors" if _is_color() else "Randomize parts", "random", true, GarageNotes.SMALL)
+
+
 # --- The buttons ---
 
 func begin() -> void:
@@ -108,6 +166,7 @@ func begin() -> void:
 
 func end() -> void:
 	stats.turned_over.disconnect(look.follow_hand)
+	stats.low = 0.0
 	stats.put_away()
 	super()
 
@@ -155,22 +214,13 @@ func _is_open() -> bool:
 	return stats.advanced and _is_part()
 
 
-func names() -> Array[Dictionary]:
-	var found := super()
-	for one in found:
-		if not _is_part():
-			# There is nothing on the ship that these would hang on.
-			one.at = Garage.in_view(pose(), 3.0 if one.way == "right" else -3.0, 0.0)
-		elif one.way == "right" and _is_open():
-			one.merge({"at": stats.next_to(one.text, pose(), 0.4), "here": true}, true)
-	return found
-
-
 func tell() -> void:
+	fill_tray()
+	stats.low = look.notes.tray.room()
 	var at := now_at()
 	var notes := look.notes
 	var note := notes.begin(null if _is_open() else views.get(at, {}).get("note", NOTE), 1 if views.has(at) else -1)
-	if not at in ["delete", "save"]:
+	if at != "save":
 		notes.text(note, _about(at).name, GarageNotes.SMALL, GarageNotes.SOFT)
 	if not _is_part():
 		stats.put_away()
@@ -178,9 +228,11 @@ func tell() -> void:
 		"name":
 			_tell_name(note)
 			return
-		"delete", "save":
-			Garage.fit(notes.text(note, fitted.name if at == "save" else _was.name, GarageNotes.BIG), 420.0)
+		"save":
+			Garage.fit(notes.text(note, fitted.name, GarageNotes.BIG), 420.0)
 			notes.act(note, "select", own_stops[at].act, "select")
+			if deletes():
+				notes.act(note, "delete", "Delete", "delete")
 			return
 		"paint":
 			_tell_paint(note)
@@ -204,20 +256,15 @@ func tell() -> void:
 		there.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	else:
 		notes.act(note, "select", _what_select_does(), "select")
-	notes.steps(note, _next_word(-1), _next_word(1))
+	if randomizes():
+		_tell_random(note)
 
 
-## The pilot, with the ones that up and down lead to above and below.
+## The pilot who is picked, large.
 func _tell_faces(note: Node) -> void:
 	look.notes.either(note, "stats", "M", "F", Portraits.picks_women, "extra")
 	look.notes.space(note, 6)
-	var faces := look.notes.column(note, 6)
-	var all := values("pilot")
-	for by: int in [-1, 0, 1]:
-		var face := look.notes.face(faces, Portraits.of(all[posmod(all.find(trial.pilot) + by, all.size())]), PILOT_WIDE if by == 0 else PILOT_WIDE / 2)
-		face.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		if by:
-			face.modulate.a = 0.5
+	look.notes.face(note, Portraits.of(trial.pilot), PILOT_WIDE).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 
 
 func _tell_paint(note: Node) -> void:
@@ -227,6 +274,7 @@ func _tell_paint(note: Node) -> void:
 		look.notes.text(line, word(slot, fitted[slot]))
 	look.notes.space(note, 4)
 	look.notes.act(note, "select", own_stops.paint.act, "select")
+	_tell_random(note)
 
 
 # --- The name ---
@@ -256,3 +304,7 @@ func _end_typing(event: InputEvent, line: LineEdit) -> void:
 func asked(what: String) -> void:
 	if what == "typed" and is_instance_valid(_typing):
 		_typing.release_focus.call_deferred()
+	elif what == "delete" and deletes():
+		_ask_delete()
+	elif what == "random" and randomizes():
+		_ask_random()

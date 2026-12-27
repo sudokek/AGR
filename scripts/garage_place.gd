@@ -30,7 +30,7 @@ const SPOTS := {
 		"left": "bench", "right": "door", "up": "hangar", "down": "ship", "tag": [Vector3(-11.0, 3.6, 4.5), Vector3(-11.0, 8.5, 3.4), Vector3(-11.0, 8.9, 3.4)]},
 	"ship": {
 		"name": "Ship", "eye": [Vector3(3.2, 2.6, 6.2), Vector3(3.7, 3.1, 7.7), Vector3(3.8, 3.8, 8.2)],
-		"aim": [Vector3(1.3, 1.75, 0.1), Vector3(1.3, 2.0, 0.1), Vector3(1.4, 2.5, 0.1)], "fov": 46.0, "turn": -0.95, "soft": 12.0, "spin": true,
+		"aim": [Vector3(1.3, 1.75, 0.1), Vector3(1.3, 2.0, 0.1), Vector3(1.4, 2.5, 0.1)], "fov": 46.0, "turn": -0.95, "soft": 12.0, "spin": true, "on_ship": true,
 		"left": "parts", "right": "call", "up": "door", "down": "", "tag": Vector3(0, 0.5, 2.0)},
 }
 ## Seconds from the start signal until the ship is out in the light.
@@ -53,6 +53,8 @@ var look := GarageLook.new()
 var notes := GarageNotes.new()
 ## The color, name and number the place is in, see wear().
 var color := Color.WHITE
+## Whose place it is, for everything their name is on. Without one it is the ship's name.
+var team := ""
 var _from := {}
 var _room := false
 var _step := 0
@@ -152,7 +154,7 @@ func show_ship(new_ship: Dictionary, owned := Callable()) -> void:
 func wear(new_ship: Dictionary) -> void:
 	color = GarageKit.color_of(new_ship)
 	GarageKit.tint(color)
-	var called := str(new_ship.get("name", "")).to_upper()
+	var called := (team if team else str(new_ship.get("name", ""))).to_upper()
 	var plate := ShipBuild.plate(ShipBuild.number())
 	wall.say(("%s  %s" % [called, plate]).strip_edges())
 	for label in _numbers:

@@ -1,11 +1,18 @@
 class_name ChaseCamera
 extends Camera3D
 ## Follows the ship, and does most of the work of making it feel fast.
-## Three views to switch between, and the right stick looks around in all of them.
+## Three views to switch between, and the right stick looks around in all of them. Whoever only
+## watches has a fourth: from where the audience is, see CrowdSeats.
 
 const WALLED := Track.ROAD_HALF_WIDTH - 0.3
 
-enum View { FIRST, THIRD, FAR }
+enum View { FIRST, THIRD, FAR, CROWD }
+
+## How quickly somebody in the audience turns after a ship, and how quickly they zoom.
+const TURNS := 20.0
+const ZOOMS := 9.0
+## Seconds behind the ship at least before the next seat, when none sees it.
+const BETWEEN := 1.2
 
 @export var distance := 8.0
 @export var height := 2.7
@@ -16,19 +23,33 @@ enum View { FIRST, THIRD, FAR }
 @export var first_ahead := 0.6
 @export var slow_fov := 64.0
 @export var fast_fov := 106.0
+## On from there at `balance_speed`, and what SpeedFeel.TO adds to any of these.
+@export var cruise_fov := 112.0
+@export var mach_wider := 4.0
+## In a boost, up to SpeedFeel.FROM and at SpeedFeel.TO.
 @export var boost_fov := 124.0
+@export var mach_boost_fov := 128.0
+## No wider than this, whatever the player's own settings add.
+@export var widest_fov := 138.0
 ## How early the view widens: 1 is evenly up to `fast_speed`, less is sooner.
 @export var fov_early := 0.6
 ## How much closer to the road the 3rd person views sink by `fast_speed`, as a share of
 ## their height. The road rushes past faster the closer it is.
 @export var sink := 0.25
+## How far the ship draws ahead of the camera by SpeedFeel.TO (m).
+@export var draw_ahead := 1.0
 ## A boost widens the view so far that the ship would shrink to half its size. So the camera
 ## is only knocked back for a moment and then comes in as the view widens: 1 keeps the ship as
 ## big as it is at `fast_speed`, 0 stays out.
 @export var keep_size := 1.0
 ## m and s. How far a boost knocks the camera back, and for how long.
 @export var kick_back := 2.5
+## How much further than that at SpeedFeel.TO, as a share.
+@export var kick_on := 0.3
 @export var kick_time := 0.3
+## m. How far the air shoves the camera about at SpeedFeel.TO, and how much more in a boost.
+@export var buffet := 0.03
+@export var buffet_boost := 0.02
 ## How far the right stick turns the view, in degrees.
 @export var look_side := 150.0
 @export var look_tilt := 35.0
@@ -36,6 +57,8 @@ enum View { FIRST, THIRD, FAR }
 @export var look_response := 12.0
 
 var ship: Ship
+## What else makes high speeds look fast.
+var feel := SpeedFeel.new(self)
 var view: View = Settings.of("view")
 var _x := 0.0
 var _heading := 0.0
@@ -44,7 +67,13 @@ var _heading := 0.0
 var _along := 0.0
 ## Follows the ship's height above its jump a little late, so climbing shows.
 var _lift := 0.0
+## Falling down some stairs, 0 to 1, it goes by the ship and stays level, and how far it is
+## above it then, as it comes down a little late.
+var _level := 0.0
+var _late := 0.0
+var _was_high := 0.0
 var _shake := 0.0
+var _buffeted := 0.0
 var _pull_back := 0.0
 ## Seconds since the boost began.
 var _boosted := 0.0
@@ -56,10 +85,23 @@ var _fall_from := Vector3.ZERO
 var _fall_way := Vector3.FORWARD
 var _was_falling := false
 var _was_first := false
+## The seats of this map, for those who only watch, and the one the picture is from now.
+var seats: CrowdSeats
+var _seat := {}
+var _no_seat := 100.0
+## Whether the broadcast has the camera (RaceIntro), and how that moves then (m/s).
+var filmed := false
+var film_moves := Vector3.ZERO
+
+
+func _ready() -> void:
+	add_child(feel)
 
 
 func snap() -> void:
 	settle()
+	_seat = {}
+	_no_seat = 100.0
 	_shake = 0.0
 	_look = Vector2.ZERO
 	fov = _fov(slow_fov)
@@ -71,6 +113,9 @@ func settle() -> void:
 	_along = 0.0
 	_heading = ship.heading
 	_lift = ship.lift
+	_level = 0.0
+	_late = 0.0
+	_was_high = ship.global_position.y
 
 
 func add_shake(amount: float) -> void:
@@ -91,30 +136,40 @@ func change_road(aside: float, turned: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("change_view"):
-		view = ((view + 1) % View.size()) as View
+		view = ((view + 1) % (View.size() if seats and seats.seats else View.CROWD)) as View
 
 
 func _physics_process(delta: float) -> void:
 	if ship == null or ship.layout == null:
+		return
+	if _watch_from_seat(delta):
 		return
 	if ship.fell:
 		_watch_fall(delta)
 		return
 	_was_falling = false
 	var pace := clampf(ship.speed() / ship.stats.fast_speed, 0.0, 1.0)
-	# Keeps widening past the usual speeds, up to where a boost takes it.
-	var beyond := clampf(inverse_lerp(ship.stats.fast_speed, ship.stats.balance_speed, ship.speed()), 0.0, 1.0)
-	var target_fov := boost_fov if ship.boosting else lerpf(lerpf(slow_fov, fast_fov, pow(pace, fov_early)), boost_fov, beyond)
-	fov = lerpf(fov, _fov(target_fov), 1.0 - exp(-4.0 * delta))
+	# Keeps widening past the usual speeds, but leaves something for a boost to do.
+	var above := clampf(inverse_lerp(ship.stats.fast_speed, ship.stats.balance_speed, ship.speed()), 0.0, 1.0)
+	var past := SpeedFeel.beyond(ship)
+	var on := minf(past, 1.0)
+	var target_fov := lerpf(boost_fov, mach_boost_fov, on) if ship.boosting else lerpf(lerpf(slow_fov, fast_fov, pow(pace, fov_early)), cruise_fov, above) + mach_wider * on
+	fov = lerpf(fov, _fov(target_fov), 1.0 - exp(-(7.0 if ship.boosting else 4.0) * delta))
 	_sunk = lerpf(_sunk, sink * pace, 1.0 - exp(-3.0 * delta))
 	_boosted = _boosted + delta if ship.boosting else 0.0
 	var kicked := ship.boosting and (_boosted < kick_time or keep_size == 0.0)
-	_pull_back = lerpf(_pull_back, kick_back if kicked else 0.0, 1.0 - exp(-(9.0 if kicked else 4.0) * delta))
+	_pull_back = lerpf(_pull_back, draw_ahead * on + (kick_back * (1.0 + kick_on * on) if kicked else 0.0), 1.0 - exp(-(9.0 if kicked else 4.0) * delta))
+	# What the ship does goes by its own clock, and so does what follows it.
+	var quick := delta * Ship.RUSH
 	# In a pipe the ship may just have come past the top.
-	_x = ship.x - ship.layout.across(ship.s, _x, ship.x) * exp(-20.0 * delta)
-	_along = lerpf(_along, 0.0, 1.0 - exp(-20.0 * delta))
-	_heading = lerp_angle(_heading, ship.heading, 1.0 - exp(-14.0 * delta))
-	_lift = lerpf(_lift, ship.lift, 1.0 - exp(-12.0 * delta))
+	_x = ship.x - ship.layout.across(ship.s, _x, ship.x) * exp(-20.0 * quick)
+	_along = lerpf(_along, 0.0, 1.0 - exp(-20.0 * quick))
+	_heading = lerp_angle(_heading, ship.heading, 1.0 - exp(-14.0 * quick))
+	_lift = lerpf(_lift, ship.lift, 1.0 - exp(-12.0 * quick))
+	_level = move_toward(_level, 1.0 if ship.falls_down_stairs() else 0.0, delta * 6.0)
+	var sinks := clampf((_was_high - ship.global_position.y) / delta, 0.0, 40.0)
+	_was_high = ship.global_position.y
+	_late = lerpf(_late, sinks * 0.05, 1.0 - exp(-9.0 * delta))
 	_shake = maxf(_shake - delta * 2.0, 0.0)
 	var free := ship.airborne or ship.layout.in_pipe(ship.s) or ship.layout.open_at(ship.s) or ship.layout.seam_at(ship.s, _x) < TrackLayout.NEAR
 	_room = lerpf(_room, absf(_x) + 40.0, 1.0 - exp(-6.0 * delta)) if free else lerpf(minf(_room, 40.0), WALLED, 1.0 - exp(-10.0 * delta))
@@ -125,10 +180,16 @@ func _physics_process(delta: float) -> void:
 	var yaw := _look.x * deg_to_rad(look_side)
 	var tilt := _look.y * deg_to_rad(look_tilt)
 	var up := ship.global_basis.y
-	var ahead := (-ship.global_basis.z).rotated(up, -yaw)
+	var first := view == View.FIRST and ship.alive and not ship.remote
+	var straight := -ship.global_basis.z
+	if _level > 0.0 and not first:
+		# Not down the line between two steps, which only the course of the road knows.
+		var dips := -ship.layout.climb_at(ship.s) * cos(ship.heading) * smoothstep(0.0, 1.0, _level)
+		up = up.rotated(ship.global_basis.x, dips)
+		straight = straight.rotated(ship.global_basis.x, dips)
+	var ahead := straight.rotated(up, -yaw)
 	ahead = ahead.rotated(ahead.cross(up).normalized(), tilt)
 	# A destroyed ship is always watched from outside, and so is somebody else's.
-	var first := view == View.FIRST and ship.alive and not ship.remote
 	if first:
 		# From the cockpit, tilting the nose tilts the view.
 		ahead = ahead.rotated(ship.global_basis.x, ship.nose_tilt)
@@ -139,16 +200,63 @@ func _physics_process(delta: float) -> void:
 		target = eye + ahead * 18.0
 	else:
 		eye = _orbit(yaw, tilt)
+		if _level > 0.0:
+			eye = eye.lerp(_behind(ahead, up, tilt), smoothstep(0.0, 1.0, _level))
 		target = ship.global_position + ahead * 18.0 + up * 1.0
 	var rattle := _shake * 0.9 + (pace * 0.08 + (0.1 if ship.boosting else 0.0)) * Settings.share("shake")
 	if first:
 		rattle *= 0.4
 	eye += (global_basis.x * randf_range(-1, 1) + global_basis.y * randf_range(-1, 1)) * rattle * 0.5
+	# On top of that shiver the air shoves it about, slower and further.
+	_buffeted = fposmod(_buffeted + delta, 1000.0)
+	var shoved := past * (buffet + (buffet_boost if ship.boosting else 0.0)) * Settings.share("shake") * (0.5 if first else 1.0)
+	eye += global_basis.x * _wobble(_buffeted, 0.0) * shoved + global_basis.y * _wobble(_buffeted, 40.0) * shoved
 	look_at_from_position(eye, target, up.rotated(-ahead, ship.turn_input * 0.03))
 	set_cull_mask_value(10, not first)
 	if first != _was_first:
 		_was_first = first
 		reset_physics_interpolation()
+
+
+## Whether the picture is from the audience right now, or from the broadcast.
+func in_crowd() -> bool:
+	return filmed or not _seat.is_empty()
+
+
+## From the seat the ship is in front of, or false: then it is seen from behind until it gets
+## to the next.
+func _watch_from_seat(delta: float) -> bool:
+	_no_seat += delta
+	var was := _seat
+	if view != View.CROWD or seats == null or not ship.alive or ship.fell or ship.layout != ship.layout.lap():
+		_seat = {}
+	else:
+		var s := fposmod(ship.s, ship.layout.length)
+		if _seat.is_empty() or not seats.sees(_seat, s):
+			_seat = seats.best(s, ship.real_speed()) if not _seat.is_empty() or _no_seat > BETWEEN else {}
+	if _seat.is_empty():
+		if not was.is_empty():
+			_no_seat = 0.0
+			settle()
+			fov = _fov(fast_fov)
+			reset_physics_interpolation.call_deferred()
+		return false
+	var eye: Vector3 = _seat.eye
+	var to := ship.global_position + Vector3.UP * 0.6 - eye
+	var wanted := CrowdSeats.fov_at(to.length())
+	if _seat != was:
+		if _was_first:
+			_was_first = false
+			set_cull_mask_value(10, true)
+		_shake = 0.0
+		fov = wanted
+		look_at_from_position(eye, eye + to)
+		reset_physics_interpolation()
+		return true
+	fov = lerpf(fov, wanted, 1.0 - exp(-ZOOMS * delta))
+	position = eye
+	basis = basis.orthonormalized().slerp(Basis.looking_at(to), 1.0 - exp(-TURNS * delta)).orthonormalized()
+	return true
 
 
 ## Keeps up with the falling ship, but stays above it and looks down.
@@ -173,7 +281,12 @@ func _watch_fall(delta: float) -> void:
 
 ## A field of view with the player's own settings on top.
 func _fov(wanted: float) -> float:
-	return slow_fov + (wanted - slow_fov) * Settings.share("widening") + Settings.of("fov")
+	return minf(slow_fov + (wanted - slow_fov) * Settings.share("widening") + Settings.of("fov"), widest_fov)
+
+
+## From -1 to 1, about ten times a second and never quite the same.
+static func _wobble(time: float, other: float) -> float:
+	return sin(time * 41.0 + other) * 0.45 + sin(time * 67.3 + other * 1.7) * 0.35 + sin(time * 17.9 + other * 0.6) * 0.2
 
 
 ## The share of its distance at which the camera sees the ship as big as at `fast_speed`,
@@ -181,6 +294,15 @@ func _fov(wanted: float) -> float:
 func _nearer() -> float:
 	var usual := tan(deg_to_rad(_fov(fast_fov)) * 0.5)
 	return lerpf(1.0, minf(usual / tan(deg_to_rad(fov) * 0.5), 1.0), keep_size)
+
+
+## Where it sits by the ship alone, wherever the road goes.
+func _behind(ahead: Vector3, up: Vector3, tilt: float) -> Vector3:
+	var far := view == View.FAR
+	var near := _nearer()
+	var back := (far_distance if far else distance) * near + _pull_back
+	var rise := (far_height if far else height) * (1.0 - _sunk) * near - tilt * back * 0.4
+	return ship.global_position - ahead * back + up * (clampf(rise, 1.2, 9.5) + _late)
 
 
 ## Where the camera sits outside the ship. Being placed on the track itself, it

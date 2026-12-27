@@ -1,0 +1,13 @@
+#!/bin/sh
+# Once a day: bans, lap times, ghosts, crash logs and the newest version in one file, which
+# only root can read. The last 7 stay. The host key isn't in it.
+set -e
+umask 077
+to=/var/backups/agr-server
+mkdir -p "$to"
+new="$to/agr $(date +%Y-%m-%d).tar.gz"
+# A file that changes meanwhile is no reason to have no backup.
+tar -czf "$new.part" -C / --warning=no-file-changed var/lib/private/agr-server srv/ftp/games/agr_server/ghosts srv/ftp/games/agr_server/lap_times srv/ftp/games/agr_server/crashes || [ $? -eq 1 ]
+gzip -t "$new.part"
+mv "$new.part" "$new"
+ls -1t "$to"/agr\ *.tar.gz | tail -n +8 | while read -r old; do rm -- "$old"; done

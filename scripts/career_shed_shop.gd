@@ -1,9 +1,10 @@
 class_name CareerShedShop
 extends GarageShop
 ## Putting the first ship together: the garage's shop, but it starts with nothing on. At a slot
-## without a part a cheap one hangs ready. Once that is on, the next empty slot comes by itself,
-## and when none is left the player is shown the whole ship. Nothing is paid before they leave
-## the shed, so a part can be changed for another one as often as they like.
+## without a part one hangs ready. Once that is on, the next empty slot comes by itself, and when
+## none is left the player is shown the whole ship. All of it is old stuff and nothing has a
+## price: one part for each slot, changed as often as they like. What money they have is gone
+## with it anyway, see Career.build_first().
 
 ## The order in which empty slots come up.
 const ORDER: Array[String] = ["body", "engine", "mount", "wings", "cockpit", "nose"]
@@ -23,8 +24,6 @@ const EYES := {
 ## Every slot has its part now.
 signal finished
 
-## All the money there is (credits).
-var purse := 0
 ## Whoever holds the parts and fixes them.
 var pilot: CareerShedPilot
 var _going_on: Tween
@@ -36,9 +35,6 @@ func _init(on_ship: GarageShip, with_crane: GarageCrane, with_wall: GarageWall) 
 	super(on_ship, with_crane, with_wall)
 	# From the other side, so that the old screen is behind the ship.
 	side = -1.0
-	price = _price
-	owned = func(slot: String, id: Variant) -> bool: return Career.price_of(slot, id) == Career.PART_PRICES[1]
-	money = _money
 
 
 ## Opens where the first part is missing, or at the body of a ship that has all of them. With a
@@ -57,28 +53,6 @@ static func next_empty(choice: Dictionary) -> String:
 	return ""
 
 
-## What the parts on a ship cost together.
-static func worth(choice: Dictionary) -> int:
-	var sum := 0
-	for slot in ORDER:
-		sum += Career.price_of(slot, choice[slot]) if choice[slot] else 0
-	return sum
-
-
-func _price(slot: String, id: Variant) -> int:
-	return Career.price_of(slot, id) if slot in ORDER and id != fitted[slot] else 0
-
-
-## What can go into the slot the player is at: all that is left, but for what the other empty
-## slots will need at least.
-func _money() -> int:
-	return purse - worth(fitted.merged({now_at(): ""}, true)) - _needed()
-
-
-func _needed() -> int:
-	return ORDER.filter(func(slot: String) -> bool: return slot != now_at() and fitted[slot] == "").size() * int(Career.PART_PRICES[1])
-
-
 func _about(at: String) -> Dictionary:
 	return super(at).merged({"eye": EYES[at]}, true) if EYES.has(at) else super(at)
 
@@ -91,6 +65,12 @@ func pose() -> Dictionary:
 
 
 # --- Going through them ---
+
+## Only the old kinds: what comes off the racers' own ships is worth more than all they have.
+func values(at: String) -> Array:
+	return super(at).filter(func(id: Variant) -> bool: return not ShipBuild.is_from_racer(at, id))
+
+
 
 func _start_stop() -> void:
 	_stop_going_on()
@@ -174,18 +154,18 @@ func _go_on() -> void:
 		finished.emit()
 
 
-## The cheap parts for everything that is still missing, one after the other. What hangs there
-## goes on first, if there is the money. Another press puts all of them on at once.
+## Some part for everything that is still missing, one after the other. What hangs there goes on
+## first. Another press puts all of them on at once.
 func extra() -> void:
 	if _rest:
 		_put_rest()
 		return
 	var hangs := now_at()
-	var ready: bool = _going_on == null and _is_part() and fitted[hangs] == "" and can_pay()
+	var ready: bool = _going_on == null and _is_part() and fitted[hangs] == ""
 	_stop_going_on()
 	for slot in ORDER:
 		if fitted[slot] == "":
-			_rest.append([slot, trial[slot] if ready and slot == hangs else CareerShed.cheap[slot]])
+			_rest.append([slot, trial[slot] if ready and slot == hangs else values(slot).pick_random()])
 	if _lifting:
 		_lifting.kill()
 	crane.pull_up()
@@ -222,21 +202,22 @@ func back() -> void:
 func tell() -> void:
 	super()
 	if next_empty(fitted) and _is_part():
-		look.notes.act(look.notes._note, "stats", "Cheap parts for the rest", "extra", true, GarageNotes.SMALL)
+		look.notes.act(look.notes._note, "stats", "Any parts for the rest", "extra", true, GarageNotes.SMALL)
 
 
 func _tell_price(note: Node) -> void:
-	var words := "On your ship" if is_fitted() else ""
-	if not is_fitted() and _is_part():
-		words = "%s credits" % Career.count(cost())
-	look.notes.text(note, words, GarageNotes.MID, GarageNotes.SOFT if is_fitted() else GarageNotes.YOU if can_pay() else GarageNotes.BAD)
-	if not is_fitted() and not can_pay():
-		var other := _needed() / int(Career.PART_PRICES[1])
-		look.notes.text(note, "The other %s still cost at least %s" % ["part" if other == 1 else "%d parts" % other, Career.count(_needed())] if other else "Change another part for a cheaper one first", GarageNotes.SMALL, GarageNotes.SOFT)
+	look.notes.text(note, "On your ship" if is_fitted() else "", GarageNotes.MID, GarageNotes.SOFT)
 
 
-func _what_select_does() -> String:
-	return super() if not _is_part() else "Put it on" if can_pay() else "Not enough credits"
+# --- The pictures along the bottom ---
+
+func _whole(choice: Dictionary) -> Dictionary:
+	return CareerShedShip.whole(choice)
+
+
+## Every part has the paint it came with, until the ship has a color.
+func _paint_of(slot: String, id: String, ship_now: Dictionary) -> Material:
+	return CareerShedWall.old_paint(slot, id) if ship_now.main == "" else super(slot, id, ship_now)
 
 
 ## The shed is too small for a camera that goes round with the ship.

@@ -29,8 +29,12 @@ const FIXED := {
 	"tabs": [["lb", "rb"], ["q", "e"]],
 	"stats": [["west"], ["tab"]],
 	"advanced": [["north"], []],
+	"third": [["north"], ["e"]],
 	"song": [["lb", "rb"], ["m"]],
 	"camera": [["l3"], ["f"]],
+	"delete": [["north"], ["del"]],
+	"new": [["north"], ["n"]],
+	"random": [["r3"], ["r"]],
 }
 const BUTTONS := ["south", "east", "west", "north", "view", "", "menu", "l3", "r3", "lb", "rb", "dpad_up", "dpad_down", "dpad_left", "dpad_right"]
 const AXES := ["stick", "stick", "rstick", "rstick", "lt", "rt"]

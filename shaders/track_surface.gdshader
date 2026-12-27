@@ -7,6 +7,8 @@ render_mode cull_disabled;
 uniform float track_length = 1000.0;
 // How much wider the road is than the 30.56 m these markings are laid out for.
 uniform float widen = 1.0;
+// How much further apart its cross lines and dashes are than on a road of the size it is drawn in.
+uniform float apart = 1.0;
 // Where an energy strip starts and ends, from the middle, before widening.
 uniform vec2 energy = vec2(2.58, 13.02);
 // Weather, 0 to 1.
@@ -90,18 +92,18 @@ void fragment() {
 		torn = vec3(1.0, 0.33, 0.04) * (line * cracks * 2.6 + edge * 3.5) * hot;
 	}
 	vec3 base = vec3(0.045, 0.05, 0.075);
-	base *= 1.0 - 0.45 * band(mod(s, 12.0), 6.0, 0.25);
-	base *= 1.0 + 0.5 * step(0.5, fract(s / 48.0));
+	base *= 1.0 - 0.45 * band(mod(s, 12.0 * apart), 6.0 * apart, 0.25);
+	base *= 1.0 + 0.5 * step(0.5, fract(s / 48.0 / apart));
 	vec3 glow = vec3(0.0);
 
 	// Lane dashes and edge lines.
-	float dash = band(mod(s, 30.0), 15.0, 6.0);
+	float dash = band(mod(s, 30.0 * apart), 15.0 * apart, 6.0 * apart);
 	glow += mix(lines, vec3(1.0), 0.45) * dash * (band(x, -5.0, 0.18) + band(x, 5.0, 0.18)) * 0.9;
 	glow += lines * band(abs(x), 14.4, 0.25) * 1.6;
 
 	// Close-set ticks by the edges and faint bars across, to rush past underneath.
-	glow += lines * band(mod(s, 10.0), 5.0, 0.6) * band(abs(x), 13.0, 0.9) * 1.1;
-	glow += mix(lines, vec3(0.7), 0.4) * band(mod(s, 20.0), 10.0, 0.35) * step(abs(x), 11.5) * 0.22;
+	glow += lines * band(mod(s, 10.0 * apart), 5.0 * apart, 0.6) * band(abs(x), 13.0, 0.9) * 1.1;
+	glow += mix(lines, vec3(0.7), 0.4) * band(mod(s, 20.0 * apart), 10.0 * apart, 0.35) * step(abs(x), 11.5) * 0.22;
 
 	// Chevrons on the outside of corners, pointing the way the road goes.
 	float curve = info.b - 0.5;

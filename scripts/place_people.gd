@@ -14,6 +14,9 @@ const PLAIN := Vector2(1.0, 0.0)
 static var _meshes := {}
 static var _paint: ShaderMaterial
 
+## How tall everybody added from now on is next to that. Where ships are drawn bigger than they are,
+## people are too.
+var tall := 1.0
 var _groups := {}
 
 
@@ -88,12 +91,12 @@ static func _turned(way: Vector3) -> Basis:
 
 ## Somebody who stays where they are.
 func add(pose: Pose, at: Vector3, way: Vector3, color: Color, size := 1.0) -> void:
-	_put(pose, Transform3D(_turned(way).scaled(Vector3.ONE * size), at), color, Color(0, 0, 0, 1.0 if pose == Pose.CHEER else 0.0))
+	_put(pose, Transform3D(_turned(way).scaled(Vector3.ONE * size * tall), at), color, Color(0, 0, 0, 1.0 if pose == Pose.CHEER else 0.0))
 
 
 ## Somebody who walks there and back, all the time. `start` is where on the way, 0 to 1.
 func walk(from: Vector3, till: Vector3, color: Color, speed := 1.3, start := 0.0) -> void:
-	_put(Pose.WALK, Transform3D(_turned(till - from), from), color, Color(from.distance_to(till), speed, start, 0.0))
+	_put(Pose.WALK, Transform3D(_turned(till - from).scaled(Vector3.ONE * tall), from), color, Color(from.distance_to(till) / tall, speed, start, 0.0))
 
 
 ## A crew round something: some at work, some talking about it.

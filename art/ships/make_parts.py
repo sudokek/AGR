@@ -135,7 +135,7 @@ def stripped_frame(s):
 
 # Cockpits stand on the body's seat, their own middle.
 def bubble(s):
-    s.canopy(-1.8, 1.8, .54, 0, .66, .64, BODY)
+    s.canopy(-1.8, 1.8, .54, 0, .66, .64, BODY, closed=True)
 
 
 def visor(s):
@@ -153,13 +153,13 @@ def dome(s):
 
 
 def tandem(s):
-    s.canopy(-1.9, .2, .44, -.04, .5, .62, SHADE)
-    s.canopy(-.35, 1.7, .48, .1, .54, .55, BODY)
+    s.canopy(-1.9, .2, .44, -.04, .5, .62, SHADE, closed=True)
+    s.canopy(-.35, 1.7, .48, .1, .54, .55, BODY, closed=True)
 
 
 def twin_bubbles(s):
     for x in (.4, -.4):
-        s.canopy(-1.6, 1.4, .36, .0, .52, .6, SHADE, x)
+        s.canopy(-1.6, 1.4, .36, .0, .52, .6, SHADE, x, closed=True)
 
 
 def armoured(s):

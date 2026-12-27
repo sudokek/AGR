@@ -62,10 +62,10 @@ static func _pose_beside(index: int) -> Dictionary:
 	var at: Vector3 = BERTHS[clampi(index, 0, BERTHS.size() - 1)]
 	match index:
 		1:
-			return {"eye": at + Vector3(-7.4, 2.7, 4.0), "aim": at + Vector3(-0.6, 1.5, 0.6)}
+			return GarageShip.nearer({"eye": at + Vector3(-7.4, 2.7, 4.0), "aim": at + Vector3(-0.6, 1.5, 0.6)}, GarageCareer.PARKED_HIGH, at)
 		2:
-			return {"eye": at + Vector3(-5.4, 2.9, 7.3), "aim": at + Vector3(1.0, 1.75, 0)}
-	return {"eye": at + Vector3(5.4, 2.9, 7.4), "aim": at + Vector3(2.5, 1.75, 0)}
+			return GarageShip.nearer({"eye": at + Vector3(-5.4, 2.9, 7.3), "aim": at + Vector3(1.0, 1.75, 0)}, GarageCareer.PARKED_HIGH, at)
+	return GarageShip.nearer({"eye": at + Vector3(5.4, 2.9, 7.4), "aim": at + Vector3(2.5, 1.75, 0)}, GarageCareer.PARKED_HIGH, at)
 
 
 # --- Light and air ---

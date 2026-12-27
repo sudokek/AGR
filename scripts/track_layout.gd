@@ -132,6 +132,11 @@ static var _shapes := {}
 static var _shapes_lock := Mutex.new()
 
 var track_name := ""
+## Every track is raced on this many times as long as its file says, and as wide as ever.
+const LONGER := 3.1
+## How much bigger the track is than the road the ships think they are on: they read every length
+## along it that much shorter, and so cover that much more ground.
+var big := 1.0
 ## How hard it is, from 1 to 10, for the lists of maps. 0 is not known.
 var difficulty := 0.0
 ## One of Weather.KINDS.
@@ -263,11 +268,16 @@ static func _is_roof_strip(strip: Variant) -> bool:
 	return strip is Array and strip.size() == 3 and strip.all(func(number: Variant) -> bool: return (number is float or number is int) and absf(number) <= FARTHEST)
 
 
-static func load_file(path: String) -> TrackLayout:
+## `as_drawn` is for the track editor, which shows a track in the size its file has.
+static func load_file(path: String, as_drawn := false) -> TrackLayout:
 	var layout := TrackLayout.new()
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if data is Dictionary:
 		layout.track_name = data.get("name", "")
+		# What somebody has put up by hand goes along, see PlacedScenery.
+		layout.big = 1.0 if as_drawn else LONGER
+		if data.get("big") is float and not as_drawn:
+			layout.big = clampf(data.big, 1.0, 6.0)
 		var hard: Variant = data.get("difficulty")
 		layout.difficulty = clampf(hard, 0.0, 10.0) if hard is float or hard is int else 0.0
 		layout.weather = data.get("weather", "clear")
@@ -287,6 +297,17 @@ static func load_file(path: String) -> TrackLayout:
 	return layout
 
 
+## The same track in the size its file has.
+func as_drawn() -> TrackLayout:
+	var drawn := TrackLayout.new()
+	drawn.scenery = scenery
+	drawn.crossings = crossings
+	drawn.roof_strips = roof_strips
+	drawn.segments = segments.duplicate(true)
+	drawn.rebuild()
+	return drawn
+
+
 func save_file(path: String) -> Error:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
@@ -304,7 +325,7 @@ func save_file(path: String) -> Error:
 
 ## Tells apart the versions of a map: another number for every change to its road.
 func shape() -> String:
-	return str(JSON.stringify(segments).hash())
+	return str((JSON.stringify(segments) + ("" if big == 1.0 else str(big))).hash())
 
 
 func total_turn() -> float:
@@ -342,6 +363,11 @@ func rebuild() -> void:
 	for i in segments.size():
 		if segments[i].has("paths"):
 			_build_split(i)
+	if big != 1.0:
+		_grow()
+	for i: int in splits:
+		for path: TrackLayout in splits[i]:
+			path._find_seams(splits[i])
 	_find_roofs()
 	_find_flats()
 	_check_rolls()
@@ -365,6 +391,7 @@ func _build_split(index: int) -> void:
 	for list: Array in segments[index].paths:
 		var path := TrackLayout.new()
 		path.parent = self
+		path.big = big
 		path.split = index
 		path.way = all.size()
 		path.segments = list
@@ -382,9 +409,30 @@ func _build_split(index: int) -> void:
 			path._pos[k] -= miss * smoothstep(0.0, 1.0, float(k) / (path._pos.size() - 1))
 		path._build_frames()
 		all.append(path)
-	for path in all:
-		path._find_seams(all)
 	splits[index] = all
+
+
+## Makes all of it bigger, now that it is laid out. Only what goes across the road stays.
+func _grow() -> void:
+	var all: Array[TrackLayout] = [self]
+	for i: int in splits:
+		all.append_array(splits[i])
+	for one in all:
+		for list: PackedFloat64Array in [one.seg_length, one.seg_start, one.piece_length, one.piece_start]:
+			for i in list.size():
+				list[i] *= big
+		for i in one._pos.size():
+			one._pos[i] *= big
+			one._turn_curve[i] /= big
+			one._pitch_curve[i] /= big
+		for part in one._pipes.size():
+			one._pipes[part] *= big
+		for part in one._grounds.size():
+			one._grounds[part] *= big
+		one.length *= big
+		one._ds *= big
+		one.from_s *= big
+		one.to_s *= big
 
 
 ## Where the lines are that divide this path from the others near both ends,
@@ -912,7 +960,7 @@ static func _jump_slope(shape: Dictionary, t: float) -> float:
 
 ## Walks the pieces, filling _pos and _basis. Returns where the end lands.
 func _integrate() -> Vector3:
-	var count := maxi(int(round(length / STEP)), 8)
+	var count := maxi(int(round(length * big / STEP)), 8)
 	_ds = length / count
 	var start := Transform3D()
 	if parent:
@@ -1050,7 +1098,7 @@ func curl_at(s: float) -> float:
 func _closed_at(s: float) -> float:
 	if parent and (s < 0.0 or s > length):
 		return parent._closed_at(_on_parent(s))
-	return _far_into(_pipes, s, PIPE_CLOSES)
+	return _far_into(_pipes, s, PIPE_CLOSES * big)
 
 
 ## 0 outside of these stretches and 1 well inside one, over so many metres.
@@ -1068,7 +1116,7 @@ func _far_into(stretches: Array[Vector2], s: float, over: float) -> float:
 
 ## 0 on built road, 1 where it has faded out into the ground of the scenery.
 func ground_at(s: float) -> float:
-	return _far_into(_grounds, s, GROUND_FADES)
+	return _far_into(_grounds, s, GROUND_FADES * big)
 
 
 ## Where the road is ground, as (from, to).
@@ -1132,8 +1180,8 @@ func _find_roofs() -> void:
 		if pipe < 0 or pipe >= _pipes.size():
 			continue
 		var part := _pipes[pipe]
-		var closes := minf(PIPE_CLOSES, (part.y - part.x) * 0.4)
-		var roof := Vector2(part.x + maxf(strip[1], closes), minf(part.x + strip[2], part.y - closes))
+		var closes := minf(PIPE_CLOSES * big, (part.y - part.x) * 0.4)
+		var roof := Vector2(part.x + maxf(strip[1] * big, closes), minf(part.x + strip[2] * big, part.y - closes))
 		if roof.y > roof.x:
 			_roofs.append(roof)
 
@@ -1270,17 +1318,18 @@ func gravity() -> float:
 func run_up(index: int) -> float:
 	var stats := ShipTune.slowest()
 	var lip := gap_of(index).x
-	var steps := int(minf(RUN_UP, lip if not parent else lip + from_s) / RUN_STEP)
+	var step := RUN_STEP * big
+	var steps := int(minf(RUN_UP * big, lip if not parent else lip + from_s) / step)
 	# How fast each spot can be taken, with time to brake for the next.
 	var most := PackedFloat32Array()
 	most.resize(steps + 1)
 	most[steps] = 999.0
 	for i in range(steps - 1, -1, -1):
-		var allows := CAREFUL * RaceLine.TURNING / maxf(absf(turn_curve(lip - (steps - i) * RUN_STEP)), 0.0001)
+		var allows := CAREFUL * RaceLine.TURNING / maxf(absf(turn_curve(lip - (steps - i) * step) * big), 0.0001)
 		most[i] = minf(allows, sqrt(most[i + 1] * most[i + 1] + 2.0 * RaceLine.BRAKING * RUN_STEP))
 	var v := 1.0
 	for i in steps:
-		var s := lip - (steps - i) * RUN_STEP
+		var s := lip - (steps - i) * step
 		v = minf(v, most[i])
 		v = sqrt(maxf(v * v + 2.0 * _pulls(stats, s, v) * RUN_STEP, 1.0))
 	return v * REALLY
@@ -1300,8 +1349,8 @@ func _pulls(stats: ShipStats, s: float, v: float) -> float:
 	var full_power := stats.air_drag * pow(stats.balance_speed, 3.0) / maxf(free, 1.0)
 	var push := lerpf(stats.thrust * (1.0 - pace), full_power, smoothstep(stats.punch_until, stats.punch_until + 0.05, pace))
 	push -= stats.air_drag * free * free - stats.gravity * road.z.y
-	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.y)) * smoothstep(0.0, 0.002, pitch_curve(s))
-	return push - v * stats.turn_drag * minf(absf(turn_curve(s)) * v / stats.steer_rate, 1.0)
+	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.y)) * smoothstep(0.0, 0.002, pitch_curve(s) * big)
+	return push - v * stats.turn_drag * minf(absf(turn_curve(s)) * big * v / stats.steer_rate, 1.0)
 
 
 ## Whether a spot is on the stairs, which are falls and not jumps.

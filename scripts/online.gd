@@ -17,6 +17,8 @@ const WIDE := 440.0
 const MOST_WIDE := 0.56
 const EDGE := 28.0
 const CORNER := 40.0
+## What stays free under the large ship of ShipSelect, where the chat is.
+const SHIPS_OVER_CHAT := 270.0
 const WAITING := Color(1.0, 0.75, 0.35)
 const READY := Color(0.45, 1.0, 0.55)
 ## Pressing Start this often starts without those who aren't ready, with at most so many
@@ -37,8 +39,14 @@ var _updater: Updater
 ## Out of the way in a corner of the lobby: whether hosts may send their own tracks.
 var _custom: Button
 var _stage := Stage.new()
-## Picking a ship on the player's own pad, or null while the lists are there.
+## Picking a ship out of all of them, or null while the lists are there.
+var _ships: ShipSelect
+## Changing one on the player's own pad, or null.
 var _garage: GarageLobby
+## Whether the player was ready before they went to pick a ship.
+var _was_ready := false
+## Whether they were asked for a ship on this server. Somebody who never picked one is, once.
+static var _asked := false
 ## Whether the mouse was used last, as it also points at something while it isn't.
 var _by_mouse := false
 ## How big the list was when it was last put in its place.
@@ -72,6 +80,8 @@ func _ready() -> void:
 func _on_closed(_why: String) -> void:
 	if _garage:
 		_garage.close()
+	if _ships:
+		_close_ships()
 	_show_door()
 	_ask_after_refusal()
 
@@ -93,7 +103,7 @@ func _refresh() -> void:
 		# The race may have begun by now.
 		if not is_inside_tree() or not Net.is_on():
 			return
-		if _garage:
+		if _garage or _ships:
 			# The lists are drawn once the player is back.
 			_stage.meet_all()
 		else:
@@ -104,6 +114,7 @@ func _refresh() -> void:
 
 func _show_door() -> void:
 	_shows_lobby = false
+	_asked = false
 	_clear("MULTIPLAYER")
 	_name = _field("Your name", Net.my_name(), Net.NAME_LENGTH)
 	_name.text_changed.connect(Net.set_my_name)
@@ -111,7 +122,7 @@ func _show_door() -> void:
 	_first = MenuKit.button(_list, "Play online", _join)
 	_add_note(Net.news)
 	Net.news = ""
-	MenuKit.button(_list, "Garage", _to_garage).set_meta("id", "garage")
+	MenuKit.button(_list, "Select your ship", _to_ships).set_meta("id", "ships")
 	MenuKit.button(_list, "Back", _back)
 	_finish()
 	_stage.wait_alone()
@@ -294,6 +305,8 @@ func _show_lobby() -> void:
 			Net.change("track", tracks[posmod(at + by, tracks.size())][0]))
 		_row("Add bots", "On" if Net.settings.bots else "Off", func(_by: int) -> void:
 			Net.change("bots", not Net.settings.bots))
+		_row("Hazards", "On" if Net.settings.get("hazards", true) else "Off", func(_by: int) -> void:
+			Net.change("hazards", not Net.settings.get("hazards", true)))
 		_row("Sync music", "On" if Net.syncs_music() else "Off", func(_by: int) -> void:
 			Net.set_syncs_music(not Net.syncs_music()))
 		if Net.music_from():
@@ -311,6 +324,8 @@ func _show_lobby() -> void:
 		var plan := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
 		plan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		plan.text = "%s, %d laps, %s bots" % [_track(), Racers.LAPS, Net.settings.difficulty if Net.settings.bots else "no"]
+		if not Net.settings.get("hazards", true):
+			plan.text += ", no hazards"
 		if Net.settings.get("wild", false):
 			plan.text += ", ships past +5 and -5 allowed"
 		_list.add_child(plan)
@@ -343,11 +358,11 @@ func _show_lobby() -> void:
 	var both := HBoxContainer.new()
 	both.add_theme_constant_override("separation", 8)
 	_list.add_child(both)
-	var garage := MenuKit.button(both, "Garage", _to_garage)
-	garage.set_meta("id", "garage")
+	var ships := MenuKit.button(both, "Select your ship", _to_ships)
+	ships.set_meta("id", "ships")
 	var leave := MenuKit.button(both, "Leave the server", _back)
 	leave.set_meta("id", "leave")
-	for button: Button in [garage, leave]:
+	for button: Button in [ships, leave]:
 		button.custom_minimum_size.x = 120
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_custom = MenuKit.small_button(self, "Custom tracks from hosts: %s" % ("on" if Net.takes_tracks() else "off"), func() -> void: Net.set_takes_tracks(not Net.takes_tracks()))
@@ -356,6 +371,10 @@ func _show_lobby() -> void:
 	_custom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 10)
 	_finish(had)
 	_stage.meet_all()
+	if not _asked and Net.players.has(Net.me):
+		_asked = true
+		if GarageShips.last_used() == GarageShips.NEW:
+			_to_ships()
 
 
 ## Nobody has to wait for themselves.
@@ -457,14 +476,58 @@ func _place_list() -> void:
 	_stage.free = Rect2(0.0, 0.0, box.position.x - EDGE * 2.0, size.y)
 
 
-## To the player's own ship on its pad. The lobby goes on meanwhile, without its lists. Nobody is
-## ready while they pick a ship.
-func _to_garage() -> void:
-	if Net.is_on() and Net.is_ready:
+## All ships over the hall. The lobby goes on meanwhile, without its lists. Nobody is ready while
+## they pick a ship, and whoever has picked one is.
+func _to_ships() -> void:
+	_was_ready = Net.is_on() and Net.is_ready
+	if _was_ready:
 		Net.set_ready(false)
+	_open_ships("")
+
+
+func _open_ships(at: String) -> void:
+	get_viewport().gui_release_focus()
+	_show_lists(false)
+	_ships = ShipSelect.new(at)
+	_ships.under = SHIPS_OVER_CHAT
+	if Net.is_on():
+		_ships.pick_words = "Select and be ready"
+	_ships.picked.connect(func(id: String) -> void:
+		ShipBuild.fly(id)
+		_tell_ship()
+		_from_ships(true))
+	_ships.left.connect(func() -> void: _from_ships(_was_ready))
+	_ships.garage.connect(_to_garage)
+	add_child(_ships)
+
+
+func _close_ships() -> void:
+	remove_child(_ships)
+	_ships.queue_free()
+	_ships = null
+	_show_lists(true)
+
+
+func _from_ships(is_ready: bool) -> void:
+	_close_ships()
+	if Net.is_on():
+		if is_ready:
+			Net.set_ready(true)
+		# Much may have changed.
+		_show_lobby()
+		_highlight("start" if Net.can_host() and _all_ready() else "")
+	else:
+		_highlight("")
+
+
+## To this ship on the player's own pad, or to a new one.
+func _to_garage(id: String) -> void:
+	_close_ships()
 	get_viewport().gui_release_focus()
 	_show_lists(false)
 	_garage = GarageLobby.new()
+	_garage.first = id
+	_garage.make_new = id == GarageShips.NEW
 	_garage.changed.connect(_tell_ship)
 	_garage.done.connect(_from_garage)
 	add_child(_garage)
@@ -474,11 +537,7 @@ func _to_garage() -> void:
 func _from_garage() -> void:
 	_garage = null
 	_stage.take_back_pad()
-	_show_lists(true)
-	if Net.is_on():
-		# Much may have changed.
-		_show_lobby()
-	_highlight("garage")
+	_open_ships(GarageShips.last_used())
 
 
 func _show_lists(shown: bool) -> void:
@@ -510,7 +569,7 @@ func _input(event: InputEvent) -> void:
 		_by_mouse = true
 	elif event.is_pressed():
 		_by_mouse = false
-	if _garage == null:
+	if _garage == null and _ships == null:
 		MenuKit.rescue(event, self, _first)
 
 
@@ -537,7 +596,7 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _garage == null and event.is_action_pressed("ui_cancel"):
+	if _garage == null and _ships == null and event.is_action_pressed("ui_cancel"):
 		_back()
 
 

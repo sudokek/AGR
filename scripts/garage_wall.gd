@@ -1,6 +1,6 @@
 class_name GarageWall
 extends Node3D
-## The parts wall: every part there is, hung up by its nose. The player's own are in the colors
+## The parts wall: parts of every kind, hung up by their noses. The player's own are in the colors
 ## of their ship, the others are dark shapes, and the one on the ship is missing. It looks along
 ## its own +z.
 
@@ -16,10 +16,17 @@ const DIM := ["2a2f3a", "242832", "1c1f27", "323846", "232833", "1c1f27", "2a2f3
 const DIM_OLD := ["4a4f58", "3e434c", "26282e", "5a5248", "3a4654", "2a2c32", "4a4f58", "4a4f58"]
 ## How many hang side by side at least where they only fill three rows.
 const FEWEST := 8
+## How many hang in one row at most, and how many on wire that aren't the player's.
+const MOST := 12
+const MOST_OTHERS := 9
 
 var kind := {}
-## {slot, id, node, box}, the box in the wall's own space.
+## Those that hang there now, {slot, id, node, box}, the box in the wall's own space.
 var _parts: Array[Dictionary] = []
+## All that ever hung there, by slot and id.
+var _made := {}
+## Whether what comes off the racers' own ships is left out.
+var _only_old := false
 var _sign: Label3D
 var _words := ""
 var _dim: ShaderMaterial
@@ -43,9 +50,6 @@ func _ready() -> void:
 		_add_shelves(kit)
 	GarageKit.put(kit, self)
 	_dim = ShipPaint.from_tones(DIM_OLD if kind.has("wire") else DIM, {})
-	for slot in ROWS:
-		for id: String in ShipBuild.SLOTS[slot]:
-			_add_part(slot, id)
 
 
 ## The box to click on, for GarageLook.add_thing().
@@ -94,7 +98,10 @@ func _row_high(row: int) -> float:
 	return 5.75 - row * 0.96
 
 
-func _add_part(slot: String, id: String) -> void:
+func _part(slot: String, id: String) -> Dictionary:
+	var key := slot + " " + id
+	if _made.has(key):
+		return _made[key]
 	var shape := GarageShip.part("%s_%s" % [slot, id])
 	var stand_in := shape == null
 	if stand_in:
@@ -107,7 +114,37 @@ func _add_part(slot: String, id: String) -> void:
 	if stand_in:
 		made.material_override = GarageKit.paint()
 	add_child(made)
-	_parts.append({"slot": slot, "id": id, "node": made, "box": AABB(), "stand_in": stand_in})
+	_made[key] = {"slot": slot, "id": id, "node": made, "box": AABB(), "stand_in": stand_in}
+	return _made[key]
+
+
+## Which parts hang there: all that are the player's, as far as there is room, and others from all
+## over the list.
+func _choose(owned: Callable) -> Array[Dictionary]:
+	var chosen: Array[Dictionary] = []
+	var left := []
+	for slot in ROWS:
+		var ids: Array = ShipBuild.SLOTS[slot].keys()
+		if _only_old:
+			ids = ids.filter(func(id: String) -> bool: return not ShipBuild.is_from_racer(slot, id))
+		var has: Array = ids.filter(func(id: String) -> bool: return owned.call(slot, id)) if owned.is_valid() else []
+		var others: Array = ids.filter(func(id: String) -> bool: return not id in has)
+		has = has.slice(-MOST)
+		if kind.has("wire"):
+			left.append_array(others.map(func(id: String) -> Array: return [slot, id]))
+			others = []
+		others = _spread(others, MOST - has.size())
+		for id: String in ids:
+			if id in has or id in others:
+				chosen.append(_part(slot, id))
+	for one: Array in _spread(left, MOST_OTHERS):
+		chosen.append(_part(one[0], one[1]))
+	return chosen
+
+
+## At most so many of these, evenly from the first to the last.
+static func _spread(from: Array, most: int) -> Array:
+	return from if from.size() <= most else range(most).map(func(i: int) -> Variant: return from[i * from.size() / most])
 
 
 ## An engine position without an arm of its own is a bracket.
@@ -129,30 +166,31 @@ func show_parts(ship: Dictionary, owned := Callable(), out := []) -> void:
 	var mine := ShipPaint.from_tones(ShipPaint.PARTS_PAINT, ship)
 	var parts_ship := not GarageShip.is_ready_made(ship)
 	var shown: Array[Dictionary] = []
-	for i in _parts.size():
-		var one := _parts[i]
+	for one: Dictionary in _made.values():
+		(one.node as Node3D).hide()
+	_parts = _choose(owned)
+	for one in _parts:
 		var node: MeshInstance3D = one.node
 		var has: bool = not owned.is_valid() or owned.call(one.slot, one.id)
 		var gone: bool = parts_ship and ship[one.slot] == one.id or out == [one.slot, one.id]
 		if not one.stand_in:
 			node.material_override = mine if has else _dim
-		node.visible = not gone and (has or not kind.has("wire") or i % 5 == 0)
+		node.visible = not gone
 		if node.visible:
 			shown.append(one)
 	if kind.has("wire"):
 		_hang_wire(shown)
-	elif _parts[0].box.size == Vector3.ZERO:
+	else:
 		_hang_rows()
 
 
 ## On shelves each part has its own place, a row for each slot.
 func _hang_rows() -> void:
 	for row in ROWS.size():
-		var ids: Array = ShipBuild.SLOTS[ROWS[row]].keys()
-		var gap: float = (kind.wide - 0.6) / ids.size()
-		for one in _parts:
-			if one.slot == ROWS[row]:
-				_hang(one, Vector3((ids.find(one.id) - (ids.size() - 1) * 0.5) * gap, _row_high(row), 0.12), Vector2(gap * 0.86, 0.8))
+		var row_parts := _parts.filter(func(one: Dictionary) -> bool: return one.slot == ROWS[row])
+		var gap: float = (kind.wide - 0.6) / row_parts.size()
+		for i in row_parts.size():
+			_hang(row_parts[i], Vector3((i - (row_parts.size() - 1) * 0.5) * gap, _row_high(row), 0.12), Vector2(gap * 0.86, 0.8))
 
 
 ## On wire they fill three rows from the left. An even number of them, as there is a post in the

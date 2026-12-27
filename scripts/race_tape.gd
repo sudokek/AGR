@@ -28,9 +28,9 @@ const LONGEST := 900.0
 const NEAR := 130.0
 const MOST := 9
 ## A staged run: how far the others are behind the first and from the middle of the road (m),
-## and how fast all of them are (m/s).
+## and how fast all of them are (m/s), all of it over the ground.
 const FIELD: Array[Vector2] = [Vector2(0, -3), Vector2(13, 5), Vector2(31, -8), Vector2(52, 3), Vector2(70, -12)]
-const PACE := 185.0
+const PACE := 250.0
 
 ## The last race, or null before the first one.
 static var last: RaceTape
@@ -81,11 +81,20 @@ func up_at(id: String, time: float) -> Vector3:
 
 ## How far they had raced, and how far they were from the middle of the road.
 func raced_at(id: String, time: float) -> float:
-	return (notes[id] as PackedFloat32Array)[_note(id, time) + RACED]
+	return _between(id, time, RACED)
 
 
 func across_at(id: String, time: float) -> float:
-	return (notes[id] as PackedFloat32Array)[_note(id, time) + ACROSS]
+	return _between(id, time, ACROSS)
+
+
+## A number of the notes at a time between two of them.
+func _between(id: String, time: float, which: int) -> float:
+	var list: PackedFloat32Array = notes[id]
+	var count := list.size() / SIZE
+	var at := clampf(time * RATE, 0.0, count - 1.0)
+	var i := mini(int(at), count - 2)
+	return lerpf(list[i * SIZE + which], list[(i + 1) * SIZE + which], at - i)
 
 
 func _note(id: String, time: float) -> int:

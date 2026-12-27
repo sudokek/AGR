@@ -41,10 +41,14 @@ var _count := _label(170, HORIZONTAL_ALIGNMENT_CENTER)
 var _count_tween: Tween
 var _wrong_way := _label(52, HORIZONTAL_ALIGNMENT_CENTER)
 var _hints := ButtonHints.new()
+## Whether the ship is seen from the audience: nothing rushes past there.
+var from_crowd := false
 ## Who the player is looking at, when they aren't in the race themselves.
 var _watched := VBoxContainer.new()
 var _watched_name := _label(30, HORIZONTAL_ALIGNMENT_CENTER)
 var _lines := ColorRect.new()
+## How far the lines at the edges have flown.
+var _flown := 0.0
 var _edges := ColorRect.new()
 var _dust := ColorRect.new()
 var _energy_label := _label(20, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -121,7 +125,7 @@ func _ready() -> void:
 	_watched.add_child(next_race)
 	var switch := ButtonHints.new()
 	switch.alignment = FlowContainer.ALIGNMENT_CENTER
-	switch.hints = [["airbrakes", "Watch somebody else"]]
+	switch.hints = [["airbrakes", "Watch somebody else"], ["view", "Change view"]]
 	_watched.add_child(switch)
 	_hints.visible = Settings.of("hints")
 	_hints.hints = [["accelerate", "Accelerate"], ["brake", "Brake"], ["steer", "Steer"], ["drift", "Drift"],
@@ -199,7 +203,7 @@ func _put(control: Control, preset: Control.LayoutPreset, rect: Rect2) -> void:
 
 func show_ship(ship: Ship) -> void:
 	var units: String = Settings.of("units")
-	_speed.text = "%d %s" % [roundi(ship.speed() * SPEED_SHOWN * (MILES if units == "mph" else 1.0)), units]
+	_speed.text = "%d %s" % [roundi(ship.real_speed() * SPEED_SHOWN * (MILES if units == "mph" else 1.0)), units]
 	_energy.max_value = ship.stats.max_energy
 	_energy.value = ship.energy
 	if ship.recharging:
@@ -213,8 +217,14 @@ func show_ship(ship: Ship) -> void:
 	# Not for the moment it takes to drift out of a crossing and back in.
 	_wrong_way.visible = ship.strayed_for > 0.4 and ship.alive and Time.get_ticks_msec() % 700 < 500
 	var rush := pow(clampf((ship.speed() - ship.stats.fast_speed * 0.25) / (ship.stats.fast_speed * 0.7), 0.0, 1.0), 0.6)
-	(_lines.material as ShaderMaterial).set_shader_parameter("strength", (rush * 0.9 + ship.helped() * 0.5) * Settings.share("lines"))
-	var dusty := ship.dusty() if ship.alive else 0.0
+	if from_crowd:
+		rush = 0.0
+	var past := 0.0 if from_crowd else SpeedFeel.beyond(ship)
+	_flown = fposmod(_flown + get_process_delta_time() * (2.5 + 1.5 * past), 1000.0)
+	(_lines.material as ShaderMaterial).set_shader_parameter("beyond", past)
+	(_lines.material as ShaderMaterial).set_shader_parameter("flown", _flown)
+	(_lines.material as ShaderMaterial).set_shader_parameter("strength", (rush * 0.9 + (0.0 if from_crowd else ship.helped()) * 0.5) * Settings.share("lines"))
+	var dusty := ship.dusty() if ship.alive and not from_crowd else 0.0
 	_dust.visible = dusty > 0.0
 	if _dust.visible:
 		var paint: ShaderMaterial = _dust.material
@@ -285,7 +295,10 @@ func _show_lines(lines: Array) -> void:
 func show_race(racers: Racers) -> void:
 	var ship := racers.player
 	_place.text = "%d / %d" % [ship.place, racers.order.size()]
-	_show_lines([["LAP", _lap_of(ship.lap)], ["TIME", format_time(racers.clock)]])
+	var lines := [["LAP", _lap_of(ship.lap)], ["TIME", format_time(racers.clock)]]
+	if racers is OnlineRacers and not is_nan(racers.time_left()):
+		lines.append(["LEFT", format_time(racers.time_left())])
+	_show_lines(lines)
 	var shown := not ship.finished or ship.remote
 	var from := clampi(ship.place - 3, 0, maxi(racers.order.size() - AROUND, 0))
 	for k in AROUND:

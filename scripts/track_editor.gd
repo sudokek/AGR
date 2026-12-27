@@ -632,7 +632,7 @@ func _show_thing() -> void:
 		button.disabled = one.is_empty()
 	if not _hand.is_carrying():
 		_hand_models.deselect_all()
-	_hand_own.text = "The game places this track's scenery until you change something." if layout.props == null else "This scenery is yours: %d things. It stays where it is when the road changes, and what ends up in the road is left out." % layout.props.size()
+	_hand_own.text = "The game places this track's scenery until you change something." if layout.props == null else "This scenery is yours: %d things. In a race it goes along with the longer road. It stays where it is when you change the road, and what ends up in the road is left out." % layout.props.size()
 	_show_tip()
 
 
@@ -828,7 +828,7 @@ func _show_tip() -> void:
 	elif seg.get("ground", false):
 		_tip.text = "The road fades out into the ground of the scenery here. Turn on \"Race graphics\" to see it."
 	elif seg.get("type", "") == "jump":
-		_tip.text = "Jumps keep their shape. Under \"Advanced\" you can change how steep they are.\nIt takes %d km/h to get across this one." % roundi(_road().jump_speed(_road().seg_start[selected] + 1.0) * Hud.SPEED_SHOWN)
+		_tip.text = "Jumps keep their shape. Under \"Advanced\" you can change how steep they are.\nIt takes %d km/h to get across this one." % roundi(_road().jump_speed(_road().seg_start[selected] + 1.0) * _shown())
 	elif inside >= 0:
 		_tip.text = "You're changing one path of a split. The road grows if a piece needs more room."
 	elif seg.get("turn", 0.0) != 0.0:
@@ -896,7 +896,7 @@ func _open(path: String) -> void:
 	_save_changes()
 	draft_path = path
 	_show_current_file()
-	layout = TrackLayout.load_file(path)
+	layout = TrackLayout.load_file(path, true)
 	_stretch_jumps()
 	_fresh = false
 	_after_load()
@@ -2600,13 +2600,13 @@ func _update_status() -> void:
 	var crossing := joined and not layout.find_overlap(Track.CLEARANCE).is_empty()
 	var too_far := "" if not joined or crossing or _loose else _too_far()
 	if _loose:
-		_status.text = "Not a lap yet. %.1f km built." % (layout.length / 1000.0)
+		_status.text = "Not a lap yet. %.1f km built." % (layout.length / 1000.0 * _longer())
 	elif not joined:
 		_status.text = layout.errors[0] if layout.errors[0].begins_with("The road") or layout.errors[0].begins_with("Jumps") else "A path of the split doesn't reach its end."
 	elif crossing:
 		_status.text = "Two roads run into each other."
 	else:
-		_status.text = "Ready to race. %.1f km, about %d s a lap." % [layout.length / 1000.0, roundi(layout.length / USUAL_SPEED)]
+		_status.text = "Ready to race. %.1f km, about %d s a lap." % [layout.length / 1000.0 * _longer(), roundi(layout.length / USUAL_SPEED / Ship.RUSH)]
 		if not layout.flats.is_empty():
 			_status.text += " 1 flat crossing." if layout.flats.size() == 1 else " %d flat crossings." % layout.flats.size()
 		if too_far:
@@ -2639,8 +2639,18 @@ func _too_far() -> String:
 			var comes := road.run_up(i)
 			if comes < needs:
 				var size: String = TrackLayout.JUMPS[road.pieces[i].get("size", "small")].name
-				return "%s at %.1f km: a slow ship gets there with %d km/h, and it takes %d. Put a longer straight before it." % [size, (road.from_s + gap.x) / 1000.0, roundi(comes * Hud.SPEED_SHOWN), roundi(needs * Hud.SPEED_SHOWN)]
+				return "%s at %.1f km: a slow ship gets there with %d km/h, and it takes %d. Put a longer straight before it." % [size, (road.from_s + gap.x) / 1000.0 * _longer(), roundi(comes * _shown()), roundi(needs * _shown())]
 	return ""
+
+
+## How many times as long the track is once it is raced, see TrackLayout.LONGER.
+func _longer() -> float:
+	return TrackLayout.LONGER
+
+
+## What the HUD will show for a ship's own m/s on it.
+func _shown() -> float:
+	return Hud.SPEED_SHOWN * Ship.RUSH * _longer()
 
 
 ## A yellow ribbon hovering over the selected segment.

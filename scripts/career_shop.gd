@@ -20,7 +20,7 @@ var _racer := false
 
 static func at_place(place: GaragePlace) -> CareerShop:
 	var made := CareerShop.new(place.ship, place.crane, place.wall)
-	made.stops.append_array(["pilot", "number", "name"])
+	made.stops.append_array(["number", "name"])
 	made.owned = Career.owns
 	made.money = func() -> int: return Career.now.money
 	made.price = func(slot: String, id: Variant) -> int: return 0 if not ShipBuild.SLOTS.has(slot) or Career.owns(slot, id) else Career.price_of(slot, id)
@@ -32,7 +32,6 @@ static func at_place(place: GaragePlace) -> CareerShop:
 ## Changes the ship the player flies. One of the racers' ships has its colors and the number.
 func open(with: GarageLook, choice: Dictionary, first := "") -> void:
 	_racer = Career.is_racer_ship(choice)
-	Portraits.picks_women = Portraits.is_woman(Career.now)
 	super(with, choice, first)
 	if _racer:
 		here.append("number")
@@ -43,7 +42,7 @@ func open(with: GarageLook, choice: Dictionary, first := "") -> void:
 func build(with: GarageLook, draft := {}) -> void:
 	building = true
 	ship.show_damage(0.0)
-	var fresh := GarageShop.new_ship().merged({"name": "Runt", "pilot": Career.now.pilot, "used": Career.now.used}, true).merged(draft, true)
+	var fresh := GarageShop.new_ship().merged({"name": Career.now.racer if Career.now.racer else Career.UNNAMED, "pilot": Career.now.pilot, "used": Career.now.used}, true).merged(draft, true)
 	for slot: String in ShipTune.PARTS:
 		tried[slot] = fresh[slot]
 	open(with, fresh)
@@ -76,9 +75,6 @@ func _start_stop() -> void:
 
 ## What is tried on sits on the ship like what is paid for.
 func is_fitted() -> bool:
-	# A robot can be picked as a man or as a woman.
-	if now_at() == "pilot" and trial.pilot in Portraits.ANYBODY and Portraits.picks_women != fitted.get("woman", Career.now.woman):
-		return false
 	return _is_plain(now_at()) or trial[now_at()] == tried.get(now_at(), _on_ship(now_at()))
 
 
@@ -89,16 +85,16 @@ func bill() -> int:
 
 ## Pays for one thing and nothing that is only tried on.
 func _buy(at: String, id: Variant, _trial: Dictionary) -> bool:
-	if at == "pilot":
-		fitted.woman = Portraits.picks_women
 	if building:
 		if tried.has(at):
 			tried[at] = id
 		return true
 	if at == "number":
 		return true
+	if not Career.fit(fitted.merged({at: id}, true)):
+		return false
 	tried.erase(at)
-	return Career.fit(fitted.merged({at: id}, true))
+	return true
 
 
 func select() -> void:
@@ -180,7 +176,7 @@ func _renew() -> void:
 
 ## The line under the price, for a part that can be had used or is.
 func _tell_used(note: Node) -> void:
-	var less := "1 less %s" % ShipTune.STATS.get(Career.used_loses(now_at()), "")
+	var less := "1 less %s" % ShipTune.STATS.get(Career.used_loses(now_at(), trial[now_at()]), "")
 	if _used_price():
 		look.notes.text(note, "Used: %s credits, %s" % [Career.count(_used_price()), less], GarageNotes.SMALL, GarageNotes.YOU)
 	elif _is_part() and ShipTune.is_used(trial, now_at()):

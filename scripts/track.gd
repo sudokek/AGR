@@ -634,6 +634,7 @@ func _build_surface() -> void:
 	material.shader = SURFACE_SHADER
 	material.set_shader_parameter("track_length", layout.length)
 	material.set_shader_parameter("widen", WIDEN)
+	material.set_shader_parameter("apart", layout.big)
 	material.set_shader_parameter("lines", _look().posts)
 	material.set_shader_parameter("energy", ENERGY / WIDEN)
 	_build_ribbon(PackedVector2Array([Vector2(-ROAD_HALF_WIDTH, 0.06), Vector2(ROAD_HALF_WIDTH, 0.06)]), material)

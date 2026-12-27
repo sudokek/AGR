@@ -463,10 +463,15 @@ func _add_teams() -> void:
 			PlaceKit.words(node, PlaceHall.FIRMS[i], PlaceKit.facing(Vector3(5.72, 11.0, 0), Vector3.RIGHT), 1.9, Color(1.2, 1.2, 1.2), true)
 
 
+## Their places were made for ships a good deal bigger than they are, and are drawn this big.
+const TEAM_SIZE := 0.6
+
+
 ## One team's place: the ship high up on its stand under a crane, their banner, and a crew.
 func _add_team(id: String, at: Vector3, number: int) -> void:
 	var node := Node3D.new()
 	node.position = at
+	node.scale = Vector3.ONE * TEAM_SIZE
 	_inside.add_child(node)
 	var side := -signf(at.x)
 	var color := team_color(id)
@@ -485,14 +490,14 @@ func _add_team(id: String, at: Vector3, number: int) -> void:
 	var stand := Node3D.new()
 	stand.position = Vector3(0, 5.0, 0)
 	stand.rotation.y = side * 0.75 + (0.35 if at.z > 100.0 else 0.0)
-	stand.scale = Vector3.ONE * 1.15
+	stand.scale = Vector3.ONE * GarageShip.SIZE / TEAM_SIZE
 	node.add_child(stand)
 	stand.add_child(ShipBuild.model(ShipBuild.choice_of(id)))
 	GarageKit.lamp(node, Vector3(side * 3.0, 14.4, 5.0), Vector3(0, 4.6, 0), Color("fff2dd"), 7.0, 22.0, 42.0, false, 1.4)
 	GarageKit.lamp(node, Vector3(-side * 5.0, 14.0, -6.0), Vector3(0, 4.6, 0), color.lerp(Color.WHITE, 0.55), 5.0, 22.0, 42.0, false, 0.6)
 	beam(node, Vector3(side * 3.0, 14.4, 5.0), Vector3(0, 4.6, 0), Color("fff2dd"), 13.0, 30.0)
-	_add_banner(node, id, Vector3(-side * 1.0, 25.5, 9.6), Vector2(8.0, 17.0))
-	people.stand_round(at, how.crew, color, 8.6, 11.8, number)
+	_add_banner(_inside, id, at + Vector3(-side * 1.0, 25.5, 9.6), Vector2(8.0, 17.0))
+	people.stand_round(at, how.crew, color, 10.4 * TEAM_SIZE, 13.4 * TEAM_SIZE, number)
 
 
 static func team_color(id: String) -> Color:
@@ -529,6 +534,9 @@ static func _draw_stand(kit: PlaceKit, id: String, number: int) -> void:
 	for i in 8:
 		var size := Vector3(rng.randf_range(1.0, 2.2), rng.randf_range(0.8, 1.8), rng.randf_range(1.0, 1.7))
 		var spot := Vector3(-8.0 + (i / 2) * 4.6 + rng.randf_range(-0.8, 0.8), size.y * 0.5, (10.0 + rng.randf_range(0, 1.6)) * (1.0 if i % 2 else -1.0))
+		# Those are as big as any others.
+		size /= TEAM_SIZE * 1.25
+		spot.y = size.y * 0.5
 		kit.box(spot, size, [steel, color.darkened(0.35), dark][i % 3], PlaceKit.MATTE, Basis.IDENTITY, 0.08)
 	for i in 3:
 		kit.tube(Vector3(-side * 9.0, 1.2, -5.0 + i * 2.2), Vector3(-side * 9.0, 3.4, -5.0 + i * 2.2), 0.7, 10, color.lerp(Color.WHITE, 0.5), PlaceKit.SATIN)

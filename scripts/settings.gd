@@ -26,12 +26,12 @@ const PAGES := {
 		["show_fps", "Show frame rate", false, ON_OFF],
 	],
 	"Graphics": [
-		["preset", "Quality", "high", [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]]],
+		["preset", "Quality", "high", [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"], ["cinematic", "Cinematic"]]],
 		["render", "Render scale", 100, {from = 50, to = 150, step = 10, unit = "%"}],
 		["smoothing", "Anti-aliasing", "msaa4", [["off", "Off"], ["fxaa", "FXAA"], ["smaa", "SMAA"], ["msaa2", "MSAA 2x"], ["msaa4", "MSAA 4x"], ["msaa8", "MSAA 8x"]]],
-		["shadows", "Shadows", 4096, [[0, "Off"], [1024, "Low"], [2048, "Medium"], [4096, "High"], [8192, "Ultra"]]],
-		["shadow_far", "Shadow distance", 250, [[150, "Near"], [250, "Normal"], [500, "Far"], [1000, "Very far"]]],
-		["soft", "Shadow edges", 2, [[0, "Hard"], [2, "Soft"], [4, "Very soft"]]],
+		["shadows", "Shadows", 4096, [[0, "Off"], [1024, "Low"], [2048, "Medium"], [4096, "High"], [8192, "Ultra"], [16384, "Cinematic"]]],
+		["shadow_far", "Shadow distance", 250, [[150, "Near"], [250, "Normal"], [500, "Far"], [1000, "Very far"], [2000, "Farthest"]]],
+		["soft", "Shadow edges", 2, [[0, "Hard"], [2, "Soft"], [4, "Very soft"], [5, "Softest"]]],
 		["occlusion", "Shading in corners", true, ON_OFF],
 		["bounce", "Bounced light", false, ON_OFF],
 		["shafts", "Light in the air", false, ON_OFF],
@@ -39,8 +39,10 @@ const PAGES := {
 		["fog", "Distance haze", true, ON_OFF],
 		["weather", "Weather effects", true, ON_OFF],
 		["reflections", "Wet road reflections", true, ON_OFF],
+		["fine", "Fine detail", "normal", [["normal", "Normal"], ["cinematic", "Cinematic"]]],
 		["smoke", "Smoke", "normal", [["low", "Low"], ["normal", "Normal"], ["volumetric", "Volumetric"]]],
-		["sharp", "Sharper picture below 100% render scale", true, ON_OFF],
+		["blur", "Speed blur", "high", [["off", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"], ["cinematic", "Cinematic"]]],
+		["upscale", "Upscaling", "fsr1", [["off", "Off"], ["fsr1", "AMD FSR 1"], ["fsr2", "AMD FSR 2"]]],
 		["color", "Color", 100, {from = 50, to = 150, step = 5, unit = "%"}],
 		["contrast", "Contrast", 100, {from = 80, to = 130, step = 5, unit = "%"}],
 	],
@@ -90,10 +92,11 @@ const PAGES := {
 	],
 }
 const PRESETS := {
-	"low": {render = 70, smoothing = "off", shadows = 0, glow = false, reflections = false, shadow_far = 150, soft = 0, occlusion = false, bounce = false, shafts = false, smoke = "low"},
-	"medium": {render = 100, smoothing = "fxaa", shadows = 2048, glow = true, reflections = false, shadow_far = 250, soft = 2, occlusion = false, bounce = false, shafts = false, smoke = "normal"},
-	"high": {render = 100, smoothing = "msaa4", shadows = 4096, glow = true, reflections = true, shadow_far = 250, soft = 2, occlusion = true, bounce = false, shafts = false, smoke = "normal"},
-	"ultra": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true, shadow_far = 1000, soft = 4, occlusion = true, bounce = true, shafts = true, smoke = "volumetric"},
+	"low": {render = 70, smoothing = "off", shadows = 0, glow = false, reflections = false, shadow_far = 150, soft = 0, occlusion = false, bounce = false, shafts = false, smoke = "low", blur = "low", fine = "normal"},
+	"medium": {render = 100, smoothing = "fxaa", shadows = 2048, glow = true, reflections = false, shadow_far = 250, soft = 2, occlusion = false, bounce = false, shafts = false, smoke = "normal", blur = "medium", fine = "normal"},
+	"high": {render = 100, smoothing = "msaa4", shadows = 4096, glow = true, reflections = true, shadow_far = 250, soft = 2, occlusion = true, bounce = false, shafts = false, smoke = "normal", blur = "high", fine = "normal"},
+	"ultra": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true, shadow_far = 1000, soft = 4, occlusion = true, bounce = true, shafts = true, smoke = "volumetric", blur = "ultra", fine = "normal"},
+	"cinematic": {render = 150, smoothing = "msaa8", shadows = 16384, glow = true, reflections = true, shadow_far = 2000, soft = 5, occlusion = true, bounce = true, shafts = true, smoke = "volumetric", blur = "cinematic", fine = "cinematic"},
 }
 const BUSES := ["Music", "Engine", "Wind", "Effects", "Alarm", "Weather", "Passing"]
 ## These touch the window, so they are left alone until they are changed.
@@ -279,9 +282,12 @@ func _apply(id: String) -> void:
 			_fps.visible = value
 		"render":
 			window.scaling_3d_scale = share(id)
-			_apply("sharp")
-		"sharp":
-			window.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if value and of("render") < 100 else Viewport.SCALING_3D_MODE_BILINEAR
+			_apply("upscale")
+		"upscale":
+			# The first makes a smaller picture sharper. The second puts it together from the last few
+			# pictures, and at full size it smooths the edges.
+			var full: bool = of("render") >= 100
+			window.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if value == "fsr2" and of("render") <= 100 else Viewport.SCALING_3D_MODE_FSR if value == "fsr1" and not full else Viewport.SCALING_3D_MODE_BILINEAR
 		"smoothing":
 			window.screen_space_aa = {"fxaa": Viewport.SCREEN_SPACE_AA_FXAA, "smaa": Viewport.SCREEN_SPACE_AA_SMAA}.get(value, Viewport.SCREEN_SPACE_AA_DISABLED)
 			window.msaa_3d = {"msaa2": Viewport.MSAA_2X, "msaa4": Viewport.MSAA_4X, "msaa8": Viewport.MSAA_8X}.get(value, Viewport.MSAA_DISABLED)
@@ -290,6 +296,8 @@ func _apply(id: String) -> void:
 				RenderingServer.directional_shadow_atlas_set_size(value, true)
 		"soft":
 			RenderingServer.directional_soft_shadow_filter_set_quality(value)
+		"fine":
+			_refine(value == "cinematic")
 		"occlusion":
 			world.ssao_enabled = value
 		"bounce":
@@ -306,6 +314,23 @@ func _apply(id: String) -> void:
 			for action in ["steer_left", "steer_right", "look_left", "look_right", "look_up", "look_down", "nose_up", "nose_down"]:
 				# Steering shares its stick with the nose, so tilting takes a clearer push.
 				InputMap.action_set_deadzone(action, share(id) * (2.0 if action in ["nose_up", "nose_down"] else 1.0))
+
+
+## How finely everything that has a quality of its own is worked out: as the project has it, or as
+## finely as the engine can. That goes for the shading in corners, bounced light, light in the air,
+## the shadows of lamps, the glow, textures seen at a slant, and models far away.
+func _refine(most: bool) -> void:
+	var ask := func(what: String) -> Variant: return ProjectSettings.get_setting_with_override("rendering/" + what)
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_ULTRA if most else ask.call("environment/ssao/quality"), not most and ask.call("environment/ssao/half_size"), 1.0 if most else ask.call("environment/ssao/adaptive_target"), ask.call("environment/ssao/blur_passes"), ask.call("environment/ssao/fadeout_from"), ask.call("environment/ssao/fadeout_to"))
+	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_ULTRA if most else ask.call("environment/ssil/quality"), not most and ask.call("environment/ssil/half_size"), 1.0 if most else ask.call("environment/ssil/adaptive_target"), ask.call("environment/ssil/blur_passes"), ask.call("environment/ssil/fadeout_from"), ask.call("environment/ssil/fadeout_to"))
+	RenderingServer.environment_set_volumetric_fog_volume_size(160 if most else ask.call("environment/volumetric_fog/volume_size"), 128 if most else ask.call("environment/volumetric_fog/volume_depth"))
+	RenderingServer.environment_set_volumetric_fog_filter_active(most or ask.call("environment/volumetric_fog/use_filter") > 0)
+	RenderingServer.environment_glow_set_use_bicubic_upscale(most or ask.call("environment/glow/upscale_mode") > 0)
+	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_ULTRA if most else ask.call("lights_and_shadows/positional_shadow/soft_shadow_filter_quality"))
+	var window := get_window()
+	window.positional_shadow_atlas_size = 8192 if most else ask.call("lights_and_shadows/positional_shadow/atlas_size")
+	window.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if most else ask.call("textures/default_filters/anisotropic_filtering_level")
+	window.mesh_lod_threshold = 0.0 if most else ask.call("mesh_lod/lod_change/threshold_pixels")
 
 
 func _adjust() -> void:
@@ -464,7 +489,19 @@ func _load() -> void:
 		# The nose's way comes with the controls, below.
 		if id not in ["preset", "invert_y"] and (id not in WINDOW_OPTIONS or of(id) != _options[id][2]):
 			_apply(id)
+	# Upscaling was on or off before there were two kinds.
+	if not config.has_section_key("options", "upscale") and config.get_value("options", "sharp", true) == false:
+		set_value("upscale", "off")
+	# Whoever picked a quality before there was a speed blur gets the blur that goes with it.
+	if not config.has_section_key("options", "blur"):
+		for preset: String in PRESETS:
+			if PRESETS[preset].keys().all(func(part: String) -> bool: return part == "blur" or of(part) == PRESETS[preset][part]):
+				_values["blur"] = PRESETS[preset].blur
 	for action: String in ACTIONS:
 		var saved = config.get_value("controls", action) if config.has_section_key("controls", action) else null
 		if saved is Array and not saved.is_empty() and saved.all(func(code: Variant) -> bool: return code is String and code.length() > 1 and code[0] in "kba"):
 			_set_controls(action, saved)
+			# A button that somebody picked for this one is no longer what another has it for.
+			for other: String in ACTIONS:
+				if other != action and not config.has_section_key("controls", other):
+					_set_controls(other, codes(other).filter(func(code: String) -> bool: return code not in saved))

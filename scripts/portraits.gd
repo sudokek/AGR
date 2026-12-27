@@ -74,6 +74,16 @@ static func in_ship(look: Dictionary) -> Texture2D:
 	return of(pilot_of(look) if look.get("ship", "") == "custom" or look.has("pilot") else str(look.get("ship", "")))
 
 
+## The player's own pilot, also while they fly a racer's ship: then it is the one of the ship they
+## built last, or the plain white helmet.
+static func mine() -> Texture2D:
+	var choice := ShipBuild.load_choice()
+	if choice.get("ship", "") == "custom" or choice.has("pilot"):
+		return in_ship(choice)
+	var built: Array = ShipBuild.ships().values()
+	return of(pilot_of(built[-1]) if built else MASKED)
+
+
 ## The pilots to go through when the player wants to see the women, or the men. Those who
 ## could be anybody are in both, after the others.
 static func pilots(women: bool) -> Array[String]:

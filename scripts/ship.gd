@@ -71,8 +71,17 @@ class Controls:
 const BOTH_DRIFT := 0.08
 ## The models are built this much larger than the ships are.
 const SIZE := 0.6
+## A ship lives this much faster than the world around it: every second of its own clock takes
+## 1 / RUSH of a real one. All the numbers in ShipStats, `velocity` and everything the racers
+## go by are in the ship's own seconds, so corners, jumps and hits stay as they are however fast
+## the game gets. Whatever needs the speed over the ground takes `velocity` x RUSH.
+const RUSH := 1.175
 const HALF_WIDTH := 3.1 * SIZE
 const LENGTH := 11.0 * SIZE
+## What hits things is as wide and as long as the ship is (m), but never less or more than
+## this: next to nothing would be too hard to ram, and too much would get stuck everywhere.
+const BOX_WIDE := Vector2(3.0, 4.2)
+const BOX_LONG := Vector2(4.5, 8.0)
 ## Everything drawn on the ship also sits on this layer, so the 1st person view
 ## can leave it out.
 const LAYER := 1 << 9
@@ -86,6 +95,10 @@ const LANDING_SLACK := 1.0
 ## Nobody makes it back from this far out over a gap.
 const TOO_FAR_OUT := 90.0
 ## m. A ship that left the ramp too slowly comes in at least this far under the edge of the
+## m/s. How much the edge of one of the stairs throws the ship up, and below which speed it
+## doesn't get across to the next one.
+const STAIR_HOP := 3.0
+const STAIR_SLOW := 40.0
 ## landing. The slower it was, the further.
 const SHORT_BY := 6.0
 ## The share of fall_gravity that pulls on such a ship once it is lower than any landing,
@@ -113,9 +126,9 @@ const SLIDES_FROM := 0.3
 const CLEAR := 0.12
 ## Higher up than this the ship clears the walls.
 const WALL_TOP := 3.0
-## m/s. The push forward that a perfect landing gives. It fades like the speed from a boost.
-## Off until the number is agreed on. Proposed: 8.0, which is 63 km/h.
-const PERFECT_PUSH := 0.0
+## m/s. The push forward that a perfect landing gives, about 230 km/h on the dial. It fades like
+## the speed from a boost.
+const PERFECT_PUSH := 8.0
 ## m. With another jump this close ahead there is none, as it would still be felt there.
 const PUSH_CLEAR := 1000.0
 ## Seconds a fall can last, if there is no ground to hit before then.
@@ -208,6 +221,11 @@ var nose := 0.0
 var nose_tilt := 0.0
 ## What the ship touches things with while it falls, a little smaller than it looks.
 var _hull_box := BoxShape3D.new()
+## Half of how wide this ship is, how long it is, and how far ahead of `position` its middle
+## is (m). See BOX_WIDE.
+var half_wide := HALF_WIDTH
+var long := LENGTH
+var middle := 0.0
 ## How far the ship has lost its hold in a hard turn: 0 is none at all, from
 ## SLIDES_FROM on it slides, and at 1 it can't slide any further.
 var strain := 0.0
@@ -319,9 +337,13 @@ func _ready() -> void:
 			stats = Career.tuned(stats, Career.steps_of(racer))
 	_model = ShipBuild.model(choice)
 	_model.scale = Vector3.ONE * SIZE
-	_hull_box.size = Vector3(HALF_WIDTH * 2.0 - 0.6, 1.0, LENGTH - 1.0)
 	add_child(_model)
 	_body = _model.get_child(0)
+	var box := _body.mesh.get_aabb()
+	half_wide = clampf(box.size.x * SIZE, BOX_WIDE.x, BOX_WIDE.y) * 0.5
+	long = clampf(box.size.z * SIZE, BOX_LONG.x, BOX_LONG.y)
+	middle = -box.get_center().z * SIZE
+	_hull_box.size = Vector3(half_wide * 2.0 - 0.6, 1.0, long - 1.0)
 	_low_points = ShipBuild.low_points(choice)
 	for flame in ShipBuild.flames(choice):
 		_model.add_child(flame)
@@ -411,6 +433,11 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	_place(0.0)
 
 
+## m/s over the ground.
+func real_speed() -> float:
+	return speed() * RUSH * (layout.big if layout else 1.0)
+
+
 func speed() -> float:
 	return velocity.length()
 
@@ -434,23 +461,25 @@ func _physics_process(delta: float) -> void:
 		return
 	if not alive:
 		if _fall_left > 0.0:
-			_fall_on(delta)
+			_fall_on(delta * RUSH)
 		elif _spin_left > 0.0:
-			_spin_out(delta)
+			_spin_out(delta * RUSH)
 		elif not fell:
 			_follow_wreck(delta)
 		return
 	if remote:
 		_carry_on(delta)
 		return
-	_grace_left = maxf(_grace_left - delta, 0.0)
+	var real := delta
+	delta *= RUSH
+	_grace_left = maxf(_grace_left - real, 0.0)
 	if held or not controls_enabled and pilot == null:
 		controls.let_go()
 		controls.brake = float(held)
 	elif pilot:
 		pilot.fly(delta)
 	else:
-		controls.read_player(delta)
+		controls.read_player(real)
 	if _loose > 0.0:
 		_loose -= delta
 		var brakes := controls.brake
@@ -571,8 +600,13 @@ func sliding() -> float:
 	return smoothstep(SLIDES_FROM, 1.0, strain)
 
 
+## How quickly it turns at full steering, without the nose: more the slower it is.
+func turning() -> float:
+	return lerpf(stats.steer_rate, stats.drift_steer_rate, _drift) * (1.0 + stats.slow_turn * (1.0 - smoothstep(stats.pivot_below, stats.fast_speed, speed())))
+
+
 func _steer(steer: float, delta: float) -> void:
-	var rate := lerpf(stats.steer_rate, stats.drift_steer_rate, _drift) * (1.0 + _trim * stats.trim_turn)
+	var rate := turning() * (1.0 + _trim * stats.trim_turn)
 	# Nearly stopped, it swings round on the spot.
 	rate = lerpf(maxf(stats.pivot_rate, rate), rate, clampf(speed() / stats.pivot_below, 0.0, 1.0))
 	_yaw_rate = lerpf(_yaw_rate, steer * rate, 1.0 - exp(-stats.steer_response * delta))
@@ -599,7 +633,7 @@ func _climb_ahead() -> float:
 
 ## Where the walls stop the ship. Turned right across the road it is longer.
 func _wall_limit() -> float:
-	return layout.half_width(s) - HALF_WIDTH + WING_GRACE - (LENGTH * 0.5 - HALF_WIDTH) * smoothstep(0.6, 1.0, absf(sin(heading)))
+	return layout.half_width(s) - half_wide + WING_GRACE - maxf(long * 0.5 - half_wide, 0.0) * smoothstep(0.6, 1.0, absf(sin(heading)))
 
 
 ## One airbrake moves the ship straight sideways without turning it.
@@ -659,7 +693,7 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 	var road := layout.frame_at(s).basis
 	var engine := _engine_push(pace) * throttle
 	var push := -(stats.air_coast if airborne else stats.coast_drag) * own.x * (1.0 - throttle)
-	var kick := stats.boost_thrust * minf(pow(maxf(pace, 0.1), -8.0), 1.0) if boosting else 0.0
+	var kick := stats.boost_thrust * minf(pow(maxf(pace / stats.boost_reach, 0.1), -8.0), 1.0) if boosting else 0.0
 	_push_up = 0.0
 	if airborne:
 		# The engine pushes where the nose points, and so does the air on the hull.
@@ -673,7 +707,7 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 	push -= _trim * stats.trim_push * pace * pace
 	# Forward is -Z, so this is how steeply the road climbs.
 	push -= stats.gravity * -road.z.y * cos(heading)
-	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.y)) * smoothstep(0.0, 0.002, layout.pitch_curve(s)) * throttle
+	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.y)) * smoothstep(0.0, 0.002, layout.pitch_curve(s) * layout.big) * throttle
 	own.x += push * delta
 	if boosting:
 		own.x += kick * delta
@@ -705,7 +739,7 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 func _move(delta: float) -> void:
 	var bend := layout.bend_at(s, x)
 	var curve := bend.x
-	var step := velocity.x / maxf(bend.y, 0.3) * delta
+	var step := velocity.x * layout.big / maxf(bend.y, 0.3) * delta
 	# The road turns under the ship, so holding straight means drifting wide.
 	heading -= curve * step
 	velocity = velocity.rotated(-curve * step)
@@ -844,13 +878,15 @@ func take_over() -> void:
 
 ## Along the road as it was going, to the side too.
 func _glide(seconds: float) -> void:
-	var step := velocity.x / maxf(layout.bend_at(s, x).y, 0.3) * seconds
+	seconds *= RUSH
+	var step := velocity.x * layout.big / maxf(layout.bend_at(s, x).y, 0.3) * seconds
 	var was := absf(x)
 	x += velocity.y * seconds
 	if layout.in_pipe(s):
 		x = layout.across(s, 0.0, x) if layout.goes_round(s) else clampf(x, -layout.half_width(s), layout.half_width(s))
-	elif absf(x) > WALL_X and not layout.open_at(s) and not airborne:
-		x = clampf(x, -maxf(was, WALL_X), maxf(was, WALL_X))
+	elif not layout.open_at(s) and not airborne:
+		var wall := maxf(was, WALL_X + HALF_WIDTH - half_wide)
+		x = clampf(x, -wall, wall)
 	_advance(step)
 	_raced += step
 
@@ -859,8 +895,8 @@ func _carry_on(delta: float) -> void:
 	_unheard += delta
 	if held:
 		velocity = Vector2.ZERO
-	elif _unheard > 0.7:
-		# Its player's connection hangs.
+	elif _unheard > 0.7 and not Net.is_getting_back():
+		# Its player's connection hangs. With this one's own gone, they all race on.
 		velocity *= exp(-1.5 * delta)
 	_glide(delta)
 	_drift = lerpf(_drift, float(controls.drift), 1.0 - exp(-stats.drift_response * delta))
@@ -1003,19 +1039,19 @@ func _take_off() -> void:
 	_way = -1.0 if velocity.x < 0.0 else 1.0
 	_jump_speed = layout.jump_speed(s)
 	_told = false
-	_too_slow = absf(velocity.x) < _jump_speed and not finished
+	_too_slow = absf(velocity.x) < (STAIR_SLOW if layout.on_stairs(s) else _jump_speed) and not finished
 	_jump_speed = minf(_jump_speed, maxf(absf(velocity.x), 5.0))
 	_roof_in = INF
-	for step in range(0, int(_gap.y - _gap.x) + 600, 20):
+	for step in range(0, int(_gap.y - _gap.x + 600.0 * layout.big), 20):
 		if layout.piece_at(s + step * _way).get("tunnel", false):
-			_roof_in = step
+			_roof_in = step / layout.big
 			break
 	if airborne:
 		# Still in the air from the jump before.
 		return
 	airborne = true
 	lift = 0.0
-	_rise = 0.0
+	_rise = STAIR_HOP if stats.stair_fall > 0.0 and layout.on_stairs(s) and _way > 0.0 else 0.0
 	nose = _climb_ahead() + _trim * deg_to_rad(stats.trim_angle)
 	_nose_speed = 0.0
 	took_off.emit()
@@ -1033,9 +1069,9 @@ func _keep_speed(tilt: float, throttle: float, delta: float) -> void:
 		velocity.x = _jump_speed * _way
 
 
-## Metres to the edge of the landing.
+## Metres to the edge of the landing, as the ship reads them.
 func _to_landing() -> float:
-	return _gap.y - s if _way > 0.0 else s - _gap.x
+	return (_gap.y - s if _way > 0.0 else s - _gap.x) / layout.big
 
 
 ## How far the nose points below the slope of the landing, in radians.
@@ -1046,12 +1082,17 @@ func _under_landing() -> float:
 ## Whether it is clear that the ship comes in too low: it was too slow and is well on its
 ## way, or it dived and there is no time left to line up the nose and come back up.
 func _comes_short() -> bool:
-	if finished or layout.on_stairs(s):
+	if finished or layout.on_stairs(s) and not _too_slow:
 		return false
 	if _too_slow:
-		return _to_landing() < (_gap.y - _gap.x) * (1.0 - stats.short_fall)
+		return _to_landing() < (_gap.y - _gap.x) / layout.big * (1.0 - stats.short_fall)
 	var needs := (-EDGE - lift) / COMES_UP + maxf(_under_landing() - LINED_UP, 0.0) / stats.nose_rate
 	return lift < -EDGE and _to_landing() / maxf(absf(velocity.x), 10.0) < needs
+
+
+## Whether it is in the air between two of some stairs, falling by itself.
+func falls_down_stairs() -> bool:
+	return airborne and stats.stair_fall > 0.0 and layout.on_stairs(s) and layout.piece_at(s).get("fall", 0.0) > 0.0
 
 
 ## Up or down from the way the ship was thrown, or from the road once it is past
@@ -1062,10 +1103,13 @@ func _float(over_gap: bool, throttle: float, delta: float) -> void:
 	var push := minf(_push_up, stats.air_lift) + stats.air_lift * pow(along / stats.fast_speed, 2.0) * (tilt - _rise / along)
 	push -= stats.air_sink * (1.0 - throttle)
 	# What its speed does to it where the road below, or the throw, bends.
-	var bend := layout.pitch_curve(s)
-	var safe := finished or layout.on_stairs(s)
+	var bend := layout.pitch_curve(s) * layout.big
+	var safe := finished or layout.on_stairs(s) and not _too_slow
 	var short := 0.0 if safe or not over_gap else maxf(pow(layout.jump_speed(s), 2.0) - along * along, 0.0)
-	if over_gap:
+	if falls_down_stairs():
+		# It falls by itself, whatever way the line between two steps goes.
+		push -= stats.stair_fall + bend * along * along
+	elif over_gap:
 		push += absf(bend) * maxf(along * along - stats.overshoot_speed * stats.overshoot_speed, 0.0)
 		if short > 0.0:
 			# Too slow for its line, it falls away from it, and the nose can't hold it up.
@@ -1085,7 +1129,7 @@ func _float(over_gap: bool, throttle: float, delta: float) -> void:
 			var lowest := minf(MOST_DIVE, left / along * COMES_UP) if _under_landing() < LINED_UP else MOST_DIVE
 			_rise = maxf(_rise, minf((-lowest - lift) / EASE_OFF, COMES_UP))
 		if _too_slow:
-			_rise = minf(_rise, (-SHORT_BY * pow(1.0 - left / (_gap.y - _gap.x), 2.0) - lift) / EASE_OFF)
+			_rise = minf(_rise, (-SHORT_BY * pow(1.0 - left * layout.big / (_gap.y - _gap.x), 2.0) - lift) / EASE_OFF)
 	lift += _rise * delta
 
 
@@ -1184,7 +1228,7 @@ func _fall(clear := true) -> void:
 	var frame := layout.frame_at(s)
 	var short := layout.gap_at(s) != Vector2.ZERO and not layout.on_stairs(s) and absf(x) < TOO_FAR_OUT
 	_falls_like = SHORT_FALL * layout.gravity() if short else 1.0
-	fall_velocity = frame.basis.x * (velocity.y + _aside()) - frame.basis.z * velocity.x + frame.basis.y * _rise
+	fall_velocity = frame.basis.x * (velocity.y + _aside()) - frame.basis.z * velocity.x * layout.big + frame.basis.y * _rise
 	started_falling.emit(clear)
 
 
@@ -1206,12 +1250,12 @@ func _fall_on(delta: float) -> void:
 func _hit_scenery() -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _hull_box
-	query.transform = Transform3D(global_basis.orthonormalized(), position)
+	query.transform = Transform3D(global_basis.orthonormalized(), position - global_basis.z.normalized() * middle)
 	query.collision_mask = Scenery.LAYER
 	var hit := get_world_3d().direct_space_state.get_rest_info(query)
 	if hit.is_empty():
 		return false
-	position -= fall_velocity.normalized() * LENGTH * 0.5
+	position -= fall_velocity.normalized() * long * 0.5
 	var out: Vector3 = hit.normal
 	if out.dot(fall_velocity) > 0.0:
 		out = -out
@@ -1308,7 +1352,7 @@ func _die() -> void:
 	turn_input = 0.0
 	velocity.y += _aside()
 	_strafe = 0.0
-	_spin_left = SPIN_TIME
+	_spin_left = SPIN_TIME * RUSH
 	# Spins away from the wall it hit.
 	_spin_side = -signf(x) if x != 0.0 else 1.0
 	_fire.emitting = true
@@ -1317,12 +1361,12 @@ func _die() -> void:
 func _spin_out(delta: float) -> void:
 	_spin_left -= delta
 	velocity.y *= exp(-2.0 * delta)
-	_advance(velocity.x * delta)
+	_advance(velocity.x * layout.big * delta)
 	x = clampf(x + velocity.y * delta, -_wall_limit(), _wall_limit())
 	heading = lerpf(heading, _along(), 1.0 - exp(-4.0 * delta))
 	_place(delta)
 	# One full turn, so the ship points up the road again as it goes.
-	var turn := 1.0 - maxf(_spin_left, 0.0) / SPIN_TIME
+	var turn := 1.0 - maxf(_spin_left, 0.0) / (SPIN_TIME * RUSH)
 	_model.rotation.y -= _spin_side * TAU * turn
 	_model.rotation.z -= _spin_side * sin(turn * PI) * 0.6
 	_clear_road()
@@ -1335,18 +1379,18 @@ func _explode() -> void:
 	_smoke.emitting = false
 	_fire.emitting = false
 	var frame := layout.frame_at(s)
-	var speed := frame.basis.x * velocity.y - frame.basis.z * velocity.x
+	var speed := frame.basis.x * velocity.y - frame.basis.z * velocity.x * layout.big
 	_coast = velocity.x * 0.75
 	velocity = Vector2.ZERO
 	if fell:
 		# Most of the speed is gone once it has hit the ground.
 		speed = Vector3(fall_velocity.x, absf(fall_velocity.y) * 0.5, fall_velocity.z) * 0.4
-	died.emit(speed)
+	died.emit(speed * RUSH)
 
 
 ## Glides on up the road, so the camera keeps up with the flying parts.
 func _follow_wreck(delta: float) -> void:
-	_advance(_coast * delta)
+	_advance(_coast * RUSH * layout.big * delta)
 	_coast *= exp(-0.9 * delta)
 	x = lerpf(x, 0.0, 1.0 - exp(-2.0 * delta))
 	_place(delta)
@@ -1375,8 +1419,8 @@ func _kick_up() -> void:
 				_dust = Smoke.dust(_dust_tint)
 				_dust.position = Vector3(0.0, -0.5, LENGTH * 0.6)
 				add_child(_dust)
-		_spray.initial_velocity_min = velocity.x * 0.78
-		_spray.initial_velocity_max = velocity.x * 0.93
+		_spray.initial_velocity_min = velocity.x * RUSH * layout.big * 0.78
+		_spray.initial_velocity_max = velocity.x * RUSH * layout.big * 0.93
 	if _spray:
 		_spray.emitting = on
 	if _dust:
@@ -1428,8 +1472,8 @@ func _update_energy(delta: float) -> void:
 		return
 	var side := layout.recharge_side(s)
 	# A wing over the strip is enough.
-	recharging = side != 0 and x * side > Track.ENERGY.x - HALF_WIDTH and x * side < Track.ENERGY.y + HALF_WIDTH and lift < WALL_TOP
-	recharging = recharging or layout.on_roof_strip(s, x, HALF_WIDTH)
+	recharging = side != 0 and x * side > Track.ENERGY.x - half_wide and x * side < Track.ENERGY.y + half_wide and lift < WALL_TOP
+	recharging = recharging or layout.on_roof_strip(s, x, half_wide)
 	if recharging:
 		energy += stats.recharge_rate * delta
 		critical = false
@@ -1499,6 +1543,6 @@ func _animate_flames(throttle: float, delta: float) -> void:
 		flame.rotation.y = -turn_input * 0.16 - _strafe / stats.strafe_speed * 0.12
 		ShipBuild.fire_up(flame, _power + 0.4 * _burst)
 	_body.set_instance_shader_parameter("heat", _power + 0.4 * _burst)
-	_body.set_instance_shader_parameter("rush", smoothstep(SoundBarrier.SPEED, SoundBarrier.SPEED * 1.25, speed()))
+	_body.set_instance_shader_parameter("rush", smoothstep(SoundBarrier.SPEED, SoundBarrier.SPEED * SoundBarrier.LAST, real_speed()))
 	if _shine:
 		_shine.light_energy = 0.4 + 2.2 * _power + 1.5 * _burst

@@ -123,7 +123,7 @@ func _ready() -> void:
 
 ## The player as others see them, so with the helmet or mask on.
 static func _player() -> Dictionary:
-	return {"pilot": Career.now.pilot, "woman": Career.now.woman, "covered": true}
+	return {"pilot": Career.now.pilot, "woman": Career.now.woman, "head": Career.now.head, "covered": true}
 
 
 func _dress() -> void:

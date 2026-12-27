@@ -116,7 +116,13 @@ const SEEN := 1300.0
 ## wide it is. Its model is bent along that circle already.
 const LEAP := 0.6
 ## The floor of a camp, above the road: the walls are 4.3 m high (m).
-const CAMP_UP := 5.0
+const CAMP_UP := 7.5
+## What hangs behind the locals and burns beside them, so that they stand out from far off:
+## the two colors of the cloth and the color of the fire.
+const CLOTHS := {
+	"": ["f3e2b8", "e0692a", "ffb23c"], "swamp": ["ffe9b0", "e8502a", "ffb23c"], "dunes": ["1fa79a", "f7eed6", "ffd23c"],
+	"glow": ["fff0c8", "ff7a1c", "ffd23c"], "wrecks": ["1c7f96", "f4ecd8", "ffb23c"], "wrecks_tide": ["ffe0a0", "20a89c", "ffb23c"],
+}
 const LOCALS := 3
 ## Seconds before the ship comes past that the first arm goes back, how long a throw takes,
 ## and how long the thing flies.
@@ -129,6 +135,13 @@ const FALL := 60.0
 ## Half of a ship, and a little more (m), and what a throw keeps of its speed off the road.
 const HULL := Vector3(3.6, 1.7, 5.0)
 const BOUNCE := 0.42
+## Half of how wide a rock is that they throw, and what it is painted like.
+const ROCK := 0.3
+const ROCK_LOOK: Array = ["boulder", ["8a857f", "6b6661", "a8a29a"]]
+## The light over them, so that they are seen from far off: where, how bright, how far (m).
+const LAMP_AT := Vector3(-4.0, 11.0, 6.0)
+const LAMP := 9.0
+const LAMP_FAR := 30.0
 ## How long a thing that was thrown stays (s).
 const LIES := 5.0
 ## The room animals leave each other, as a share of how long they are. Those that stand
@@ -150,6 +163,7 @@ var _herds: Array[Dictionary] = []
 var _camps: Array[Dictionary] = []
 ## {node, ship, was, time, hit, speed, spin, road, s}
 var _thrown: Array[Dictionary] = []
+var _rocks: Array[ArrayMesh] = []
 var _last := Vector3.INF
 ## How fast the ship they throw at goes, and which way (m/s).
 var _speed := Vector3.ZERO
@@ -423,21 +437,60 @@ func _add_camps(id: String) -> void:
 	var perch: String = KINDS[id].get("perch", Scenery.file_of(id) + "_perch")
 	if not _models.has(local) or not _models.has(perch):
 		return
+	if _rocks.is_empty():
+		_rocks = [HazardLooks.rock(ROCK_LOOK, 1), HazardLooks.rock(ROCK_LOOK, 2), HazardLooks.rock(ROCK_LOOK, 3)]
 	var spots: Array[Transform3D] = []
+	var on: Array[float] = []
 	for camp in _scenery.camps:
 		if _scenery.kind_at(camp.x) != id:
 			continue
 		var spot := _scenery.beside(camp.x, int(camp.y)) * Transform3D(Basis(), Vector3.UP * CAMP_UP)
 		spots.append(spot)
+		on.append(camp.y)
 		var folk := []
 		for i in LOCALS:
 			var node := _one(local, _paint(local, {"pace": 0.7}), 6.0)
 			# The road is at -x. They look a little towards whoever is coming.
 			node.transform = spot * Transform3D(Basis(Vector3.UP, PI * 0.5 - camp.y * 0.35), Vector3(3.2 + (i % 2) * 2.6, 0.0, (i - 1) * 7.5))
 			node.set_instance_shader_parameter("phase", _rng.randf())
-			folk.append({"node": node, "wait": -1.0, "time": -1.0, "model": local, "thing": Scenery.file_of(id) + "_throw"})
+			folk.append({"node": node, "wait": -1.0, "time": -1.0, "model": local})
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color("ffe2b0")
+		lamp.light_energy = LAMP
+		lamp.omni_range = LAMP_FAR
+		lamp.position = spot * LAMP_AT
+		add_child(lamp)
 		_camps.append({"at": spot.origin, "s": camp.x, "ready": true, "locals": folk})
 	_scenery.add_beside(_models[perch], spots)
+	for side: float in [-1.0, 1.0]:
+		var here: Array[Transform3D] = []
+		for i in spots.size():
+			if signf(on[i]) == side:
+				here.append(spots[i])
+		if here:
+			Scenery.scatter(self, _cloth(CLOTHS.get(id, CLOTHS[""]), side), here, _scenery.material)
+
+
+## A striped cloth on poles at the back of a camp and across its far end, which is what a ship
+## sees that comes along the road, and a fire at each end. The road is at -x.
+func _cloth(look: Array, side: float) -> ArrayMesh:
+	var to := HazardLooks.start()
+	for i in 4:
+		var x := 0.6 + 2.6 * i
+		var z := -13.0 * side
+		HazardLooks.quad(to, Vector3(x, 0.6, z), Vector3(x + 2.6, 0.6, z), Vector3(x + 2.6, 10.6, z - side * 0.6), Vector3(x, 10.0, z - side * 0.6), Vector3.BACK * side, Color(look[(i + 1) % 2] as String), HazardLooks.SHINES)
+	for i in 6:
+		var z := -12.6 + 4.2 * i
+		var color := Color(look[i % 2] as String)
+		HazardLooks.quad(to, Vector3(10.9, 1.2, z), Vector3(10.9, 1.2, z + 4.2), Vector3(11.5, 10.4, z + 4.2), Vector3(11.5, 10.4, z), Vector3.LEFT, color, HazardLooks.SHINES)
+	for z: float in [-12.8, 0.0, 12.8]:
+		HazardLooks.bar(to, Vector3(11.7, -0.5, z), Vector3(11.9, 11.6, z), 0.5, Color("3a2a20"))
+	for z: float in [-12.0, 12.0]:
+		HazardLooks.bar(to, Vector3(1.6, -0.5, z), Vector3(1.6, 5.2, z), 0.4, Color("3a2a20"))
+		HazardLooks.box(to, Transform3D(Basis(), Vector3(1.6, 5.4, z)), Vector3(1.6, 0.6, 1.6), Color("3a2a20"))
+		HazardLooks.box(to, Transform3D(Basis(Vector3.UP, 0.7), Vector3(1.6, 6.2, z)), Vector3(1.1, 1.3, 1.1), Color(look[2] as String), HazardLooks.GLOWS)
+		HazardLooks.box(to, Transform3D(Basis(Vector3.UP, 0.2), Vector3(1.6, 7.3, z)), Vector3(0.6, 1.2, 0.6), Color(look[2] as String).lightened(0.3), HazardLooks.GLOWS)
+	return to.commit()
 
 
 # --- Moving them ---
@@ -659,11 +712,10 @@ func _comes_by(ship: Ship, s: float, away: float) -> bool:
 ## It is thrown at where the ship will be, and flies there by itself. A ship that swerves
 ## or brakes gets away from it.
 func _throw(local: Dictionary, ship: Ship) -> void:
-	if not _models.has(local.thing):
-		return
 	var node := MeshInstance3D.new()
-	node.mesh = _models[local.thing]
-	node.material_override = _paint(local.thing, {})
+	node.mesh = _rocks[_rng.randi() % _rocks.size()]
+	node.material_override = _scenery.material
+	node.scale = Vector3.ONE * ROCK
 	add_child(node)
 	var arm: Dictionary = PARTS[local.model]
 	var from: Vector3 = local.node.transform * Vector3(arm.hand.x, arm.shoulder.y + arm.shoulder.y - arm.hand.y, -0.8)
@@ -729,16 +781,16 @@ func _off_ground(thing: Dictionary) -> void:
 		thing.s = fposmod(thing.s - at.z, road.length) if road.parent == null else clampf(thing.s - at.z, 0.0, road.length)
 	var speed: Vector3 = frame.basis.inverse() * (thing.speed as Vector3)
 	if absf(at.z) < 20.0 and absf(at.x) < Track.ROAD_HALF_WIDTH and at.y > -8.0 and road.gap_at(thing.s) == Vector2.ZERO:
-		if at.y < 0.8 and speed.y < 0.0:
+		if at.y < ROCK and speed.y < 0.0:
 			speed = Vector3(speed.x * 0.7, -speed.y * BOUNCE, speed.z * 0.7)
-			at.y = 0.8
+			at.y = ROCK
 			thing.spin *= 0.6
 		if absf(at.x) > Track.ROAD_HALF_WIDTH - 2.0 and at.y < 5.0 and at.x * speed.x > 0.0 and not road.open_at(thing.s):
 			speed.x *= -0.5
 		node.position = frame * at
 		thing.speed = frame.basis * speed
 		return
-	var ground := _scenery.ground_at(node.position.x, node.position.z) + 0.8
+	var ground := _scenery.ground_at(node.position.x, node.position.z) + ROCK
 	if node.position.y < ground and thing.speed.y < 0.0 and not Scenery.KINDS[_scenery.kinds[0]].has("floats"):
 		node.position.y = ground
 		thing.speed *= Vector3(0.6, -BOUNCE, 0.6)

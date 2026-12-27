@@ -4,8 +4,8 @@ extends RaceView
 ## it on the real map, seen by one camera after the other.
 
 ## Who is in the picture, how far behind the first they are, and how far from the middle (m).
-const FIELD := {"zeus_01": Vector2(0, -3), "nike_01": Vector2(17, 6), "orion_01": Vector2(41, -9), "ares_01": Vector2(66, 3), "artemis_01": Vector2(84, -13)}
-const PACE := 185.0
+const FIELD := {Career.CHAMPION: Vector2(0, -3), "zeus_01": Vector2(17, 6), "nike_01": Vector2(41, -9), "orion_01": Vector2(66, 3), "ares_01": Vector2(84, -13)}
+const PACE := 250.0
 ## How far over the road they fly (m).
 const HIGH := 1.7
 ## Seconds from the start of the picture until the first one is over the line, and all of it.
@@ -35,7 +35,7 @@ func draw(time: float) -> void:
 	for id: String in _ships:
 		var place: Vector2 = FIELD[id]
 		# The second one comes close before the line, and drops back again.
-		var gap := place.x * (1.0 - 0.45 * smoothstep(2.0, LINE, time)) if id == "nike_01" else place.x
+		var gap := place.x * (1.0 - 0.45 * smoothstep(2.0, LINE, time)) if id == "zeus_01" else place.x
 		var s := first - gap
 		var x := place.y + sin(time * 0.8 + place.x) * 1.6
 		var at := layout.on_road(fposmod(s, layout.length), x)
@@ -60,12 +60,13 @@ func _see(time: float, first: float) -> void:
 	for id: String in CAMERAS:
 		if time >= CAMERAS[id]:
 			which = id
-	var ship: Transform3D = (_ships.zeus_01 as Node3D).transform
+	var ship: Transform3D = (_ships[Career.CHAMPION] as Node3D).transform
 	var up := ship.basis.y
 	match which:
 		"ahead":
-			_camera.fov = 42.0
-			_look(_point(first + 19.0 - time * 0.8, 3.0, 4.2), _point(first - 7.0, 0.0, 1.6), up)
+			var shot := RaceFilm.beside(true, time / float(CAMERAS.beside), 1.0, (FIELD[Career.CHAMPION] as Vector2).y)
+			_camera.fov = shot[2]
+			_look(ship * (shot[0] as Vector3), ship * (shot[1] as Vector3), up)
 		"beside":
 			# One that stands beside the road and turns with them.
 			var there := (float(CAMERAS.beside) + 1.35 - LINE) * PACE
@@ -77,5 +78,5 @@ func _see(time: float, first: float) -> void:
 			_look(_point(46.0, -15.0, 8.0), _point(minf(first, 20.0), 0.0, 3.0), Vector3.UP)
 		"winner":
 			var round := 0.5 + (time - float(CAMERAS.winner)) * 0.22
-			_camera.fov = 40.0
-			_look(ship * Vector3(sin(round) * 15.0, 4.2, -cos(round) * 15.0), ship * Vector3(0, 0.6, 0.6), up)
+			_camera.fov = 32.0
+			_look(ship * Vector3(sin(round) * 27.0, 8.0, -cos(round) * 27.0), ship * Vector3(0, 0.6, 0.6), up)

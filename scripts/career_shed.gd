@@ -1,11 +1,12 @@
 class_name CareerShed
 extends Node3D
-## Where a career starts: the player's shed at home. The champion wins the grand final on an old
-## screen while they put their first ship together, part by part on the ship itself. They give
-## it a name and a number, and then they fly off to the race hall (Career.SCREEN). The racers'
-## ships are only sold there: whoever has to build one can't pay for one of those.
+## Where a career starts: the player's shed at home. They say who they are at the mirror
+## (CareerShedSign). Then the champion wins the grand final on an old screen while they put their
+## first ship together, part by part on the ship itself. They give it a name and a number, and
+## they fly off to the race hall (Career.SCREEN). The racers' ships are only sold there: whoever
+## has to build one can't pay for one of those.
 ##
-## Nothing is paid before they leave. Until then what is on the ship is kept in the career:
+## Until they leave, what is on the ship is kept in the career:
 ## `Career.now.ship` is the ship, and `Career.now.shed` which slots have a part ("on").
 
 const SCENE := "res://scenes/career_shed.tscn"
@@ -15,7 +16,6 @@ const WATCH := 4.2
 const FADE := 0.25
 ## The numbers go by this fast while a direction is held.
 const NUMBER_STEP := 0.09
-const PILOT_STEP := 0.12
 const HOME_EYE := Vector3(-4.25, 2.3, 6.8)
 const HOME_AIM := Vector3(1.65, 1.6, -1.1)
 const HOME_FOV := 54.0
@@ -27,7 +27,7 @@ const WATCH_FOV := 30.0
 const SHIP_BOX := AABB(Vector3(-1.5, 0.7, -4.2), Vector3(3.0, 2.1, 8.0))
 const FRAME_BOX := AABB(Vector3(-1.3, 0.7, -3.8), Vector3(2.6, 1.2, 7.4))
 
-## A part for every slot that costs as little as a part can, with a name for the ship.
+## A plain part for every slot, with a name for the ship.
 static var cheap: Dictionary = Career._fresh().ship
 
 var place := CareerShedPlace.new()
@@ -40,7 +40,6 @@ var trip: CareerShedTrip
 ## The player's own ship so far, "" where it has no part.
 var own := {}
 ## Whether they have been at the plate, where the ship gets its name.
-var _was_there := false
 var _cover := ColorRect.new()
 var _leaving := false
 
@@ -51,7 +50,7 @@ func _ready() -> void:
 	Loader.resume()
 	Music.play("garage")
 	var known := Career.open()
-	if known and Career.now.built:
+	if known and Career.now.built and Career.is_signed():
 		_go_to.call_deferred(Career.SCREEN)
 		return
 	_read_ship()
@@ -76,7 +75,9 @@ func _ready() -> void:
 	_add_spots()
 	look.start(camera, self, notes)
 	refresh()
-	if known:
+	if not Career.is_signed():
+		_sign_up()
+	elif known:
 		look.go("frame", 0, true)
 	else:
 		_watch_first()
@@ -94,7 +95,35 @@ func _add_cover() -> void:
 	create_tween().tween_property(_cover, "modulate:a", 0.0, FADE)
 
 
-## Somebody new sees the race end before anything else. Any button goes on at once.
+## Before anything else they say who they are. Somebody whose career is older than this is asked
+## once, and then goes on to the hall.
+func _sign_up() -> void:
+	var start := {"pilot": Portraits.pilot_of(Career.now), "woman": Portraits.is_woman(Career.now)}
+	for key: String in ["head", "own_name", "racer"]:
+		start[key] = str(Career.now.get(key, ""))
+	look.go("mirror", 0, true)
+	var hand := CareerShedSign.new(place, pilot, start)
+	hand.leave = _leave_for_menu
+	hand.signed.connect(_on_signed.bind(hand))
+	look.take(hand)
+
+
+func _on_signed(hand: CareerShedSign) -> void:
+	if Career.now.is_empty():
+		Career.begin()
+	Career.sign_up(hand.who)
+	look.give_back(true)
+	if Career.now.built:
+		_leaving = true
+		look.active = false
+		_go_to(Career.SCREEN)
+		return
+	_read_ship()
+	refresh()
+	_watch_first()
+
+
+## Somebody new sees the race end first. Any button goes on at once.
 func _watch_first() -> void:
 	place.show.rewind()
 	look.go("watch", 0, true)
@@ -114,7 +143,6 @@ func _read_ship() -> void:
 		if slot not in on:
 			own[slot] = ""
 	own.pilot = Portraits.pilot_of(Career.now)
-	Portraits.picks_women = Portraits.is_woman(Career.now)
 
 
 ## Keeps it in the career, which begins with the first thing the player does.
@@ -122,19 +150,8 @@ func _keep() -> void:
 	if Career.now.is_empty():
 		Career.begin()
 	Career.now.ship = CareerShedShip.whole(own)
-	Career.now.pilot = own.pilot
-	Career.now.woman = Portraits.picks_women
 	Career.now.shed = {"on": CareerShedShop.ORDER.filter(func(slot: String) -> bool: return own[slot] != "")}
 	Career.save()
-
-
-func money() -> int:
-	return Career.now.money if Career.now else Career.START_MONEY
-
-
-## What is left of it with what stands on the trestles.
-func money_left() -> int:
-	return money() - CareerShedShop.worth(own)
 
 
 ## Whether what stands there can fly.
@@ -149,13 +166,11 @@ func _parts_on() -> int:
 ## Shows everything as it is now.
 func refresh() -> void:
 	ship.show_ship(own)
-	place.wall.show_parts(own, _is_cheap)
+	place.wall.show_parts(own)
 	place.write_plate(_ship_name(), ShipBuild.number())
-	place.show_pilot(own.pilot)
 	place.work.show_parts(own)
-	pilot.dress(own.pilot, Portraits.picks_women)
+	pilot.dress(own.pilot, Portraits.is_woman(Career.now), str(Career.now.get("head", "")))
 	GarageKit.tint(GarageKit.color_of(own))
-	_say_money()
 	# A click on a ship that has all its parts changes it. It doesn't fly away with the player.
 	look.clear_things("frame")
 	look.clear_things("parts")
@@ -163,16 +178,8 @@ func refresh() -> void:
 	look.add_thing("parts", 1, place.wall, place.wall.box())
 
 
-static func _is_cheap(slot: String, id: Variant) -> bool:
-	return Career.price_of(slot, id) == Career.PART_PRICES[1]
-
-
 func _ship_name() -> String:
 	return str(own.name)
-
-
-func _say_money(left := money_left()) -> void:
-	notes.strip([[Career.count(left), GarageNotes.MID, GarageNotes.YOU], ["credits left" if left < money() else "credits"]])
 
 
 # --- Looking around ---
@@ -186,19 +193,13 @@ func _add_spots() -> void:
 		"left": "gate", "right": "screen", "up": "plate",
 		"tell": _tell_frame, "select": _use_frame, "extra": _use_frame_too})
 	look.add_spot("plate", {
-		"name": "Name and number",
+		"name": "Racing number",
 		"eye": plate + Vector3(0.8, -0.35, 3.0), "aim": plate + Vector3(0.65, -0.1, 0), "fov": 42.0, "soft": 8.0, "tag": plate + Vector3(0, 0.85, 0),
-		"news": func() -> bool: return is_ready() and _ship_name() == cheap.name and not _was_there,
-		"left": "pilot", "right": "frame", "hold": NUMBER_STEP, "first": func(_way: Vector2i) -> int: return ShipBuild.number(),
+		"right": "frame", "hold": NUMBER_STEP, "first": func(_way: Vector2i) -> int: return ShipBuild.number(),
 		"next": func(_index: int, way: Vector2i) -> int: return posmod(ShipBuild.number() - way.y, ShipBuild.NUMBERS) if way.y else -1,
-		"tell": _tell_plate, "select": _type_name})
-	# The pilot in person beside the mirror, from head to foot.
-	look.add_spot("pilot", {
-		"name": "Pilot", "tag": CareerShedPlace.MIRROR,
-		"eye": CareerShedPlace.MIRROR_EYE, "aim": CareerShedPlace.MIRROR_EYE * Vector3(1, 0, 0) + Vector3(0, 1.32, -6.0), "fov": 42.0, "soft": 9.0,
-		"right": "plate", "hold": PILOT_STEP, "first": func(_way: Vector2i) -> int: return _pilots().find(own.pilot),
-		"next": func(at: int, way: Vector2i) -> int: return posmod(at + way.y, _pilots().size()) if way.y else -1,
-		"tell": _tell_pilot, "extra": _swap_pilots, "select": func(_i: int) -> void: look.go("plate", ShipBuild.number())})
+		"tell": _tell_plate, "select": func(_i: int) -> void: look.go("frame"), "extra": _type_name})
+	# Only for whoever says who they are, see _sign_up().
+	look.add_spot("mirror", {"name": "Pilot", "eye": CareerShedPlace.MIRROR_EYE, "aim": Vector3(CareerShedPlace.MIRROR_EYE.x, 1.2, -6.0), "fov": 42.0, "soft": 9.0})
 	look.add_spot("screen", {
 		"name": "The grand final",
 		"eye": screen * Vector3(0.0, 0.05, 2.35), "aim": screen * Vector3(0.0, -0.02, 0.0), "fov": 40.0, "soft": 8.0, "tag": screen * Vector3(0, 1.5, 0),
@@ -216,7 +217,6 @@ func _add_spots() -> void:
 	look.add_spot("parts", {"name": "Parts", "eye": HOME_EYE, "aim": HOME_AIM, "fov": HOME_FOV})
 	look.add_thing("screen", -1, _marker(screen), CareerShedPlace.screen_box())
 	look.add_thing("plate", -1, place, CareerShedPlace.plate_box())
-	look.add_thing("pilot", -1, place, CareerShedPlace.mirror_box())
 	look.add_thing("gate", -1, place, AABB(Vector3(-CareerShedPlace.GATE.x, 0, CareerShedPlace.FRONT - 0.3), Vector3(CareerShedPlace.GATE.x * 2.0, CareerShedPlace.GATE.y, 0.2)))
 
 
@@ -229,16 +229,12 @@ func _marker(at: Transform3D) -> Node3D:
 
 func _on_moved(spot: String, index: int) -> void:
 	# Nobody hangs in the shed but whoever is being picked.
-	place.show_face(spot == "pilot")
+	place.show_face(spot == "mirror")
 	_send_pilot(spot)
 	match spot:
 		"parts":
 			_change(index == 1)
-		"pilot":
-			if _pilots()[index] != own.pilot:
-				_put_in(_pilots()[index])
 		"plate":
-			_was_there = true
 			if index != ShipBuild.number():
 				ShipBuild.set_number(index)
 				place.write_plate(_ship_name(), index)
@@ -251,10 +247,8 @@ func _send_pilot(spot: String) -> void:
 	match spot:
 		"watch":
 			pilot.sit()
-		"pilot":
-			if pilot._about != "mirror":
-				pilot.at_mirror(at_once)
-			pilot.prepare(_pilots(), own.pilot, Portraits.picks_women)
+		"mirror":
+			pilot.at_mirror(at_once)
 		"parts":
 			pass
 		_:
@@ -269,7 +263,7 @@ func _tell_frame(_index: int) -> void:
 	if not is_ready():
 		var on := _parts_on()
 		notes.text(note, "Your first ship", GarageNotes.BIG)
-		notes.text(note, "%d of %d parts on" % [on, CareerShedShop.ORDER.size()] if on else "A bare frame, so far", GarageNotes.MID, GarageNotes.SOFT)
+		notes.text(note, "%d of %d parts on" % [on, CareerShedShop.ORDER.size()] if on else "The last of your credits goes into this", GarageNotes.MID, GarageNotes.SOFT)
 		notes.space(note, 6)
 		notes.act(note, "select", "Go on" if on else "Build it", "select")
 		return
@@ -314,49 +308,19 @@ func _build(part := {}) -> void:
 	if Career.now.is_empty():
 		_keep()
 	var shop := CareerShedShop.new(ship, place.crane, place.wall)
-	shop.purse = money()
 	shop.pilot = pilot
 	shop.took.connect(func(stop: String, _id: Variant) -> void:
 		own = shop.fitted.duplicate()
 		_keep()
 		place.work.show_parts(own)
 		if stop in CareerShedShop.ORDER:
-			place.work.lay_tools(stop)
-		_say_money())
+			place.work.lay_tools(stop))
 	shop.leave = _come_back
 	shop.finished.connect(_come_back)
 	shop.start(look, own, part)
 
 
-# --- The pilot, the name and the number ---
-
-func _pilots() -> Array[String]:
-	return Portraits.to_pick(own.pilot)
-
-
-## From men to women, or back.
-func _swap_pilots(_index: int) -> void:
-	var first := Portraits.swap_picks()
-	_put_in(first)
-	look.go("pilot", _pilots().find(first))
-	look.retell()
-
-
-func _put_in(id: String) -> void:
-	own.pilot = id
-	place.show_pilot(id)
-	pilot.dress(id, Portraits.picks_women)
-	_keep()
-
-
-func _tell_pilot(index: int) -> void:
-	var all := _pilots()
-	var note := notes.begin(Vector2(0.66, 0.42))
-	notes.either(note, "stats", "M", "F", Portraits.picks_women, "extra")
-	notes.text(note, Portraits.PILOTS[all[index]])
-	notes.steps(note, Portraits.PILOTS[all[index - 1]], Portraits.PILOTS[all[(index + 1) % all.size()]])
-
-
+# --- The name and the number ---
 
 func _tell_plate(_index: int) -> void:
 	# The number itself is on the plate.
@@ -364,7 +328,7 @@ func _tell_plate(_index: int) -> void:
 	notes.text(note, "Racing number")
 	notes.steps(note, ShipBuild.plate(posmod(ShipBuild.number() + 1, ShipBuild.NUMBERS)), ShipBuild.plate(posmod(ShipBuild.number() - 1, ShipBuild.NUMBERS)))
 	notes.space(note, 10)
-	notes.act(note, "select", "Change the name", "select")
+	notes.act(note, "stats", "Rename the ship", "extra", GarageNotes.SMALL)
 
 
 func _type_name(_index: int) -> void:
@@ -402,10 +366,12 @@ func _use_gate(_index: int) -> void:
 		_set_off()
 
 
-## Pays for what stands there, and flies away in it.
+## All their money is in what stands there. They fly away in it.
 func _set_off() -> void:
-	if _leaving or not _pay():
+	if _leaving:
 		return
+	Career.now.erase("shed")
+	Career.build_first(own)
 	_leaving = true
 	look.active = false
 	notes.show_all(false)
@@ -413,16 +379,6 @@ func _set_off() -> void:
 	trip.shed = self
 	trip.over.connect(_go_to.bind(Career.SCREEN))
 	add_child(trip)
-
-
-func _pay() -> bool:
-	if Career.now.is_empty():
-		Career.begin()
-	Career.now.erase("shed")
-	if Career.fit(own):
-		return true
-	_keep()
-	return false
 
 
 ## How dark the screen is, from 0 to 1. For the trip.

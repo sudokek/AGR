@@ -85,8 +85,9 @@ class Ship:
                 rings.append([(m * (x + ux * d), y + uy * d, z) for d, z in pts])
             self.loft(rings, lambda i, j: edge if j in (0, 6, 3) else tone, (tone, edge))
 
-    def canopy(self, z0, z1, w, y, h, glass=0.55, tail=DARK, x=0.0):
-        """A cockpit bubble: glass in front, solid behind."""
+    def canopy(self, z0, z1, w, y, h, glass=0.55, tail=DARK, x=0.0, closed=False):
+        """A cockpit bubble: glass in front, solid behind. A closed one runs down into the
+        body in front instead of ending in a flat face."""
         rings, n = [], 9
         for i in range(n):
             t = i / (n - 1)
@@ -95,9 +96,11 @@ class Ship:
             a, b, z = w * size, h * rise, z0 + (z1 - z0) * t
             half = [(0.45 * a, b), (0.85 * a, 0.62 * b), (a, 0.0), (0.7 * a, -0.25)]
             ring = [(0.0, b * 1.03)] + half + [(0.0, -0.25)] + [(-p, q) for p, q in reversed(half)]
+            if closed and i == 0:
+                ring = [(p * .4, -.25 + (q + .25) * .25) for p, q in ring]
             rings.append([(x + p, y + q, z) for p, q in ring])
         cut = round(glass * (n - 1))
-        self.loft(rings, lambda i, j: DARK if min(j, 9 - j) >= 3 or i == cut else GLASS if i < cut else tail)
+        self.loft(rings, lambda i, j: DARK if min(j, 9 - j) >= 3 or i == cut else GLASS if i < cut else tail, (GLASS if closed else DARK, DARK))
 
     def cab(self, stations, tones, sill=-.25):
         """An angular cockpit of framed windows. Each station: z, half width at the

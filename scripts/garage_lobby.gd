@@ -27,6 +27,12 @@ static var _unfinished := {}
 
 ## What stands on the pad. It is left there, for the hall to clear away.
 var stand := Node3D.new()
+## The ship to begin with. From ShipSelect one of the player's own is there to be changed right
+## away, and with that done it goes back.
+var first := GarageShips.last_used()
+## Whether that ship is a new one.
+var make_new := false
+var _just_one := false
 var look := GarageLook.new()
 var _ship := GarageShip.new()
 var _crane := GarageCrane.make("flying")
@@ -59,10 +65,20 @@ func open(hall: Node3D, pad: Transform3D, camera: Camera3D, over: float, turned:
 	look.start(camera, stand, _notes)
 	var work := _unfinished
 	_unfinished = {}
+	_just_one = true
 	if work and (work.id == GarageShips.NEW or ShipBuild.ships().has(work.id)):
 		_change(work.id).open(look, work.ship)
+	elif make_new or ShipBuild.ships().has(first):
+		_change(GarageShips.NEW if make_new else first)
 	else:
-		_show_ships(GarageShips.last_used())
+		_just_one = false
+		_show_ships(first)
+
+
+## The chat makes room for the row of parts.
+static func _lift_chat(over: float) -> void:
+	if is_instance_valid(Net.chat_box):
+		Net.chat_box.over = over
 
 
 ## Gives the buttons and the camera back.
@@ -81,6 +97,7 @@ func _exit_tree() -> void:
 
 func _stop() -> void:
 	_is_open = false
+	_lift_chat(0.0)
 	var shop := look.hand as GarageArcadeShop
 	if shop and shop.is_changed():
 		_unfinished = {"id": shop.id, "ship": shop.fitted.duplicate()}
@@ -110,9 +127,13 @@ func _change(id: String) -> GarageArcadeShop:
 	shop.took.connect(func(stop: String, _what: Variant) -> void:
 		if stop == "number":
 			changed.emit())
+	shop.saves_itself = true
 	shop.done.connect(func(now: String) -> void:
 		changed.emit()
-		_show_ships(now))
+		if _just_one:
+			close.call_deferred()
+		else:
+			_show_ships(now))
 	shop.open_ship(look, id)
 	return shop
 
@@ -156,10 +177,6 @@ class Shop extends GarageArcadeShop:
 		super(with, choice, first)
 
 
-	func names() -> Array[Dictionary]:
-		return GarageLobby._over_chat(super(), pose())
-
-
 	func tell() -> void:
 		super()
 		if _is_open():
@@ -190,6 +207,7 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not _is_open:
 		return
+	_lift_chat(_notes.tray.room())
 	if look.arrived() or _line.modulate.a > 0.0:
 		_line.modulate.a = minf(_line.modulate.a + delta * 6.0, 1.0)
 	# What it says changes with the buttons, with where the player looks, and with the lock.

@@ -306,8 +306,20 @@ var _standing := {}
 var _spare := RandomNumberGenerator.new()
 ## Where those went, as in _placed.
 var _moved := PackedVector3Array()
-## For a very long track: the points of the road that count round a spot, by square.
+## The points of the road by square, all of them by number, those that can hold the land
+## down in a square, and what tells the nearest one. See _sort_road.
+var _points := {}
+var _all := PackedInt32Array()
+var _close := {}
+var _finder := AStar2D.new()
+## The same points in clumps, two of a row in one of the next, and the clumps that count for a
+## square of the land: see _clumps_near.
+var _clumps: Array[Dictionary] = []
 var _near := {}
+## Whether it matters how high the road is round a spot, see HIGH_UP.
+var _needs_level := false
+## The share of a map's only kind.
+var _whole := PackedFloat32Array([1.0])
 ## The big things that were there first, which the city's blocks keep clear of too.
 var _reserved: Array[Vector3] = []
 ## Where locals stand beside the road, as (s, side). Nothing else goes there.
@@ -323,7 +335,7 @@ var decks: Array[Vector2] = []
 var flags: Array[Vector2] = []
 var screen := -1.0
 ## What can be heard going by: where along the road, on which side (0 is overhead) and how
-## large, 0 to 2. Of what stands beside the road only some, or it would be one long hiss.
+## large, 0 to 2. Only 2 is heard: what hangs low over the road. Of what stands beside the road only some, or it would be one long hiss.
 var passes: Array[Vector3] = []
 const HEARD_ONE_IN := 2
 var _beside_road := 0
@@ -331,7 +343,11 @@ var _beside_road := 0
 var overheads: Array[Transform3D] = []
 ## Points along the sky highways.
 ## How high cities stand and the sea is on this track: lower if the road goes down there.
+## How much larger the big things of the world are here, see VAST.
+var vast := 1.0
 var _plain_at := CITY_GROUND
+## See land_of.
+var _only_land := false
 var _sea_at := SEA
 var _lanes := PackedVector3Array()
 ## Where flocks go round, picked before anything tall stands there: {id, who, at}. They
@@ -387,8 +403,17 @@ func _paint_for(model: String) -> ShaderMaterial:
 	return swaying if model in SWAYING or model in WORLD_SWAYING else material
 
 
+## Only the land along a road, without anything on it, to ask how high the ground is.
+static func land_of(road: TrackLayout) -> Scenery:
+	var scenery := Scenery.new()
+	scenery._only_land = true
+	scenery.build(road)
+	return scenery
+
+
 func build(new_layout: TrackLayout) -> void:
 	layout = new_layout
+	vast = pow(layout.big, VAST)
 	kinds = kinds_of(layout.scenery)
 	for paint in paints():
 		paint.shader = SHADER
@@ -415,13 +440,17 @@ func build(new_layout: TrackLayout) -> void:
 			lowest = minf(lowest, road.point(i * 15.0, 0.0, 0.0).y)
 	_plain_at = minf(CITY_GROUND, lowest - 45.0)
 	_sea_at = minf(SEA, lowest - 24.0)
+	_sort_road()
 	var highest := 0.0
 	for p in _line:
 		highest = maxf(highest, p.y)
 	highways = Life.highways(kinds, _bounds, highest)
+	# Near enough to each other that nothing tall fits in between, however large the lap is.
+	var marks := ceili(128.0 * layout.big)
 	for road in highways:
-		for i in 128:
-			_lanes.append(Vector3(road.middle.x + cos(TAU * i / 128.0) * road.wide.x, road.up, road.middle.y + sin(TAU * i / 128.0) * road.wide.y))
+		for i in marks:
+			var a := TAU * i / marks
+			_lanes.append(Vector3(road.middle.x + cos(a) * road.wide.x, road.up, road.middle.y + sin(a) * road.wide.y))
 	_find_stands()
 	_find_homes()
 	if _cave:
@@ -430,6 +459,8 @@ func build(new_layout: TrackLayout) -> void:
 		_add_plain()
 	elif not kinds.all(func(id): return KINDS[id].has("floats")):
 		_add_land()
+	if _only_land:
+		return
 	_add_ground_roads()
 	_add_sky()
 	_find_flyways()
@@ -460,6 +491,10 @@ func build(new_layout: TrackLayout) -> void:
 	var life := Life.new()
 	add_child(life)
 	life.build(self)
+	# These are made again if somebody asks. Kept, they add up over all the maps that are ready.
+	_near.clear()
+	_close.clear()
+	_shares.clear()
 
 
 func _trace_road() -> void:
@@ -487,72 +522,173 @@ func _trace_road() -> void:
 			_bounds = _bounds.expand(Vector2(p.x, p.z))
 
 
-## Asking all points of a road longer than this many takes too long. Longer than any map of
-## the game itself.
-const LONG_ROAD := 410
 const SQUARE := 330.0
+## Further from the road than this, the road doesn't hold the land down (m).
+const HELD := 400.0
+## The squares that share a list of clumps (m), how often two clumps become one, so that the
+## largest has 32 points, and how wide one may be for how far off it is.
+const FAR_SQUARE := 495.0
+const CLUMP_SIZES := 5
+const CLUMPED := 0.15
 
 
-## The points of a very long road that count for a square of the land: [points, kinds, upper
-## edges]. What is much further off than the nearest ones makes no difference.
-func _points_near(x: float, z: float) -> Array:
-	var square := Vector2i(floori(x / SQUARE), floori(z / SQUARE))
-	if not _near.has(square):
-		var middle := (Vector2(square) + Vector2.ONE * 0.5) * SQUARE
-		var away := PackedFloat32Array()
-		var nearest := INF
-		for p in _line:
-			away.append(Vector2(p.x, p.z).distance_to(middle))
-			nearest = minf(nearest, away[-1])
-		var points := PackedVector3Array()
+## Sorts the points of the road, as a map has too many for every spot to ask them all.
+func _sort_road() -> void:
+	var highest := -INF
+	var wide := PackedFloat32Array()
+	var many := PackedFloat32Array()
+	for i in _line.size():
+		var here := Vector2(_line[i].x, _line[i].z)
+		_finder.add_point(i, here)
+		_all.append(i)
+		var square := Vector2i((here / SQUARE).floor())
+		if not _points.has(square):
+			_points[square] = []
+		_points[square].append(i)
+		highest = maxf(highest, _line[i].y)
+		wide.append(0.0)
+		many.append(1.0)
+	_needs_level = not _cave.is_empty() or highest - (_sea_at - SEA if _has_sea else 0.0) > HIGH_UP
+	_clumps = [{"at": _line, "wide": wide, "many": many, "turns": _turns}]
+	for size in CLUMP_SIZES:
+		var points: PackedVector3Array = _clumps[-1].at
+		var reach: PackedFloat32Array = _clumps[-1].wide
+		var count: PackedFloat32Array = _clumps[-1].many
+		var kind: PackedInt32Array = _clumps[-1].turns
+		if points.size() < 2:
+			break
+		var at := PackedVector3Array()
 		var turns := PackedInt32Array()
-		var tops := PackedFloat32Array()
-		for i in _line.size():
-			if away[i] < nearest * 3.0 + 700.0:
-				points.append(_line[i])
-				turns.append(_turns[i])
-				tops.append(_tops[i])
-		_near[square] = [points, turns, tops]
+		wide = PackedFloat32Array()
+		many = PackedFloat32Array()
+		for i in range(0, points.size(), 2):
+			var k := mini(i + 1, points.size() - 1)
+			many.append(count[i] + (count[k] if k > i else 0.0))
+			at.append(points[i].lerp(points[k], 1.0 - count[i] / many[-1]))
+			wide.append(maxf(points[i].distance_to(at[-1]) + reach[i], points[k].distance_to(at[-1]) + reach[k]))
+			# One with two kinds in it is never used whole.
+			turns.append(kind[i] if kind[i] == kind[k] else -1)
+		_clumps.append({"at": at, "wide": wide, "many": many, "turns": turns})
+
+
+## The points of the road that can be within `room` of a spot (m), by number, and a few more.
+func _points_near(x: float, z: float, room := HELD) -> PackedInt32Array:
+	if room > HELD:
+		return _all
+	var square := Vector2i(floori(x / SQUARE), floori(z / SQUARE))
+	if not _close.has(square):
+		var corner := Vector2(square) * SQUARE
+		var found := PackedInt32Array()
+		for by in 25:
+			for i: int in _points.get(square + Vector2i(by % 5 - 2, by / 5 - 2), []):
+				var here := Vector2(_line[i].x, _line[i].z)
+				if here.distance_squared_to(here.clamp(corner, corner + Vector2.ONE * SQUARE)) < HELD * HELD:
+					found.append(i)
+		_close[square] = found
+	return _close[square]
+
+
+## The whole road as seen from a square of the land: [places, how many points each stands for,
+## kinds]. Far off, a stretch of it counts as one place, as it pulls like one.
+func _clumps_near(x: float, z: float) -> Array:
+	var square := Vector2i(floori(x / FAR_SQUARE), floori(z / FAR_SQUARE))
+	if not _near.has(square):
+		var middle := (Vector2(square) + Vector2.ONE * 0.5) * FAR_SQUARE
+		var places := PackedVector3Array()
+		var many := PackedFloat32Array()
+		var turns := PackedInt32Array()
+		var next := range(_clumps[-1].at.size())
+		for size in range(_clumps.size() - 1, -1, -1):
+			var at: PackedVector3Array = _clumps[size].at
+			var wide: PackedFloat32Array = _clumps[size].wide
+			var count: PackedFloat32Array = _clumps[size].many
+			var kind: PackedInt32Array = _clumps[size].turns
+			# How many there are of the next smaller ones.
+			var most: int = _clumps[size - 1].at.size() if size > 0 else 0
+			var smaller := []
+			for i: int in next:
+				# From the nearest corner of the square to the nearest of its points, at least.
+				var away := Vector2(at[i].x, at[i].z).distance_to(middle) - FAR_SQUARE * 0.7072 - wide[i]
+				if size == 0 or kind[i] >= 0 and wide[i] < CLUMPED * away:
+					places.append(at[i])
+					many.append(count[i])
+					turns.append(kind[i])
+				else:
+					smaller.append(i * 2)
+					if i * 2 + 1 < most:
+						smaller.append(i * 2 + 1)
+			next = smaller
+		_near[square] = [places, many, turns]
 	return _near[square]
 
 
-## How far a spot is from the road, the highest the ground may be there, and how
-## much of each kind it has.
+## The square of how far a spot is from the road, where the points close by don't tell.
+func _far_from_road(x: float, z: float) -> float:
+	var found := _finder.get_closest_point(Vector2(x, z))
+	if found < 0:
+		return INF
+	var p := _line[found]
+	return (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)
+
+
+## How far a spot is from the road.
+func _away(x: float, z: float) -> float:
+	var nearest := INF
+	for i in _points_near(x, z):
+		var p := _line[i]
+		var dx := p.x - x
+		var dz := p.z - z
+		nearest = minf(nearest, dx * dx + dz * dz)
+	return sqrt(nearest if nearest < HELD * HELD else _far_from_road(x, z))
+
+
+## How far a spot is from the road, the highest the ground may be there, and how much of each
+## kind it has. `level` is how high the road is round there, where that matters: see
+## _needs_level. In a cave, `roof` is how low the ceiling may be.
 func _look(x: float, z: float) -> Dictionary:
 	var nearest := INF
 	var ceiling := INF
-	var share := PackedFloat32Array()
-	share.resize(kinds.size())
-	var total := 0.0
-	# In a cave: how high the road is round here, and how low the ceiling may be.
-	var level := 0.0
 	var roof := -INF
 	var rise := 2.2 if _cave else RISE
-	var line := _line
-	var turns := _turns
-	var tops := _tops
-	if _line.size() > LONG_ROAD:
-		var near := _points_near(x, z)
-		line = near[0]
-		turns = near[1]
-		tops = near[2]
-	for i in line.size():
-		var p := line[i]
+	for i in _points_near(x, z):
+		var p := _line[i]
 		var dx := p.x - x
 		var dz := p.z - z
 		var square := dx * dx + dz * dz
 		nearest = minf(nearest, square)
-		var pull := 1.0 / ((square + 900.0) * (square + 900.0))
-		share[turns[i]] += pull
-		total += pull
-		if square < 160000.0:
+		if square < HELD * HELD:
 			ceiling = minf(ceiling, p.y - BELOW_ROAD + maxf(0.0, sqrt(square) - BESIDE_ROAD) * rise)
 			if _cave:
-				roof = maxf(roof, tops[i] + _cave[2] - maxf(0.0, sqrt(square) - BESIDE_ROAD) * 0.5)
-		level += pull * p.y
-	for i in share.size():
-		share[i] /= total
-	return {"away": sqrt(nearest), "ceiling": ceiling, "share": share, "level": level / total, "roof": roof}
+				roof = maxf(roof, _tops[i] + _cave[2] - maxf(0.0, sqrt(square) - BESIDE_ROAD) * 0.5)
+	if nearest >= HELD * HELD:
+		nearest = _far_from_road(x, z)
+	var share := _whole
+	var level := 0.0
+	if _needs_level or kinds.size() > 1:
+		# Every point of the road pulls, the near ones by far the most.
+		share = PackedFloat32Array()
+		share.resize(kinds.size())
+		share.fill(0.0)
+		var near := _clumps_near(x, z)
+		var places: PackedVector3Array = near[0]
+		var many: PackedFloat32Array = near[1]
+		var turns: PackedInt32Array = near[2]
+		var total := 0.0
+		for i in places.size():
+			var p := places[i]
+			var dx := p.x - x
+			var dz := p.z - z
+			var square := dx * dx + dz * dz + 900.0
+			var pull := many[i] / (square * square)
+			share[turns[i]] += pull
+			total += pull
+			level += pull * p.y
+		for i in share.size():
+			share[i] /= total
+		level /= total
+		if kinds.size() == 1:
+			share = _whole
+	return {"away": sqrt(nearest), "ceiling": ceiling, "share": share, "level": level, "roof": roof}
 
 
 func _bumps(x: float, z: float, size: float) -> float:
@@ -611,23 +747,29 @@ func _add_roof() -> void:
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var ground: Array = KINDS[kinds[0]].ground
-	for row in _zs.size() - 1:
-		for column in wide - 1:
-			var a := row * wide + column
-			for corners: Array in [[a, a + wide, a + 1], [a + 1, a + wide, a + wide + 1]]:
-				if corners.all(func(i: int) -> bool: return _heights[i] > _roofs[i] + 6.0):
-					continue
-				var p: Array[Vector3] = []
-				for i: int in corners:
-					p.append(Vector3(_xs[i % wide], _roofs[i], _zs[i / wide]))
-				var normal := (p[2] - p[0]).cross(p[1] - p[0]).normalized()
-				var middle := (p[0] + p[1] + p[2]) / 3.0
-				var color := (ground[1] as Color).lerp(ground[0], _bumps(middle.z, middle.x, 120.0) * 0.5 + 0.5).srgb_to_linear()
-				for i in 3:
-					verts.append(p[i])
-					normals.append(normal)
-					colors.append(color)
-					uvs.append(Vector2(0.94, 0.0))
+	for a in (_zs.size() - 1) * wide:
+		if a % wide == wide - 1:
+			continue
+		for half in 2:
+			# A square's corner, the one below and the next one, and then the other three.
+			var i := a + half
+			var j := a + wide
+			var k := a + 1 + half * wide
+			if _heights[i] > _roofs[i] + 6.0 and _heights[j] > _roofs[j] + 6.0 and _heights[k] > _roofs[k] + 6.0:
+				continue
+			var p := Vector3(_xs[i % wide], _roofs[i], _zs[i / wide])
+			var q := Vector3(_xs[j % wide], _roofs[j], _zs[j / wide])
+			var r := Vector3(_xs[k % wide], _roofs[k], _zs[k / wide])
+			var normal := (r - p).cross(q - p).normalized()
+			var middle := (p + q + r) / 3.0
+			var color := (ground[1] as Color).lerp(ground[0], _bumps(middle.z, middle.x, 120.0) * 0.5 + 0.5).srgb_to_linear()
+			verts.append(p)
+			verts.append(q)
+			verts.append(r)
+			for corner in 3:
+				normals.append(normal)
+				colors.append(color)
+				uvs.append(Vector2(0.94, 0.0))
 	# It would leave everything below it in the dark.
 	_add_faces(verts, normals, colors, uvs).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -817,28 +959,36 @@ func _add_land() -> void:
 	var wide := _xs.size()
 	var waves := PackedFloat32Array()
 	var ponds := PackedByteArray()
+	var corners := PackedVector3Array()
+	var with_sea := range(kinds.size()).filter(func(i: int) -> bool: return KINDS[kinds[i]].has("sea"))
+	var with_pond := range(kinds.size()).filter(func(i: int) -> bool: return KINDS[kinds[i]].has("pond"))
 	for z in _zs:
 		for x in _xs:
 			var here := _look(x, z)
 			var height := _land_height(here, x, z)
 			var sea := 0.0
 			var pond := -INF
-			for i in kinds.size():
-				if KINDS[kinds[i]].has("sea"):
-					sea += here.share[i]
-				if KINDS[kinds[i]].has("pond") and here.share[i] > 0.5 and KINDS[kinds[i]].pond[0] * BIGGER < here.ceiling:
+			for i: int in with_sea:
+				sea += here.share[i]
+			for i: int in with_pond:
+				if here.share[i] > 0.5 and KINDS[kinds[i]].pond[0] * BIGGER < here.ceiling:
 					pond = KINDS[kinds[i]].pond[0] * BIGGER
 			for home in homes:
-				var near: float = Vector2(home.at.x, home.at.z).distance_to(Vector2(x, z))
-				height = lerpf(home.at.y, height, smoothstep(CELL * 0.75, 110.0, near))
+				# Only close to one is the land made level.
+				var at: Vector3 = home.at
+				if absf(at.x - x) < 110.0 and absf(at.z - z) < 110.0:
+					height = lerpf(at.y, height, smoothstep(CELL * 0.75, 110.0, Vector2(at.x, at.z).distance_to(Vector2(x, z))))
 			ponds.append(1 if height < pond else 0)
 			height = maxf(height, pond)
 			var drowned := height < _sea_at and sea > 0.08
 			waves.append(clampf((_sea_at - height) / 8.0, 0.0, 1.0) if drowned else 0.0)
 			_heights.append(_sea_at if drowned else height)
+			corners.append(Vector3(x, _heights[-1], z))
 			if _cave:
 				_roofs.append(_roof_height(here, x, z))
 			_shares.append(here.share)
+	if _only_land:
+		return
 	var deep := Color("14506e")
 	var shallow := Color("1f6f86")
 	for id: String in kinds:
@@ -849,36 +999,60 @@ func _add_land() -> void:
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
-	for row in _zs.size() - 1:
-		for column in wide - 1:
-			var a := row * wide + column
-			for corners: Array in [[a, a + 1, a + wide], [a + 1, a + wide + 1, a + wide]]:
-				if _cave and corners.all(func(i: int) -> bool: return _heights[i] > _roofs[i] + 6.0):
-					continue
-				var p: Array[Vector3] = []
-				for i: int in corners:
-					p.append(Vector3(_xs[i % wide], _heights[i], _zs[i / wide]))
-				var normal := (p[2] - p[0]).cross(p[1] - p[0]).normalized()
-				var middle := (p[0] + p[1] + p[2]) / 3.0
-				var water: bool = corners.all(func(i): return _heights[i] <= _sea_at + 0.01) and corners.any(func(i): return waves[i] > 0.0)
-				var color := deep.lerp(shallow, _bumps(middle.x, middle.z, 90.0) * 0.5 + 0.5)
-				if corners.all(func(i: int) -> bool: return ponds[i] == 1):
-					for i in kinds.size():
-						if KINDS[kinds[i]].has("pond") and _shares[a][i] > 0.5:
-							color = (KINDS[kinds[i]].pond[1] as Color).lightened(0.06 * (_bumps(middle.x, middle.z, 90.0) + 1.0))
-					water = true
-				elif not water:
-					var patch := _bumps(middle.z, middle.x, 150.0) * 0.5 + 0.5
-					color = Color(0, 0, 0)
-					for i in kinds.size():
-						color += _color_of(kinds[i], middle.y, normal.y, patch) * _shares[a][i]
-				color = color.srgb_to_linear()
-				color.a = 1.0
-				for i in 3:
-					verts.append(p[i])
-					normals.append(normal)
-					colors.append(color)
-					uvs.append(Vector2(0.75 if water else 0.94 if _cave else 1.0, waves[corners[i]] if ponds[corners[i]] == 0 else 0.0))
+	# Room for every square's two halves, and `made` counts what is used of it.
+	var most := (_zs.size() - 1) * (wide - 1) * 6
+	verts.resize(most)
+	normals.resize(most)
+	colors.resize(most)
+	uvs.resize(most)
+	var made := 0
+	var wet := _sea_at + 0.01
+	for a in (_zs.size() - 1) * wide:
+		if a % wide == wide - 1:
+			continue
+		for half in 2:
+			# A square's corner, the next one and the one below, and then the other three.
+			var i := a + half
+			var j := a + 1 + half * wide
+			var k := a + wide
+			if _cave and _heights[i] > _roofs[i] + 6.0 and _heights[j] > _roofs[j] + 6.0 and _heights[k] > _roofs[k] + 6.0:
+				continue
+			var p := corners[i]
+			var q := corners[j]
+			var r := corners[k]
+			var normal := (r - p).cross(q - p).normalized()
+			var middle := (p + q + r) / 3.0
+			var color := Color(0, 0, 0)
+			var does := 0.94 if _cave else 1.0
+			if ponds[i] + ponds[j] + ponds[k] == 3:
+				color = deep.lerp(shallow, _bumps(middle.x, middle.z, 90.0) * 0.5 + 0.5)
+				for kind: int in with_pond:
+					if _shares[a][kind] > 0.5:
+						color = (KINDS[kinds[kind]].pond[1] as Color).lightened(0.06 * (_bumps(middle.x, middle.z, 90.0) + 1.0))
+				does = 0.75
+			elif p.y <= wet and q.y <= wet and r.y <= wet and waves[i] + waves[j] + waves[k] > 0.0:
+				color = deep.lerp(shallow, _bumps(middle.x, middle.z, 90.0) * 0.5 + 0.5)
+				does = 0.75
+			else:
+				var patch := _bumps(middle.z, middle.x, 150.0) * 0.5 + 0.5
+				for kind in kinds.size():
+					color += _color_of(kinds[kind], middle.y, normal.y, patch) * _shares[a][kind]
+			color = color.srgb_to_linear()
+			color.a = 1.0
+			verts[made] = p
+			verts[made + 1] = q
+			verts[made + 2] = r
+			uvs[made] = Vector2(does, waves[i] if ponds[i] == 0 else 0.0)
+			uvs[made + 1] = Vector2(does, waves[j] if ponds[j] == 0 else 0.0)
+			uvs[made + 2] = Vector2(does, waves[k] if ponds[k] == 0 else 0.0)
+			for corner in 3:
+				normals[made + corner] = normal
+				colors[made + corner] = color
+			made += 3
+	verts.resize(made)
+	normals.resize(made)
+	colors.resize(made)
+	uvs.resize(made)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -996,7 +1170,7 @@ func _add_ground_part(part: Vector2, first: int, last: int, rows: int) -> void:
 			var tight := false
 			# How far out the bank may go there: up to the wall of a road at its own height.
 			var most := 52.0
-			for i in _line.size():
+			for i in _points_near(foot.x, foot.z):
 				var apart := absf(i * 30.0 - s)
 				if (i >= laps or minf(apart, layout.length - apart) > 260.0) and Vector2(_line[i].x - foot.x, _line[i].z - foot.z).length_squared() < 5600.0:
 					tight = true
@@ -1131,8 +1305,9 @@ func _find_flyways() -> void:
 			# Its middle, and to both sides of that for one with wide wings.
 			var tips: Vector2 = animals.get("tips", Vector2.ZERO)
 			for aside: float in [0.0] if tips == Vector2.ZERO else [-tips.x, 0.0, tips.x]:
-				for i in 128:
-					var a := i * TAU / 128.0
+				var marks := ceili(128.0 * layout.big)
+				for i in marks:
+					var a := i * TAU / marks
 					_lanes.append(Vector3(around.middle.x + cos(a) * (around.wide.x + aside), around.low - tips.y + Life.LANE, around.middle.z + sin(a) * (around.wide.y + aside)))
 
 
@@ -1191,14 +1366,20 @@ func landmark_spot(reach: float, id := "", s := -1.0, apart := 1.0) -> Vector3:
 	var found := Vector3.INF
 	var seen := layout.point(minf(layout.length * 0.5, 900.0) if s < 0.0 else s, 0.0, 0.0)
 	var area := _bounds.grow(reach + KEEP_OUT + 200.0)
-	for x in range(int(area.position.x), int(area.end.x), 80):
-		for z in range(int(area.position.y), int(area.end.y), 80):
-			var here := _look(x, z)
-			if here.away < reach + KEEP_OUT + 10.0 or _headroom(x, z, reach) != INF or _taken(Vector2(x, z), reach * apart) or id != "" and here.share[kinds.find(id)] < 0.6:
+	var step := int(80.0 * vast)
+	for x in range(int(area.position.x), int(area.end.x), step):
+		for z in range(int(area.position.y), int(area.end.y), step):
+			# The same choice as asking everything of every spot: what can't be better than the
+			# best so far is left out, and what takes longest to find out comes last.
+			var least := reach + KEEP_OUT + 10.0
+			var far := 0.2 * Vector2(x - seen.x, z - seen.z).length()
+			if least + far >= best:
 				continue
-			var cost: float = here.away + 0.2 * Vector2(x - seen.x, z - seen.z).length()
-			if cost < best:
-				best = cost
+			var away := _away(x, z)
+			if away < least or away + far >= best or _headroom(x, z, reach) != INF or _taken(Vector2(x, z), reach * apart):
+				continue
+			if id == "" or _look(x, z).share[kinds.find(id)] >= 0.6:
+				best = away + far
 				found = Vector3(x, 0.0, z)
 	if found != Vector3.INF:
 		_placed.append(Vector3(found.x, found.z, reach * apart))
@@ -1260,8 +1441,9 @@ func _land_height(here: Dictionary, x: float, z: float) -> float:
 	if _cave:
 		# The walls go up steeply all the way to the ceiling and into it.
 		height += maxf(0.0, -_inside(here, x, z)) * 2.6
-	var up: float = here.level - (_sea_at - SEA if _has_sea else 0.0)
-	height += clampf((up - HIGH_UP) * 3.0, 0.0, maxf(up, 0.0))
+	if _needs_level:
+		var up: float = here.level - (_sea_at - SEA if _has_sea else 0.0)
+		height += clampf((up - HIGH_UP) * 3.0, 0.0, maxf(up, 0.0))
 	return minf(height, here.ceiling)
 
 
@@ -1466,7 +1648,7 @@ func _add_roadside() -> void:
 				var at := s + attempt * step * 0.08
 				if at < layout.length - OPEN_START.y and _has_room(at, 0, size, deep):
 					spots[next].append(_across_road(at))
-					passes.append(Vector3(at, 0.0, 2.0 if deep > 9.0 else 1.0))
+					passes.append(Vector3(at, 0.0, 1.0))
 					spanned.append(Vector2(at - deep - 14.0, at + deep + 14.0))
 					var half := maxf(-size.position.x, size.end.x)
 					for side: int in [-1, 1]:
@@ -1510,7 +1692,7 @@ func _add_overheads(spanned: Array[Vector2]) -> void:
 				var foot := spot * Vector3(side * OverheadLooks.OUT, 0.0, 0.0)
 				_placed.append(Vector3(foot.x, foot.z, 8.0))
 		overheads.append(spot)
-		passes.append(Vector3(one.s, 0.0, 1.0))
+		passes.append(Vector3(one.s, 0.0, 2.0))
 		spots.get_or_add([one.id, one.what], [] as Array[Transform3D]).append(spot)
 		spanned.append(Vector2(one.s - Overheads.DEEP - 8.0, one.s + Overheads.DEEP + 8.0))
 	for kind: Array in spots:
@@ -1535,6 +1717,12 @@ func _add_rows(id: String) -> void:
 	for thing: Array in row[0]:
 		owed[thing[0]] = thing[1] / total
 	var mine := kinds.find(id)
+	var large := BIGGER * vast
+	# They are deeper then, and stand that much further out, to come as close as ever.
+	var front := 0.0
+	for key: String in spots:
+		front = maxf(front, (models[key] as Mesh).get_aabb().end.z)
+	var away := float(row[1]) + front * (large - BIGGER)
 	for side: int in [-1, 1]:
 		var s := 0.0
 		# Where the last one stands: the next comes as soon as it has room beside it.
@@ -1545,9 +1733,9 @@ func _add_rows(id: String) -> void:
 				continue
 			var frame := layout.frame_at(s)
 			var out := Vector2(frame.basis.x.x, frame.basis.x.z).normalized() * side
-			var at := Vector2(frame.origin.x, frame.origin.z) + out * float(row[1])
+			var at := Vector2(frame.origin.x, frame.origin.z) + out * away
 			var along := Vector2(-out.y, out.x)
-			if last != Vector2.INF and at.distance_to(last) < ROW_NEAR or _look(at.x, at.y).share[mine] < 0.5:
+			if last != Vector2.INF and at.distance_to(last) < ROW_NEAR * vast or _look(at.x, at.y).share[mine] < 0.5:
 				continue
 			# The one that is most overdue, or the next one that fits here.
 			var order: Array = row[0].map(func(thing: Array) -> String: return thing[0])
@@ -1556,12 +1744,12 @@ func _add_rows(id: String) -> void:
 			var half := 0.0
 			for key: String in order:
 				var size: AABB = (models[key] as Mesh).get_aabb()
-				half = size.size.x * 0.5 * BIGGER
+				half = size.size.x * 0.5 * large
 				if last != Vector2.INF and at.distance_to(last) < half * 1.88:
 					if row.size() > 2:
 						break
 					continue
-				var clear := ROAD_EDGE + 6.0 + size.end.z * BIGGER
+				var clear := ROAD_EDGE + 6.0 + size.end.z * large
 				var fits := func(part: float) -> bool:
 					var spot := at + along * half * part
 					if homes.any(func(home: Dictionary) -> bool: return Vector2(home.at.x, home.at.z).distance_to(spot) < 62.0 + half * 0.35):
@@ -1577,7 +1765,7 @@ func _add_rows(id: String) -> void:
 			for thing: Array in row[0]:
 				owed[thing[0]] += thing[1] / total
 			var ground := minf(ground_at(at.x, at.y), minf(ground_at(at.x + along.x * half, at.y + along.y * half), ground_at(at.x - along.x * half, at.y - along.y * half)))
-			spots[next].append(Transform3D(Basis(Vector3.UP, atan2(-out.x, -out.y)).scaled(Vector3.ONE * BIGGER), Vector3(at.x, ground, at.y)))
+			spots[next].append(Transform3D(Basis(Vector3.UP, atan2(-out.x, -out.y)).scaled(Vector3.ONE * large), Vector3(at.x, ground, at.y)))
 			for part: float in [-0.7, 0.0, 0.7]:
 				var spot := at + along * half * part
 				_placed.append(Vector3(spot.x, spot.y, half * 0.4))
@@ -1625,6 +1813,19 @@ func across(s: float) -> Transform3D:
 	return _across_road(s)
 
 
+func roof_at(x: float, z: float) -> float:
+	return _roof_at(x, z)
+
+
+## Whether there is no ground here to stand on.
+func floats() -> bool:
+	return KINDS[kinds[0]].has("floats")
+
+
+static func is_for(model: String, how: String) -> bool:
+	return _stands(model, how)
+
+
 ## Everything that stands beside the road, as pairs of [x, z, how far out it reaches] and
 ## [its foot, its top, 0], for what flies about to keep clear of (m).
 func standing() -> PackedVector3Array:
@@ -1641,6 +1842,22 @@ func standing() -> PackedVector3Array:
 			var size := spot.basis.get_scale()
 			found.append(Vector3(spot.origin.x, spot.origin.z, sqrt(wide) * maxf(size.x, size.z)))
 			found.append(Vector3(spot.origin.y + low * size.y, spot.origin.y + top * size.y, 0.0))
+	return found
+
+
+## The solid things that reach within `far` of a place and are wider than `thin` both ways (m),
+## each as [its box, the way from the world into it], for telling what hides what.
+func solid_near(place: Vector3, far: float, thin: float) -> Array[Array]:
+	var found: Array[Array] = []
+	for solid in _solids:
+		var faces: PackedVector3Array = solid.faces
+		var box := AABB(faces[0], Vector3.ZERO)
+		for point in faces:
+			box = box.expand(point)
+		for spot: Transform3D in solid.spots:
+			var size := spot.basis.get_scale() * box.size
+			if minf(size.x, size.z) > thin and spot.origin.distance_to(place) - size.length() * 0.5 < far:
+				found.append([box, spot.affine_inverse()])
 	return found
 
 
@@ -1691,7 +1908,8 @@ func _has_room(s: float, side: int, size: AABB, deep: float) -> bool:
 		if side and stands.any(func(stand: Transform3D) -> bool: return (stand * Vector3(14.0, 0.0, 0.0)).distance_to(part) < 48.0):
 			return false
 		var room := ROAD_EDGE + 4.0 + around
-		for i in _line.size():
+		# As far as the corners of a box that wide.
+		for i in _points_near(part.x, part.z, room * 1.4143):
 			if i < lap_points:
 				var apart := absf(i * 30.0 - s)
 				if minf(apart, layout.length - apart) < 150.0:
@@ -1829,6 +2047,24 @@ const TALL := 45.0
 const GROWS := Vector2(120.0, 700.0)
 const GIANT := 2.3
 const GIANT_TOWER := 2.0
+## Where the track is longer than the road the ships think they are on, a few things of a
+## world are massive, by this power of how much longer it is, 2.1 times as large at 3.1: its
+## landmark, its cliffs, and those of its things that are in MASSIVE, few of each. All the
+## rest keeps its size, as that is what tells how large those are, and makes the speed felt.
+const VAST := 0.65
+const MASSIVE := ["arcology", "needle", "horn", "mesa", "cooling_tower", "ziggurat",
+	"cliff_arch", "great_crystal", "wheel_miner", "vein_pillar", "world_tree", "disc_tree",
+	"balcony_tree", "fork_tree", "cloud_big", "airship", "buried_hull", "sunk_colossus",
+	"elder_cap", "gorge_span", "ice_geyser", "seracs", "moon_drill", "moon_arch", "shipwreck",
+	"mega_rig", "icebreaker", "cut_iceberg", "hab_ring", "great_mangrove", "slab_tower",
+	"antenna_spire", "outfall_pipe", "rust_stacks", "crater_cone", "broken_flagship",
+	"nose_down_ship", "drowned_prow", "giant_tree"]
+## Where people live and work. These stay small, however far off they are.
+const SMALL := ["chalet", "observatory", "lift_tower", "stilt_hut", "sled_camp", "ice_outpost",
+	"crew_modules", "airlock_domes", "moon_domes", "nomad_tents", "cutter_rig", "salvage_stilts",
+	"hollow_stump", "lantern_row"]
+## How far off the largest of them may stand (m), so that they can still be seen.
+const IN_SIGHT := 3000.0
 ## How wide a grove and the open land beside it are together, roughly.
 const GROVE := 330.0
 
@@ -1845,7 +2081,11 @@ func _add_things(id: String) -> void:
 	var streets: bool = id == "neon" or KINDS[id].has("plain")
 	var groves: bool = KINDS[id].has("groves")
 	var apart: float = KINDS[id].get("apart", 0.75)
+	var steady: bool = KINDS[id].has("steady")
+	# A cave has only so much room.
+	var wider := 1.0 if _cave else vast
 	for thing: Array in KINDS[id].things:
+		var massive: bool = thing[0] in MASSIVE and vast > 1.0
 		var mesh: Mesh = models[thing[0]]
 		var reach := 0.0
 		var top := 0.0
@@ -1857,20 +2097,25 @@ func _add_things(id: String) -> void:
 		var family := 1.0 if KINDS[id].things.find(thing) % 2 == 0 else -1.0
 		var spots: Array[Transform3D] = []
 		if Life.LANDMARKS.get(id, [""])[0] == thing[0]:
-			var size: float = Life.LANDMARKS[id][1] * BIGGER
+			var size: float = Life.LANDMARKS[id][1] * BIGGER * wider
 			var at: Vector3 = _hall.at if _hall else landmark_spot(reach * size, id)
 			if at != Vector3.INF:
-				at.y = _road_height(at.x, at.z) - 60.0 if floats else ground_at(at.x, at.z)
+				at.y = _road_height(at.x, at.z) - 60.0 * wider if floats else ground_at(at.x, at.z)
 				spots.append(Transform3D(Basis(Vector3.UP, 0.6).scaled(Vector3.ONE * size), at))
 				if KINDS[id].has("apart"):
 					_placed.append(Vector3(at.x, at.z, reach * size))
 		var find := func() -> Array[Transform3D]:
-			var size := _rng.randf_range(thing[2], thing[3]) * BIGGER
+			var size := _rng.randf_range(thing[2], thing[3]) * BIGGER * (wider if streets and massive else 1.0)
 			var around := reach * size
+			# What is tall stands further out too.
+			var tall := top * size > TALL or floats
+			var out: float = thing[4] * BIGGER
+			if tall and massive:
+				out = maxf(out, minf(out * wider, IN_SIGHT))
 			# A few tries each, as the first spot may be taken or on the road.
 			for attempt in 40 if groves else 5:
 				var from := _line[_rng.randi() % _line.size()]
-				var off := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(KEEP_OUT + around, maxf(thing[4] * BIGGER, KEEP_OUT + around * 1.6))
+				var off := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(KEEP_OUT + around, maxf(out, KEEP_OUT + around * 1.6))
 				var at := Vector2(from.x + off.x, from.z + off.y)
 				if streets:
 					at = _on_lot(at, around)
@@ -1879,8 +2124,10 @@ func _add_things(id: String) -> void:
 				var here := _look(at.x, at.y)
 				# How much wider and how much taller.
 				var grown := Vector2.ONE
-				if top * size > TALL and not floats:
-					grown = Vector2(1.0, _growth(here.away, GIANT_TOWER)) if streets else Vector2.ONE * _growth(here.away, GIANT if not KINDS[id].has("steady") else 1.0)
+				if floats:
+					grown = Vector2.ONE * _growth(here.away, wider if massive else 1.0)
+				elif tall:
+					grown = Vector2(1.0, _growth(here.away, GIANT_TOWER)) if streets else Vector2.ONE * _growth(here.away, (wider if massive else 1.0) * (1.0 if steady or thing[0] in SMALL else 0.85 * GIANT if massive else GIANT))
 				var wide := around * grown.x
 				if here.away < KEEP_OUT + wide or here.share[mine] < _rng.randf_range(0.3, 0.7) or _taken(at, wide, apart):
 					continue
@@ -1889,9 +2136,9 @@ func _add_things(id: String) -> void:
 					var up := _road_height(at.x, at.y) + _rng.randf_range(-1.0, 0.7) * minf(off.length() * 0.55, 420.0)
 					# Where another world has land, it floats over that instead of sticking in it.
 					if not _heights.is_empty():
-						up = maxf(up, ground_at(at.x, at.y) - mesh.get_aabb().position.y * size + 20.0)
-					var there := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size), Vector3(at.x, up, at.y))
-					_placed.append(Vector3(at.x, at.y, around))
+						up = maxf(up, ground_at(at.x, at.y) - mesh.get_aabb().position.y * size * grown.y + 20.0)
+					var there := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size * grown.y), Vector3(at.x, up, at.y))
+					_placed.append(Vector3(at.x, at.y, wide))
 					return [there]
 				var ground := ground_at(at.x, at.y)
 				if ground + top * size * grown.y > _headroom(at.x, at.y, wide):
@@ -1916,7 +2163,8 @@ func _add_things(id: String) -> void:
 				return [Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(grown.x, grown.y, grown.x) * size), Vector3(at.x, ground, at.y))]
 			return []
 		var landmark := spots.size()
-		for i in roundi(thing[1] * layout.length / 1000.0):
+		# Larger ones need more room.
+		for i in roundi(thing[1] * layout.length / 1000.0 / (wider if streets and massive else 1.0)):
 			spots.append_array(find.call())
 		_keep_apart(mesh, spots, find, landmark)
 		if not spots.is_empty():
@@ -2071,9 +2319,15 @@ func settle(model: String, was: Transform3D, to: Vector3) -> Transform3D:
 ## What the player put down, except for what the road has run into since.
 func _add_props() -> void:
 	var spots := {}
+	var things: Array[Dictionary] = []
 	for text: String in layout.props:
 		var one := prop_from_text(text)
-		if one and may_stand(one.model, one.at):
+		if one:
+			things.append(one)
+	if layout.big != 1.0:
+		things = PlacedScenery.moved(things, self)
+	for one in things:
+		if may_stand(one.model, one.at):
 			if not spots.has(one.model):
 				spots[one.model] = [] as Array[Transform3D]
 			spots[one.model].append(one.at)
@@ -2128,14 +2382,8 @@ func _in_the_road(model: String, at: Transform3D) -> bool:
 
 ## The place on the road that is nearest to a spot, and how high that is.
 func _nearest_road(x: float, z: float) -> Vector3:
-	var nearest := INF
-	var found := Vector3.ZERO
-	for p in _line:
-		var square := (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)
-		if square < nearest:
-			nearest = square
-			found = p
-	return found
+	var found := _finder.get_closest_point(Vector2(x, z))
+	return _line[found] if found >= 0 else Vector3.ZERO
 
 
 func _road_height(x: float, z: float) -> float:
@@ -2340,7 +2588,8 @@ func _add_city() -> void:
 	rng.seed = 7
 	var built := {}
 	var spots: Array[Transform3D] = []
-	for i in 1100:
+	# As many for the same land, however large it is.
+	for i in int(1100.0 * maxf(1.0, area.get_area() / 1.5e7)):
 		var at := Vector2(rng.randf_range(area.position.x, area.end.x), rng.randf_range(area.position.y, area.end.y))
 		var size := Vector3(rng.randf_range(30, 70), rng.randf_range(60, 260), rng.randf_range(30, 70)) * BIGGER
 		at = _on_lot(at, 0.0)
@@ -2349,6 +2598,15 @@ func _add_city() -> void:
 		built[at] = true
 		var here := _look(at.x, at.y)
 		size.y *= _growth(here.away, GIANT_TOWER)
+		# One in a few takes up a whole block, and stands high over the rest.
+		if vast > 1.0 and here.away > 260.0 and rng.randf() < 0.07:
+			var block := (at / BLOCK).floor() * BLOCK + Vector2.ONE * (STREET + BLOCK) * 0.5
+			var lots := [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(-0.5, 0.5), Vector2(0.5, 0.5)].map(func(way: Vector2) -> Vector2: return _on_lot(block + way * LOT, 0.0))
+			if lots.all(func(lot: Vector2) -> bool: return lot == at or lot not in built):
+				for lot: Vector2 in lots:
+					built[lot] = true
+				at = block
+				size = Vector3(rng.randf_range(150, 200), size.y * 1.8, rng.randf_range(150, 200))
 		if here.away < ROAD_EDGE + 50.0 * BIGGER:
 			# Under the road, however low that is here.
 			size.y = minf(rng.randf_range(20, 75) * BIGGER, here.ceiling - _plain_at)
@@ -2364,7 +2622,8 @@ func _add_city() -> void:
 
 func _add_plain() -> void:
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(12000, 12000)
+	# Far enough out on every side that its edge is past what the camera sees.
+	plane.size = Vector2.ONE * maxf(12000.0, maxf(_bounds.size.x, _bounds.size.y) + 14000.0)
 	var paint := ShaderMaterial.new()
 	paint.shader = STREETS
 	paint.set_shader_parameter("grid", BLOCK)

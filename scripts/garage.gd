@@ -23,6 +23,9 @@ const LINE := Vector2(GarageNotes.EDGE, 26.0)
 static var back_to := MENU_SCENE
 ## Set before opening the scene: straight to making a new ship.
 static var make_new := false
+## Set before opening the scene, by ShipSelect: whatever is changed is kept without asking. One of
+## the player's own ships is there to be changed right away, and with that done it goes back.
+static var from_select := false
 
 var place: GaragePlace
 var rack := GarageArcadeRack.new()
@@ -30,6 +33,9 @@ var stats: GarageArcadeStats
 var number: GarageArcadeNumber
 var _ships: GarageArcadeShips
 var _shop: GarageArcadeShop
+var _keeps := false
+## Whether there is nothing here but the one ship to change.
+var _just_one := false
 var _line := HBoxContainer.new()
 var _said := []
 
@@ -83,6 +89,8 @@ static func fit(label: Label, wide: float) -> void:
 func _ready() -> void:
 	Music.play("garage")
 	var first := GarageShips.last_used()
+	_keeps = from_select
+	_just_one = from_select and (make_new or ShipBuild.ships().has(first))
 	place = GaragePlace.make("bay", GarageShips.choice_of(first), {"world": WORLD, "teams": TEAMS, "room": true})
 	add_child(place)
 	place.add_child(rack)
@@ -102,6 +110,8 @@ func _ready() -> void:
 	_add_line()
 	if make_new:
 		make_ship()
+	elif _just_one:
+		_change(first)
 	else:
 		show_ships(first)
 	# There from the start, without flying in.
@@ -111,6 +121,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	back_to = MENU_SCENE
 	make_new = false
+	from_select = false
 
 
 # --- What leads where ---
@@ -134,8 +145,12 @@ func show_ships(id := GarageShips.last_used()) -> void:
 		_repaint(ShipBuild.in_own_colors(place.ship.choice), id)
 		place.look.follow_hand()
 	# Not in the middle of the press that asked for it.
-	_ships.leave = func() -> void: get_tree().change_scene_to_file.call_deferred(back_to)
+	_ships.leave = _go_back
 	_ships.open(place.look, id)
+
+
+func _go_back() -> void:
+	get_tree().change_scene_to_file.call_deferred(back_to)
 
 
 ## The one on the stand is the one that races.
@@ -173,15 +188,21 @@ func _to_parts(id: String) -> void:
 func _change(id: String) -> void:
 	_shop = GarageArcadeShop.new(place.ship, stats, place.crane, place.wall)
 	_shop.wears.connect(_wear)
-	_shop.to_paint = func() -> void: _paint(_shop.fitted, func(choice: Dictionary) -> void:
-		_shop.wear_colors(choice)
-		_wear(_shop.fitted), func() -> void: place.look.take(_shop))
+	_shop.saves_itself = _keeps
+	_shop.to_paint = func() -> void:
+		var paint := _paint(_shop.fitted, func(choice: Dictionary) -> void:
+			_shop.wear_colors(choice)
+			_wear(_shop.fitted), func() -> void: place.look.take(_shop))
+		paint.free = _shop.free
 	_shop.views = {
 		"paint": rack.pose().merged({"note": rack.note_spot()}),
 		"name": {"eye": Vector3(-1.6, 5.2, 4.6), "aim": Vector3(-10.4, 5.0, -1.9), "fov": 50.0, "turn": 0.0, "soft": 30.0}}
 	_shop.done.connect(func(now: String) -> void:
 		Net.tell_look()
-		show_ships(now))
+		if _just_one:
+			_go_back()
+		else:
+			show_ships(now))
 	_shop.open_ship(place.look, id)
 
 
@@ -198,6 +219,8 @@ func _paint_shown(id: String) -> void:
 		make_ship()
 		return
 	var paint := _paint(place.ship.choice, _repaint.bind(id), show_ships)
+	if not ShipBuild.is_repainted(place.ship.choice) and Fleet.has(id):
+		paint.free = {"colors": ShipRandom.only(place.ship.choice, GarageArcadeRack.ROWS)}
 	paint.beyond_words = "Number"
 	paint.beyond = func() -> void: number.open(place.look)
 

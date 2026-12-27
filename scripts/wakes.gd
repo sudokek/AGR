@@ -97,7 +97,7 @@ func _process(_delta: float) -> void:
 	var me := racers.player
 	var shown := 0
 	if me and me.alive:
-		for other in racers.near(me, REACH):
+		for other in racers.near(me, REACH / me.layout.big):
 			if other.gap <= 0.0 or shown >= MOST:
 				continue
 			var ship: Ship = other.ship

@@ -15,6 +15,8 @@ const PARKED: Array[Array] = [
 	[Vector3(-7.5, 0, -14.0), Vector3(-7.0, 0, -25.0), Vector3(-7.0, 0, -36.0)],
 	[Vector3(-10.0, 0, -21.0), Vector3(10.0, 0, -21.0), Vector3(-10.0, 0, -31.0)],
 ]
+## How high the other ships stand (m).
+const PARKED_HIGH := 0.78
 ## The things of the way out, in the order of their index.
 const DOOR := 0
 const LEVEL := 1
@@ -69,6 +71,7 @@ static func garage(kind: String, track: String) -> GaragePlace:
 	var made := GarageCareer.new()
 	var what := {"world": GarageHall.world_of(path), "planet": map.get("planet", ""), "track": path, "teams": first_racers(), "screen": made.feed.get_texture()}
 	made.place = GaragePlace.make(kind, Career.now.ship, what)
+	made.place.team = str(Career.now.get("racer", ""))
 	made.place.ready.connect(func() -> void: made.place.add_child(made))
 	var picture := "res://assets/loading/%s.webp" % track
 	made._next = {"name": map.get("name", Career.track_name(track)), "planet": map.get("planet", ""), "picture": load(picture) if ResourceLoader.exists(picture) else null}
@@ -380,7 +383,7 @@ func _add_parked() -> void:
 func _pose_beside(index: int) -> Dictionary:
 	var at: Vector3 = _berths()[clampi(index, 0, _parked.size() - 1)]
 	var left := at.x < 0.0
-	return {"eye": at + Vector3(6.0 if left else -5.4, 3.1, 8.5), "aim": at + Vector3(2.9 if left else 1.4, 1.8, 0)}
+	return GarageShip.nearer({"eye": at + Vector3(6.0 if left else -5.4, 3.1, 8.5), "aim": at + Vector3(2.9 if left else 1.4, 1.8, 0)}, PARKED_HIGH, at)
 
 
 ## How many there is room for.
@@ -398,7 +401,7 @@ func _fill_parked() -> void:
 		if i < Career.now.hangar.size():
 			var other: Dictionary = Career.now.hangar[i]
 			var there := GarageShip.new()
-			there.high = 0.78
+			there.high = PARKED_HIGH
 			there.heading = -1.25 if node.position.x < 0.0 else 1.25
 			node.add_child(there)
 			there.show_ship(other.ship)

@@ -2,8 +2,9 @@ class_name CareerShedPilot
 extends Node3D
 ## The player in person, at home in their shed: they watch the grand final on their stool, think
 ## about the bare frame, hold every part while it hangs over its place and fix it there, and
-## clean the ship once it is whole. Only here can their face be seen. At the mirror they wear what
-## everybody knows them by, and they put it on before they climb in and leave.
+## clean the ship once it is whole. Only here can their face be seen. At the mirror, where the
+## player says who they are (CareerShedSign), they wear what everybody will know them by, and
+## they put it on before they climb in and leave.
 ##
 ## This node turns along with the ship, so whoever stands at it goes along when it is turned.
 
@@ -34,6 +35,9 @@ var look: GarageLook
 var figure: PilotFigure
 ## Their helmet or mask, lying on the bench while they don't wear it.
 var cover := MeshInstance3D.new()
+
+## Whether they are without it at the mirror too, for their face to be picked.
+var bare := false
 
 var _spots := CareerShedSpots.new()
 var _who := {}
@@ -79,13 +83,13 @@ func _ready() -> void:
 # --- Who it is ---
 
 ## Dresses them as this pilot, in what the place they are at asks for.
-func dress(pilot: String, woman: bool) -> void:
-	_who = {"pilot": pilot, "woman": woman}
+func dress(pilot: String, woman: bool, head := "") -> void:
+	_who = {"pilot": pilot, "woman": woman, "head": head}
 	_wear()
 
 
 func _wear() -> void:
-	var covered := _about == "mirror" and not _jumps
+	var covered := _about == "mirror" and not _jumps and not bare
 	var who := _who.merged({"covered": covered})
 	if figure == null:
 		figure = PilotFigure.make(who)

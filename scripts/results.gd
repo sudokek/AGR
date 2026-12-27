@@ -102,7 +102,7 @@ func open() -> void:
 		_table.columns = 5
 		_table.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var mine := racers.own()
-	_title.text = "WRECKED" if racers.outs.has(mine) else "YOU WIN!" if mine.place == 1 else "%s PLACE" % Hud.nth(mine.place).to_upper()
+	_title.text = "OUT OF TIME" if _is_late(mine) else "WRECKED" if racers.outs.has(mine) else "YOU WIN!" if mine.place == 1 else "%s PLACE" % Hud.nth(mine.place).to_upper()
 	_fill()
 	_again.grab_focus()
 
@@ -175,7 +175,7 @@ func _fill() -> void:
 	for i in racers.order.size():
 		var ship := racers.order[i]
 		var first := (i % ROWS) * 8 + (i / ROWS) * 4
-		var time := "OUT" if racers.outs.has(ship) else "racing" if not racers.times.has(ship) else Hud.format_time(racers.times[ship])
+		var time := "DSQ" if _is_late(ship) else "OUT" if racers.outs.has(ship) else "racing" if not racers.times.has(ship) else Hud.format_time(racers.times[ship])
 		var texts := [str(i + 1), ShipBuild.plate(racers.numbers.get(ship, 0)), racers.name_of(ship), time]
 		var face := _faces[first / 4]
 		face.texture = racers.portrait_of(ship)
@@ -185,6 +185,11 @@ func _fill() -> void:
 			_cells[first + k].modulate = YOU if ship == mine else Color.WHITE if racers.times.has(ship) else OUT
 			if k == 1:
 				_cells[first + k].modulate.a *= SOFT
+
+
+## Whether the race was over before it was home. Only online, see OnlineRacers.
+func _is_late(ship: Ship) -> bool:
+	return racers is OnlineRacers and racers.late.has(ship)
 
 
 func _input(event: InputEvent) -> void:

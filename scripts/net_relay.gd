@@ -8,6 +8,8 @@ const PATIENCE := 8.0
 const PING_EVERY := 0.5
 const WORD_EVERY := 4.0
 const LONGEST := 1090
+## Seconds without any answer after which a strict connection is lost.
+const QUIET := 4.0
 const PING := 0
 const SHIPS := 1
 
@@ -27,6 +29,7 @@ var _state := "off"
 var _clock := 0.0
 var _ping_in := 0.0
 var _word_in := WORD_EVERY
+var _quiet := 0.0
 ## The there-and-back times of the last ten seconds, in seconds.
 var _trips: Array[float] = []
 
@@ -36,8 +39,12 @@ func _init(server: String, port: int) -> void:
 	_port = port
 
 
-func play(game: String, about: Dictionary, settings: Dictionary, files := "") -> void:
-	_open({"do": "play", "game": game, "about": about, "settings": settings, "files": files})
+func play(game: String, about: Dictionary, settings: Dictionary, files := "", back := "") -> void:
+	_open({"do": "play", "game": game, "about": about, "settings": settings, "files": files, "back": back})
+
+
+func ticket() -> String:
+	return _token.hex_encode()
 
 
 func tell(about: Dictionary) -> void:
@@ -126,7 +133,14 @@ func send(data: PackedByteArray) -> void:
 		_ships.put_packet(_token + PackedByteArray([SHIPS]) + data)
 
 
+## Leaves. Without a word the server would take the connection for lost.
 func close() -> void:
+	if _state == "in":
+		_write({"do": "bye"})
+	_hang_up()
+
+
+func _hang_up() -> void:
 	_state = "off"
 	_lines.disconnect_from_host()
 	_ships.close()
@@ -150,7 +164,7 @@ func _reach(address: String) -> void:
 
 
 func _fail(why: String) -> void:
-	close()
+	_hang_up()
 	closed.emit(why)
 
 
@@ -211,8 +225,13 @@ func poll(delta: float) -> void:
 		if _trips.is_empty() and _clock > PATIENCE:
 			_fail("blocked")
 			return
+	# A frame that took long, as when a race is made, says nothing about the connection.
+	_quiet += minf(delta, 0.1)
 	while _state == "in" and _ships.get_available_packet_count() > 0:
+		_quiet = 0.0
 		_take(_ships.get_packet())
+	if _state == "in" and is_strict and _quiet > QUIET:
+		_fail("lost")
 
 
 func _read_lines() -> void:
@@ -247,7 +266,11 @@ func _hear(message: Dictionary) -> void:
 			_state = "in"
 			_clock = 0.0
 			_ping_in = 0.0
+			_quiet = 0.0
 			_token = str(message.token).hex_decode()
+			is_back = message.get("back") == true
+			for other: String in _dict(message.get("away")):
+				away[int(other)] = _dict(message.away[other])
 			var players := {}
 			for other: String in message.players:
 				players[int(other)] = _dict(message.players[other])
@@ -260,7 +283,7 @@ func _hear(message: Dictionary) -> void:
 		"joined":
 			joined.emit(id, _dict(message.about))
 		"left":
-			left.emit(id)
+			left.emit(id, message.get("dropped") == true)
 		"about":
 			told.emit(id, _dict(message.about))
 		"settings":

@@ -880,7 +880,7 @@ static func _stands(kit: PlaceKit, _which: Dictionary) -> void:
 	kit.to = Transform3D.IDENTITY
 
 
-static func _seats() -> Array[Transform3D]:
+static func _seats(tall: float) -> Array[Transform3D]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
 	var seats: Array[Transform3D] = []
@@ -890,14 +890,16 @@ static func _seats() -> Array[Transform3D]:
 		for row in STAND_ROWS.y if n % 2 else STAND_ROWS.x:
 			for i in int(long / SEAT):
 				if rng.randf() < 0.9:
-					seats.append(places[n] * Transform3D(Basis.from_scale(Vector3(1.0, rng.randf_range(0.88, 1.1), 1.0)), Vector3(-long * 0.5 + (i + 0.5) * SEAT + rng.randf_range(-0.12, 0.12), row * STAND_STEP.y, row * STAND_STEP.x + rng.randf_range(-0.15, 0.15))))
+					seats.append(places[n] * Transform3D(Basis.from_scale(Vector3(1.0, rng.randf_range(0.88, 1.1), 1.0) * tall), Vector3(-long * 0.5 + (i + 0.5) * SEAT + rng.randf_range(-0.12, 0.12), row * STAND_STEP.y, row * STAND_STEP.x + rng.randf_range(-0.15, 0.15))))
 	return seats
 
 
 func _furnish_arrival() -> void:
 	var back: float = how.back
 	_add_pads()
-	people.crowd(_seats(), 0.3)
+	# The ships on the pads are drawn as big as their models are, and not as big as on the track.
+	people.tall = 1.0 / GarageShip.SIZE
+	people.crowd(_seats(people.tall), 0.3)
 	# Lamps on the steps from the front, and cold ones from behind for the edges of the ships.
 	for one: Vector2 in [Vector2(-24, 44), Vector2(0, 24), Vector2(24, 16)]:
 		lamp(Vector3(one.x, 34.0, 26.0), Vector3(one.x * 0.85, 3.0, -8.0), Color("ffe8cc"), one.y, 74.0, 27.0, 0.0, one.y > 40.0)

@@ -23,6 +23,8 @@ const ROUGHEST := 0.35
 const ALARM_ENERGY := 0.1
 ## From further away than this, nobody notices a ship blow up.
 const SEEN_FROM := 700.0
+## How far away a bang beside the road is heard (m).
+const BANG_FROM := 350.0
 ## Seconds until what is left of another ship is cleared away.
 const RACER_WRECK := 8.0
 const TIMES_PATH := "user://best_laps.cfg"
@@ -35,7 +37,6 @@ const MENU_SCENE := "res://scenes/menu.tscn"
 @onready var hud: Hud = $Hud
 var ship_sound := ShipSound.new()
 var sounds := RaceSounds.new()
-@onready var boost_sound: AudioStreamPlayer = $BoostSound
 @onready var hit_sound: AudioStreamPlayer = $HitSound
 
 var pause_menu := PauseMenu.new()
@@ -46,6 +47,7 @@ var racers: Racers
 ## The best lap of a time trial, driving along.
 var ghost: Ghost
 var _wreck: ShipWreck
+var _wreck_goes_on := false
 var _alarm := _sound("res://assets/audio/alarm.wav", -6.0)
 var _alarm_slow := _sound("res://assets/audio/alarm_slow.wav", -6.0)
 ## The critical alarm's own double beep, played once.
@@ -55,6 +57,10 @@ var _was_low := false
 var count_sound := _sound("res://assets/audio/countdown.wav", -3.0)
 var _explosion := _sound("res://assets/audio/explosion.ogg", 0.0)
 var _explosion_low := _sound("res://assets/audio/explosion_low.ogg", 2.0)
+## A bang beside the road, which gets quieter as the ship flies on: how loud, and where.
+var _bang := _sound("res://assets/audio/explosion.ogg", 0.0)
+var _bang_size := 0.0
+var _bang_at := Vector3.ZERO
 
 var lap_time := 0.0
 var last_lap := 0.0
@@ -84,6 +90,11 @@ var _won := {}
 ## Whether the player isn't in this race and only watches. `ship` is then the one they
 ## are looking at.
 var _watching := false
+## Whether another computer flew the player's ship in this race, or in this lap.
+var _was_flown := false
+var _lap_was_flown := false
+## Whether the player knows that the race is about to end for those who aren't home.
+var _told_time := false
 var _seen_road: TrackLayout
 ## Seconds since the ship they are looking at was lost.
 var _lost_for := 0.0
@@ -93,6 +104,8 @@ var _warned := false
 var _result := {}
 ## The lessons of a learning race.
 var _school: RuntSchool
+## The broadcast's beginning, while it is on.
+var _intro: RaceIntro
 ## What the others say in a race of the career.
 var _radio: Radio
 
@@ -132,15 +145,18 @@ func _ready() -> void:
 	track.set_screen(_on_the_screen)
 	ship.changed_road.connect(camera.change_road)
 	add_child(pause_menu)
-	for sound in [_alarm, _alarm_slow, _warning, count_sound, _explosion, _explosion_low]:
+	for sound in [_alarm, _alarm_slow, _warning, count_sound, _explosion, _explosion_low, _bang]:
 		add_child(sound)
-	for sound in [boost_sound, hit_sound, count_sound, _explosion, _explosion_low]:
+	for sound in [hit_sound, count_sound, _explosion, _explosion_low, _bang]:
 		sound.bus = "Effects"
 	for sound in [_alarm, _alarm_slow, _warning]:
 		sound.bus = "Alarm"
 	_explosion.max_polyphony = 6
 	_explosion_low.max_polyphony = 3
 	pause_menu.restart_pressed.connect(restart)
+	pause_menu.visibility_changed.connect(func() -> void:
+		if not pause_menu.visible and _wreck_goes_on:
+			_let_wreck_go_on(false))
 	pause_menu.leave_pressed.connect(leave)
 	three = Racers.three_laps and not Racers.wanted and not TrackLayout.from_editor
 	ship.boost_at_once = not three and not Racers.wanted and not TrackLayout.from_editor
@@ -159,6 +175,7 @@ func _ready() -> void:
 		ghost = Ghost.new()
 		add_child(ghost)
 		ghost.start(ship, TrackLayout.current_path.get_file().get_basename(), _shape(), Ghost.ONLINE if Net.racing else three, racers == null, best_lap)
+		ghost.hazards = racers.hazards if racers else null
 		if not racers:
 			pause_menu.offer_ghosts(TrackLayout.current_path.get_file().get_basename(), three, _shape())
 			pause_menu.ghost_picked.connect(func(path: String) -> void:
@@ -178,7 +195,24 @@ func _ready() -> void:
 	ship_sound.start()
 	# Test laps are short, so there the last song goes on.
 	Music.suit(track.layout.lap().difficulty)
-	Music.play("race", not TrackLayout.from_editor, Net.race_song())
+	if RaceIntro.wanted():
+		# What played in the hall goes on until it is over.
+		_intro = RaceIntro.new()
+	else:
+		Music.play("race", not TrackLayout.from_editor, Net.race_song())
+	restart()
+	if _intro:
+		hud.visible = false
+		add_child(_intro)
+		_intro.start(self, camera, racers, layout)
+		_intro.over.connect(_on_intro_over)
+
+
+func _on_intro_over() -> void:
+	_intro = null
+	hud.visible = true
+	Music.play("race", true)
+	# From wherever they flew for the cameras back to the grid.
 	restart()
 
 
@@ -213,8 +247,8 @@ func _add_racers(layout: TrackLayout) -> void:
 	var wakes := Wakes.new()
 	wakes.racers = racers
 	add_child(wakes)
-	# Not while somebody still learns to drive.
-	if not (Career.racing() and Career.race.teaches):
+	# Not while somebody still learns to drive, and online only if the host wants them.
+	if not (Career.racing() and Career.race.teaches) and not (Net.racing and not Net.race.get("hazards", true)):
 		racers.hazards = Hazards.new()
 		add_child(racers.hazards)
 		racers.hazards.set_up(racers, track)
@@ -258,14 +292,28 @@ func _add_racers(layout: TrackLayout) -> void:
 	racers.starts_in.connect(func(seconds: float) -> void:
 		_countdown = seconds
 		say(""))
+	racers.taken.connect(_on_taken)
+	Net.lost.connect(func() -> void: say("CONNECTION LOST\nGetting back in", 0.0))
+	Net.is_back.connect(func() -> void: say("BACK IN", 1.5))
 	Net.race_over.connect(_go_to_lobby)
 	Net.closed.connect(func(_why: String) -> void: _go_to_lobby())
+
+
+## Somebody else flies the player's ship, or doesn't any more. A race that wasn't all theirs
+## is no ghost, and a lap that wasn't has no time.
+func _on_taken(on: bool) -> void:
+	_was_flown = true
+	_lap_was_flown = true
+	if ghost:
+		ghost.stop()
+	say("AUTOPILOT" if on else "YOU HAVE THE SHIP", 0.0 if on else 1.5)
 
 
 ## The player isn't in this race, or not any more, so they look at those who are.
 func _watch_only() -> void:
 	if not _watching:
 		_watching = true
+		camera.seats = CrowdSeats.new(track)
 		ship.visible = false
 		ship.alive = false
 		ship.set_physics_process(false)
@@ -320,7 +368,8 @@ func restart() -> void:
 	_over_left = 0.0
 	sounds.again()
 	ship_sound.again()
-	Music.again()
+	if _intro == null:
+		Music.again()
 	_warned = false
 	_done = ""
 	_news = ""
@@ -347,13 +396,13 @@ func restart() -> void:
 			racers.hazards.begin(Net.race.luck if Net.racing else randi())
 		if Career.racing():
 			ship.energy = ship.stats.max_energy * Career.energy()
-		if _radio:
+		if _radio and _intro == null:
 			_radio.greet()
 		_countdown = 0.0 if Net.racing else Racers.COUNTDOWN
 	else:
 		var lap := ship.layout.lap()
 		if _is_flying():
-			ship.reset(lap.flying_place(FLYING_FROM))
+			ship.reset(lap.flying_place(FLYING_FROM * lap.big))
 		else:
 			ship.reset(lap.length - TrackLayout.GRID_FIRST, lap.grid_place(1).y)
 		# Test laps from the editor go at once.
@@ -439,9 +488,9 @@ func _close_books() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _watching and not pause_menu.visible and (event.is_action_pressed("airbrake_left") or event.is_action_pressed("airbrake_right")):
 		_look_at(racers.to_watch(-1 if event.is_action_pressed("airbrake_left") else 1))
-	elif event.is_action_pressed("pause") and not (results and results.visible) and (_watching or ship.alive and not ship.finished):
-		pause_menu.can_start = racers is OnlineRacers and racers.can_start_now()
-		pause_menu.open("MENU" if Net.racing else "PAUSED", true)
+	elif event.is_action_pressed("pause") and not (results and results.visible) and (_watching or not ship.finished) and not pause_menu.visible:
+		get_viewport().set_input_as_handled()
+		_open_menu()
 	elif event.is_action_pressed("change_map"):
 		Settings.step("map", 1)
 		say("Track map: " + Settings.text("map"), 1.5, true)
@@ -462,7 +511,7 @@ func _physics_process(delta: float) -> void:
 	if Net.racing:
 		# The race goes on behind the menu.
 		ship.controls_enabled = not pause_menu.visible and not ChatBox.typing
-	if _countdown > 0.0:
+	if _countdown > 0.0 and _intro == null:
 		var was := ceili(_countdown)
 		_countdown -= delta
 		_follow_beeps(was)
@@ -534,35 +583,73 @@ func _process(delta: float) -> void:
 	if _over_left > 0.0:
 		_over_left -= delta
 		if _over_left <= 0.0:
-			if Net.racing and racers.people_racing():
-				_watch_only()
-			elif Net.racing or Career.racing():
-				results.open()
-			elif _done:
-				say("")
-				results.open_laps(_done, _splits)
-			else:
-				pause_menu.open("WRECKED", false)
+			_go_on()
+	if racers is OnlineRacers and not _told_time and not is_nan(racers.time_left()):
+		_told_time = true
+		say("%d SECONDS LEFT" % roundi(racers.time_left()), 2.0)
 	_update_sound(delta)
 	_update_alarm()
 
 
+## What comes after a wreck.
+func _go_on() -> void:
+	_over_left = 0.0
+	if Net.racing and racers.people_racing():
+		_watch_only()
+	elif Net.racing or Career.racing():
+		results.open()
+	elif _done:
+		say("")
+		results.open_laps(_done, _splits)
+	else:
+		_open_menu()
+
+
+## The menu, at any time in a race. Without others in it the race stops, but a ship that is
+## blowing up or falling goes on doing that behind the menu.
+func _open_menu() -> void:
+	var gone := not ship.alive and not _watching
+	pause_menu.can_start = racers is OnlineRacers and racers.can_start_now()
+	if Career.racing():
+		# Starting again after a wreck would save the repairs.
+		pause_menu.can_restart = Career.race.kind == "small" and not gone
+	if gone and _is_wreck_all():
+		pause_menu.open("WRECKED", false)
+	else:
+		pause_menu.open("MENU" if Net.racing else "PAUSED", true)
+	if gone and not Net.racing:
+		_let_wreck_go_on(true)
+
+
+## What there is to see and hear of the player's wreck moves on while all else is paused, or
+## stops with the rest again.
+func _let_wreck_go_on(on: bool) -> void:
+	_wreck_goes_on = on
+	for node: Node in [ship, camera, _explosion, _explosion_low, _wreck]:
+		if is_instance_valid(node):
+			node.process_mode = Node.PROCESS_MODE_ALWAYS if on else Node.PROCESS_MODE_INHERIT
+	if on:
+		# The pieces fall by it, and a pause turns it off.
+		PhysicsServer3D.set_active(true)
+
+
+## Whether nothing but the menu comes after a wreck, and no results.
+func _is_wreck_all() -> bool:
+	return not Net.racing and not Career.racing() and _done == ""
+
+
 func _update_sound(delta: float) -> void:
-	ship_sound.follow(ship, _watching, delta)
+	hud.from_crowd = camera.in_crowd()
+	ship_sound.follow(ship, _watching, delta, hud.from_crowd)
+	if _bang.playing:
+		_fade_bang()
 	if ship.lap >= Racers.LAPS and not _is_flying() and not TrackLayout.from_editor:
 		Music.reach(2 if ship.finished else 1, true)
 	elif racers is OnlineRacers and racers.is_final():
 		Music.reach(1)
-	# The boom of the sound barrier hushes a boost too. The rest is hushed where it is mixed.
-	if ship.boosting and boost_sound.playing:
-		boost_sound.volume_db = -8.0 + linear_to_db(sounds.barrier.loudness())
-	if ship.boosting and not _was_boosting:
-		boost_sound.play()
-		if not _watching:
-			camera.add_shake(0.35)
-			Prompts.rumble(0.4, 0.2, 0.3)
-	elif not ship.boosting and boost_sound.playing and _was_boosting:
-		create_tween().tween_property(boost_sound, "volume_db", -40.0, 0.4).finished.connect(_end_boost_sound)
+	if ship.boosting and not _was_boosting and not _watching:
+		camera.add_shake(0.35)
+		Prompts.rumble(0.4, 0.2, 0.3)
 	_was_boosting = ship.boosting
 	# A slide can be felt.
 	var sliding := ship.sliding() if ship.alive and not _watching else 0.0
@@ -590,16 +677,10 @@ func _update_alarm() -> void:
 	_was_low = low
 
 
-func _end_boost_sound() -> void:
-	if not ship.boosting:
-		boost_sound.stop()
-	boost_sound.volume_db = -8.0
-
-
 func _on_lap_line_crossed() -> void:
 	weather.reach_lap(ship.lap)
 	if racers:
-		if Net.racing and not _watching and ship.lap > 1:
+		if Net.racing and not _watching and not _was_flown and ship.lap > 1:
 			Net.tell_lap(ship.lap - 1, racers.clock - _split_from)
 		if not _watching:
 			_end_race_lap()
@@ -673,6 +754,12 @@ func _end_race_lap() -> void:
 		return
 	last_lap = racers.clock - _split_from
 	_split_from = racers.clock
+	if _lap_was_flown:
+		_lap_was_flown = false
+		_splits.clear()
+		if ship.lap <= Racers.LAPS and not ship.remote:
+			say("FINAL LAP" if ship.lap == Racers.LAPS else "BOOST READY", 2.0)
+		return
 	_splits.append(last_lap)
 	var best := false
 	if ghost and not Net.racing:
@@ -754,7 +841,7 @@ func _on_dropped() -> void:
 
 
 func _on_started_falling(clear: bool) -> void:
-	track.make_solid(ship.position, ship.fall_velocity)
+	track.make_solid(ship.position, ship.fall_velocity * Ship.RUSH)
 	if clear and not _warned:
 		_warn_of_fall()
 	Prompts.rumble(0.8, 0.6, 0.3)
@@ -770,6 +857,8 @@ func _on_died(speed: Vector3) -> void:
 		hud.flash(1.0)
 	_wreck = _blow_up(ship, speed, _on_blast)
 	_over_left = WRECK_PAUSE
+	if _wreck_goes_on:
+		_let_wreck_go_on(true)
 	if Career.racing():
 		_close_books()
 	if Net.racing:
@@ -792,9 +881,12 @@ func _on_the_screen() -> Dictionary:
 	if racers:
 		shows.note = "LAP %d/%d" % [clampi(racers.order[0].lap, 1, Racers.LAPS), Racers.LAPS]
 		shows.lines = racers.order.slice(0, 3).map(func(who: Ship) -> Dictionary: return {"face": racers.portrait_of(who), "name": racers.name_of(who)})
+		# How many watch takes turns with the name of the map.
+		if Career.racing() and fmod(racers.clock, 12.0) > 6.0:
+			shows.title = PlaceScreen.watching(RaceIntro.viewers()).trim_suffix(" WATCHING") + " WATCH"
 	elif best_lap > 0.0:
 		shows.note = "TIME TRIAL"
-		shows.lines = [{"place": "", "face": Portraits.in_ship(ShipBuild.load_choice()), "name": "BEST  " + Hud.format_time(best_lap)}]
+		shows.lines = [{"place": "", "face": Portraits.mine(), "name": "BEST  " + Hud.format_time(best_lap)}]
 	else:
 		shows.note = "TIME TRIAL"
 	return shows
@@ -814,9 +906,21 @@ func _on_blast(size: float, closeness := 1.0) -> void:
 
 ## Something big happened on or beside the road.
 func _on_shook(size: float, at: Vector3) -> void:
-	var closeness := 1.0 - at.distance_to(camera.position) / SEEN_FROM
-	if closeness > 0.0:
-		_on_blast(size, closeness)
+	var closeness := 1.0 - at.distance_to(camera.position) / BANG_FROM
+	if closeness <= 0.0:
+		return
+	camera.add_shake(size * closeness * closeness)
+	if closeness > 0.5:
+		Prompts.rumble(size * closeness, size * closeness, 0.35)
+	_bang_size = clampf(size, 0.35, 1.0)
+	_bang_at = at
+	_bang.pitch_scale = clampf(1.5 - size * 0.5, 0.8, 1.4)
+	_fade_bang()
+	_bang.play()
+
+
+func _fade_bang() -> void:
+	_bang.volume_db = linear_to_db(maxf(_bang_size * (1.0 - _bang_at.distance_to(camera.position) / BANG_FROM), 0.0001))
 
 
 func _on_racer_died(speed: Vector3, who: Ship) -> void:
@@ -833,7 +937,7 @@ func _on_racer_died(speed: Vector3, who: Ship) -> void:
 func _on_racer_over(who: Ship) -> void:
 	if who == ship and ship.finished and not _watching:
 		if ghost:
-			if Net.racing:
+			if Net.racing and not _was_flown and racers.times.has(ship):
 				ghost.next_lap(racers.times[ship])
 			ghost.stop()
 		say("")
@@ -868,5 +972,5 @@ func _save_best() -> void:
 	config.set_value(Ghost.KINDS[three][0], _best_key(), best_lap)
 	config.save(TIMES_PATH)
 	if ghost and TrackLayout.current_path.get_base_dir() == Net.TRACKS:
-		# The times from before the ships turned slower are kept apart from these.
-		Net.send_time(TrackLayout.current_path.get_file().get_basename() + (" 3 laps" if three else ""), _shape() + "-2", best_lap)
+		# The times from before the ships got so quick are kept apart from these.
+		Net.send_time(TrackLayout.current_path.get_file().get_basename() + (" 3 laps" if three else ""), _shape() + "-3", best_lap)

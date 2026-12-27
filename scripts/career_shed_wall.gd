@@ -8,6 +8,7 @@ static var _old := {}
 
 func _init() -> void:
 	kind = KINDS.wire
+	_only_old = true
 
 
 func show_parts(ship: Dictionary, owned := Callable(), out := []) -> void:

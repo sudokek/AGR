@@ -2,7 +2,7 @@ class_name RaceView
 extends SubViewport
 ## A race as television shows it: a real map with its weather, the ships that are put on it,
 ## and one camera. Drawn small and only when draw() is called. The map is one that Loader
-## keeps, so it is there only once Loader has nothing left to do, and it goes back when this
+## keeps, so it is there only once Loader has got to it, and it goes back when this
 ## leaves. CareerShedRace and RaceReplay say who flies and what the camera does.
 
 const SMALL := Vector2i(640, 316)
@@ -35,8 +35,11 @@ func _exit_tree() -> void:
 
 ## Whether there is something to see. Asks for the map again if there isn't.
 func is_on() -> bool:
-	if _map == null and not Loader.busy() and Loader.map_ready(_path):
-		_begin()
+	if _map == null and not Loader.busy() and _path:
+		if _path in Loader.shown_maps():
+			_begin()
+		else:
+			Loader.hurry(_path)
 	return _map != null
 
 
@@ -58,7 +61,7 @@ func _begin() -> void:
 	_world.environment = Settings.world
 	add_child(_world)
 	add_child(_sun)
-	_camera.far = 5000.0
+	_camera.far = 8000.0
 	add_child(_camera)
 	_camera.make_current()
 	_weather = Weather.new()

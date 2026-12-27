@@ -14,6 +14,11 @@ static var _last := "Arcade"
 static var _in_arcade := false
 ## What was raced last in Arcade.
 static var _last_track := ""
+## Whether the ships are open over the maps, at which one, and the map that is raced once one is
+## picked, if there is one. The garage leads back to them.
+static var _picks_ship := false
+static var _ship_at := ""
+static var _then := ""
 
 var _first: Control
 var _show := MenuShow.new()
@@ -21,6 +26,8 @@ var _show := MenuShow.new()
 var _song: PickRow
 ## Where the back button goes, if anywhere.
 var _back := Callable()
+var _ships: ShipSelect
+var _bottom := VBoxContainer.new()
 @onready var _list: VBoxContainer = $Center/List
 
 
@@ -51,7 +58,7 @@ func _ready() -> void:
 	update.wanted.connect(func() -> void:
 		Updater.go_now = true
 		_go(Net.SCREEN))
-	var bottom := VBoxContainer.new()
+	var bottom := _bottom
 	bottom.add_theme_constant_override("separation", 0)
 	add_child(bottom)
 	for line: Control in [update, UploadLine.new(), print_box]:
@@ -62,6 +69,8 @@ func _ready() -> void:
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	if _in_arcade:
 		show_arcade()
+		if _picks_ship:
+			show_ships(_then)
 	else:
 		show_main()
 
@@ -128,7 +137,7 @@ func show_ghosts(best: bool) -> void:
 	var page := GhostPage.new(_last_track.get_file().get_basename(), Racers.three_laps, best)
 	page.raced.connect(func(path: String) -> void:
 		_in_arcade = true
-		_race(path))
+		_start(path))
 	_list.add_child(page)
 	_first = page.first()
 	MenuKit.button(_list, "Back", _back)
@@ -139,16 +148,31 @@ func show_arcade() -> void:
 	_clear("RACE" if Racers.wanted else "3 LAP" if Racers.three_laps else "BEST LAP")
 	_in_arcade = true
 	_back = show_modes if Racers.wanted else show_trials
-	if Racers.wanted:
-		_add_levels()
 	var week: WeeklyCard = null
 	if not Racers.wanted:
 		week = WeeklyCard.new()
-		week.picked.connect(_race)
+		week.picked.connect(_start)
 		_list.add_child(week)
 	var sort := PickRow.new("Sort maps", 120.0)
 	sort.value.text = Settings.text("map_sort")
-	_list.add_child(sort)
+	var pictures := ShipPictures.new()
+	_list.add_child(pictures)
+	pictures.hurry([ShipBuild.flying()])
+	var ship := ShipCard.new(pictures)
+	ship.pressed.connect(show_ships)
+	# What there is to set is on the left, and the ship on the right.
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 24)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 10)
+	rows.alignment = BoxContainer.ALIGNMENT_CENTER
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if Racers.wanted:
+		_add_levels(rows)
+	rows.add_child(sort)
+	top.add_child(rows)
+	top.add_child(ship)
+	_list.add_child(top)
 	# Side by side, so that they all fit on the screen.
 	var grid := GridContainer.new()
 	grid.columns = 4
@@ -159,7 +183,7 @@ func show_arcade() -> void:
 			grid.remove_child(old)
 			old.queue_free()
 		for map in MapList.all():
-			var button := MapList.button(grid, map, _race.bind(map.path))
+			var button := MapList.button(grid, map, _start.bind(map.path))
 			if _first == null or map.path == _last_track:
 				_first = button
 	fill.call()
@@ -175,19 +199,60 @@ func show_arcade() -> void:
 	_finish([["select", "Select"], ["back", "Back"]])
 
 
+## All ships over the maps, to pick one. With a map, picking one starts the race there.
+func show_ships(then := "") -> void:
+	_picks_ship = true
+	_then = then
+	_ships = ShipSelect.new(_ship_at)
+	if then:
+		_ships.pick_words = "Race"
+	_ships.picked.connect(func(id: String) -> void:
+		ShipBuild.fly(id)
+		_close_ships()
+		if then:
+			_race(then)
+		else:
+			show_arcade())
+	_ships.left.connect(func() -> void:
+		_close_ships()
+		show_arcade())
+	_ships.garage.connect(func(id: String) -> void:
+		_ship_at = id
+		if id == GarageShips.NEW:
+			Garage.make_new = true
+		else:
+			ShipBuild.fly(id)
+		Garage.from_select = true
+		_go(GARAGE_SCENE))
+	$Center.hide()
+	_bottom.hide()
+	add_child(_ships)
+
+
+func _close_ships() -> void:
+	_picks_ship = false
+	_ship_at = ""
+	_then = ""
+	remove_child(_ships)
+	_ships.queue_free()
+	_ships = null
+	$Center.show()
+	_bottom.show()
+
+
 func _on_song() -> void:
 	if is_instance_valid(_song):
 		_song.value.text = Music.title()
 
 
 ## How good the others are.
-func _add_levels() -> void:
+func _add_levels(list: Node) -> void:
 	var row := PickRow.new("Difficulty", 120.0)
 	row.value.text = Settings.text("difficulty")
 	row.stepped.connect(func(by: int) -> void:
 		Settings.step("difficulty", by)
 		row.value.text = Settings.text("difficulty"))
-	_list.add_child(row)
+	list.add_child(row)
 
 
 func _clear(title: String) -> void:
@@ -217,15 +282,27 @@ func _go(scene: String) -> void:
 	get_tree().change_scene_to_file(scene)
 
 
+## Whoever never picked a ship does so on the way. On the track of the week it is given.
+func _start(path: String) -> void:
+	if GarageShips.last_used() == GarageShips.NEW and Weekly.ship_for(path) == "":
+		_last_track = path
+		show_ships(path)
+	else:
+		_race(path)
+
+
 func _race(path: String) -> void:
 	_last_track = path
 	TrackLayout.current_path = path
 	Weekly.flown = Weekly.ship_for(path)
-	_go("res://scenes/race.tscn")
+	_show.stop()
+	_show.set_process(false)
+	Loader.to_race()
 
 
 func _input(event: InputEvent) -> void:
-	MenuKit.rescue(event, self, _first)
+	if _ships == null:
+		MenuKit.rescue(event, self, _first)
 
 
 func _unhandled_input(event: InputEvent) -> void:

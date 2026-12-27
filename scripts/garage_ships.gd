@@ -38,7 +38,7 @@ var more := Callable()
 var eye := Vector3(3.8, 3.1, 8.5)
 var aim := Vector3(1.75, 2.0, 0.1)
 var turn := -0.95
-var reach := 1.0
+var reach := GarageShip.NEARER
 var from_front := false
 
 
@@ -153,7 +153,8 @@ func pose() -> Dictionary:
 	var stand := look.space.global_transform.affine_inverse() * ship.global_transform
 	var ahead := Vector3(1, 1, -1) if from_front else Vector3.ONE
 	var beside := Vector3(-1, 1, -1) if from_front else Vector3.ONE
-	return {"eye": stand * (eye * ahead * reach), "aim": stand * (aim * beside * reach), "fov": 46.0, "turn": -turn if from_front else turn, "soft": 14.0, "spin": true}
+	var up := Vector3(0, ship.high * (1.0 - GarageShip.NEARER), 0)
+	return {"eye": stand * (eye * ahead * reach + up), "aim": stand * (aim * beside * reach + up), "fov": 46.0, "turn": -turn if from_front else turn, "soft": 14.0, "spin": true}
 
 
 func tell() -> void:

@@ -28,6 +28,8 @@ signal turned_over
 var advanced: bool = ShipBuild._read("advanced", false)
 ## Whether the highlight is on a [?] or a line, instead of on the ship.
 var reading := false
+## How much of the screen something else takes from below (px at 900 lines).
+var low := 0.0
 var _ship := {}
 var _before := {}
 var _box := VBoxContainer.new()
@@ -163,6 +165,9 @@ func _show_figures(now: Dictionary, was: Dictionary) -> void:
 	var plain := ShipFacts.of({})
 	for line: Array in ShipFacts.LINES:
 		var cells: Dictionary = _cells[line[1]]
+		if line[1] == "kg":
+			_show_weight(cells)
+			continue
 		var value: float = figures[line[1]]
 		var before := ShipFacts.written(line, figures_was[line[1]], false)
 		var differs := before != ShipFacts.written(line, value, false)
@@ -173,6 +178,18 @@ func _show_figures(now: Dictionary, was: Dictionary) -> void:
 		var share := roundi((value / plain[line[1]] - 1.0) * 100.0)
 		cells.share.text = "%+d%%" % share if share else "0%"
 		cells.share.modulate = Color(EVEN, 0.45) if share == 0 else BETTER if share * line[5] > 0 else WORSE
+
+
+## What the whole ship weighs, which is neither good nor bad, and there is no plain ship to go by.
+func _show_weight(cells: Dictionary) -> void:
+	var kg := ShipWeight.of(_ship)
+	var kg_was := ShipWeight.of(_before)
+	var before := ShipWeight.written(kg_was, false, kg)
+	var differs := before != ShipWeight.written(kg, false)
+	cells.before.text = before if differs else ""
+	cells.arrow.text = ">" if differs else ""
+	cells.after.text = ShipWeight.written(kg)
+	cells.after.modulate = EVEN if differs else Color.WHITE
 
 
 ## The parts of a ship of the player's own, each with what it gives.
@@ -367,7 +384,7 @@ func next_to(words: String, pose: Dictionary, down: float) -> Vector3:
 
 ## The advanced page is as small as it takes to fit, where the menus are set very big.
 func _fitting() -> float:
-	return minf(1.0, (get_viewport_rect().size.y - ROOM * 2.0) / maxf(get_combined_minimum_size().y, 1.0))
+	return minf(1.0, (get_viewport_rect().size.y - ROOM * 2.0 - low) / maxf(get_combined_minimum_size().y, 1.0))
 
 
 func _left_edge() -> float:

@@ -93,19 +93,25 @@ const FACES := {
 ## The one in the white helmet as a woman.
 const HER := {"skin": "eab795", "hair": "7a4a2a", "hairdo": "tail", "eyes": "4a6a3a", "lips": "cc6a68"}
 
+## Helmets that hide the whole head, where nobody could say whose face is under it. In the career
+## the player picks one of heads() for them. The others show skin or hair of their own, or have no
+## face at all.
+const FULL: Array[String] = ["custom_ship", "pilot_scrap", "pilot_scrap_rusty", "pilot_astronaut", "pilot_astronaut_gold", "pilot_desert", "pilot_knight", "pilot_knight_gold", "pilot_knight_dark", "pilot_fox", "pilot_fox_dark", "pilot_fox_gold", "pilot_beetle", "pilot_beetle_small", "pilot_wrestler_masked"]
+
 static var _made := {}
 static var _lock := Mutex.new()
 
 
 ## Everything about one pilot: the colors named in PARTS, their skin and hair, and what else
-## FACES says about them.
-static func of(pilot: String, woman := false) -> Dictionary:
+## FACES says about them. `head` is somebody else whose face they have, see FULL.
+static func of(pilot: String, woman := false, head := "") -> Dictionary:
 	var id := pilot if SUITS.has(pilot) else Portraits.MASKED
 	var known := {"skin": Color("3b3b47"), "hair": Color("3b3b47"), "hairdo": "bald", "eyes": Color("3a2418"), "beard": ""}
 	var suit: Array = SUITS[id]
 	for i in PARTS.size():
 		known[PARTS[i]] = Color(str(suit[i]))
-	var face: Dictionary = HER if woman and id == Portraits.MASKED else FACES.get(id, {})
+	var from := head_of(id, head)
+	var face: Dictionary = HER if woman and from == Portraits.MASKED else FACES.get(from, {})
 	for key: String in face:
 		known[key] = Color(str(face[key])) if key in ["skin", "hair", "eyes", "lips", "brows", "earring"] else face[key]
 	return known
@@ -124,12 +130,27 @@ static func loose(pilot: String) -> Mesh:
 
 
 ## Their bare head with face and hair, for the shed. Those in Portraits.OWN_HEAD have their cover.
-static func bare(pilot: String, woman: bool) -> Mesh:
+static func bare(pilot: String, woman: bool, head := "") -> Mesh:
 	if pilot in Portraits.OWN_HEAD:
 		return cover(pilot)
 	var id := pilot if SUITS.has(pilot) else Portraits.MASKED
 	var her := Portraits.is_woman({"pilot": id, "woman": woman})
-	return _keep(id + ("_her" if her else "_him"), func(_name: String) -> Mesh: return PilotHeads.make(of(id, her), her))
+	var from := head_of(id, head)
+	return _keep(from + ("_her" if her else "_him"), func(_name: String) -> Mesh: return PilotHeads.make(of(from, her), her))
+
+
+## The faces there are to pick from, each by the pilot it belongs to otherwise.
+static func heads(woman: bool) -> Array[String]:
+	var found: Array[String] = []
+	for id: String in FACES:
+		if id == Portraits.MASKED or (id in Portraits.WOMEN) == woman:
+			found.append(id)
+	return found
+
+
+## Whose face somebody has: the one that was picked for a helmet that hides it, or their own.
+static func head_of(pilot: String, head: String) -> String:
+	return head if pilot in FULL and FACES.has(head) else pilot
 
 
 ## Makes something once. Another thread that wants it meanwhile waits for it.

@@ -10,30 +10,32 @@ extends Resource
 @export var balance_speed := 215.0
 ## Air resistance: m/s² lost per (m/s)². Twice the speed means four times the
 ## drag. The engine is matched to it, so more drag also means a stronger engine.
-@export var air_drag := 0.000064
+@export var air_drag := 0.0000544
 ## m/s². How hard slopes pull: climbs cost speed and drops give it back.
 @export var gravity := 15.0
 ## m/s². Extra push in a turn banked to 90°, where the road carries the ship round.
 @export var bank_push := 4.0
 ## m/s². Acceleration from a standstill. It fades with speed.
-@export var thrust := 104.0
+@export var thrust := 88.4
 ## Share of fast_speed up to which the ship launches hard.
 @export_range(0.0, 0.9) var punch_until := 0.6
 ## Fraction of speed lost per second off the throttle, on top of air resistance.
 @export var coast_drag := 0.0246
 ## m/s². Extra push from boosting, up to fast_speed. Above that it soon weakens.
 @export var boost_thrust := 90.0
+## Up to how much of fast_speed a boost pushes with all it has. Past that it fades away quickly.
+@export var boost_reach := 1.0
 ## 1/s. How quickly the speed gained by a boost is lost again once it stops. Much
 ## more than this feels like a brake.
-@export var boost_fade := 0.2
+@export var boost_fade := 0.1
 ## m/s². How hard the brake slows the ship.
 @export var brake_force := 120.0
 ## Share of the speed taken off by braking that comes back quickly afterwards, and how
 ## quickly, in m/s², on top of what the engines give.
-@export_range(0.0, 1.0) var brake_back := 0.6
+@export_range(0.0, 1.0) var brake_back := 0.4
 @export var brake_back_push := 90.0
 
-## How heavy the ship is, next to Apollo 01. ShipTune works it out from the other points.
+## How heavy the ship is, next to the plain one. ShipTune works it out from the other points.
 @export var weight := 0
 
 @export_group("Drafting")
@@ -53,6 +55,12 @@ extends Resource
 @export_group("Steering")
 ## radians/s. Turning speed from steering alone (0.85 = 49° a second).
 @export var steer_rate := 0.85
+## m/s². How hard the ship is pulled down when it falls off one of the stairs. 0 is off, and
+## it is led down a line to the next step instead.
+@export var stair_fall := 45.0
+## How much quicker than that the ship turns when it is slow: all of it at pivot_below, none at
+## fast_speed. 0 is off.
+@export var slow_turn := 0.35
 ## 1/s. How quickly steering reacts. Higher is snappier, lower is heavier.
 @export var steer_response := 28.0
 ## radians/s. Turning speed when standing still, to turn right round (1.6 = 92° a second).
@@ -194,7 +202,7 @@ extends Resource
 ## Size of the energy bar. It is both health and boost fuel.
 @export var max_energy := 100.0
 ## Energy per second used by boosting. Boost cuts out at 1.
-@export var boost_drain := 13.0
+@export var boost_drain := 8.46
 ## Energy per second gained on a green strip.
 @export var recharge_rate := 50.0
 ## Energy lost in a crash, per m/s of sideways speed.

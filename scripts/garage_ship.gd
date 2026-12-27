@@ -5,8 +5,11 @@ extends Node3D
 ## slot's part up over its place while the player thinks about it. Where this node is, is the
 ## foot of the stand. Whatever should turn along with the ship goes under `table`.
 
-## How big ships are drawn here.
-const SIZE := 0.8
+## How big ships are drawn here: as big as on the track (Ship.SIZE), so that people and tools
+## next to them have the right size.
+const SIZE := 0.6
+## All views of a ship were made for one drawn at 0.8, and come this much closer. See nearer().
+const NEARER := SIZE / 0.8
 ## By hand and by itself, as the garage always did it.
 const TURN_SPEED := 0.5
 const REST := 4.0
@@ -77,6 +80,9 @@ var lift := 0.0:
 		lift = value
 		_held.position = _way_up(held_slot) * lift
 var _held := Node3D.new()
+## Where the held part is gripped, in its own space, and which part that was worked out for.
+var _grips: Array[Vector3] = []
+var _grips_of := []
 var _rest := Node3D.new()
 var _marks := Node3D.new()
 var _flames: Array[MeshInstance3D] = []
@@ -177,7 +183,7 @@ func _build_parts() -> void:
 	var seat := Transform3D(Basis.IDENTITY, ShipBuild.BODIES[choice.body].seat)
 	for one: Array in [["nose", Transform3D.IDENTITY], ["body", Transform3D.IDENTITY], ["cockpit", seat]]:
 		var file := "%s_%s" % [one[0], choice[one[0]]]
-		_add(one[0], part(file), one[1])
+		_add(one[0], _cockpit(choice) if one[0] == "cockpit" else _nose(choice) if one[0] == "nose" else _body(choice), one[1])
 		_skins.append([ShipBuild._arrays(ShipBuild.DIR + file + ".glb"), one[1]])
 	for engine: Array in ShipBuild._engines(choice):
 		var wide: float = engine[4] / ShipBuild.MODEL_RADIUS
@@ -269,12 +275,36 @@ static func part(file: String) -> Mesh:
 	return _keep(file, func() -> ArrayMesh: return ShipBuild._mesh(ShipBuild._arrays(ShipBuild.DIR + file + ".glb")))
 
 
+## The nose with its end as wide as this body begins.
+static func _nose(ship: Dictionary) -> Mesh:
+	if not ShipBuild.is_from_racer("nose", ship.nose):
+		return part("nose_" + str(ship.nose))
+	return _keep("nose %s %s" % [ship.nose, ship.body], func() -> ArrayMesh: return _mesh_of(ShipFit.nose(ship)))
+
+
+## The body with its tail inside the engine, if that takes its end.
+static func _body(ship: Dictionary) -> Mesh:
+	if ship.mount != "one_big_one" or not ShipBuild.is_from_racer("body", ship.body):
+		return part("body_" + str(ship.body))
+	return _keep("body " + _fit_name(ship), func() -> ArrayMesh: return _mesh_of(ShipFit.body(ship)))
+
+
+## The cockpit from its seat, with its rim down on this body and nose.
+static func _cockpit(ship: Dictionary) -> Mesh:
+	return _keep("cockpit %s %s %s" % [ship.cockpit, ship.body, ship.nose], func() -> ArrayMesh:
+		return _mesh_of(ShipFit.cockpit(ship, ShipBuild.BODIES[ship.body].seat)))
+
+
 static func _wings(ship: Dictionary) -> Mesh:
 	return _keep("wings " + _fit_name(ship), func() -> ArrayMesh: return _mesh_of(ShipFit.wings(ship, ShipBuild._tris("wings_" + str(ship.wings)))))
 
 
 ## What holds the engines, or null where nothing does.
 static func _arms(ship: Dictionary) -> Mesh:
+	if ship.mount in ShipBuild.BESIDE:
+		return _keep("arms " + _fit_name(ship), func() -> ArrayMesh:
+			var struts := ShipFit.struts(ship)
+			return _mesh_of(struts) if struts else null)
 	if not ResourceLoader.exists(ShipBuild.DIR + "mount_%s.glb" % ship.mount):
 		return null
 	return _keep("arms " + _fit_name(ship), func() -> ArrayMesh: return _mesh_of(ShipFit.arms(ship, ShipBuild._tris("mount_" + str(ship.mount)))))
@@ -322,6 +352,9 @@ static func ready_ship(ship: Dictionary) -> void:
 		return
 	for slot: String in ["nose", "body", "cockpit", "engine"]:
 		part("%s_%s" % [slot, ship[slot]])
+	_nose(ship)
+	_body(ship)
+	_cockpit(ship)
 	_wings(ship)
 	_arms(ship)
 
@@ -404,6 +437,15 @@ func _ends(turn: Basis) -> Vector2:
 	return ends
 
 
+## A view {eye, aim} of a ship on a stand this `high`, whose foot is there, that was made for a ship
+## drawn at 0.8.
+static func nearer(pose: Dictionary, high_: float, foot := Vector3.ZERO) -> Dictionary:
+	for what: String in ["eye", "aim"]:
+		var at: Vector3 = pose[what]
+		pose[what] = foot + (at - foot) * NEARER + Vector3(0, high_ * (1.0 - NEARER), 0)
+	return pose
+
+
 ## Where a slot's part is, in this node's space, while the ship stands as its stand points with
 ## `turn`. Without a slot it is the middle of the ship. The part's own side is left out.
 func spot(slot: String, turn := 0.0) -> Vector3:
@@ -420,24 +462,44 @@ func drift(slot: String) -> Vector3:
 	return Vector3(0, _up, 0) + table.basis * body.basis * at - spot(slot, heading)
 
 
+## How the part that is held up stands in the world.
+func held_at() -> Transform3D:
+	return _held.global_transform
+
+
 ## Where whatever holds up a part has to take hold of it, in the world.
 func holds() -> Array[Vector3]:
-	var found: Array[Vector3] = []
+	var pieces: Array[MeshInstance3D] = []
 	for piece: Node in _held.get_children():
 		var one := piece as MeshInstance3D
 		if one == null or one.material_overlay == null or _slots.has("mount") and one in _slots.mount and held_slot in TOGETHER:
 			continue
+		pieces.append(one)
+	# Looked up once for each part: this is asked on every frame while the ship turns.
+	var which := [held_slot, pieces.map(func(one: MeshInstance3D) -> Array: return [one.mesh.get_instance_id(), one.transform])]
+	if which != _grips_of:
+		_grips_of = which
+		_grips = _find_grips(pieces)
+	var found: Array[Vector3] = []
+	for grip in _grips:
+		found.append(_held.global_transform * grip)
+	return found
+
+
+func _find_grips(pieces: Array[MeshInstance3D]) -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	for one in pieces:
 		var box := one.transform * one.get_aabb()
 		var top := box.end.y - box.size.y * 0.12
 		var middle := box.get_center()
 		if held_slot == "wings":
 			for side: float in [-0.5, 0.5]:
-				found.append(_held.global_transform * _top_at(one, box.size.x * 0.5 * side))
-		elif middle.x == 0.0 or absf(middle.x) < 0.01:
+				found.append(_top_at(one, box.size.x * 0.5 * side))
+		elif absf(middle.x) < 0.01:
 			for side: float in [-0.35, 0.35]:
-				found.append(_held.global_transform * Vector3(side, top, middle.z))
+				found.append(Vector3(side, top, middle.z))
 		else:
-			found.append(_held.global_transform * Vector3(middle.x, top, middle.z))
+			found.append(Vector3(middle.x, top, middle.z))
 	return found
 
 

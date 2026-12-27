@@ -21,11 +21,13 @@ const SHARED_KINDS := {false: "lap", true: "3lap"}
 const TOP := "top"
 ## The codes of those that were shared from here.
 const CODES := "user://ghosts.cfg"
-## The ships turned quicker before this version of the game, so nobody races against a
-## run from back then. The racers still learn from those.
-const FAIR_SINCE := "0.17"
-## The first start of this version or a newer one deletes the runs from before it, once.
-const CLEARED := "0.25"
+## The ships are far quicker since this version of the game, so nobody races against a run
+## from before.
+const FAIR_SINCE := "0.26"
+## The first start of this version or a newer one deletes the runs and the best times from
+## before it, once.
+const CLEARED := "0.26"
+const TIMES := "user://best_laps.cfg"
 ## What a run from the project itself has for the version of the game.
 const PROJECT := "dev"
 ## The most bytes a run can take up. Whatever says it has more is no ghost.
@@ -71,6 +73,11 @@ var _pace: Pace
 var is_kept := false
 ## In a time trial, the next medal's ghost beside this one.
 var medal: MedalGhost
+## What goes wrong on the road in the race the player is in, or in a replay what went wrong
+## when it was driven. Null without any.
+var hazards: Hazards
+## Seconds into the race when the lap that is under way began.
+var _began := 0.0
 var _kind: Variant = false
 var _every := EVERY
 var _color := COLOR
@@ -154,13 +161,20 @@ func beaten(time: float) -> String:
 	return ("You beat your ghost" if _by == Net.my_name() else "You beat %s's ghost" % _by) if not _is_fastest and time < _best_time else ""
 
 
-## Drives a lap for the main menu, from this second on.
-func replay(kept: Dictionary, from: float) -> void:
+## Drives a lap for the main menu, from this second on, with the hazards it was driven with.
+func replay(kept: Dictionary, from: float, track: Track) -> void:
 	_is_replay = true
 	_best = kept.notes
 	_drive = kept.drive
 	_dress(kept.look)
 	_clock = from
+	if Hazards.is_sound(kept.get("hazards")):
+		_began = kept.hazards.from
+		hazards = Hazards.new()
+		# Not in here, as this one moves.
+		add_sibling(hazards)
+		hazards.play_back(track, kept.hazards)
+		hazards.show_at(_began + _clock)
 	_show()
 	reset_physics_interpolation()
 
@@ -355,15 +369,19 @@ static func move_old() -> void:
 		DirAccess.remove_absolute(old)
 
 
-## Deletes the runs from before CLEARED, on this computer and only once. Best times stay, and
-## so do the runs from the project itself, which don't say how old they are.
+## Deletes the runs and the best times from before CLEARED, on this computer and only once. The
+## runs from the project itself stay, as those don't say how old they are.
 static func clear_old(version := Updater.version()) -> void:
 	var codes := _codes()
 	if not version or Updater.is_newer(CLEARED, version) or codes.get_value("cleared", CLEARED, false):
 		return
 	codes.set_value("cleared", CLEARED, true)
 	# Not without a note that it was done, or it would be done again.
-	if codes.save(CODES) == OK and DirAccess.dir_exists_absolute(DIR):
+	if codes.save(CODES) != OK:
+		return
+	if FileAccess.file_exists(TIMES):
+		DirAccess.remove_absolute(TIMES)
+	if DirAccess.dir_exists_absolute(DIR):
 		_clear(DIR)
 
 
@@ -398,6 +416,7 @@ func next_lap(time: float) -> void:
 	_drive.clear()
 	_ticks = 0
 	_clock = 0.0
+	_began = hazards.racers.clock if hazards else 0.0
 	_show()
 	reset_physics_interpolation()
 	if medal:
@@ -408,7 +427,7 @@ func _keep(time: float) -> void:
 	var look := ShipBuild.load_choice()
 	var on := Time.get_datetime_string_from_system(false, true)
 	var who := Net.my_name()
-	var path := write(_track, _shape, _kind, who, time, on, Updater.version() if Updater.version() else PROJECT, {"look": look, "every": EVERY, "notes": _notes, "drives": DRIVE, "drive": _drive})
+	var path := write(_track, _shape, _kind, who, time, on, Updater.version() if Updater.version() else PROJECT, {"look": look, "every": EVERY, "notes": _notes, "drives": DRIVE, "drive": _drive}.merged({"hazards": hazards.record(_began)} if hazards else {}))
 	if _is_fastest and (_best_time <= 0.0 or time < _best_time):
 		_best_time = time
 		_best = _notes.duplicate()
@@ -434,6 +453,8 @@ func _physics_process(delta: float) -> void:
 			_note()
 		_ticks += 1
 	_clock += delta
+	if _is_replay and hazards:
+		hazards.show_at(_began + _clock)
 	_show()
 
 

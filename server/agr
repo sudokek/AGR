@@ -9,16 +9,20 @@ its servers at once, whoever the host is. See Chat and commands in docs/STATS.md
 
 And for the server itself, the same as with zomboid:
 
+    agr health          how it is doing: who is on, how busy the machine is, room on the
+                        disk, crashes that were sent in, errors, and the last backup
     agr status          whether it is running
     agr log             what it logs, as it happens. Ctrl+C closes this
     agr start, agr restart, agr stop
 """
 
 import os
+import json
 import socket
 import subprocess
 import sys
 import threading
+import time
 
 CONSOLE = os.environ.get("AGR_CONSOLE", "/run/agr-server/console")
 
@@ -31,7 +35,96 @@ ITSELF = {
     "restart": ["systemctl", "restart", SERVICE],
     "stop": ["systemctl", "stop", SERVICE],
 }
-SAME = {"logs": "log", "shutdown": "stop", "users": "players", "online": "players"}
+SAME = {"check": "health", "logs": "log", "shutdown": "stop", "users": "players", "online": "players"}
+
+
+KEPT = "/var/lib/agr-server"
+OPEN = "/srv/ftp/games/agr_server"
+BACKUPS = "/var/backups/agr-server"
+DAY = 86400
+
+
+def asked(*what):
+    return subprocess.run(what, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True).stdout
+
+
+def ago(seconds):
+    for size, name in ((DAY, "day"), (3600, "hour"), (60, "minute")):
+        if seconds >= size:
+            many = int(seconds // size)
+            return "%d %s%s" % (many, name, "" if many == 1 else "s")
+    return "less than a minute"
+
+
+def files_in(folder):
+    """When each file in there was written, and its path, newest first."""
+    found = []
+    for at, _folders, files in os.walk(folder):
+        for file in files:
+            path = os.path.join(at, file)
+            try:
+                found.append((os.path.getmtime(path), path))
+            except OSError:
+                pass
+    return sorted(found, reverse=True)
+
+
+def health():
+    now, wrong = time.time(), []
+    about = dict(line.split("=", 1) for line in asked("systemctl", "show", SERVICE, "-p", "ActiveState,ActiveEnterTimestampMonotonic,NRestarts,MemoryCurrent,CPUUsageNSec").splitlines() if "=" in line)
+    runs = about.get("ActiveState") == "active"
+    up = float(open("/proc/uptime").read().split()[0])
+    if runs:
+        since = up - int(about.get("ActiveEnterTimestampMonotonic", 0)) / 1e6
+        used = int(about["CPUUsageNSec"]) / 1e9 if about.get("CPUUsageNSec", "").isdigit() else 0.0
+        memory = int(about["MemoryCurrent"]) / 1e6 if about.get("MemoryCurrent", "").isdigit() else 0.0
+        print("Server      runs since %s, on average %.1f%% of one core, %.0f MB of memory" % (ago(since), 100.0 * used / max(since, 1.0), memory))
+        if about.get("NRestarts", "0") != "0":
+            wrong.append("it stopped by itself and came back %s times" % about["NRestarts"])
+    else:
+        print("Server      NOT RUNNING")
+        wrong.append("the server isn't running")
+    try:
+        line = reach()
+        line.sendall(b"/players\n")
+        line.shutdown(socket.SHUT_WR)
+        print("Players     " + "\n            ".join(text.rstrip() for text in line.makefile(encoding="utf-8", errors="replace")))
+    except OSError:
+        if runs:
+            wrong.append("it runs but doesn't answer")
+    try:
+        with open(os.path.join(KEPT, "newest.json"), encoding="utf-8") as file:
+            print("Version     %s is the one to play" % json.load(file).get("version", "?"))
+    except (OSError, ValueError):
+        wrong.append("no version is set as the newest one")
+    load, cores = os.getloadavg()[1], os.cpu_count() or 1
+    memory = {line.split(":")[0]: int(line.split()[1]) for line in open("/proc/meminfo")}
+    free = 100.0 * memory["MemAvailable"] / memory["MemTotal"]
+    disk = os.statvfs(OPEN)
+    room = disk.f_bavail * disk.f_frsize
+    print("Machine     on for %s, %.0f%% busy, %.0f%% of its memory free, %.0f GB free on the disk" % (ago(up), min(100.0 * load / cores, 100.0), free, room / 1e9))
+    if load > cores:
+        wrong.append("the machine has more to do than it can")
+    if free < 10:
+        wrong.append("the machine has hardly any memory left")
+    if room < 20e9:
+        wrong.append("the disk is nearly full")
+    crashes = [one for one in files_in(os.path.join(OPEN, "crashes")) if now - one[0] < 7 * DAY]
+    print("Crashes     %d sent in within 7 days%s" % (len(crashes), "" if not crashes else ", the last ones:"))
+    for when, path in crashes[:3]:
+        print("            %s, %s ago" % (os.path.relpath(path, os.path.join(OPEN, "crashes")), ago(now - when)))
+    said = [text for text in asked("journalctl", "-u", SERVICE, "--since", "-24h", "-o", "cat", "--no-pager").splitlines() if "Traceback" in text or "Can't keep" in text]
+    print("Errors      %d within a day" % len(said))
+    if said:
+        wrong.append("it had errors, see agr log")
+    copies = [one for one in files_in(BACKUPS) if one[1].endswith(".tar.gz")]
+    if copies:
+        print("Backup      %s ago, %.0f MB, %d kept" % (ago(now - copies[0][0]), os.path.getsize(copies[0][1]) / 1e6, len(copies)))
+    if not copies or now - copies[0][0] > 2 * DAY:
+        wrong.append("there is no backup of the last two days")
+    print()
+    print("All good." if not wrong else "Look at this: " + "; ".join(wrong) + ".")
+    return 1 if wrong else 0
 
 
 def reach():
@@ -62,6 +155,8 @@ def main():
         said[0] = SAME.get(said[0], said[0])
         if said[0] == "cmd":
             said = said[1:]
+    if said == ["health"]:
+        sys.exit(health())
     if len(said) == 1 and said[0] in ITSELF:
         sys.exit(subprocess.call(ITSELF[said[0]]))
     try:
@@ -78,7 +173,7 @@ def main():
     for text in line.makefile(encoding="utf-8", errors="replace"):
         print(text, end="", flush=True)
     if said == ["help"]:
-        print("For the server itself: agr status, agr log, agr start, agr restart, agr stop")
+        print("For the server itself: agr health, agr status, agr log, agr start, agr restart, agr stop")
 
 
 if __name__ == "__main__":

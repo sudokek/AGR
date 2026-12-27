@@ -11,8 +11,9 @@ const CRASH := 300.0
 const G := 9.81
 
 ## Every line of the advanced page, under the stat it belongs to: its key, its title, how
-## the figure is written, its unit, whether more of it is better (1) or worse (-1), and
-## what it says when pointed at.
+## the figure is written, its unit, whether more of it is better (1), worse (-1) or neither
+## (0), and what it says when pointed at. "kg" is up to the whole ship instead of its points,
+## see ShipWeight.
 const LINES := [
 	["speed", "top", "Top speed", "%s", "km/h", 1, "Where the engine and the air cancel out on a long flat straight, without boost. You close in on it slowly and rarely get there."],
 	["speed", "to_1500", "1,000 to 1,500 km/h", "%.1f", "s", -1, "Time from 1,000 to 1,500 km/h at full throttle on a flat straight, without boost."],
@@ -32,8 +33,9 @@ const LINES := [
 	["armor", "crash_speed", "Speed lost in that hit", "%.1f", "%", -1, "Share of your forward speed lost in the same wall hit."],
 	["armor", "worst", "Most one hit can cost", "%.1f", "energy", -1, "No single crash costs more energy than this."],
 	["armor", "scrape", "Scraping a wall", "%.1f", "energy/s", -1, "Energy lost each second while rubbing along a wall. Scraping alone never destroys the ship."],
+	["weight", "kg", "Estimated weight", "%s", "kg", 0, "About what this ship would weigh for real with its pilot. The hull is titanium and carbon fiber, the wings are carbon fiber, and the engines have ceramic in their hottest parts. Each point of Weight makes it 7% heavier. Only for show: the ship drives by its points."],
 	["weight", "deals", "Damage you do to ships", "%.2f", "times", 1, "How hard you hurt a ship of plain weight when you hit it, next to the plain ship: 5% more for each point of weight."],
-	["weight", "takes", "Damage ships do to you", "%.2f", "times", -1, "How hard a ship of plain weight hurts you, next to the plain ship: 5% less for each point of weight, and 6% less for each point of Armor."],
+	["weight", "takes", "Damage ships do to you", "%.2f", "times", -1, "How hard a ship of plain weight hurts you, next to the plain ship: 5% less for each point of weight, and 11% less for each point of Armor above 0, or 5% more for each below."],
 ]
 
 ## Figures of ships seen before, by their points.
@@ -94,30 +96,36 @@ static func about(stat: String, points: Dictionary) -> String:
 	var n: int = ShipTune.weight_of(points) if stat == "weight" else points[stat]
 	var rule := ""
 	var gets := ""
+	# A point below 0 costs less than one above gives, so it says what counts for this ship.
+	var up := n >= 0
+	var each := "Each point" if up else "Each point below 0"
+	var more := "more" if up else "less"
+	var less := "less" if up else "more"
+	var sooner := "sooner" if up else "later"
 	var plain_gets := ""
 	match stat:
 		"speed":
-			rule = "TOP SPEED is where the engine and the air cancel out. Each point is %s%% more, and a heavy ship gets a little on top." % _share("speed", "balance_speed")
+			rule = "TOP SPEED is where the engine and the air cancel out. %s is %s%% %s, and a heavy ship gets a little on top." % [each, _share("speed", "balance_speed", up), more]
 			gets = "top speed %s km/h" % _thousands(mine.top)
 			plain_gets = "%s km/h" % _thousands(plain.top)
 		"accel":
-			rule = "ACCELERATION is how hard the engine pushes off the line. Each point is %s%% more push, and makes the ship lighter." % _share("accel", "thrust")
+			rule = "ACCELERATION is how hard the engine pushes off the line. %s is %s%% %s push, and makes the ship %s." % [each, _share("accel", "thrust", up), more, "lighter" if up else "heavier"]
 			gets = "0 to 1,000 km/h in %.1f s" % mine.to_1000
 			plain_gets = "%.1f s" % plain.to_1000
 		"boost":
-			rule = "BOOST: each point makes the boost push %s%% harder and use the bar %s%% slower." % [_share("boost", "boost_thrust"), _share("boost", "boost_drain")]
+			rule = "BOOST: %s makes the boost push %s%% %s, up to a speed %s%% %s, and use the bar %s%% %s." % [each.to_lower(), _share("boost", "boost_thrust", up), "harder" if up else "softer", _share("boost", "boost_reach", up), "higher" if up else "lower", _share("boost", "boost_drain", up), "slower" if up else "faster"]
 			gets = "a full bar lasts %.1f s" % mine.bar
 			plain_gets = "%.1f s" % plain.bar
 		"handling":
-			rule = "HANDLING: each point turns %s%% faster, holds %s%% harder turns before it slides, and builds a turn %s%% sooner." % [_share("handling", "steer_rate"), _share("handling", "hold"), _share("handling", "turn_build_time")]
+			rule = "HANDLING: %s turns %s%% %s, slides in %s%% %s turns, and builds a turn %s%% %s." % [each.to_lower(), _share("handling", "steer_rate", up), "faster" if up else "slower", _share("handling", "hold", up), "harder" if up else "softer", _share("handling", "turn_build_time", up), sooner]
 			gets = "it turns %.1f° a second and holds %.1f g" % [mine.turn, mine.hold]
 			plain_gets = "%.1f° and %.1f g" % [plain.turn, plain.hold]
 		"strafe":
-			rule = "STRAFE: each point is %s%% more speed to the side, reached %s%% sooner, and strafing costs %s%% less speed." % [_share("strafe", "strafe_speed"), _share("strafe", "strafe_build_time"), _share("strafe", "airbrake_drag")]
+			rule = "STRAFE: %s is %s%% %s speed to the side, reached %s%% %s, and strafing costs %s%% %s speed." % [each.to_lower(), _share("strafe", "strafe_speed", up), more, _share("strafe", "strafe_build_time", up), sooner, _share("strafe", "airbrake_drag", up), less]
 			gets = "%s km/h to the side" % _thousands(mine.strafe)
 			plain_gets = "%s km/h" % _thousands(plain.strafe)
 		"armor":
-			rule = "ARMOR: every ship has the same bar of 100. Each point makes hits and scrapes cost %s%% less, and a wall takes %s%% less speed. It also makes the ship heavier." % [_share("armor", "hit_damage"), _share("armor", "wall_speed_loss")]
+			rule = "ARMOR: every ship has the same bar of 100. %s makes hits and scrapes cost %s%% %s. A wall takes %s%% %s speed and a ship %s%% %s. It also makes the ship %s." % [each, _share("armor", "hit_damage", up), less, _share("armor", "wall_speed_loss", up), less, _share("armor", "ship_speed_loss", up), less, "heavier" if up else "lighter"]
 			gets = "a wall hit at 300 km/h costs %.1f energy" % mine.crash
 			plain_gets = "%.1f energy" % plain.crash
 		_:
@@ -153,7 +161,7 @@ static func _run(stats: ShipStats, from: float, boosting: bool, until: float, se
 		var push := lerpf(stats.thrust * (1.0 - pace), full_power, smoothstep(stats.punch_until, stats.punch_until + 0.05, pace))
 		push -= stats.air_drag * speed * speed
 		if boosting:
-			push += stats.boost_thrust * minf(pow(maxf(pace, 0.1), -8.0), 1.0)
+			push += stats.boost_thrust * minf(pow(maxf(pace / stats.boost_reach, 0.1), -8.0), 1.0)
 		speed += push * STEP
 		time += STEP
 	return {"speed": speed, "time": time}
@@ -167,9 +175,10 @@ static func _six(points: Dictionary) -> Dictionary:
 	return six
 
 
-## What a point of a stat does to one of the numbers, as a percentage without its sign.
-static func _share(stat: String, number: String) -> String:
-	return _number(absf(ShipTune.POINT[stat][number]) * 100.0)
+## What a point of a stat above 0, or one below, does to one of the numbers, as a percentage
+## without its sign.
+static func _share(stat: String, number: String, above: bool) -> String:
+	return _number(absf((ShipTune.POINT if above else ShipTune.LESS)[stat][number]) * 100.0)
 
 
 static func _number(value: float) -> String:

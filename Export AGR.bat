@@ -10,7 +10,8 @@ rem
 rem A build looks for a newer one, and gets that if the player says so. For Steam, or anywhere else that keeps the game up to date, run it as
 rem     "Export AGR.bat" noupdates
 rem
-rem When a build is out, run "tools\Set version on the server.bat". From then on nobody gets
+rem The three "Release" files next to this do everything: build, upload and tell the server.
+rem By hand: when a build is out, run "tools\Set version on the server.bat". From then on nobody gets
 rem on the server with another version.
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
@@ -35,6 +36,8 @@ for %%A in (%*) do if /i "%%~A"=="small" set KIND=small
 if "%KIND%"=="small" (set /a SMALL+=1) else (set /a BIG+=1, SMALL=0)
 set "NUMBER=0.%BIG%"
 if %SMALL% gtr 0 set "NUMBER=0.%BIG%.%SMALL%"
+rem The release files say which number it gets.
+if defined RELEASE_NUMBER set "NUMBER=%RELEASE_NUMBER%"
 set "NAME=SCRAMJET %NUMBER%"
 if exist "Builds\%NAME%" (
     echo There is already a folder called Builds\%NAME%, but no .zip of it.

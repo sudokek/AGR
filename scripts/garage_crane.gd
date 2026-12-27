@@ -25,6 +25,9 @@ var _bars: Array[MeshInstance3D] = []
 var _clamps: Array[MeshInstance3D] = []
 var _top := 0.0
 var _busy := false
+## The ship it holds a part of, and how that part stood when it was last looked at.
+var _on: GarageShip
+var _stood := Transform3D.IDENTITY
 var _away := 1.0
 var _rest_z := 0.0
 
@@ -38,6 +41,8 @@ static func make(which: String) -> GarageCrane:
 
 
 func _ready() -> void:
+	# After the ship has turned.
+	process_priority = 10
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var high: float = kind.high
 	add_child(_hook)
@@ -121,11 +126,14 @@ func _add_flyer() -> void:
 ## Hangs what the ship holds up (GarageShip.held_slot) from the trolley, lifted this far.
 func hang(ship: GarageShip, lift: float) -> void:
 	ship.lift = lift
+	_on = ship
+	_stood = ship.held_at()
 	var ends := ship.holds()
 	if ends.is_empty():
 		pull_up()
 		return
 	_busy = true
+	var turned := (global_transform.affine_inverse() * _stood).basis.orthonormalized()
 	var middle := Vector3.ZERO
 	for i in ends.size():
 		ends[i] = to_local(ends[i])
@@ -143,7 +151,7 @@ func hang(ship: GarageShip, lift: float) -> void:
 		_bars[i + 1].visible = i < ends.size()
 		if i < ends.size():
 			_stretch(_bars[i + 1], knot, ends[i], THICK)
-			_clamps[i].position = ends[i]
+			_clamps[i].transform = Transform3D(turned, ends[i])
 		_clamps[i].visible = i < ends.size()
 
 
@@ -182,8 +190,11 @@ static func _stretch(bar: MeshInstance3D, from: Vector3, till: Vector3, thick: f
 	bar.transform = Transform3D(turn.scaled_local(Vector3(thick, thick, way.length())), (from + till) * 0.5)
 
 
-## The flying one leaves when nothing hangs from it.
+## The chains stay on the part while the player turns and tilts the ship. The flying one
+## leaves when nothing hangs from it.
 func _process(delta: float) -> void:
+	if _busy and is_instance_valid(_on) and not _on.held_at().is_equal_approx(_stood):
+		hang(_on, _on.lift)
 	if not kind.has("flies"):
 		return
 	_away = move_toward(_away, 0.0 if _busy else 1.0, delta * 4.0)

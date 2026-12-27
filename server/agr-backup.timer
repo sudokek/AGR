@@ -1,0 +1,9 @@
+[Unit]
+Description=Backup of the AGR server every day
+
+[Timer]
+OnCalendar=*-*-* 05:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -21,7 +21,7 @@ const PULL := 7.0
 ## ship it gets (m), how fast it rises over things (radians each second), and how low and how high it goes (radians above the ship).
 const CLOSER := 26.0
 const FARTHER := 7.0
-const NEAREST := 6.8
+const NEAREST := 5.1
 const OVER := 1.8
 const LOWEST := -0.1
 const HIGHEST := 0.85
@@ -135,6 +135,7 @@ func _follow(_id: String) -> void:
 ##   eye, aim  where the camera stands and looks (m)
 ##   fov, turn, soft  how wide it sees (degrees), how the ship is turned meanwhile (radians),
 ##           and from how far away things are out of focus (m)
+##   on_ship  whether eye and aim are about the ship, see GarageShip.nearer()
 ##   left, right, up, down  the spot that lies that way
 ##   tag     where its name hangs: a Vector3, or a Callable for one. GarageNotes.BY_STRIP puts it
 ##           after the line along the top, for what that line is about
@@ -146,7 +147,7 @@ func _follow(_id: String) -> void:
 ##   hold    seconds between two steps while a direction is held, if not HOLD_STEP
 ##   pose    a Callable (index) for a Dictionary with another eye, aim and so on for a thing
 ##   tell    a Callable (index) that writes the note with `notes`
-##   select, extra  a Callable (index) for the first button and for the second
+##   select, extra, third  a Callable (index) for the first button, the second and the third
 ##   back    the spot back leads to, or a Callable. Otherwise `home`
 ##   strip   false to hide the line along the top there
 ##   spin    true if the ship may turn by itself there, for those who have that on (garage_spin)
@@ -280,7 +281,7 @@ func _pose_for(spot: String) -> Dictionary:
 	var more: Variant = spots[spot].get("pose")
 	if more is Callable:
 		pose.merge((more as Callable).call(index), true)
-	return pose
+	return GarageShip.nearer(pose, ship.high) if ship and spots[spot].get("on_ship", false) else pose
 
 
 static func _pose_with(what: Dictionary) -> Dictionary:
@@ -586,6 +587,8 @@ func _on_clicked(what: String) -> void:
 		_:
 			if hand:
 				hand.asked(what)
+			elif what == "third":
+				_call("third")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -605,8 +608,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		back()
 	elif pad and pad.pressed and pad.button_index == JOY_BUTTON_X or key and key.pressed and not key.echo and key.physical_keycode == KEY_TAB:
 		extra()
+	elif not hand and spots.get(at, {}).has("third") and (pad and pad.pressed and pad.button_index == JOY_BUTTON_Y or key and key.pressed and not key.echo and key.physical_keycode == KEY_E):
+		_call("third")
 	elif pad and pad.pressed and pad.button_index == JOY_BUTTON_LEFT_STICK or key and key.pressed and not key.echo and key.physical_keycode == KEY_F:
 		reset_view()
+	elif hand and hand.deletes() and (pad and pad.pressed and pad.button_index == JOY_BUTTON_Y or key and key.pressed and not key.echo and key.keycode == KEY_DELETE):
+		hand.asked("delete")
+	elif hand and hand.randomizes() and (pad and pad.pressed and pad.button_index == JOY_BUTTON_RIGHT_STICK or key and key.pressed and not key.echo and key.physical_keycode == KEY_R):
+		hand.asked("random")
 	elif pad and pad.pressed and pad.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER] or key and key.pressed and not key.echo and key.physical_keycode == KEY_M:
 		Music.skip(-1 if pad and pad.button_index == JOY_BUTTON_LEFT_SHOULDER else 1)
 	elif event.is_action_pressed("change_view") and ship and _to.get("spin", false):
@@ -696,7 +705,11 @@ func _mouse(event: InputEventMouse) -> void:
 				back()
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			if button.pressed:
-				move(Vector2i.UP if button.button_index == MOUSE_BUTTON_WHEEL_UP else Vector2i.DOWN)
+				var way := -1 if button.button_index == MOUSE_BUTTON_WHEEL_UP else 1
+				if hand:
+					hand.roll(way)
+				else:
+					move(Vector2i(0, way))
 
 
 ## Lights up what the mouse is on.
