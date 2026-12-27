@@ -2,15 +2,26 @@
 
 A fast, low-poly anti-gravity racer made in Godot 4.9-dev1. Work in progress. AGR is what it was called before.
 
-![Jumps](art/pictures/jumps.jpg)
-
-![Creating a ship](art/pictures/garage.jpg)
+[![Six tracks, the track editor and two garages](art/pictures/sheet.jpg)](art/pictures/sheet.jpg)
 
 - Time trials on six tracks, with rain, storms, snow, fog and extreme heat
 - Races against 31 computer racers, and online with friends
 - 32 ships to pick from, or build your own from parts in the garage, in your own colors. They all drive differently
 - A track editor
 - All handling numbers explained in [docs/STATS.md](docs/STATS.md)
+
+## Pictures
+
+| | |
+|---|---|
+| [![Redline](art/pictures/redline.jpg)](art/pictures/redline.jpg)<br>Redline | [![Undertow](art/pictures/undertow.jpg)](art/pictures/undertow.jpg)<br>Undertow |
+| [![Cloudbreak](art/pictures/cloudbreak.jpg)](art/pictures/cloudbreak.jpg)<br>Cloudbreak | [![Highbough](art/pictures/highbough.jpg)](art/pictures/highbough.jpg)<br>Highbough |
+| [![Night Bloom](art/pictures/night_bloom.jpg)](art/pictures/night_bloom.jpg)<br>Night Bloom | [![Force Twelve](art/pictures/force_twelve.jpg)](art/pictures/force_twelve.jpg)<br>Force Twelve |
+| [![Track editor](art/pictures/track_editor.jpg)](art/pictures/track_editor.jpg)<br>Track editor | [![Late game garage](art/pictures/late_game_garage.jpg)](art/pictures/late_game_garage.jpg)<br>Late game garage |
+
+[![Garage](art/pictures/garage.jpg)](art/pictures/garage.jpg)
+
+Garage
 
 ## Files that are not here
 
