@@ -15,9 +15,13 @@ signal failed(why: String)
 
 const BUILD := "res://data/build.json"
 const RELEASES := "https://api.github.com/repos/sudokek/AGR/releases?per_page=10"
-const DOWNLOADS := "https://github.com/sudokek/AGR/releases/download/"
+## GitHub sends the old address on to the new one if the project is renamed there, and then
+## names its downloads by the new one.
+const DOWNLOADS: Array[String] = ["https://github.com/sudokek/AGR/releases/download/", "https://github.com/sudokek/SCRAMJET/releases/download/"]
 const PAGE := "https://github.com/sudokek/AGR/releases"
-const GAME := "AGR.exe"
+## What the game's own file may be called. Up to 0.21 the updater only knows AGR.exe, so it
+## keeps that name for as long as somebody could come from there.
+const GAMES: Array[String] = ["SCRAMJET.exe", "AGR.exe"]
 ## Lists the files of a build, so that the next version can take away what it no longer has.
 ## It is inside data.pak, where nobody edits it by mistake.
 const OWN_FILES := "res://data/files.txt"
@@ -144,6 +148,14 @@ static func sum_of_files(build := "") -> String:
 	return "\n".join(lines).sha256_text()
 
 
+## The one of these files that starts the game.
+static func _game_in(files: Array) -> String:
+	for game in GAMES:
+		if game in files:
+			return game
+	return ""
+
+
 static func home() -> String:
 	return OS.get_executable_path().get_base_dir()
 
@@ -206,9 +218,9 @@ func _read(releases: Variant) -> void:
 ## Whether it can put the newest version in place by itself. Otherwise the player has to
 ## download it: when the game is somewhere it may not write, or there is no room.
 func can_fetch() -> bool:
-	if not OS.has_feature("windows") or not FileAccess.file_exists(_home.path_join(GAME)) or not FileAccess.file_exists(_home.path_join("project.binary")):
+	if not OS.has_feature("windows") or _game_in(DirAccess.get_files_at(_home)) == "" or not FileAccess.file_exists(_home.path_join("project.binary")):
 		return false
-	if not newest.url.begins_with(DOWNLOADS) or newest.sum.length() != 64 or newest.size <= 0:
+	if not DOWNLOADS.any(func(from: String) -> bool: return newest.url.begins_with(from)) or newest.sum.length() != 64 or newest.size <= 0:
 		return false
 	if DirAccess.make_dir_recursive_absolute(_shop) != OK:
 		return false
@@ -300,7 +312,7 @@ func _unpack() -> String:
 		names[file] = true
 		_say("Unpacking it", float(i) / all.size())
 	zip.close()
-	if not names.has(GAME) or not names.has("project.binary"):
+	if _game_in(names.keys()) == "" or not names.has("project.binary"):
 		return "The download isn't right."
 	if _stop:
 		return "Stopped."
@@ -357,7 +369,7 @@ func _done(why: String) -> void:
 	if why == "":
 		# Started with Start with Direct3D 12.bat, it has to stay on that.
 		var on := RenderingServer.get_current_rendering_driver_name()
-		if OS.create_process(_home.path_join(GAME), ["--rendering-driver", on] if on == "d3d12" else []) > 0:
+		if OS.create_process(_home.path_join(_game_in(DirAccess.get_files_at(_home))), ["--rendering-driver", on] if on == "d3d12" else []) > 0:
 			get_tree().quit()
 			return
 		_put_back()

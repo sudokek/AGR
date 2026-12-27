@@ -73,6 +73,7 @@ const PAGES := {
 	],
 	"Game": [
 		["difficulty", "Difficulty", "medium", [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]]],
+		["map_sort", "Order of the maps", "hard", [["hard", "Easy to hard"], ["name", "A to Z"], ["planet", "By planet"]]],
 		["map", "Track map", "map", [["map", "Course map"], ["bar", "Lap bar"], ["loop", "Around the screen"], ["off", "Off"]]],
 		["ghost", "Ghost of your best run in Time Trial", true, ON_OFF],
 		["lap_ghosts", "Best lap ghost limit", 20, GHOSTS],

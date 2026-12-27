@@ -22,6 +22,8 @@ var _pick := Button.new()
 var _center := CenterContainer.new()
 ## Whether the host can start the race without waiting for the others.
 var can_start := false
+## Whether the race may be started again. In a cup it may not.
+var can_restart := true
 ## The Settings screen, while it is open.
 var _screen: SettingsMenu
 ## The list of ghosts, while that is open, and what it is for: track, three laps, version.
@@ -58,7 +60,7 @@ func open(title: String, can_resume: bool) -> void:
 	_title.text = title
 	_resume.visible = can_resume
 	# With other people in the race it can't stop, or start again.
-	_restart.visible = not Net.racing
+	_restart.visible = not Net.racing and can_restart
 	_start.visible = can_start
 	_pick.visible = _trial != []
 	visible = true
@@ -79,7 +81,7 @@ func _start_now() -> void:
 
 
 func _first() -> Button:
-	return _start if _start.visible else _resume if _resume.visible else _restart
+	return _start if _start.visible else _resume if _resume.visible else _restart if _restart.visible else _settings
 
 
 ## The same screen as from the main menu, over the race.

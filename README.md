@@ -1,6 +1,6 @@
-# AGR
+# SCRAMJET
 
-A fast, low-poly anti-gravity racer made in Godot 4.9-dev1. Work in progress, and AGR is a working name.
+A fast, low-poly anti-gravity racer made in Godot 4.9-dev1. Work in progress. AGR is what it was called before.
 
 ![Jumps](art/pictures/jumps.jpg)
 

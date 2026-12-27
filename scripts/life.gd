@@ -9,8 +9,12 @@ const SHADER := preload("res://shaders/life.gdshader")
 const PUFF := preload("res://shaders/puff.gdshader")
 const AURORA := preload("res://shaders/aurora.gdshader")
 const GLASS := preload("res://shaders/glass.gdshader")
+const BEAM := preload("res://shaders/search_light.gdshader")
 ## traffic: how busy the sky highways are. haulers: the share of big freighters in it.
 ## ships: single ships instead, each on its own way round the lap.
+## beams: search lights, each as [model it is on, where on it (x, y, z), how far it reaches,
+## how far it swings to a side in degrees, or 0 for all the way round, degrees it looks up].
+## beam: their color.
 ## lights: how many small lights float beside the road, and their color. The others are
 ## how many there are of each on a lap.
 const KINDS := {
@@ -24,6 +28,10 @@ const KINDS := {
 	"sea": {"boats": 16, "whales": 7, "flocks": 7, "bird": Color("f4f6fa")},
 	"crystal": {"lights": 300, "light": Color(0.75, 0.35, 1.0), "light_size": 0.45},
 	# Worlds: from here to the next mark, written by art/scenery/worlds/put_in_game.py.
+	"asteroid": {"lights": 420, "light": Color("5affd8"), "light_size": 0.35},
+	"asteroid_pit": {"ships": 3},
+	"canopy": {"flocks": 6, "bird": Color("fff4d0"), "lights": 260, "light": Color("ffd98a"), "light_size": 0.35},
+	"canopy_floor": {"lights": 480, "light": Color("ffbe5a"), "light_size": 0.35},
 	"clouds": {"flocks": 7, "bird": Color("ffffff")},
 	"dunes": {"flocks": 3, "bird": Color("5a3a22")},
 	"glow": {"lights": 500, "light": Color("5af0ff"), "light_size": 0.35},
@@ -31,11 +39,15 @@ const KINDS := {
 	"icemoon": {"aurora": true},
 	"moon": {},
 	"reef": {"lights": 420, "light": Color("8cf5e4"), "light_size": 0.3},
+	"rigs": {"flocks": 3, "bird": Color("c8d0d4"), "beam": Color("fff0c8"), "beams": [["mega_rig", 11, 214, 12, 900, 0, -3], ["mega_rig", 3, 93, 50, 700, 70, 2], ["jackup_rig", 3, 91, 17, 650, 0, 0], ["linked_decks", 47, 62, 24, 600, 0, 4], ["gravity_base", 39, 111, 18, 650, 0, -2]]},
+	"rigs_ice": {"aurora": true, "beam": Color("e6f5ff"), "beams": [["icebreaker", 28, 113, 6, 900, 0, 2], ["icebreaker", -95, 56, 20, 600, 60, 0], ["rimed_rig", 28, 60, 27, 600, 0, 0]]},
 	"station": {"ships": 6},
 	"swamp": {"lights": 420, "light": Color("c8ff4a"), "light_size": 0.3},
 	"towers": {"traffic": 1.4, "haulers": 0.2, "blimps": 2, "drones": 4, "flocks": 4, "bird": Color("f4f6fa")},
 	"toxic": {"lights": 260, "light": Color("8cff28"), "light_size": 0.5},
 	"volcano": {"lights": 420, "light": Color("ff6a1a"), "light_size": 0.35},
+	"wrecks": {"flocks": 3, "bird": Color("3a2c26")},
+	"wrecks_tide": {"flocks": 5, "bird": Color("2a1c26"), "lights": 160, "light": Color("ffb45a"), "light_size": 0.4},
 	# End of the worlds.
 }
 ## One model of each kind of scenery, made this many times larger: something to tell
@@ -44,6 +56,10 @@ const LANDMARKS := {
 	"neon": ["arcology", 2.6], "peaks": ["horn", 2.4], "forest": ["giant_tree", 3.5], "canyon": ["skeleton", 8.0],
 	"refinery": ["cooling_tower", 2.2], "ruins": ["stone_head", 9.0], "sea": ["lighthouse", 4.0], "crystal": ["great_crystal", 2.6],
 	# Worlds: from here to the next mark, written by art/scenery/worlds/put_in_game.py.
+	"asteroid": ["wheel_miner", 0.95],
+	"asteroid_pit": ["ore_launcher", 1],
+	"canopy": ["world_tree", 1.05],
+	"canopy_floor": ["root_shrine", 1.1],
 	"clouds": ["airship", 1.1],
 	"dunes": ["buried_hull", 1.2],
 	"glow": ["elder_cap", 1.5],
@@ -51,11 +67,15 @@ const LANDMARKS := {
 	"icemoon": ["ice_geyser", 1],
 	"moon": ["moon_drill", 1],
 	"reef": ["shipwreck", 1],
+	"rigs": ["mega_rig", 1.05],
+	"rigs_ice": ["icebreaker", 1],
 	"station": ["hab_ring", 1.2],
 	"swamp": ["swamp_flower", 2],
 	"towers": ["antenna_spire", 1.4],
 	"toxic": ["outfall_pipe", 1.2],
 	"volcano": ["crater_cone", 1],
+	"wrecks": ["broken_flagship", 1.1],
+	"wrecks_tide": ["drowned_prow", 1.2],
 	# End of the worlds.
 }
 ## How fast civilians fly (m/s): 475 km/h on the ship's own dial.
@@ -63,6 +83,8 @@ const SPEED_LIMIT := 60.0
 ## The space kept free round a highway, and how high it is above the highest road.
 const LANE := 26.0
 const ABOVE := 45.0
+## How wide the circle of a flock of common birds is.
+const BIRDS_WIDE := 34.0
 ## Birds fly up when something comes this close, and are back once it is this far away.
 const SCARED := 170.0
 const CALM := 700.0
@@ -71,12 +93,15 @@ const CALM := 700.0
 const PALE_BIRDS := [["f4f6fa", "f4f6fa", "30343c"], ["e8e0c8", "c89a5a", "f6eedd"], ["f4f6fa", "8fa4b8", "f4f6fa"], ["ffd9c0", "f08a5c", "7a3030"], ["dfeaf6", "4f86c8", "1f3560"]]
 const DARK_BIRDS := [["2a1712", "2a1712", "e8d8c0"], ["3a3f4a", "1c2028", "3a3f4a"], ["5a3a22", "8a5a30", "20140e"], ["20283a", "b8402c", "20283a"], ["1c2430", "2f6a78", "d8e0e4"]]
 const PEOPLE := [Color("e8604c"), Color("f2c14e"), Color("4d9de0"), Color("e7ebf0"), Color("5fbf7f"), Color("b06ad8"), Color("2f3a56")]
+## How far the roof of a big stand leans, in radians.
+const ROOF_LEANS := 0.16
 const PAINTS := [Color("d9dde4"), Color("c8472f"), Color("e0a92e"), Color("3a78b8"), Color("4d5564"), Color("4fa08a"), Color("8a5fb0")]
 
 var _layout: TrackLayout
 var _rng := RandomNumberGenerator.new()
 ## The flocks: {node, at, scare}.
 var _flocks: Array[Dictionary] = []
+var _standing := PackedVector3Array()
 
 
 ## Where a track's sky highways run: {middle, wide, up}, an oval round the lap and one
@@ -101,8 +126,12 @@ func build(scenery: Scenery) -> void:
 			all[key] = maxf(all.get(key, 0.0), KINDS[id][key]) if key in ["traffic", "haulers"] else KINDS[id][key]
 		_add_lights(scenery, KINDS[id])
 		_add_flocks(scenery, KINDS[id], id)
+		if KINDS[id].has("beams"):
+			_add_beams(scenery, KINDS[id])
 	_add_stands(scenery)
-	_close_in(scenery)
+	scenery.spectators = Spectators.new()
+	add_child(scenery.spectators)
+	scenery.spectators.build(scenery, self)
 	if all.has("traffic"):
 		for road in scenery.highways:
 			_add_traffic(road, all.traffic, all.haulers)
@@ -122,6 +151,60 @@ func build(scenery: Scenery) -> void:
 		_add_steam(scenery)
 	if all.has("boats"):
 		_add_at_sea(scenery, all.boats, all.whales)
+
+
+func _add_beams(scenery: Scenery, kind: Dictionary) -> void:
+	for beam: Array in kind.beams:
+		var on: Dictionary = scenery.placed.get(beam[0], {})
+		if on.is_empty():
+			continue
+		var spots := []
+		var custom := []
+		for spot: Transform3D in on.spots:
+			spots.append(Transform3D(spot.basis.orthonormalized(), spot * Vector3(beam[1], beam[2], beam[3])))
+			custom.append(Color(_rng.randf(), _rng.randf_range(0.16, 0.3) * (1.0 if _rng.randf() < 0.5 else -1.0), deg_to_rad(beam[5]), deg_to_rad(beam[6])))
+		var paint := ShaderMaterial.new()
+		paint.shader = BEAM
+		paint.set_shader_parameter("color", kind.get("beam", Color(1.0, 0.94, 0.78)))
+		var node := MultiMeshInstance3D.new()
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_custom_data = true
+		multi.mesh = _cone(beam[4], beam[4] * 0.075)
+		multi.instance_count = spots.size()
+		for i in spots.size():
+			multi.set_instance_transform(i, spots[i])
+			multi.set_instance_custom_data(i, custom[i])
+		node.multimesh = multi
+		node.material_override = paint
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.extra_cull_margin = beam[4]
+		add_child(node)
+
+
+## A beam of light from the origin along -z.
+func _cone(long: float, wide: float) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	const SIDES := 14
+	const RINGS := 5
+	for ring in RINGS:
+		for side in SIDES:
+			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				var t := float(ring + corner.y) / RINGS
+				var a := TAU * (side + corner.x) / SIDES
+				verts.append(Vector3(cos(a) * lerpf(1.2, wide, t), sin(a) * lerpf(1.2, wide, t), -t * long))
+				normals.append(Vector3(cos(a), sin(a), 0.0))
+				uvs.append(Vector2(0.0, t))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 ## Only the birds need to know where anybody is.
@@ -197,19 +280,65 @@ func _add_ships(scenery: Scenery, count: int) -> void:
 		_many(_car("hauler" if i % 2 == 0 else "van"), [Transform3D(Basis(), at)], [Color(_rng.randf(), way * SPEED_LIMIT * 0.6 / round_trip, wide.x, wide.y)], [paint], {}, wide.length())
 
 
-## Big slow things that go round over the lap.
+## Big slow things that go round over the lap, each where nothing is in its way.
 func _add_round(mesh: ArrayMesh, count: int, scenery: Scenery, up: float, wide: float, speed: float, bob: float) -> void:
+	if _standing.is_empty():
+		_standing = scenery.standing()
 	var spots := []
 	var custom := []
 	var colors := []
+	var half := mesh.get_aabb().size * 0.5
 	for i in count:
-		var s := _layout.length * (i + 0.5) / count
-		var at := _layout.point(s, 0.0, 0.0)
-		var reach := maxf(scenery.bounds.size.length() * wide * _rng.randf_range(0.6, 1.0), 45.0)
-		spots.append(Transform3D(Basis(), Vector3(at.x, maxf(at.y, 0.0) + up * _rng.randf_range(0.9, 1.4), at.z)))
-		custom.append(Color(_rng.randf(), (1.0 if i % 2 else -1.0) * speed / (TAU * reach), reach, reach * 0.7))
-		colors.append(PAINTS[i % 3])
-	_many(mesh, spots, custom, colors, {"bob": bob, "bob_speed": 0.7}, 900.0)
+		for attempt in 30:
+			var at := _layout.point(fposmod(_layout.length * (i + 0.5) / count + attempt * 97.0, _layout.length), 0.0, 0.0)
+			# Smaller rounds are easier to fit in.
+			var reach := maxf(scenery.bounds.size.length() * wide * _rng.randf_range(0.6, 1.0) * (1.0 - attempt * 0.025), 45.0)
+			at.y = _clear_height(scenery, Vector3(at.x, maxf(at.y, 0.0) + up * _rng.randf_range(0.9, 1.4), at.z), Vector2(reach, reach * 0.7), maxf(half.x, half.z) + 4.0, half.y + bob + 4.0, up * 1.2)
+			if at.y == INF:
+				continue
+			spots.append(Transform3D(Basis(), at))
+			custom.append(Color(_rng.randf(), (1.0 if i % 2 else -1.0) * speed / (TAU * reach), reach, reach * 0.7))
+			colors.append(PAINTS[i % 3])
+			break
+	if not spots.is_empty():
+		_many(mesh, spots, custom, colors, {"bob": bob, "bob_speed": 0.7}, 900.0)
+
+
+## The height at which an oval round `at` is clear of all that stands there, of the road and
+## of what flies: as high as asked for, or up to `most` higher. INF if there is none.
+func _clear_height(scenery: Scenery, at: Vector3, wide: Vector2, room: float, high: float, most: float) -> float:
+	var in_way := PackedVector2Array()
+	var way: Array[Vector2] = []
+	for k in 48:
+		way.append(Vector2(at.x + cos(TAU * k / 48.0) * wide.x, at.z + sin(TAU * k / 48.0) * wide.y))
+	var apart := maxf(wide.x, wide.y) * TAU / 96.0
+	for i in range(0, _standing.size(), 2):
+		var thing := _standing[i]
+		if absf(thing.x - at.x) > wide.x + thing.z + room or absf(thing.y - at.z) > wide.y + thing.z + room:
+			continue
+		for spot in way:
+			if spot.distance_to(Vector2(thing.x, thing.y)) < thing.z + room + apart:
+				in_way.append(Vector2(_standing[i + 1].x, _standing[i + 1].y))
+				break
+	for road: TrackLayout in _layout.roads():
+		for i in int(road.length / 40.0):
+			var p := road.point(i * 40.0, 0.0, 0.0)
+			for spot in way:
+				if spot.distance_to(Vector2(p.x, p.z)) < Scenery.ROAD_EDGE + room + 20.0:
+					in_way.append(Vector2(p.y - 30.0, p.y + 24.0))
+					break
+	var y := at.y
+	while y <= at.y + most:
+		var next := y
+		for block in in_way:
+			if y - high < block.y and y + high > block.x:
+				next = maxf(next, block.y + high + 1.0)
+		if next == y and way.any(func(spot: Vector2) -> bool: return scenery.lanes_near(spot.x, y, spot.y, room + 30.0) < high + LANE + 14.0):
+			next = y + 12.0
+		if next == y:
+			return y
+		y = next
+	return INF
 
 
 func _add_lights(scenery: Scenery, kind: Dictionary) -> void:
@@ -220,6 +349,8 @@ func _add_lights(scenery: Scenery, kind: Dictionary) -> void:
 	var colors := []
 	for i: int in kind.lights:
 		var at := scenery.beside_road(_rng, 44.0, 130.0)
+		if at == Vector3.INF or not scenery.is_free(at, 44.0):
+			at = scenery.beside_road(_rng, 44.0, 130.0)
 		if at == Vector3.INF:
 			continue
 		at.y = maxf(at.y + 3.0, scenery.ground_at(at.x, at.z) + 3.0) + _rng.randf_range(0.0, 34.0)
@@ -230,17 +361,15 @@ func _add_lights(scenery: Scenery, kind: Dictionary) -> void:
 
 
 func _add_flocks(scenery: Scenery, kind: Dictionary, id: String) -> void:
-	for i: int in kind.get("flocks", 0):
-		var at := scenery.beside_road(_rng, 36.0, 62.0, id)
-		if at == Vector3.INF:
-			continue
-		at.y += 13.0
+	var flyways := scenery.flyways_of(id, "birds")
+	for i in flyways.size():
+		var at: Vector3 = flyways[i].at
 		var spots := []
 		var custom := []
 		var colors := []
 		# Two lines behind the first bird, all of them round one circle at one speed.
 		var start := _rng.randf()
-		var wide := 34.0
+		var wide := BIRDS_WIDE
 		for bird in 15:
 			var row := ceilf(bird / 2.0)
 			var aside := (1.0 if bird % 2 else -1.0) * row * 3.0 + _rng.randf_range(-0.5, 0.5)
@@ -256,8 +385,7 @@ func _add_flocks(scenery: Scenery, kind: Dictionary, id: String) -> void:
 func _add_stands(scenery: Scenery) -> void:
 	var blocks: Array[Transform3D] = []
 	var roofs: Array[Transform3D] = []
-	var people := [[], [], []]
-	var flashes := [[], [], []]
+	var seats: Array[Transform3D] = []
 	for frame: Transform3D in scenery.stands:
 		for row in 6:
 			var high := 5.0 + row * 2.6
@@ -265,21 +393,15 @@ func _add_stands(scenery: Scenery) -> void:
 			for seat in 38:
 				if _rng.randf() < 0.12:
 					continue
-				var at := frame * Transform3D(Basis.from_scale(Vector3(1.0, _rng.randf_range(0.85, 1.15), 1.0)), Vector3(2.0 + row * 4.0 + _rng.randf_range(-0.8, 0.8), high, -27.0 + seat * 1.45 + _rng.randf_range(-0.3, 0.3)))
-				people[0].append(at)
-				people[1].append(Color(_rng.randf(), 0, 0, 0))
-				people[2].append(PEOPLE[_rng.randi() % PEOPLE.size()])
-				if _rng.randf() < 0.16:
-					flashes[0].append(at.translated(Vector3.UP * 1.7))
-					flashes[1].append(Color(_rng.randf(), 0, 0, 0))
-					flashes[2].append(Color.WHITE)
+				var at := frame * Transform3D(Basis(Vector3.UP, PI * 0.5).scaled_local(Vector3(1.0, _rng.randf_range(0.85, 1.15), 1.0)), Vector3(2.0 + row * 4.0 + _rng.randf_range(-0.8, 0.8), high, -27.0 + seat * 1.45 + _rng.randf_range(-0.3, 0.3)))
+				seats.append(at)
 		# Legs down to the ground, whatever that is here.
 		var foot := frame * Vector3(14.0, 0.0, 0.0)
 		var drop := foot.y - minf(scenery.ground_at(foot.x, foot.z), foot.y - 5.0)
 		for z: float in [-22.0, 0.0, 22.0]:
 			blocks.append(frame * Transform3D(Basis.from_scale(Vector3(5.0, drop, 5.0)), Vector3(14.0, -4.0 - drop / 2.0, z)))
 			blocks.append(frame * Transform3D(Basis.from_scale(Vector3(1.0, 16.0, 1.0)), Vector3(23.5, 25.0, z)))
-		roofs.append(frame * Transform3D(Basis(Vector3.BACK, 0.16).scaled_local(Vector3(26.0, 0.8, 60.0)), Vector3(13.0, 33.0, 0.0)))
+		roofs.append(frame * Transform3D(Basis(Vector3.BACK, ROOF_LEANS).scaled_local(Vector3(26.0, 0.8, 60.0)), Vector3(13.0, 33.0, 0.0)))
 	if blocks.is_empty():
 		return
 	var box := BoxMesh.new()
@@ -289,27 +411,71 @@ func _add_stands(scenery: Scenery) -> void:
 	box.material = paint
 	Scenery.scatter(self, box, blocks + roofs)
 	scenery.add_solid(box, blocks + roofs, 45.0)
-	_many(_person(), people[0], people[1], people[2], {"circles": 0.0, "bob": 0.55, "bob_speed": 8.0, "hops": 1.0}, 2.0)
-	_many(_flash(), flashes[0], flashes[1], flashes[2], {"circles": 0.0}, 2.0)
+	add_people(seats)
+	var rooms := []
+	for i in scenery.stands.size():
+		if scenery.sealed[i]:
+			# As far as the roof reaches, and up to it.
+			rooms.append([scenery.stands[i], -0.6, 26.4, 29.4, -4.0, 33.0 - 13.6 * tan(ROOF_LEANS), 33.0 + 13.4 * tan(ROOF_LEANS), [13.0, 23.0]])
+	close_in(scenery, rooms)
 
 
-## Glass all round the stands where nobody could breathe outside, in a frame with lights
-## under the roof. The roof leans, so the panes are higher at the back.
-func _close_in(scenery: Scenery) -> void:
+## People at these places, of all the kinds that came, some with a light in the hand and some
+## with a camera going off.
+func add_people(seats: Array[Transform3D]) -> void:
+	var kinds := Spectators.PEOPLES.keys()
+	var people := {}
+	for id: String in kinds:
+		people[id] = [[], [], []]
+	var flashes := [[], [], []]
+	var sticks := [[], [], []]
+	for at in seats:
+		var draw := _rng.randf()
+		var who: String = kinds[0]
+		for id: String in kinds:
+			who = id
+			draw -= Spectators.PEOPLES[id]
+			if draw < 0.0:
+				break
+		var mine := _rng.randf()
+		people[who][0].append(at)
+		people[who][1].append(Color(mine, 0, 0, 0))
+		people[who][2].append(PEOPLE[_rng.randi() % PEOPLE.size()])
+		var extra := _rng.randf()
+		if extra < 0.16:
+			flashes[0].append(at.translated(Vector3.UP * 1.7))
+			flashes[1].append(Color(_rng.randf(), 0, 0, 0))
+			flashes[2].append(Color.WHITE)
+		elif extra < 0.34:
+			sticks[0].append(at * Transform3D(Basis(Vector3.FORWARD, _rng.randf_range(-0.5, 0.5)), Vector3(0.0, 2.3, 0.35)))
+			sticks[1].append(Color(mine, 0, 0, 0))
+			sticks[2].append(Spectators.GLOWS[_rng.randi() % Spectators.GLOWS.size()])
+	for id: String in kinds:
+		if not people[id][0].is_empty():
+			_many(Spectators.person(id), people[id][0], people[id][1], people[id][2], {"circles": 0.0, "bob": 0.55, "bob_speed": 8.0, "hops": 1.0}, 2.0)
+	if not sticks[0].is_empty():
+		_many(_model([[Vector3.ZERO, Vector2(0.22, 1.5), Vector2(0.22, 1.5), 0.22, 0.5]]), sticks[0], sticks[1], sticks[2], {"circles": 0.0, "bob": 0.55, "bob_speed": 8.0, "hops": 1.0}, 3.0)
+	if not flashes[0].is_empty():
+		_many(_flash(), flashes[0], flashes[1], flashes[2], {"circles": 0.0}, 2.0)
+
+
+## Glass all round people where nobody could breathe outside, in a frame with lights under
+## the roof. The roof leans, so the panes are higher at the back. Each of `rooms` is [frame,
+## from how far out to how far out, half its length, floor, roof at the front, roof at the
+## back, how high the rails are] (m).
+func close_in(scenery: Scenery, rooms: Array) -> void:
 	var glass := SurfaceTool.new()
 	glass.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var bars: Array[Transform3D] = []
 	var lights: Array[Transform3D] = []
 	var panes: Array[Transform3D] = []
-	var front := -0.6
-	var back := 26.4
-	var foot := -4.0
-	var end := 29.4
-	var top := func(x: float) -> float: return 33.0 + (x - 13.0) * tan(0.16)
-	for i in scenery.stands.size():
-		if not scenery.sealed[i]:
-			continue
-		var frame := scenery.stands[i]
+	for room: Array in rooms:
+		var frame: Transform3D = room[0]
+		var front: float = room[1]
+		var back: float = room[2]
+		var end: float = room[3]
+		var foot: float = room[4]
+		var top := func(x: float) -> float: return lerpf(room[5], room[6], (x - front) / (back - front))
 		var around := [Vector2(front, -end), Vector2(front, end), Vector2(back, end), Vector2(back, -end)]
 		for side in 4:
 			var a: Vector2 = around[side]
@@ -330,9 +496,9 @@ func _close_in(scenery: Scenery) -> void:
 				var at := a.lerp(b, float(step) / steps)
 				var tall: float = top.call(at.x) - foot
 				bars.append(frame * Transform3D(Basis.from_scale(Vector3(0.5, tall, 0.5)), Vector3(at.x, foot + tall * 0.5, at.y)))
-			for up: float in [foot + 0.4, 13.0, 23.0]:
+			for up: float in [foot + 0.4] + room[7]:
 				bars.append(frame * Transform3D(Basis.from_scale(Vector3(wide + 0.4, 0.4, long + 0.4)), Vector3(middle.x, up, middle.y)))
-		for x: float in [front + 1.6, 13.0]:
+		for x: float in [front + 1.6, (front + back) * 0.5]:
 			lights.append(frame * Transform3D(Basis.from_scale(Vector3(0.5, 0.3, end * 2.0 - 2.0)), Vector3(x, top.call(x) - 1.0, 0.0)))
 	if panes.is_empty():
 		return
@@ -376,6 +542,9 @@ func _add_signs(scenery: Scenery, count: int) -> void:
 		back.y = 0.0
 		back = back.normalized().rotated(Vector3.UP, -side * 0.35)
 		var basis := Basis.looking_at(-back)
+		# Neither end may reach over a road that bends round it or comes past.
+		if [-0.5, 0.5].any(func(end: float) -> bool: return scenery._look(at.x + basis.x.x * size.x * end, at.z + basis.x.z * size.x * end).away < Scenery.ROAD_EDGE + 3.0):
+			continue
 		panels[0].append(Transform3D(basis.scaled_local(Vector3(size.x, size.y, 1.6)), at))
 		panels[1].append(Color(_rng.randf(), 0, 0, 0))
 		panels[2].append(Color.WHITE)
@@ -474,7 +643,18 @@ func _add_steam(scenery: Scenery) -> void:
 		_place(quad, spots, custom, [], source[3] * 3.0)
 
 
+## Whether nothing that stands there is on a round of this size.
+func _round_is_clear(at: Vector3, wide: float, room: float) -> bool:
+	for i in range(0, _standing.size(), 2):
+		var thing := _standing[i]
+		if absf(Vector2(thing.x - at.x, thing.y - at.z).length() - wide) < thing.z + room and _standing[i + 1].y > at.y:
+			return false
+	return true
+
+
 func _add_at_sea(scenery: Scenery, boats: int, whales: int) -> void:
+	if _standing.is_empty():
+		_standing = scenery.standing()
 	# The whales first, as they need the most room.
 	for group: Array in [[_whale(), whales, 11.0, 60.0, 420.0, {"leap": 13.0}], [_boat(), boats, 5.0, 50.0, 420.0, {"bob": 1.2, "bob_speed": 1.1}]]:
 		var spots := []
@@ -483,6 +663,10 @@ func _add_at_sea(scenery: Scenery, boats: int, whales: int) -> void:
 		for i: int in group[1]:
 			var wide := _rng.randf_range(14.0, 30.0) if group[5].has("bob") else _rng.randf_range(26.0, 40.0)
 			var at := scenery.open_water(_rng, group[3], group[4], wide + 16.0)
+			for attempt in 5:
+				if at == Vector3.INF or _round_is_clear(at, wide, 14.0):
+					break
+				at = scenery.open_water(_rng, group[3], group[4], wide + 16.0) if attempt < 4 else Vector3.INF
 			if at == Vector3.INF:
 				continue
 			spots.append(Transform3D(Basis(), at))
@@ -601,10 +785,6 @@ static func _lantern() -> ArrayMesh:
 
 static func _beam() -> ArrayMesh:
 	return _model([[Vector3.ZERO, Vector2(2.0, 5.0), Vector2(2.0, 5.0), 20.0, 0.5]])
-
-
-static func _person() -> ArrayMesh:
-	return _model([[Vector3(0, 0.65, 0), Vector2(0.75, 1.3), Vector2(0.75, 1.3), 0.6], [Vector3(0, 1.55, 0), Vector2(0.42, 0.45), Vector2(0.42, 0.45), 0.42, 1.0, Color(1.0, 0.8, 0.65)]])
 
 
 static func _flash() -> ArrayMesh:

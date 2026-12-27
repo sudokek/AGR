@@ -31,6 +31,7 @@ static var TEMPLATES := {
 	"180 left": {"type": "turn", "length": 900.0, "turn": -180.0, "bank": 90.0},
 	"180 right": {"type": "turn", "length": 900.0, "turn": 180.0, "bank": 90.0},
 	"Hill": {"type": "hill", "length": 400.0, "hill": 25.0},
+	"Waves": {"type": "hill", "length": 1200.0, "hill": 14.0, "humps": 5},
 	"Loop": {"type": "loop", "length": 480.0, "drift": 84.0},
 	"Corkscrew": {"type": "corkscrew", "length": 600.0, "rolls": 1},
 	"Split": TrackShaper.split(),
@@ -39,6 +40,13 @@ static var TEMPLATES := {
 	"Medium jump": TrackLayout.jump("medium"),
 	"Large jump": TrackLayout.jump("large"),
 	"Massive jump": TrackLayout.jump("massive"),
+	"Drop": TrackLayout.drop(150.0),
+	"Upside down": {"type": "flip", "length": 1200.0, "rolls": 1},
+	"Wall ride": {"type": "flip", "length": 1200.0, "rolls": 1, "wall": true},
+	"Stairs": {"type": "stairs", "length": 720.0, "fall": 40.0, "steps": 4},
+	"Pipe": {"type": "straight", "length": 900.0, "pipe": true},
+	"Big tunnel": {"type": "straight", "length": 600.0, "tunnel": true, "big": true},
+	"Open ground": {"type": "straight", "length": 700.0, "ground": true},
 }
 ## Which way pulling a loop up or sideways goes, and how far.
 const LOOP_LENGTHS := [260.0, 1500.0]
@@ -52,9 +60,13 @@ const NUMBERS := {
 	"length": ["Length (m)", 40, 3000, 1],
 	"turn": ["Turn (°, right +)", -270, 270, 1],
 	"hill": ["Hill (m)", -120, 120, 1],
+	"humps": ["Humps", 1, 12, 1],
 	"rise": ["Rise (m)", -150, 150, 1],
 	"drift": ["Sideways drift (m)", -150, 150, 1],
-	"rolls": ["Rolls (right +)", -3, 3, 1],
+	"rolls": ["Rolls (right +)", -3, 3, 0.5],
+	"fall": ["Falls (m, up -)", -400, 400, 1],
+	"steep": ["Steepest (°)", 20, 90, 1],
+	"steps": ["Steps", 1, 12, 1],
 	"launch": ["Launch angle (°)", 3, 45, 1],
 	"land": ["Landing angle (°)", 3, 45, 1],
 }
@@ -62,7 +74,9 @@ const NUMBERS := {
 ## order of TrackLayout.CROSSINGS.
 const CROSSING_NAMES := ["One goes over", "Jump over", "Flat crossing"]
 ## Settings that only one type of piece has.
-const ONLY := {"drift": "loop", "rolls": "corkscrew", "launch": "jump", "land": "jump"}
+const ONLY := {"humps": ["hill"], "drift": ["loop"], "rolls": ["corkscrew"], "launch": ["jump"], "land": ["jump"], "fall": ["drop", "stairs"], "steep": ["drop"], "steps": ["stairs"]}
+## What the road of a piece can be, as the menu says it and as it is written down.
+const ROADS := [["Road", []], ["Tunnel", ["tunnel"]], ["Pipe", ["pipe"]], ["Glass pipe", ["pipe", "glass"]], ["Open ground", ["ground"]], ["Big tunnel", ["tunnel", "big"]]]
 const RECHARGE := ["", "left", "right"]
 ## A quick ship's usual speed in metres a second, for guessing times.
 const USUAL_SPEED := 200.0
@@ -72,6 +86,8 @@ const USUAL_SPEED := 200.0
 static var _last := ""
 static var _kept := {}
 static var _more := false
+## Whether the map is drawn the way races look, with its scenery and weather.
+static var _pretty := false
 
 var layout := TrackLayout.new()
 var draft_path := ""
@@ -101,7 +117,7 @@ var _slope := SpinBox.new()
 var _layer := SpinBox.new()
 var _layer_auto := CheckBox.new()
 var _roll_button: Button
-var _tunnel := CheckBox.new()
+var _made_of := OptionButton.new()
 var _recharge := OptionButton.new()
 ## Weather that hangs over one piece: "" for none, then every kind there is but clear.
 var _zone := OptionButton.new()
@@ -143,6 +159,25 @@ var _undo := []
 var _redo := []
 ## The lap isn't joined yet.
 var _loose := false
+## For drawing it the way races look: a ship for the weather to look at, what the map is
+## lit with otherwise, and a wait after a change, as the scenery takes a moment to build.
+var _weather_now: Weather
+var _stand_in := Ship.new()
+var _floor := MeshInstance3D.new()
+var _plain_sky: Environment
+var _plain_sun: DirectionalLight3D
+var _scenery_timer := Timer.new()
+var _pretty_box := CheckBox.new()
+var _dressed_before := false
+## Placing scenery by hand, its part of the panel and what is in there.
+var _hand := SceneryHand.new()
+var _hand_button := Button.new()
+var _hand_box := VBoxContainer.new()
+var _hand_from := OptionButton.new()
+var _hand_models := ItemList.new()
+var _hand_title := Label.new()
+var _hand_own := Label.new()
+var _hand_tools: Array[Button] = []
 ## For a loose lap: the ways to finish it, and the one on show.
 var _finish: Finish
 var _ending := []
@@ -194,6 +229,13 @@ func _ready() -> void:
 	move_child(view, $Panel.get_index())
 	view.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	view.camera = camera
+	add_child(_hand)
+	move_child(_hand, $Panel.get_index())
+	_hand.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_hand.view = view
+	_hand.track = track
+	_hand.picked.connect(_show_thing)
+	_hand.changed.connect(_on_scenery_changed)
 	view.piece_clicked.connect(_on_piece_clicked)
 	view.point_wanted.connect(_on_point_wanted)
 	view.point_picked.connect(_on_point_picked)
@@ -218,6 +260,14 @@ func _ready() -> void:
 	_rebuild_timer.wait_time = 0.12
 	_rebuild_timer.timeout.connect(_rebuild)
 	add_child(_rebuild_timer)
+	_scenery_timer.one_shot = true
+	_scenery_timer.wait_time = 0.7
+	_scenery_timer.timeout.connect(_dress)
+	add_child(_scenery_timer)
+	_plain_sky = $WorldEnvironment.environment
+	_plain_sun = $Sun.duplicate()
+	_stand_in.controls_enabled = false
+	_stand_in.hide()
 	_save_timer.one_shot = true
 	_save_timer.wait_time = 1.0
 	_save_timer.timeout.connect(_save_changes)
@@ -324,7 +374,7 @@ func _build_panel() -> void:
 	for kind in TEMPLATES:
 		var tile := PieceTile.new(kind, TEMPLATES[kind])
 		tile.pressed.connect(_add_segment.bind(kind))
-		if kind in ["Hill", "Small jump"]:
+		if kind in ["Hill", "Small jump", "Upside down"]:
 			row = _row(box)
 		row.add_child(tile)
 	row = _row(box)
@@ -388,10 +438,12 @@ func _build_panel() -> void:
 	_layer_auto.toggled.connect(func(on: bool) -> void: _set_layers(-1 if on else int(_layer.value)))
 	row.add_child(_layer_auto)
 	_roll_button = _button(box, "Roll the other way", func() -> void: _on_number_changed(-_piece().get("rolls", 1), "rolls"))
-	_tunnel.text = "Tunnel"
-	_tunnel.toggled.connect(func(on): _set_value("tunnel", on, false))
 	row = _row(box)
-	row.add_child(_tunnel)
+	for entry: Array in ROADS:
+		_made_of.add_item(entry[0])
+	_made_of.tooltip_text = "Tunnel: a roof over the road.\nPipe: ships can ride its walls all the way round. It wants a long piece, or several in a row.\nOpen ground: the road and its walls fade out into the ground of the scenery."
+	_made_of.item_selected.connect(_on_road_picked)
+	row.add_child(_made_of)
 	var recharge_label := _text("Energy strip")
 	recharge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	recharge_label.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -455,6 +507,21 @@ func _build_panel() -> void:
 		_lane_on = on
 		_lane.visible = on)
 	foot.add_child(lane_box)
+	_pretty_box.text = "Race graphics"
+	_pretty_box.tooltip_text = "Shows the track the way it looks in a race, with its scenery, light and weather.\nEvery change takes a moment longer, as the scenery is built again."
+	_pretty_box.button_pressed = _pretty
+	_pretty_box.toggled.connect(func(on: bool) -> void:
+		_pretty = on
+		if not on:
+			_hand_button.button_pressed = false
+		_rebuild())
+	foot.add_child(_pretty_box)
+	_hand_button.text = "Place scenery"
+	_hand_button.toggle_mode = true
+	_hand_button.tooltip_text = "Move, turn, resize, add and take away everything that stands beside the road."
+	_hand_button.toggled.connect(_set_placing)
+	foot.add_child(_hand_button)
+	_build_hand_box()
 	row = _row(foot)
 	_light.text = "●"
 	_light.size_flags_vertical = SIZE_SHRINK_BEGIN
@@ -480,6 +547,112 @@ func _build_panel() -> void:
 	_button(foot, "Back to menu", func() -> void:
 		_save_changes()
 		get_tree().change_scene_to_file("res://scenes/menu.tscn"))
+
+
+## What takes the panel's place while scenery is placed by hand.
+func _build_hand_box() -> void:
+	$Panel/Frame/Scroll.add_sibling(_hand_box)
+	_hand_box.size_flags_vertical = SIZE_EXPAND_FILL
+	_hand_box.visible = false
+	_hand_title.add_theme_font_size_override("font_size", 18)
+	_hand_title.add_theme_color_override("font_color", PieceTile.GOLD)
+	_hand_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hand_box.add_child(_hand_title)
+	for pair: Array in [["Turn left", _hand.turn.bind(SceneryHand.TURN), "Turn right", _hand.turn.bind(-SceneryHand.TURN)],
+			["Smaller", _hand.grow.bind(1.0 / SceneryHand.GROW), "Bigger", _hand.grow.bind(SceneryHand.GROW)],
+			["Lower", _hand.raise.bind(-5.0), "Higher", _hand.raise.bind(5.0)],
+			["Copy", _hand.copy, "Delete", _hand.remove]]:
+		var row := _row(_hand_box)
+		for i: int in [0, 2]:
+			var button := _button(row, pair[i], pair[i + 1])
+			button.size_flags_horizontal = SIZE_EXPAND_FILL
+			_hand_tools.append(button)
+	_hand_box.add_child(HSeparator.new())
+	_hand_box.add_child(_text("Add something from"))
+	for file in Scenery.model_files():
+		_hand_from.add_item(_title_of(file))
+		_hand_from.set_item_metadata(-1, file)
+	_hand_from.item_selected.connect(_list_models)
+	_hand_box.add_child(_hand_from)
+	_hand_models.size_flags_vertical = SIZE_EXPAND_FILL
+	_hand_models.item_selected.connect(func(index: int) -> void: _hand.carry(_hand_models.get_item_metadata(index)))
+	_hand_box.add_child(_hand_models)
+	_hand_own.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hand_box.add_child(_hand_own)
+	var row := _row(_hand_box)
+	_button(row, "Undo", _hand.undo)
+	_button(row, "Automatic again", func() -> void: _ask("Let the game place the scenery again? What you placed by hand goes.", _place_by_itself))
+
+
+## What a file of models is called: after its kind of scenery.
+static func _title_of(file: String) -> String:
+	if file == "roadside":
+		return "Beside the road"
+	return Scenery.KINDS[file].name if Scenery.KINDS.has(file) else file.capitalize()
+
+
+func _list_models(index: int) -> void:
+	var file: String = _hand_from.get_item_metadata(index)
+	_hand_models.clear()
+	for name: String in Scenery.names_in(file):
+		_hand_models.add_item(name.capitalize())
+		_hand_models.set_item_metadata(-1, file + "/" + name)
+	_hand_models.sort_items_by_text()
+
+
+func _set_placing(on: bool) -> void:
+	if on and not layout.errors.is_empty():
+		_hand_button.set_pressed_no_signal(false)
+		_message = "Finish the lap first. Then the scenery can go round it."
+		_show_tip()
+		return
+	if on and not _pretty:
+		_pretty_box.button_pressed = true
+	if on and track.scenery() == null:
+		_dress()
+	$Panel/Frame/Scroll.visible = not on
+	_simple_button.get_parent().visible = not on
+	_hand_box.visible = on
+	view.visible = not on
+	_highlight.visible = not on
+	_lane.visible = _lane_on and not on
+	if on:
+		_list_models(maxi(_hand_from.selected, 0))
+		_hand.begin()
+	else:
+		_hand.finish()
+	_message = ""
+	_show_thing()
+
+
+func _show_thing() -> void:
+	var one := _hand.thing()
+	_hand_title.text = str(one.model).get_slice("/", 1).capitalize() if one else "Click something to pick it"
+	for button in _hand_tools:
+		button.disabled = one.is_empty()
+	if not _hand.is_carrying():
+		_hand_models.deselect_all()
+	_hand_own.text = "The game places this track's scenery until you change something." if layout.props == null else "This scenery is yours: %d things. It stays where it is when the road changes, and what ends up in the road is left out." % layout.props.size()
+	_show_tip()
+
+
+func _on_scenery_changed(props: Array) -> void:
+	var undone := track.scenery().props_as_text() != props
+	layout.props = props
+	_touch()
+	if undone:
+		_rebuild()
+		_dress()
+	_show_thing()
+
+
+func _place_by_itself() -> void:
+	_hand.pick(-1)
+	layout.props = null
+	_touch()
+	_rebuild()
+	_dress()
+	_show_thing()
 
 
 ## The buttons that work on several pieces at once. They show while "Pick several"
@@ -583,10 +756,9 @@ void fragment() {
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(40000, 40000)
 	plane.material = material
-	var floor_mesh := MeshInstance3D.new()
-	floor_mesh.mesh = plane
-	floor_mesh.position.y = -14.0
-	add_child(floor_mesh)
+	_floor.mesh = plane
+	_floor.position.y = -14.0
+	add_child(_floor)
 
 
 func _show_more(on: bool) -> void:
@@ -617,7 +789,13 @@ func _build_tip() -> void:
 
 func _show_tip() -> void:
 	var seg := _piece()
-	if view.drawing:
+	if _hand.visible and _hand.is_carrying():
+		_tip.text = "Click the ground to put it down. Hold Shift to put down more than one. Escape cancels."
+	elif _hand.visible and _hand.in_the_way:
+		_tip.text = "This stands in the road, so it won't be there in a race. Move it aside."
+	elif _hand.visible:
+		_tip.text = "Drag things to move them. Q and E turn, + and - resize, Page Up and Page Down raise, Delete removes.\nDrag empty space to look around. The wheel zooms, the right button moves the map."
+	elif view.drawing:
 		_tip.text = "Hold the left mouse button and draw your lap in one go. Let go when you're done."
 	elif _message:
 		_tip.text = _message
@@ -637,6 +815,18 @@ func _show_tip() -> void:
 		_tip.text = "Drag the blue arrows to size the loop. Twist the orange dial to move its exit."
 	elif seg.get("type", "") == "corkscrew":
 		_tip.text = "Drag the blue arrows to make the corkscrew longer or shorter."
+	elif seg.get("type", "") == "flip":
+		_tip.text = "The road rolls %s, and rolls back. Drag the blue arrows to make it longer or shorter." % ("onto its side and runs on as a wall" if seg.get("wall", false) else "over, runs on upside down")
+	elif seg.get("type", "") == "drop":
+		_tip.text = "Drag the blue arrows for how far it falls. The rest of the lap climbs back up by itself."
+	elif seg.get("type", "") == "stairs":
+		_tip.text = "Ships fall from step to step. Drag the blue arrows for how far down they go, or set the steps under \"Advanced\"."
+	elif seg.get("pipe", false):
+		_tip.text = "Ships can ride all the way round a pipe. Its ends open up into road, so give it some length."
+	elif seg.get("big", false):
+		_tip.text = "A tunnel as large as a ship's hull. What it is made of goes by the scenery: a hull, a hollow trunk, rock or steel.\nTurn on \"Race graphics\" to see it. Where another road is close by, it is a usual tunnel."
+	elif seg.get("ground", false):
+		_tip.text = "The road fades out into the ground of the scenery here. Turn on \"Race graphics\" to see it."
 	elif seg.get("type", "") == "jump":
 		_tip.text = "Jumps keep their shape. Under \"Advanced\" you can change how steep they are."
 	elif inside >= 0:
@@ -865,6 +1055,8 @@ func _save_changes() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_save_changes()
+	elif what == NOTIFICATION_PREDELETE:
+		_stand_in.free()
 
 
 ## Saves the draft. A new draft gets a file named after the track.
@@ -1063,6 +1255,11 @@ func _on_scenery_picked(index: int) -> void:
 		layout.scenery.erase(id)
 	_show_scenery()
 	_touch()
+	if layout.props != null:
+		_message = "What you placed yourself stays. \"Automatic again\" under \"Place scenery\" swaps it for things of this style."
+		_show_tip()
+	if _pretty:
+		_rebuild()
 
 
 func _show_scenery() -> void:
@@ -1074,6 +1271,8 @@ func _show_scenery() -> void:
 func _on_weather_picked(index: int) -> void:
 	layout.weather = Weather.KINDS.keys()[index]
 	_touch()
+	if _pretty:
+		_rebuild()
 
 
 ## The first choice is no change.
@@ -1091,13 +1290,17 @@ func _on_number_changed(value: float, key: String) -> void:
 	var index := selected
 	if key == "rolls" and value == 0.0:
 		# Never flat: one more step the same way turns it over to the other side.
-		value = -signf(_piece().get("rolls", 1))
+		value = -signf(_piece().get("rolls", 1)) * 0.5
 	_do(func(shaper: TrackShaper) -> bool:
 		var seg: Dictionary = shaper.segments[index]
 		if key not in ["length", "turn"]:
 			_put(seg, key, value)
 		if key in ["launch", "land"]:
 			seg["length"] = roundf(TrackLayout.jump_shape(seg).length)
+		if seg.type == "drop" and key in ["fall", "steep"]:
+			if absf(value) < 20.0 and key == "fall":
+				seg["fall"] = 20.0 if value >= 0.0 else -20.0
+			seg["length"] = roundf(TrackLayout.drop_shape(seg).length)
 		if key == "turn" and value == 0.0:
 			seg.erase("bank")
 		elif key == "turn" and seg.has("bank") and not seg.get("turn", 0.0):
@@ -1105,6 +1308,9 @@ func _on_number_changed(value: float, key: String) -> void:
 			seg["bank"] *= signf(value)
 		if seg.type == "corkscrew":
 			var least: float = CORKSCREW_LENGTHS[0] * absf(seg.rolls)
+			return shaper.reshape(index, maxf(value if key == "length" else float(seg.length), least), 0.0)
+		if seg.type in ["flip", "stairs"]:
+			var least: float = TrackLayout.LEAST_FLIP if seg.type == "flip" else 130.0 * seg.get("steps", 4)
 			return shaper.reshape(index, maxf(value if key == "length" else float(seg.length), least), 0.0)
 		return shaper.reshape(index, value if key == "length" else float(seg.length), value if key == "turn" else float(seg.get("turn", 0.0))), index)
 
@@ -1143,6 +1349,17 @@ func _set_value(key: String, value: Variant, default: Variant) -> void:
 		_piece().erase(key)
 	else:
 		_piece()[key] = value
+	_changed()
+
+
+func _on_road_picked(index: int) -> void:
+	if _loading:
+		return
+	_remember(layout.segments)
+	for key: String in ["tunnel", "big", "pipe", "glass", "ground"]:
+		_piece().erase(key)
+	for key: String in ROADS[index][1]:
+		_piece()[key] = true
 	_changed()
 
 
@@ -1460,11 +1677,20 @@ func _reform(list: Array, by: Vector3) -> void:
 	var seg: Dictionary = list[_index]
 	match _kind:
 		"hill":
-			var most := minf(120.0, float(seg.length) / 6.0)
+			var most := minf(120.0, float(seg.length) / 6.0 / TrackLayout.humps_of(seg))
 			_put(seg, "hill", roundf(clampf(seg.get("hill", 0.0) + by.y, -most, most)))
 			if seg.type in ["straight", "hill"]:
 				seg["type"] = "hill" if seg.has("hill") else "straight"
 			view.note = "Hill %d m" % roundi(seg.get("hill", 0.0))
+		"size" when seg.type in ["drop", "stairs"]:
+			var fall := roundf(clampf(seg.get("fall", 40.0) - by.y, -400.0, 400.0))
+			seg["fall"] = fall if absf(fall) >= 20.0 else 20.0 if fall >= 0.0 else -20.0
+			if seg.type == "drop":
+				seg["length"] = roundf(TrackLayout.drop_shape(seg).length)
+			view.note = "%s %d m" % ["Down" if seg.fall > 0.0 else "Up", absi(roundi(seg.fall))]
+		"size" when seg.type == "flip":
+			seg["length"] = roundf(clampf(seg.length + by.y * 3.5, TrackLayout.LEAST_FLIP, 3000.0))
+			view.note = "%d m of road" % roundi(seg.length)
 		"size":
 			var corkscrew: bool = seg.type == "corkscrew"
 			var least: float = CORKSCREW_LENGTHS[0] * absf(seg.rolls) if corkscrew else LOOP_LENGTHS[0]
@@ -1594,6 +1820,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if get_viewport().gui_get_focus_owner() is LineEdit or _start.visible or view.drawing:
 		return
 	var control: bool = event.ctrl_pressed
+	if _hand.visible:
+		if _hand.press(event):
+			get_viewport().set_input_as_handled()
+		elif control and event.keycode == KEY_S:
+			save()
+		return
 	if control and event.keycode == KEY_Z and not event.shift_pressed:
 		undo()
 	elif control and (event.keycode == KEY_Y or event.keycode == KEY_Z):
@@ -2161,10 +2393,21 @@ func _same_length() -> void:
 # --- Display ---
 
 func _rebuild() -> void:
+	if _hand.visible:
+		# The things get other places in the scenery's list.
+		_hand.pick(-1)
 	layout.rebuild()
 	_loose = layout.loose
 	_find_ending()
 	track.build(layout, false)
+	_undress()
+	if _pretty:
+		# At once when there is nothing to wait for, or else once the changes stop. Placing
+		# things by hand can't do without them.
+		if _dressed_before and not _hand.visible:
+			_scenery_timer.start()
+		else:
+			_dress()
 	_lane.show_for(layout)
 	view.layout = layout
 	view.road = _road()
@@ -2179,6 +2422,40 @@ func _rebuild() -> void:
 	_draw_highlight()
 	_show_picked()
 	_update_status()
+
+
+## Builds the scenery round the track, and lights it the way races are.
+func _dress() -> void:
+	if not _pretty or view.pulling or track.scenery() != null:
+		return
+	_scenery_timer.stop()
+	_dressed_before = true
+	track.add_scenery()
+	_floor.visible = false
+	_stand_in.layout = layout
+	$WorldEnvironment.environment = Settings.world
+	_weather_now = Weather.new()
+	_weather_now.silent = true
+	_weather_now.haze = 0.15
+	add_child(_weather_now)
+	_weather_now.start(Weather.plan_of(layout), $WorldEnvironment, $Sun, camera, _stand_in, track.outside, Scenery.look_of(layout.scenery))
+	$WorldEnvironment.environment.volumetric_fog_enabled = false
+
+
+## Back to the plain map.
+func _undress() -> void:
+	_scenery_timer.stop()
+	if _weather_now:
+		_weather_now.queue_free()
+		_weather_now = null
+	if _pretty:
+		return
+	_dressed_before = false
+	_floor.visible = true
+	$WorldEnvironment.environment = _plain_sky
+	var sun: DirectionalLight3D = $Sun
+	for key: String in ["rotation_degrees", "light_color", "light_energy", "light_specular", "shadow_enabled", "sky_mode"]:
+		sun.set(key, _plain_sun.get(key))
 
 
 ## Every piece in order. While several are being picked, the ones of the road
@@ -2226,13 +2503,19 @@ func _way_name(split: int, of_way: int) -> String:
 func _describe(seg: Dictionary, seg_length: float) -> String:
 	if seg.has("paths"):
 		return "Split, %d paths" % seg.paths.size()
-	var title: String = str(seg.get("type", "straight")).capitalize() if not seg.has("size") else TrackLayout.JUMPS[seg.size].name
+	var title: String = str(seg.get("type", "straight")).capitalize() if not seg.has("size") else TrackLayout.JUMPS.get(seg.size, TrackLayout.JUMPS.small).name
+	if seg.get("type", "") == "flip":
+		title = "Wall ride" if seg.get("wall", false) else "Upside down"
 	var text := "%s  %d m" % [title, roundi(seg_length)]
+	if seg.get("type", "") in ["drop", "stairs"]:
+		text += "  %s %d m" % ["down" if seg.get("fall", 40.0) > 0.0 else "up", absi(roundi(seg.get("fall", 40.0)))]
 	var turn: float = seg.get("turn", 0.0)
 	if turn != 0.0:
 		text += "  %d° %s" % [roundi(absf(turn)), "right" if turn > 0.0 else "left"]
+	if seg.get("type", "") == "hill" and TrackLayout.humps_of(seg) > 1:
+		text += "  %d humps" % TrackLayout.humps_of(seg)
 	if seg.has("rolls"):
-		text += "  rolls %s%s" % ["" if absf(seg.rolls) < 2.0 else "%d times " % absi(roundi(seg.rolls)), "right" if seg.rolls > 0.0 else "left"]
+		text += "  rolls %s%s" % ["" if absf(seg.rolls) == 1.0 else "%s times " % String.num(absf(seg.rolls)), "right" if seg.rolls > 0.0 else "left"]
 	if seg.has("bank") and turn == 0.0:
 		text += "  " + _lean_text(seg).to_lower()
 	if seg.get("layer", 0) > 0 or seg.get("layer_set", false):
@@ -2241,8 +2524,8 @@ func _describe(seg: Dictionary, seg_length: float) -> String:
 		text += "  jumps the crossing"
 	if seg.has("dip"):
 		text += "  dips under a jump"
-	if seg.get("tunnel", false):
-		text += "  tunnel"
+	if _road_of(seg) > 0:
+		text += "  " + str(ROADS[_road_of(seg)][0]).to_lower()
 	if Weather.is_zone(seg.get("weather", "")):
 		text += "  " + Weather.kind_of(seg.weather).name.to_lower()
 	if seg.get("open", false):
@@ -2250,6 +2533,11 @@ func _describe(seg: Dictionary, seg_length: float) -> String:
 	if seg.get("recharge", "") != "":
 		text += "  energy " + seg.recharge
 	return text
+
+
+## Which of ROADS a piece is.
+static func _road_of(seg: Dictionary) -> int:
+	return 5 if seg.get("tunnel", false) and seg.get("big", false) else 4 if seg.get("ground", false) else 3 if seg.get("pipe", false) and seg.get("glass", false) else 2 if seg.get("pipe", false) else int(seg.get("tunnel", false))
 
 
 static func _lean_text(seg: Dictionary) -> String:
@@ -2263,19 +2551,20 @@ func _show_segment() -> void:
 	var type: String = seg.get("type", "straight")
 	var at_end := inside >= 0 and selected in [0, _road().segments.size() - 1]
 	for key in _numbers:
-		_numbers[key].value = seg.get(key, 0.0)
+		_numbers[key].value = seg.get(key, 0.0 if key != "humps" else 1.0)
 		# Jumps are shaped by their angles alone, splits by their paths, and the
 		# ends of a path stay level.
-		_numbers[key].get_parent().visible = ONLY.get(key, type) == type and (type not in ["jump", "split"] or ONLY.has(key)) and not (at_end and key in ["hill", "rise"]) and not (type == "corkscrew" and key not in ["length", "rolls"])
+		_numbers[key].get_parent().visible = type in ONLY.get(key, [type]) and (type not in ["jump", "split", "drop"] or ONLY.has(key)) and not (at_end and key in ["hill", "rise"]) and not (type in ["corkscrew", "flip", "stairs"] and not ONLY.has(key) and key != "length")
 	_lean.value = seg.get("bank", 0.0) * _side_of(seg)
 	_slope.value = roundf(rad_to_deg(asin(clampf(seg.get("rise", 0.0) * STEEPEST / _road().seg_length[selected], -1.0, 1.0))))
 	_lean.get_parent().visible = not TrackLayout.keeps_shape(seg) and not at_end
 	_show_layer()
-	_roll_button.visible = type == "corkscrew"
+	_roll_button.visible = type in ["corkscrew", "flip"]
 	_title.text = _describe(seg, _road().seg_length[selected])
-	_tunnel.get_parent().visible = type not in ["jump", "split"] and not at_end
+	_made_of.get_parent().visible = type not in ["jump", "split", "stairs"] and not at_end
+	_made_of.set_item_disabled(4, TrackLayout.keeps_shape(seg) or inside >= 0)
 	_bare.get_parent().visible = type != "split"
-	_tunnel.button_pressed = seg.get("tunnel", false)
+	_made_of.select(_road_of(seg))
 	_bare.button_pressed = seg.get("open", false)
 	_recharge.select(maxi(RECHARGE.find(seg.get("recharge", "")), 0))
 	_zone.get_parent().visible = type != "split"
@@ -2312,7 +2601,7 @@ func _update_status() -> void:
 	if _loose:
 		_status.text = "Not a lap yet. %.1f km built." % (layout.length / 1000.0)
 	elif not joined:
-		_status.text = "A path of the split doesn't reach its end."
+		_status.text = layout.errors[0] if layout.errors[0].begins_with("The road") or layout.errors[0].begins_with("Jumps") else "A path of the split doesn't reach its end."
 	elif crossing:
 		_status.text = "Two roads run into each other."
 	else:

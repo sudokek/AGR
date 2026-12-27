@@ -1,0 +1,42 @@
+{
+  "kind": "rigs",
+  "name": "Storm rigs",
+  "about": "A black sea under a storm that never ends, where old drilling platforms of oxblood and rust steel stand on their legs in the waves, tied together by bridges, with floodlights and gas flares burning.",
+  "things": [
+    ["mega_rig", 0.8, 0.8, 1.1, 1700],
+    ["jackup_rig", 4, 0.8, 1.2, 600],
+    ["flare_tower", 4, 0.8, 1.15, 600],
+    ["tank_platform", 3, 0.8, 1.15, 500],
+    ["linked_decks", 3, 0.8, 1.2, 550],
+    ["gravity_base", 3, 0.8, 1.3, 450],
+    ["crane_barge", 3, 0.8, 1.2, 420],
+    ["capsized_rig", 2.4, 0.8, 1.2, 450],
+    ["mooring_buoy", 18, 0.8, 1.2, 300],
+    ["tetrapod_heap", 8, 0.85, 1.2, 280]
+  ],
+  "over": [["pipe_gantry", 1.4], ["derrick_gate", 0.9]],
+  "edge": [["flood_mast", 10], ["pipe_post", 10]],
+  "landmark": "mega_rig",
+  "sways": [],
+  "floats": false,
+  "look": {
+    "clear": ["0c1a1f", "64867e", "3c5753", "d2e8de"],
+    "cloudy": ["05090b", "283d3c", "1d2e2d", "93b4ae"],
+    "bright": 0.75, "low": [-24, 150],
+    "posts": [1.0, 0.62, 0.1], "bars": [0.8, 0.94, 1.0]
+  },
+  "ground": {
+    "flat": "0a1c19", "steep": "17332d", "patch": "0f2722",
+    "shape": "No land at all: open black-green water everywhere, about 34 m (modelled) below the road, with waves up to 6 m high and pale foam. flat is the color of the water, patch its lighter swells, steep the wave faces."
+  },
+  "dangers": [
+    "Great waves: now and then one is taller than the rest and breaks over the road, seen coming from the side, and leaves the road wet and a ship pushed towards the wall.",
+    "Swinging hooks and chains under a derrick_gate, 36 m over the road, low enough to catch a ship that jumps.",
+    "Flares that blow over: a gust bends a flame across the road for a moment and heats what flies through it.",
+    "Oil on the road: dark slicks under the pipe bridges where a ship slides.",
+    "Gusts between the platforms, which push a ship off its line, always from the same side.",
+    "Lightning that strikes the tallest derricks and masts, and blinds for a moment.",
+    "The sea itself: a ship that goes over the wall is lost in the waves."
+  ],
+  "notes": "Ten models to scatter, two over the road and two at the wall. Weather is left out: it should have the game's storm (rain with lightning), nearly all the time. SEA: every model stands in or floats on water, y = 0 is the water, feet go down to about y = -20, and at y = 9 to 12 each has a pale salt line with dark weed below it, so waves up to 9 m above y = 0 look right. It wants the same handling as the sea kind (things only on water). What stands beside the road at true size has its salt line at y = -38 to -35, for a sea at y = -48 (34 m times 1.4). The lowest decks are at 41 to 56 m, a little above the road, so their undersides are seen, with sodium lamps in them. SEARCHLIGHTS for moving beams: eight yellow drums in a fork, 7 m above a deck, each with a cold white front (color e6f5ff) 7.8 m across at size 1. The front of the light, before the 1.4, as model: x, y, z, and the way it looks as x, z. mega_rig: 3, 93, 48 (0, 1); 11, 214, 10 up on the derrick (0.36, 0.93); -191, 65, -24 (-0.89, -0.44). jackup_rig: 3, 91, 15 (0.27, 0.96). tank_platform: 50, 85, -30 (0.87, -0.48). linked_decks: 47, 62, 22 (-0.58, 0.80). gravity_base: 39, 111, 16 (0.77, 0.55, tipped down 18 degrees). crane_barge: -30, 23, 16 (0.45, 0.89). A beam that turns should start 1 m in front of that spot; the drum itself stands still. The best two for beams are the high one on mega_rig and the one on jackup_rig. FLOODLIGHTS that stand still and could get a faint cone: pipe_gantry has four at x = -27, -9, 9, 27, y = 32, z = 0, 8 m square, that look straight down at the road, which starts 32 m below them; flood_mast has three lamps each way along the road at x = 2 to 11, y = 63; the deck of derrick_gate has five sodium strips across the road at y = 61.6. FLAMES: flare_tower and mega_rig have one, 72 and 78 m long, from y = 138 at x = 0, z = 0 and from y = 194 at x = 216, z = 42. They lean halfway between +x and +z of the model, which after the game's wind turn (WIND, 0.7) is close to the way its storm rain falls, so put both in \"wind\" in extra.json. An orange light and a glow on the water below each would help. The flames stand still: a shader that moves them is not made. mega_rig is 469 m wide and 336 m tall before BIGGER, so a size of about 1.0 to 1.1 in Life.LANDMARKS is enough. mooring_buoy and crane_barge float and are a little tilted, as if a wave lifts them; they don't move, and should not be made to bob with the shader's wave part, as the shader moves only plain faces and not the lamps. mooring_buoy is 43 m tall so that its lamp stands just above the line of the sea from the road; it looks good in lines of three or more, 80 to 120 m apart. tetrapod_heap is a sea wall 110 m long along x (134 m at its foot under water): a row of concrete boxes with a walkway, lamps and a red light, blocks with four arms along both sides, and one block thrown on top; two or three end to end join into a longer one. It is not made smaller than 0.85, as its foot, 22 m under the water, has to reach below the troughs of the waves. The front and the back of the two over models and the two edge models are alike enough to be turned by half a turn for the other side of the road; two pipes go down into the sea on both sides of pipe_gantry, at x = -69 and 69. derrick_gate has two chains in loops over the road (lowest at y = 41) and three hooks: one over the middle, lowest at y = 36, and one on each side of the opening at x = -42 and 42. flood_mast and pipe_post read best in runs of one kind, five or more in a row. Nothing uses WINDOWS, as its lit windows are cyan and pink: all windows here are glowing faces of their own, warm yellow. Unlit sides of the steel get very dark in storm light, so a fill of about #6f8f8a in extra.json is wise. Life that would suit it: boats, no whales near the legs, dark gulls, and sparks near the flares."
+}

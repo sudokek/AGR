@@ -6,13 +6,15 @@ extends Node
 const MAPS := "res://tracks/game"
 ## What a race looks like comes first, as WarmUp needs it.
 const FOLDERS: Array[String] = ["res://assets/track", "res://assets/scenery", "res://assets/ships", "res://assets/parts", "res://assets/audio", "res://assets/prompts/keys", "res://assets/prompts/ps4", "res://assets/prompts/ps5", "res://assets/prompts/xbox"]
-const SCENES: Array[String] = ["res://scenes/race.tscn", "res://scenes/garage.tscn", "res://scenes/settings.tscn"]
+const SCENES: Array[String] = ["res://scenes/race.tscn", "res://scenes/garage.tscn", "res://scenes/career.tscn", "res://scenes/settings.tscn"]
 
 ## How much of the wait each part is.
-const PART_FILES := 0.08
-const PART_SHIPS := 0.17
-const PART_MAPS := 0.45
-const PART_DRAWN := 0.3
+const PART_FILES := 0.04
+const PART_SHIPS := 0.08
+const PART_MAPS := 0.46
+const PART_DRAWN := 0.42
+## How many maps are built at the same time, on a processor with cores to spare.
+const MAPS_AT_ONCE := 6
 
 var _warm_up: WarmUp
 var _task := -1
@@ -66,9 +68,14 @@ func resume() -> void:
 	_warm_up.resume()
 
 
+## Whether files, ships or maps are being got ready right now, on other threads.
+func building() -> bool:
+	return _task >= 0 and not WorkerThreadPool.is_task_completed(_task)
+
+
 ## Whether there is still something to get ready.
 func busy() -> bool:
-	if _task >= 0 and not WorkerThreadPool.is_task_completed(_task):
+	if building():
 		return true
 	return not _to_build.is_empty() or _warm_up.drawn() < _made_from.size()
 
@@ -178,18 +185,27 @@ func _work() -> void:
 		if ship == "":
 			break
 		ShipBuild.make_ahead(ship)
-	while true:
-		var path := _next(_to_build)
-		if path == "":
-			break
-		var text := FileAccess.get_file_as_string(path)
-		var layout := TrackLayout.load_file(path)
-		if not layout.errors.is_empty():
-			continue
-		var map := Track.new()
-		map.name = "Track"
-		map.build(layout)
-		_lock.lock()
-		_maps[path] = map
-		_made_from[path] = text
-		_lock.unlock()
+	# Maps have nothing to do with each other, so several are built at once.
+	_lock.lock()
+	var count := 0 if _pause else _to_build.size()
+	_lock.unlock()
+	if count:
+		# At high priority: this task holds a low one's place, and small processors have only one.
+		WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(_build_one, count, clampi(OS.get_processor_count() / 2 - 1, 1, MAPS_AT_ONCE), true))
+
+
+func _build_one(_index: int) -> void:
+	var path := _next(_to_build)
+	if path == "":
+		return
+	var text := FileAccess.get_file_as_string(path)
+	var layout := TrackLayout.load_file(path)
+	if not layout.errors.is_empty():
+		return
+	var map := Track.new()
+	map.name = "Track"
+	map.build(layout)
+	_lock.lock()
+	_maps[path] = map
+	_made_from[path] = text
+	_lock.unlock()

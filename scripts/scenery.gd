@@ -15,13 +15,23 @@ const BIGGER := 1.4
 ## right behind both walls, and how many per km. Both are used at the size they are modelled.
 ## beside: the file those two are in, if it isn't the kind's own.
 ## row: models that stand side by side along the road with their front (+z) to it, how often
-## each comes, and how far from the middle of the road the row is (m).
+## each comes, and how far from the middle of the road the row is (m). With true after that,
+## the next one waits for its room, however wide it is.
 ## face: things that turn their front to the road. wind: things that all point the same way.
 ## groups: things that belong together, set up along the road in line with it. Each group
 ## as [how far out its middle is, how far along it reaches, how far out it reaches, [[model,
 ## along the road, up, further out, size, degrees turned], ...]], in m. They take turns, on
 ## one side of the road and then on the other, with GROUP_GAP of open space in between.
 ## groves: things stand together with others of their kind, with open land in between.
+## of: the kind whose models it uses, for another place in the same world. own: it has a file
+## of its own as well.
+## cave: the road runs through caves, with rock all round. [half as wide as the narrowest and
+## as the widest are, how high their ceilings are over the road at least and at most] (m).
+## hang: like things, but these hang from its ceiling. pillars: things that reach into it.
+## swell: how much rougher the sea is than usual. water: its two colors. anywhere: things may
+## stand on land and in the water.
+## steady: things far off are not made larger, as they are modelled for the height of the road.
+## apart: the share of their two reaches that has to lie between two things, where that is not 0.75. At 1 none ever touches another.
 ## pond: still water fills the land up to this height (m, 0 is the road's), in this color.
 const KINDS := {
 	"city": {"name": "City", "beside": "roadside", "over": [["city_over", 1.6]], "edge": [["city_edge", 10], ["city_edge2", 8]]},
@@ -48,6 +58,19 @@ const KINDS := {
 	"crystal": {"name": "Crystal fields", "beside": "roadside", "over": [["crystal_over", 1.6]], "edge": [["crystal_edge", 10], ["crystal_edge2", 8]], "things": [
 		["great_crystal", 4, 0.6, 1.3, 420], ["ribs", 3, 0.9, 1.4, 220], ["floating_rock", 7, 0.7, 1.4, 320], ["crystals_mint", 16, 0.5, 1.2, 260], ["crystals_rose", 16, 0.5, 1.2, 260], ["glow_plants", 32, 0.6, 1.3, 150]]},
 	# Worlds: from here to the next mark, written by art/scenery/worlds/put_in_game.py.
+	"asteroid": {"name": "Asteroid mine", "ground": [Color("4f363a"), Color("36263a"), Color("6d4a40")], "over": [["shoring_frame", 1.6], ["ore_conveyor", 1]], "edge": [["mine_lamp", 12], ["vein_fang", 8]], "face": ["ore_smelter"], "groves": true, "airless": true, "cave": [52, 330, 48, 260], "hang": [["ore_stalactites", 11, 0.7, 1.25, 280], ["hook_crane", 2.5, 0.9, 1.2, 150], ["work_lamps", 7, 0.9, 1.3, 120]], "pillars": ["vein_pillar"], "steady": true, "things": [
+		["wheel_miner", 0.7, 0.85, 1.05, 330], ["ore_smelter", 1, 0.8, 1.2, 280], ["vein_pillar", 2.2, 0.85, 1.05, 260], ["crew_modules", 3, 0.8, 1.2, 220],
+		["belt_trestle", 3.5, 0.8, 1.2, 240], ["drill_crawler", 4, 0.8, 1.2, 200], ["ore_wagons", 8, 0.9, 1.3, 150], ["ore_heap", 36, 0.6, 1.5, 280]]},
+	"asteroid_pit": {"name": "Open pit", "of": "asteroid", "ground": [Color("7d4a3c"), Color("4f3145"), Color("965a40")], "over": [["ore_train_bridge", 1.5], ["ore_conveyor", 0.7]], "edge": [["survey_pylon", 13], ["cut_tooth", 7]], "own": true, "face": ["ore_launcher", "pit_dragline", "airlock_domes", "ore_hauler", "wheel_miner"], "groves": true, "airless": true, "apart": 1, "things": [
+		["ore_launcher", 0.2, 0.4, 0.5, 1900], ["wheel_miner", 0.4, 0.45, 0.65, 1300], ["pit_terrace", 2, 0.55, 0.85, 900], ["pit_dragline", 2, 0.7, 1, 650],
+		["belt_trestle", 1.2, 0.7, 1, 340], ["drill_crawler", 1.4, 0.6, 0.9, 340], ["airlock_domes", 1.6, 0.9, 1.2, 210], ["ore_hauler", 4.5, 0.8, 1.2, 380],
+		["tethered_chunk", 3, 0.6, 1, 520], ["blast_block", 4, 0.9, 1.8, 340], ["crate_stack", 5, 0.9, 1.4, 220], ["ore_heap", 12, 0.8, 2.2, 420]]},
+	"canopy": {"name": "Giant trees", "ground": [Color("cfeedd"), Color("b4dcc8"), Color("e4f6e2")], "over": [["hollow_trunk", 1.2], ["bough_arch", 1.4]], "edge": [["lantern_sapling", 12], ["bud_tendril", 10]], "row": [[["hanging_village", 1.2], ["limb_bridge", 1], ["vine_curtain", 1.4], ["fork_tree", 1.4], ["windfall_trunk", 0.8], ["balcony_tree", 1.6], ["riven_giant", 1]], 190, true], "steady": true, "things": [
+		["world_tree", 0.7, 1, 1.15, 1700], ["disc_tree", 5, 0.8, 1.2, 900], ["coil_fern", 16, 0.9, 1.25, 240]]},
+	"canopy_floor": {"name": "Root floor", "of": "canopy", "ground": [Color("1c3d2d"), Color("3d2b22"), Color("2e5e3e")], "over": [["root_vault", 1.5], ["hollow_trunk", 0.6]], "edge": [["root_claw", 11], ["glow_sprout", 9]], "own": true, "face": ["root_shrine", "hollow_stump", "lantern_row", "cracked_nut"], "pond": [-28.5, Color("0a2422")], "groves": true, "apart": 1, "things": [
+		["disc_tree", 2, 0.8, 1.1, 700], ["root_wall", 5, 0.8, 1.25, 260], ["floor_ferns", 34, 0.7, 1.4, 260], ["root_shrine", 0.6, 0.6, 0.9, 1100],
+		["trumpet_caps", 18, 0.7, 1.5, 240], ["hollow_stump", 7, 0.7, 1.2, 230], ["balcony_tree", 1.4, 0.8, 1.1, 600], ["lantern_row", 6, 0.9, 1.2, 140],
+		["limb_bridge", 0.9, 0.8, 1, 800], ["cracked_nut", 8, 0.7, 1.2, 190], ["fork_tree", 1.2, 0.8, 1.1, 700]]},
 	"clouds": {"name": "Above the clouds", "ground": [Color("fff8f0"), Color("ffd0b0"), Color("ffe8d8")], "over": [["sky_ring", 1.4], ["wing_gate", 1]], "edge": [["sky_beacon", 10], ["sail_fin", 14]], "things": [
 		["cloud_big", 2.4, 0.7, 1.1, 1500], ["cloud_mid", 9, 0.7, 1.1, 600], ["cloud_small", 18, 0.6, 1.1, 420], ["airship", 0.7, 0.9, 1.2, 1100],
 		["mast", 1.6, 0.8, 1.1, 700], ["sky_platform", 3, 0.9, 1.15, 400], ["sky_island", 5, 0.8, 1.25, 450], ["kite_turbine", 6, 0.9, 1.3, 400],
@@ -74,6 +97,15 @@ const KINDS := {
 		["shipwreck", 0.7, 0.8, 1.1, 900], ["coral_tower", 6, 0.6, 1.3, 340], ["kelp", 12, 0.8, 1.4, 380], ["fan_coral", 9, 0.6, 1.3, 240],
 		["vent", 5, 0.7, 1.4, 300], ["giant_clam", 7, 0.7, 1.3, 220], ["brain_coral", 26, 0.7, 1.7, 220], ["anemone", 32, 0.8, 1.7, 180],
 		["reef_rocks", 36, 0.7, 1.9, 400]]},
+	"rigs": {"name": "Storm rigs", "ground": [Color("0a1c19"), Color("17332d"), Color("0f2722")], "over": [["pipe_gantry", 1.4], ["derrick_gate", 0.9]], "edge": [["flood_mast", 10], ["pipe_post", 10]], "wind": ["flare_tower", "mega_rig"], "sea": true, "water": [Color("143a3e"), Color("2c6260")], "swell": 2.4, "apart": 1, "things": [
+		["mega_rig", 0.8, 0.8, 1.1, 1700], ["jackup_rig", 2, 0.8, 1.2, 600], ["flare_tower", 1.8, 0.8, 1.15, 600], ["tank_platform", 3, 0.8, 1.15, 500],
+		["linked_decks", 3, 0.8, 1.2, 550], ["gravity_base", 2, 0.8, 1.3, 450], ["crane_barge", 3, 0.8, 1.2, 420], ["capsized_rig", 2.4, 0.8, 1.2, 450],
+		["mooring_buoy", 9, 0.8, 1.2, 300], ["tetrapod_heap", 8, 0.85, 1.2, 280]]},
+	"rigs_ice": {"name": "Frozen rigs", "of": "rigs", "ground": [Color("c4deee"), Color("2b68ac"), Color("9cc6e4")], "over": [["rime_gantry", 1.4], ["derrick_gate", 0.7]], "edge": [["rime_rail", 11], ["glaze_blade", 9]], "own": true, "face": ["cut_iceberg", "frozen_breaker"], "groves": true, "sea": true, "water": [Color("06131f"), Color("0c2233")], "anywhere": true, "apart": 1, "things": [
+		["icebreaker", 0.3, 0.8, 1, 1700], ["slab_ridge", 5, 0.7, 1.3, 380], ["rimed_rig", 2.4, 0.8, 1.25, 480], ["cut_iceberg", 2.4, 0.7, 1.3, 650],
+		["mega_rig", 0.4, 0.8, 1, 1800], ["frozen_breaker", 3, 0.7, 1.15, 380], ["jackup_rig", 1.2, 0.8, 1.1, 650], ["standing_floes", 20, 0.7, 1.6, 330],
+		["sled_camp", 3.5, 0.9, 1.2, 330], ["capsized_rig", 0.8, 0.8, 1.1, 500], ["flag_route", 8, 0.9, 1.2, 300], ["mooring_buoy", 4, 0.8, 1.1, 300],
+		["flare_tower", 1.2, 0.8, 1.1, 650]]},
 	"station": {"name": "Space station", "floats": true, "ground": [Color("1b4f9c"), Color("3d6b4a"), Color("e9eef5")], "over": [["road_ring", 1.4], ["truss_gate", 1.4]], "edge": [["light_mast", 12], ["solar_fin", 10]], "groups": [[235, 215, 75, [["dock_arm", -10, 0, 0, 1.2, 0], ["truss_beam", 140, -30, -8, 1.1, 0], ["truss_beam", -134, -34, -5, 1, 0], ["tug", 20, 34, -70, 1.2, 90], ["tug", 70, 34, -70, 1.2, 90], ["cargo_net", 70, 0, -30, 1.1, 0], ["cargo_net", 70, 0, 14, 1.1, 0], ["cargo_net", 112, 0, -30, 1.1, 0], ["cargo_net", 112, 0, 14, 1.1, 0], ["cargo_net", 154, 0, -30, 1.1, 0], ["cargo_net", 154, 0, 14, 1.1, 0], ["cargo_net", 196, 0, -30, 1.1, 0], ["cargo_net", 196, 0, 14, 1.1, 0], ["fuel_cluster", -96, 0, -26, 1.2, 0], ["fuel_cluster", -96, 0, 16, 1.2, 0], ["fuel_cluster", -134, 0, -26, 1.2, 0], ["fuel_cluster", -134, 0, 16, 1.2, 0], ["fuel_cluster", -172, 0, -26, 1.2, 0], ["fuel_cluster", -172, 0, 16, 1.2, 0]]], [215, 175, 95, [["solar_wings", -88, 0, -50, 1.1, 0], ["solar_wings", -88, 0, 10, 1.1, 0], ["solar_wings", -88, 0, 70, 1.1, 0], ["solar_wings", 88, 0, -50, 1.1, 0], ["solar_wings", 88, 0, 10, 1.1, 0], ["solar_wings", 88, 0, 70, 1.1, 0], ["truss_beam", 0, -26, 10, 1.05, 90]]], [175, 185, 60, [["control_tower", 0, 10, 0, 1.3, 0], ["dish_array", -130, 0, 0, 1.1, 0], ["dish_array", 130, 0, 0, 1.1, 0], ["truss_beam", -75, -58, 0, 1, 0], ["truss_beam", 75, -58, 0, 1, 0]]]], "airless": true, "things": [
 		["hab_ring", 0.35, 1, 1.5, 1700]]},
 	"swamp": {"name": "Deep swamp", "ground": [Color("1f2b22"), Color("3b3222"), Color("46522a")], "over": [["root_gate", 1.4], ["fallen_giant", 0.9]], "edge": [["moss_post", 11], ["fungus_stake", 9]], "pond": [-19.5, Color("0e1711")], "groves": true, "things": [
@@ -91,6 +123,14 @@ const KINDS := {
 		["crater_cone", 0.8, 0.8, 1, 1800], ["lava_fall", 2.2, 0.8, 1.3, 700], ["basalt_columns", 9, 0.7, 1.5, 320], ["smoke_vent", 8, 0.8, 1.6, 360],
 		["lava_pool", 6, 0.7, 1.3, 320], ["lava_river", 5, 0.8, 1.3, 300], ["obsidian_spikes", 30, 0.7, 1.7, 260], ["charred_tree", 40, 0.7, 1.4, 360],
 		["ember_boulder", 34, 0.8, 2, 220]]},
+	"wrecks": {"name": "Ship graveyard", "ground": [Color("d8cfde"), Color("ad9ebc"), Color("efe9ea")], "over": [["hull_passage", 1.6], ["engine_ring", 0.9]], "edge": [["bent_rib", 14], ["salvage_beacon", 7]], "face": ["bell_cluster", "cutter_rig"], "groves": true, "apart": 1, "things": [
+		["broken_flagship", 0.8, 0.8, 1.1, 1700], ["nose_down_ship", 1.4, 0.8, 1.2, 1200], ["bell_cluster", 4, 0.8, 1.3, 400], ["keel_ribs", 4, 0.8, 1.3, 400],
+		["sunk_turret", 6, 0.7, 1.2, 320], ["torn_fin", 6, 0.6, 1.3, 360], ["cutter_rig", 5, 0.8, 1.1, 280], ["stuck_plate", 28, 0.6, 1.6, 320],
+		["spilled_cargo", 14, 0.8, 1.3, 220], ["escape_pod", 12, 0.8, 1.3, 180]]},
+	"wrecks_tide": {"name": "Drowned fleet", "of": "wrecks", "ground": [Color("3e2a38"), Color("251824"), Color("5c414c")], "over": [["weed_ribs", 1.6], ["hull_passage", 0.7]], "edge": [["net_pole", 13], ["bent_rib", 7]], "own": true, "face": ["salvage_stilts", "cutout_barge", "bell_cluster"], "wind": ["scrap_reeds"], "pond": [-21, Color("2a1f3c")], "groves": true, "anywhere": true, "apart": 1, "things": [
+		["drowned_prow", 0.4, 0.75, 1, 1700], ["nose_down_ship", 0.6, 0.7, 1, 1500], ["salvage_stilts", 2.6, 0.9, 1.3, 300], ["keel_ribs", 4, 0.8, 1.3, 420],
+		["cutout_barge", 3, 0.85, 1.25, 320], ["torn_fin", 5, 0.6, 1.2, 400], ["mooring_posts", 16, 0.9, 1.25, 170], ["plate_shoal", 16, 0.7, 1.7, 360],
+		["scrap_reeds", 46, 0.8, 1.3, 240], ["sunk_turret", 3, 0.6, 1.1, 340], ["bell_cluster", 2, 0.7, 1, 420]]},
 	# End of the worlds.
 }
 ## What the air and the lights are like with each kind, going by the first one a track
@@ -114,6 +154,10 @@ const LOOKS := {
 	"sea": {"clear": [Color("0c3a78"), Color("9ad0e0"), Color("78a8bc"), Color("fff4e0")], "cloudy": [Color("04080f"), Color("1c3a48"), Color("14303c"), Color("90b8d0")], "bright": 1.4, "low": Vector2(-40, 170), "posts": Color(0.12, 0.3, 1.0), "bars": Color(0.85, 0.95, 1.0)},
 	"crystal": {"clear": [Color("120828"), Color("8a4ab8"), Color("5a3888"), Color("e0b8ff")], "cloudy": [Color("0e0820"), Color("4a2c70"), Color("342050"), Color("c0a0f0")], "bright": 0.9, "low": Vector2(-30, 220), "posts": Color(0.65, 0.2, 1.0), "bars": Color(0.2, 1.0, 0.7)},
 	# Worlds: from here to the next mark, written by art/scenery/worlds/put_in_game.py.
+	"asteroid": {"clear": [Color("120a0e"), Color("33232b"), Color("3b2a34"), Color("ffd2a0")], "cloudy": [Color("0c070b"), Color("281b25"), Color("33242f"), Color("d9ab80")], "bright": 1, "low": Vector2(-68, 40), "posts": Color(1, 0.62, 0.24), "bars": Color(0.06, 0.95, 0.68), "thick": 0.0004, "fill": Color("c8b0ac"), "open": [1, 0]},
+	"asteroid_pit": {"clear": [Color("000002"), Color("0d070b"), Color("120a0e"), Color("fff8f0")], "cloudy": [Color("000001"), Color("090508"), Color("0c070a"), Color("d8ccc4")], "bright": 2, "low": Vector2(-30, 65), "posts": Color(0.7, 0.92, 1), "bars": Color(1, 0.55, 0.12), "thick": 0, "fill": Color("8a6a68"), "open": [1, 0], "stars": 1300, "sky": [["scorched_planet", 40, 20, -110], ["galaxy", 30, 46, 60, 0.5]]},
+	"canopy": {"clear": [Color("4fb0a8"), Color("ffe8a6"), Color("cdeccb"), Color("ffd48c")], "cloudy": [Color("3d6f6c"), Color("bcd0ae"), Color("a2c2b0"), Color("f0d8a4")], "bright": 1.6, "low": Vector2(-17, 110), "posts": Color(0.35, 1, 0.72), "bars": Color(1, 0.6, 0.14), "thick": 0.0004, "fill": Color("9aa890"), "open": [2, 2]},
+	"canopy_floor": {"clear": [Color("07191e"), Color("1c4a46"), Color("163f3b"), Color("bdf0d0")], "cloudy": [Color("040f12"), Color("12302d"), Color("0e2826"), Color("7fb79c")], "bright": 0.55, "low": Vector2(-68, 40), "posts": Color(1, 0.58, 0.14), "bars": Color(0.35, 1, 0.6), "thick": 0.0014, "fill": Color("5f8a7a"), "open": [2, 2]},
 	"clouds": {"clear": [Color("2a78dc"), Color("ffe0c4"), Color("f6dccb"), Color("fff0cc")], "cloudy": [Color("6c84ac"), Color("d9c9c6"), Color("cdc2c4"), Color("f2e4da")], "bright": 1.6, "low": Vector2(-24, 60), "posts": Color(0.25, 0.7, 1), "bars": Color(1, 0.45, 0.12), "open": [2, 2], "sky": [["gas_giant", 34, 24, -30]]},
 	"dunes": {"clear": [Color("2f8296"), Color("f7e6b4"), Color("ecd3a0"), Color("fff3d2")], "cloudy": [Color("8a6a42"), Color("d6b27c"), Color("c8a670"), Color("ffe8c0")], "bright": 1.9, "low": Vector2(-36, 75), "posts": Color(0.1, 0.95, 0.85), "bars": Color(1, 0.72, 0.25), "open": [2, 2], "sky": [["gas_giant", 26, 20, -20], ["small_moon", 9, 34, 15]]},
 	"glow": {"clear": [Color("040414"), Color("1c1a58"), Color("121038"), Color("8ea0ff")], "cloudy": [Color("03030c"), Color("110f38"), Color("0b0a26"), Color("6c7ac4")], "bright": 0.45, "low": Vector2(-35, 200), "posts": Color(0.7, 1, 0.2), "bars": Color(1, 0.25, 0.85), "fill": Color("7080c8"), "stars": 600, "sky": [["grey_moon", 14, 32, 110], ["small_moon", 9, 24, 80]]},
@@ -121,17 +165,23 @@ const LOOKS := {
 	"icemoon": {"clear": [Color("04102e"), Color("1e6f86"), Color("3a7f96"), Color("cfe9ff")], "cloudy": [Color("3a4c60"), Color("a9bccb"), Color("a4b8c8"), Color("dfeaf4")], "bright": 0.9, "low": Vector2(-20, 205), "posts": Color(0.25, 1, 0.9), "bars": Color(1, 0.55, 0.15), "fill": Color("80a8c8"), "stars": 450, "sky": [["gas_giant", 34, 24, 95]]},
 	"moon": {"clear": [Color("000000"), Color("0b0b0b"), Color("0e0e0e"), Color("ffffff")], "cloudy": [Color("000000"), Color("070707"), Color("0a0a0a"), Color("d8d8d8")], "bright": 2.2, "low": Vector2(-24, 130), "posts": Color(1, 0.62, 0.15), "bars": Color(0.3, 0.9, 1), "thick": 0, "fill": Color("8a8a8a"), "open": [1, 0], "stars": 1100, "sky": [["grey_moon", 14, 30, -75]]},
 	"reef": {"clear": [Color("3cb8bc"), Color("0f6070"), Color("0d5566"), Color("d2fff0")], "cloudy": [Color("1c6a78"), Color("0a3e4e"), Color("093542"), Color("90d2cc")], "bright": 1.2, "low": Vector2(-72, 160), "posts": Color(1, 0.3, 0.55), "bars": Color(0.35, 1, 0.9), "thick": 0.0014, "fill": Color("8fb0b0"), "open": [2, 2]},
+	"rigs": {"clear": [Color("0c1a1f"), Color("64867e"), Color("3c5753"), Color("d2e8de")], "cloudy": [Color("05090b"), Color("283d3c"), Color("1d2e2d"), Color("93b4ae")], "bright": 1, "low": Vector2(-24, 150), "posts": Color(1, 0.62, 0.1), "bars": Color(0.8, 0.94, 1), "thick": 0.0014, "fill": Color("7f9f9a"), "open": [2, 2]},
+	"rigs_ice": {"clear": [Color("040a1c"), Color("1f8a8c"), Color("1c4f5c"), Color("cfe4ff")], "cloudy": [Color("0a1830"), Color("2c6a74"), Color("23505c"), Color("b4d2ea")], "bright": 0.6, "low": Vector2(-22, 215), "posts": Color(0.72, 0.92, 1), "bars": Color(1, 0.62, 0.2), "thick": 0.0005, "fill": Color("7090b0"), "open": [2, 2], "stars": 700, "sky": [["grey_moon", 12, 30, 120]]},
 	"station": {"clear": [Color("01020a"), Color("0b1a3a"), Color("050814"), Color("fff4e0")], "cloudy": [Color("010106"), Color("08122a"), Color("03050d"), Color("c8d8ff")], "bright": 2, "low": Vector2(-28, 140), "posts": Color(0.2, 0.9, 1), "bars": Color(1, 0.7, 0.15), "thick": 0, "fill": Color("7a86a8"), "open": [1, 0], "stars": 1300, "sky": [["scorched_planet", 75, -24, 165, 0.25], ["galaxy", 34, 40, -70, 0.5]]},
 	"swamp": {"clear": [Color("18241c"), Color("56684a"), Color("42523c"), Color("dcdca8")], "cloudy": [Color("0b110d"), Color("2a382b"), Color("222e24"), Color("96a27e")], "bright": 0.75, "low": Vector2(-26, 40), "posts": Color(1, 0.6, 0.15), "bars": Color(0.75, 1, 0.3), "thick": 0.0018, "fill": Color("5a6a58"), "open": [2, 2]},
 	"towers": {"clear": [Color("1f6fd0"), Color("a9d4f5"), Color("cfe3f2"), Color("fff6e0")], "cloudy": [Color("6f7f90"), Color("b4c0ca"), Color("aab6c0"), Color("e6ebf0")], "bright": 1.35, "low": Vector2(-58, 150), "posts": Color(1, 0.48, 0.1), "bars": Color(0.85, 0.95, 1), "fill": Color("7a8aa0"), "open": [2, 2]},
 	"toxic": {"clear": [Color("1e2610"), Color("b0b03a"), Color("787c38"), Color("eef2a0")], "cloudy": [Color("14180c"), Color("6a6a28"), Color("505224"), Color("bcc680")], "bright": 1, "low": Vector2(-28, 215), "posts": Color(0.5, 1, 0.1), "bars": Color(1, 0.6, 0), "fill": Color("70744a"), "open": [2, 2], "sky": [["red_sun", 12, 28, -35]]},
 	"volcano": {"clear": [Color("14080d"), Color("a8301c"), Color("5a1f1a"), Color("ffb486")], "cloudy": [Color("0f0b0e"), Color("5a2a26"), Color("3a2224"), Color("d8a090")], "bright": 1.3, "low": Vector2(-24, 205), "posts": Color(1, 0.16, 0.02), "bars": Color(1, 0.62, 0.08), "fill": Color("8a5a50"), "sky": [["red_sun", 18, 24, -25]]},
+	"wrecks": {"clear": [Color("1f6f78"), Color("f5c6c0"), Color("ddc0c8"), Color("ffe6d0")], "cloudy": [Color("566a70"), Color("cbb6bd"), Color("c4b2bc"), Color("efe0dc")], "bright": 1.6, "low": Vector2(-28, 65), "posts": Color(1, 0.62, 0.1), "bars": Color(0.25, 0.92, 1), "thick": 0.00025, "fill": Color("9a8a86"), "open": [2, 2], "sky": [["gas_giant", 30, 26, -30], ["small_moon", 9, 38, 20]]},
+	"wrecks_tide": {"clear": [Color("2a1546"), Color("ee5a2a"), Color("a3425a"), Color("ffbe86")], "cloudy": [Color("150c24"), Color("8c3b3c"), Color("552c44"), Color("d69a7c")], "bright": 1.15, "low": Vector2(-9, 95), "posts": Color(0.25, 0.92, 1), "bars": Color(1, 0.66, 0.2), "thick": 0.0009, "fill": Color("8a6a86"), "open": [2, 2], "sky": [["small_moon", 9, 30, 60]]},
 	# End of the worlds.
 }
+## What floats and rides the waves. Everything else stands on the ground, also in the sea.
+const FLOATING := ["cargo_ship", "mooring_buoy", "crane_barge"]
 ## What the wind moves.
 const SWAYING := ["giant_tree", "round_tree", "tall_tree", "cone_tree", "kenney_oak", "kenney_pine", "pine_tall", "pine_mid", "pine_wide", "dead_tree", "glow_plants"]
 ## The same, for the worlds. Written by art/scenery/worlds/put_in_game.py.
-const WORLD_SWAYING: Array[String] = ["charred_tree", "drowned_tree", "giant_fern", "kelp", "kelp_mast", "reeds", "thorn_bush"]
+const WORLD_SWAYING: Array[String] = ["charred_tree", "coil_fern", "drowned_tree", "floor_ferns", "giant_fern", "kelp", "kelp_mast", "reeds", "scrap_reeds", "thorn_bush"]
 ## Models that live in another kind's file.
 const BORROWED := {"ruins": ["forest"]}
 ## The physics layer that the scenery is solid on.
@@ -176,10 +226,34 @@ const BESIDE_ROAD := Track.ROAD_HALF_WIDTH + 42.0
 ## How much deeper the ground lies under a jump.
 const CHASM := 45.0
 const RISE := 1.1
+## The road where it is ground: as liquid (its color, and how much it glows) for some kinds,
+## and else dry, in a color of its own or else the land's.
+const GROUND_ROADS := {
+	"sea": {"liquid": Color("2b93ab")}, "neon": {"liquid": Color("1d2f5c")}, "swamp": {"liquid": Color("35452b")},
+	"toxic": {"liquid": Color("6f8f14"), "glow": 0.16}, "glow": {"liquid": Color("127a86"), "glow": 0.3},
+	"city": {"dry": Color("6b5a4c")}, "towers": {"dry": Color("a08a6c")}, "refinery": {"dry": Color("5e4a3c")},
+	"clouds": {"dry": Color("fff4ea")}, "station": {"dry": Color("80838c")}, "volcano": {"dry": Color("453b42")},
+	"reef": {"dry": Color("b9b98c")}, "icemoon": {"dry": Color("d8ebf7")}, "crystal": {"dry": Color("5c4a86")},
+	"wrecks_tide": {"liquid": Color("3f6f86")}, "rigs": {"liquid": Color("0f2a30")}, "rigs_ice": {"dry": Color("cfe3ee")}, "canopy": {"dry": Color("7a5238")},
+}
+## What that drives like, by kind of scenery: ShipStats has the numbers for each. Dirt, ash
+## and dust are sand here, and a space station's plates are as good as road.
+const GROUND_FEELS := {
+	"sea": "water", "neon": "water", "glow": "water", "swamp": "mud", "toxic": "mud",
+	"peaks": "snow", "icemoon": "snow", "clouds": "snow", "station": "",
+	"wrecks_tide": "water", "rigs": "water", "rigs_ice": "snow", "canopy_floor": "mud",
+}
+const GROUND_SHADER := preload("res://shaders/ground_road.gdshader")
+## Its cross-section on one side: metres from the middle, and how high that is on the bank.
+const BANK: Array[Vector2] = [Vector2(30, 0.0), Vector2(32.5, 1.4), Vector2(36, 4.2), Vector2(42, 6.6), Vector2(52, 7.4), Vector2(68, 3.0)]
+const BANK_FOOT := 96.0
 
 var material := ShaderMaterial.new()
 ## The same paint for what the wind moves.
 var swaying := ShaderMaterial.new()
+## And for the land and the sea themselves, which the waves move, and for what floats on them.
+var land := ShaderMaterial.new()
+var floating := ShaderMaterial.new()
 ## The sky highways over this track, see Life.
 var highways: Array[Dictionary] = []
 ## Where the stands are: frames beside the road, with X pointing away from it.
@@ -192,11 +266,21 @@ var bounds: Rect2:
 var layout: TrackLayout
 var kinds: Array = []
 
+## Everything that stands about and can be moved in the editor: {model: "file/name", at, gone,
+## node, slot}, the last two for where it is drawn.
+var props: Array[Dictionary] = []
+## The models of each file of assets/scenery, and their triangles, once they were needed.
+static var _files := {}
+static var _faces := {}
+static var _files_lock := Mutex.new()
+
 var _rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
 ## Points along the road, and which kind each belongs to.
 var _line := PackedVector3Array()
 var _turns := PackedInt32Array()
+## And how high the upper edge of the road is there.
+var _tops := PackedFloat32Array()
 var _bounds := Rect2()
 var _xs := PackedFloat32Array()
 var _zs := PackedFloat32Array()
@@ -204,20 +288,67 @@ var _heights := PackedFloat32Array()
 var _shares: Array[PackedFloat32Array] = []
 var _first := Vector2i.ZERO
 var _has_sea := false
+## Whether this is a world inside the rock, how high its ceiling is at each corner of the
+## ground's squares, and the big hall kept free for its landmark: {at, reach, high}.
+var _cave := []
+var _roofs := PackedFloat32Array()
+var _hall := {}
+var _cell := CELL
 var _placed := PackedVector3Array()
+## The same places by square, and how many of them are in there, see _taken.
+var _squares := {}
+var _sorted := 0
+## What stands where, by square, for telling whether something would stand in it: each
+## {fill, at, back, ground, volume}. See _keep_apart.
+var _standing := {}
+## Picks another spot for what stood in something else, so that all the rest stay put.
+var _spare := RandomNumberGenerator.new()
+## Where those went, as in _placed.
+var _moved := PackedVector3Array()
+## For a very long track: the points of the road that count round a spot, by square.
+var _near := {}
 ## The big things that were there first, which the city's blocks keep clear of too.
 var _reserved: Array[Vector3] = []
 ## Where locals stand beside the road, as (s, side). Nothing else goes there.
 var homes: Array[Dictionary] = []
 var camps: Array[Vector2] = []
 var creatures: Creatures
+var spectators: Spectators
 ## Which of the stands are closed in with glass, as nobody can breathe out there.
 var sealed: Array[bool] = []
+## Where people watch from besides the start, as [s, side], see Spectators. flags: where one
+## stands behind the wall, the same way. screen: where a big one hangs over the road, or -1.
+var decks: Array[Vector2] = []
+var flags: Array[Vector2] = []
+var screen := -1.0
 ## Points along the sky highways.
+## How high cities stand and the sea is on this track: lower if the road goes down there.
+var _plain_at := CITY_GROUND
+var _sea_at := SEA
 var _lanes := PackedVector3Array()
+## Where flocks go round, picked before anything tall stands there: {id, who, at}. They
+## pass well over any road and the land, and nothing reaches up into them.
+var flyways: Array[Dictionary] = []
 ## Everything that can be hit, by model: {faces, spots, reach}. A spot leaves the
 ## list once it is solid.
 var _solids: Array[Dictionary] = []
+
+
+## The file a kind's models are in.
+static func file_of(id: String) -> String:
+	return KINDS[id].get("of", id)
+
+
+## All of them: those of the world it is a place in first, and then its own.
+static func files_of(id: String) -> Array:
+	if not KINDS[id].has("of"):
+		return [id]
+	return [KINDS[id].of] + ([id] if KINDS[id].has("own") else [])
+
+
+## Where its models over the road and behind the walls are.
+static func beside_files(id: String) -> Array:
+	return [KINDS[id].beside] if KINDS[id].has("beside") else files_of(id)
 
 
 ## The kinds a track asks for that exist. A city if it asks for none.
@@ -231,18 +362,45 @@ static func look_of(wanted: Array) -> Dictionary:
 	return LOOKS[kinds_of(wanted)[0]]
 
 
+## All of its paint, for the weather to change.
+func paints() -> Array[ShaderMaterial]:
+	return [material, swaying, land, floating]
+
+
+func _paint_for(model: String) -> ShaderMaterial:
+	if model in FLOATING:
+		return floating
+	return swaying if model in SWAYING or model in WORLD_SWAYING else material
+
+
 func build(new_layout: TrackLayout) -> void:
 	layout = new_layout
 	kinds = kinds_of(layout.scenery)
-	material.shader = SHADER
-	swaying.shader = SHADER
+	for paint in paints():
+		paint.shader = SHADER
 	swaying.set_shader_parameter("sway", 1.0)
+	land.set_shader_parameter("waves", 1)
+	floating.set_shader_parameter("waves", 2)
 	_has_sea = kinds.any(func(id): return KINDS[id].has("sea"))
 	_rng.seed = 7
+	_spare.seed = 23
 	_noise.seed = 7
 	_noise.fractal_octaves = 2
 	_noise.frequency = 1.0
 	_trace_road()
+	if kinds.size() == 1 and KINDS[kinds[0]].has("cave"):
+		_cave = KINDS[kinds[0]].cave
+		_cell = 44.0
+	for id: String in kinds:
+		if KINDS[id].has("swell"):
+			land.set_shader_parameter("rough", KINDS[id].swell)
+			floating.set_shader_parameter("rough", KINDS[id].swell)
+	var lowest := INF
+	for road: TrackLayout in layout.roads():
+		for i in int(road.length / 15.0):
+			lowest = minf(lowest, road.point(i * 15.0, 0.0, 0.0).y)
+	_plain_at = minf(CITY_GROUND, lowest - 45.0)
+	_sea_at = minf(SEA, lowest - 24.0)
 	var highest := 0.0
 	for p in _line:
 		highest = maxf(highest, p.y)
@@ -252,27 +410,39 @@ func build(new_layout: TrackLayout) -> void:
 			_lanes.append(Vector3(road.middle.x + cos(TAU * i / 128.0) * road.wide.x, road.up, road.middle.y + sin(TAU * i / 128.0) * road.wide.y))
 	_find_stands()
 	_find_homes()
+	if _cave:
+		_find_hall()
 	if kinds.all(func(id): return id in ["city", "neon"] or KINDS[id].has("plain")):
 		_add_plain()
 	elif not kinds.all(func(id): return KINDS[id].has("floats")):
 		_add_land()
+	_add_ground_roads()
 	_add_sky()
+	_find_flyways()
+	var by_hand := layout.props != null
+	Spectators.find_places(self)
 	camps = Creatures.camps_of(self)
-	_add_roadside()
+	if by_hand:
+		_add_props()
+	else:
+		_add_roadside()
 	if "city" in kinds:
 		_add_city()
 	for id: String in kinds:
-		if KINDS[id].has("row"):
+		if KINDS[id].has("row") and not by_hand:
 			_add_rows(id)
 	creatures = Creatures.new()
 	add_child(creatures)
 	creatures.build(self)
 	for id: String in kinds:
-		if KINDS[id].has("groups"):
+		if KINDS[id].has("groups") and not by_hand:
 			_add_groups(id)
 	for id: String in kinds:
-		if KINDS[id].has("things"):
+		if KINDS[id].has("things") and not by_hand:
 			_add_things(id)
+	if _cave and KINDS[kinds[0]].has("hang") and not by_hand:
+		_add_hanging(kinds[0])
+	_placed.append_array(_moved)
 	var life := Life.new()
 	add_child(life)
 	life.build(self)
@@ -280,27 +450,56 @@ func build(new_layout: TrackLayout) -> void:
 
 func _trace_road() -> void:
 	var count := int(layout.length / 30.0)
-	# Two turns each, so a lap isn't just one half and then the other.
-	var turns := kinds.size() * 2 if kinds.size() > 1 else 1
 	_bounds = Rect2(Vector2.ZERO, Vector2.ZERO)
 	for i in count:
 		var p := layout.point(i * 30.0, 0, 0)
+		_tops.append(maxf(p.y, maxf(layout.point(i * 30.0, -ROAD_EDGE, 0).y, layout.point(i * 30.0, ROAD_EDGE, 0).y)))
 		# The ground has to clear the lower edge, which leaning roads push down.
-		p.y = minf(layout.point(i * 30.0, -ROAD_EDGE, 0).y, layout.point(i * 30.0, ROAD_EDGE, 0).y)
+		p.y = minf(p.y, minf(layout.point(i * 30.0, -ROAD_EDGE, 0).y, layout.point(i * 30.0, ROAD_EDGE, 0).y))
 		if layout.gap_at(i * 30.0) != Vector2.ZERO:
 			p.y -= CHASM
 		_line.append(p)
-		_turns.append(int(float(i) / count * turns) % kinds.size())
+		_turns.append(kinds.find(kind_on(layout, i * 30.0)))
 		_bounds = _bounds.expand(Vector2(p.x, p.z))
 	for road: TrackLayout in layout.roads().slice(1):
 		for i in int(road.length / 30.0):
 			var p := road.point(i * 30.0, 0, 0)
-			p.y = minf(road.point(i * 30.0, -ROAD_EDGE, 0).y, road.point(i * 30.0, ROAD_EDGE, 0).y)
+			_tops.append(maxf(p.y, maxf(road.point(i * 30.0, -ROAD_EDGE, 0).y, road.point(i * 30.0, ROAD_EDGE, 0).y)))
+			p.y = minf(p.y, minf(road.point(i * 30.0, -ROAD_EDGE, 0).y, road.point(i * 30.0, ROAD_EDGE, 0).y))
 			if road.gap_at(i * 30.0) != Vector2.ZERO:
 				p.y -= CHASM
 			_line.append(p)
-			_turns.append(int(lerpf(road.from_s, road.to_s, i * 30.0 / road.length) / layout.length * turns) % kinds.size())
+			_turns.append(kinds.find(kind_on(layout, lerpf(road.from_s, road.to_s, i * 30.0 / road.length))))
 			_bounds = _bounds.expand(Vector2(p.x, p.z))
+
+
+## Asking all points of a road longer than this many takes too long. Longer than any map of
+## the game itself.
+const LONG_ROAD := 410
+const SQUARE := 330.0
+
+
+## The points of a very long road that count for a square of the land: [points, kinds, upper
+## edges]. What is much further off than the nearest ones makes no difference.
+func _points_near(x: float, z: float) -> Array:
+	var square := Vector2i(floori(x / SQUARE), floori(z / SQUARE))
+	if not _near.has(square):
+		var middle := (Vector2(square) + Vector2.ONE * 0.5) * SQUARE
+		var away := PackedFloat32Array()
+		var nearest := INF
+		for p in _line:
+			away.append(Vector2(p.x, p.z).distance_to(middle))
+			nearest = minf(nearest, away[-1])
+		var points := PackedVector3Array()
+		var turns := PackedInt32Array()
+		var tops := PackedFloat32Array()
+		for i in _line.size():
+			if away[i] < nearest * 3.0 + 700.0:
+				points.append(_line[i])
+				turns.append(_turns[i])
+				tops.append(_tops[i])
+		_near[square] = [points, turns, tops]
+	return _near[square]
 
 
 ## How far a spot is from the road, the highest the ground may be there, and how
@@ -311,32 +510,171 @@ func _look(x: float, z: float) -> Dictionary:
 	var share := PackedFloat32Array()
 	share.resize(kinds.size())
 	var total := 0.0
-	for i in _line.size():
-		var p := _line[i]
+	# In a cave: how high the road is round here, and how low the ceiling may be.
+	var level := 0.0
+	var roof := -INF
+	var rise := 2.2 if _cave else RISE
+	var line := _line
+	var turns := _turns
+	var tops := _tops
+	if _line.size() > LONG_ROAD:
+		var near := _points_near(x, z)
+		line = near[0]
+		turns = near[1]
+		tops = near[2]
+	for i in line.size():
+		var p := line[i]
 		var dx := p.x - x
 		var dz := p.z - z
 		var square := dx * dx + dz * dz
 		nearest = minf(nearest, square)
 		var pull := 1.0 / ((square + 900.0) * (square + 900.0))
-		share[_turns[i]] += pull
+		share[turns[i]] += pull
 		total += pull
 		if square < 160000.0:
-			ceiling = minf(ceiling, p.y - BELOW_ROAD + maxf(0.0, sqrt(square) - BESIDE_ROAD) * RISE)
+			ceiling = minf(ceiling, p.y - BELOW_ROAD + maxf(0.0, sqrt(square) - BESIDE_ROAD) * rise)
+			if _cave:
+				roof = maxf(roof, tops[i] + _cave[2] - maxf(0.0, sqrt(square) - BESIDE_ROAD) * 0.5)
+		level += pull * p.y
 	for i in share.size():
 		share[i] /= total
-	return {"away": sqrt(nearest), "ceiling": ceiling, "share": share}
+	return {"away": sqrt(nearest), "ceiling": ceiling, "share": share, "level": level / total, "roof": roof}
 
 
 func _bumps(x: float, z: float, size: float) -> float:
 	return clampf(_noise.get_noise_2d(x / size, z / size) * 1.6, -1.0, 1.0)
 
 
+# --- Inside the rock ---
+
+## How wide open the cave is round a spot, from 0 for a tunnel to 1 for a hall. It is open
+## round the start, where the stands are.
+func _open(x: float, z: float) -> float:
+	var start := layout.point(110.0, 0.0, 0.0)
+	return maxf(smoothstep(-0.25, 0.45, _bumps(x + 900.0, z - 300.0, 560.0)), 1.0 - smoothstep(430.0, 700.0, Vector2(start.x - x, start.z - z).length()))
+
+
+## How far inside the cave a spot is from its walls (m), or less than 0 in the rock.
+func _inside(here: Dictionary, x: float, z: float) -> float:
+	var room: float = lerpf(_cave[0], _cave[1], _open(x, z)) * (1.0 + 0.12 * _bumps(x, z, 110.0)) - here.away
+	if _hall:
+		room = maxf(room, _hall.reach - Vector2(_hall.at.x - x, _hall.at.z - z).length())
+	return room
+
+
+func _roof_height(here: Dictionary, x: float, z: float) -> float:
+	var high: float = here.level + lerpf(_cave[2], _cave[3], _open(x, z)) + _bumps(z, x, 95.0) * 13.0 + _bumps(x, z, 260.0) * 18.0
+	if _hall:
+		high = lerpf(high, maxf(high, _hall.at.y + _hall.high), 1.0 - smoothstep(_hall.reach * 0.75, _hall.reach * 1.3, Vector2(_hall.at.x - x, _hall.at.z - z).length()))
+	return maxf(high, here.roof)
+
+
+## Room for the landmark, before the land is made: the hall it stands in.
+func _find_hall() -> void:
+	var id: String = kinds[0]
+	var mark: Array = Life.LANDMARKS.get(id, [])
+	if mark.is_empty():
+		return
+	var size: AABB = (models_in(files_of(id))[mark[0]] as Mesh).get_aabb()
+	var reach: float = maxf(size.size.x, size.size.z) * 0.5 * mark[1] * BIGGER
+	var at := landmark_spot(reach, id)
+	if at == Vector3.INF:
+		return
+	at.y = _look(at.x, at.z).level + _height_of(id, 0.0, 0.0, 0.0) * BIGGER
+	_hall = {"at": at, "reach": reach + 70.0, "high": size.end.y * float(mark[1]) * BIGGER + 40.0}
+
+
+## How high the ceiling is over a spot.
+func _roof_at(x: float, z: float) -> float:
+	return _on_grid(_roofs, x, z) if _cave and not _roofs.is_empty() else INF
+
+
+## The ceiling, seen from below. It ends where the walls have reached it.
+func _add_roof() -> void:
+	var wide := _xs.size()
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var ground: Array = KINDS[kinds[0]].ground
+	for row in _zs.size() - 1:
+		for column in wide - 1:
+			var a := row * wide + column
+			for corners: Array in [[a, a + wide, a + 1], [a + 1, a + wide, a + wide + 1]]:
+				if corners.all(func(i: int) -> bool: return _heights[i] > _roofs[i] + 6.0):
+					continue
+				var p: Array[Vector3] = []
+				for i: int in corners:
+					p.append(Vector3(_xs[i % wide], _roofs[i], _zs[i / wide]))
+				var normal := (p[2] - p[0]).cross(p[1] - p[0]).normalized()
+				var middle := (p[0] + p[1] + p[2]) / 3.0
+				var color := (ground[1] as Color).lerp(ground[0], _bumps(middle.z, middle.x, 120.0) * 0.5 + 0.5).srgb_to_linear()
+				for i in 3:
+					verts.append(p[i])
+					normals.append(normal)
+					colors.append(color)
+					uvs.append(Vector2(0.94, 0.0))
+	# It would leave everything below it in the dark.
+	_add_faces(verts, normals, colors, uvs).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _add_faces(verts: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array) -> MeshInstance3D:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, land)
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	add_child(node)
+	return node
+
+
+## What hangs from the ceiling, clear of whoever flies below.
+func _add_hanging(id: String) -> void:
+	var models := models_in(files_of(id))
+	for thing: Array in KINDS[id].hang:
+		var mesh: Mesh = models[thing[0]]
+		var box := mesh.get_aabb()
+		var spots: Array[Transform3D] = []
+		var find := func() -> Array[Transform3D]:
+			var size := _rng.randf_range(thing[2], thing[3]) * BIGGER
+			var around := maxf(box.size.x, box.size.z) * 0.5 * size
+			for attempt in 12:
+				var from := _line[_rng.randi() % _line.size()]
+				var off := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.0, thing[4] * BIGGER)
+				var at := Vector2(from.x + off.x, from.z + off.y)
+				var here := _look(at.x, at.y)
+				var roof := minf(minf(_roof_at(at.x + around, at.y), _roof_at(at.x - around, at.y)), minf(_roof_at(at.x, at.y + around), minf(_roof_at(at.x, at.y - around), _roof_at(at.x, at.y))))
+				var low := roof + box.position.y * size
+				if _inside(here, at.x, at.y) < around or here.away < ROAD_EDGE + around and low < here.roof - _cave[2] + 42.0 or low < ground_at(at.x, at.y) + 12.0:
+					continue
+				if spots.any(func(other: Transform3D) -> bool: return Vector2(other.origin.x - at.x, other.origin.z - at.y).length() < around * 1.6):
+					continue
+				# Its upper end goes into the rock where that slopes, instead of hanging below it.
+				return [Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size), Vector3(at.x, maxf(roof, _roof_at(at.x, at.y)), at.y))]
+			return []
+		for i in roundi(thing[1] * layout.length / 1000.0):
+			spots.append_array(find.call())
+		_keep_apart(mesh, spots, find)
+		if not spots.is_empty():
+			scatter(self, mesh, spots, material)
+			_note_props(_file_with(thing[0], files_of(id)) + "/" + thing[0], spots)
+			placed[thing[0]] = {"spots": spots.duplicate(), "top": box.end.y}
+
+
+# --- The land ---
+
 ## How high each kind of land is, before making room for the road, all of it still
 ## without BIGGER.
 func _height_of(id: String, x: float, z: float, away: float) -> float:
 	match id:
 		"city", "neon":
-			return CITY_GROUND / BIGGER
+			return _plain_at / BIGGER
 		"peaks":
 			var ridge := 1.0 - absf(_bumps(x, z, 420.0))
 			return -26.0 + ridge * ridge * (50.0 + 330.0 * smoothstep(120.0, 1100.0, away)) + _bumps(z, x, 130.0) * 10.0
@@ -350,7 +688,7 @@ func _height_of(id: String, x: float, z: float, away: float) -> float:
 		"ruins":
 			return -20.0 + _bumps(x, z, 280.0) * 15.0 + 80.0 * smoothstep(200.0, 1400.0, away) * (0.6 + 0.4 * _bumps(z, x, 450.0))
 		"sea":
-			return SEA / BIGGER - 24.0 + _bumps(x, z, 240.0) * 34.0 * (1.0 - smoothstep(300.0, 900.0, away))
+			return _sea_at / BIGGER - 24.0 + _bumps(x, z, 240.0) * 34.0 * (1.0 - smoothstep(300.0, 900.0, away))
 		"crystal":
 			var ridge := 1.0 - absf(_bumps(x, z, 380.0))
 			return -24.0 + ridge * 22.0 + ridge * ridge * 150.0 * smoothstep(150.0, 1200.0, away)
@@ -384,6 +722,31 @@ func _height_of(id: String, x: float, z: float, away: float) -> float:
 			# A frozen lake that the road crosses, with pressure ridges far out.
 			var ridge := 1.0 - absf(_bumps(x, z, 420.0))
 			return -20.0 + _bumps(x, z, 300.0) * 3.0 + ridge * ridge * 130.0 * smoothstep(350.0, 1300.0, away)
+		"wrecks":
+			# A salt flat with long, low drifts.
+			return -22.0 + _bumps(x * 0.4 + z, z * 0.25, 230.0) * 9.0 + 34.0 * smoothstep(700.0, 1700.0, away) * (0.5 + 0.5 * _bumps(z, x, 420.0))
+		"wrecks_tide":
+			# Sand bars that just come out of the shallow water.
+			return -23.5 + _bumps(x, z, 210.0) * 4.5 + _bumps(z, x, 70.0) * 1.0
+		"canopy":
+			# The mist, far below the road.
+			return -105.0 + _bumps(x, z, 280.0) * 11.0 + _bumps(z, x, 100.0) * 4.0
+		"canopy_floor":
+			# The ground among the roots, with banks of earth that run along them.
+			var ridge := 1.0 - absf(_bumps(x, z, 150.0))
+			return -24.0 + _bumps(z, x, 260.0) * 7.0 + ridge ** 4.0 * 13.0 + 70.0 * smoothstep(350.0, 1300.0, away) * (0.6 + 0.4 * _bumps(z, x, 480.0))
+		"rigs":
+			return _sea_at / BIGGER - 40.0
+		"rigs_ice":
+			# Ice floes that have been pushed over each other, with ridges between them.
+			var ridge := 1.0 - absf(_bumps(x, z, 190.0))
+			return -31.0 + roundf(_bumps(z, x, 160.0) * 2.0) * 2.2 + ridge ** 7.0 * 24.0
+		"asteroid":
+			return -22.0 + _bumps(x, z, 170.0) * 5.0
+		"asteroid_pit":
+			# An open pit: wide steps that go up all round.
+			var t := smoothstep(70.0, 640.0, away) * 5.0 + _bumps(x, z, 380.0) * 0.45
+			return -24.0 + 36.0 * (floorf(t) + smoothstep(0.72, 1.0, t - floorf(t)))
 	return 0.0
 
 
@@ -412,11 +775,11 @@ func _color_of(id: String, height: float, up: float, patch: float) -> Color:
 
 func _axis(from: float, to: float) -> PackedFloat32Array:
 	var middle := PackedFloat32Array()
-	var steps := ceili((to - from) / CELL)
+	var steps := ceili((to - from) / _cell)
 	for i in steps + 1:
-		middle.append(from + i * CELL)
+		middle.append(from + i * _cell)
 	var before := PackedFloat32Array()
-	var step := CELL
+	var step := _cell
 	var out := 0.0
 	while out < 5200.0:
 		step *= 1.5
@@ -434,7 +797,7 @@ func _axis(from: float, to: float) -> PackedFloat32Array:
 
 ## The ground, as flat-shaded squares cut in two, kept clear of the road.
 func _add_land() -> void:
-	var area := _bounds.grow(MARGIN)
+	var area := _bounds.grow(MARGIN if not _cave else 620.0)
 	_xs = _axis(area.position.x, area.end.x)
 	_zs = _axis(area.position.y, area.end.y)
 	var wide := _xs.size()
@@ -448,7 +811,7 @@ func _add_land() -> void:
 			var pond := -INF
 			for i in kinds.size():
 				if KINDS[kinds[i]].has("sea"):
-					sea = here.share[i]
+					sea += here.share[i]
 				if KINDS[kinds[i]].has("pond") and here.share[i] > 0.5 and KINDS[kinds[i]].pond[0] * BIGGER < here.ceiling:
 					pond = KINDS[kinds[i]].pond[0] * BIGGER
 			for home in homes:
@@ -456,10 +819,18 @@ func _add_land() -> void:
 				height = lerpf(home.at.y, height, smoothstep(CELL * 0.75, 110.0, near))
 			ponds.append(1 if height < pond else 0)
 			height = maxf(height, pond)
-			var drowned := height < SEA and sea > 0.08
-			waves.append(clampf((SEA - height) / 8.0, 0.0, 1.0) if drowned else 0.0)
-			_heights.append(SEA if drowned else height)
+			var drowned := height < _sea_at and sea > 0.08
+			waves.append(clampf((_sea_at - height) / 8.0, 0.0, 1.0) if drowned else 0.0)
+			_heights.append(_sea_at if drowned else height)
+			if _cave:
+				_roofs.append(_roof_height(here, x, z))
 			_shares.append(here.share)
+	var deep := Color("14506e")
+	var shallow := Color("1f6f86")
+	for id: String in kinds:
+		if KINDS[id].has("water"):
+			deep = KINDS[id].water[0]
+			shallow = KINDS[id].water[1]
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -468,13 +839,15 @@ func _add_land() -> void:
 		for column in wide - 1:
 			var a := row * wide + column
 			for corners: Array in [[a, a + 1, a + wide], [a + 1, a + wide + 1, a + wide]]:
+				if _cave and corners.all(func(i: int) -> bool: return _heights[i] > _roofs[i] + 6.0):
+					continue
 				var p: Array[Vector3] = []
 				for i: int in corners:
 					p.append(Vector3(_xs[i % wide], _heights[i], _zs[i / wide]))
 				var normal := (p[2] - p[0]).cross(p[1] - p[0]).normalized()
 				var middle := (p[0] + p[1] + p[2]) / 3.0
-				var water: bool = corners.all(func(i): return _heights[i] <= SEA + 0.01) and corners.any(func(i): return waves[i] > 0.0)
-				var color := Color("14506e").lerp(Color("1f6f86"), _bumps(middle.x, middle.z, 90.0) * 0.5 + 0.5)
+				var water: bool = corners.all(func(i): return _heights[i] <= _sea_at + 0.01) and corners.any(func(i): return waves[i] > 0.0)
+				var color := deep.lerp(shallow, _bumps(middle.x, middle.z, 90.0) * 0.5 + 0.5)
 				if corners.all(func(i: int) -> bool: return ponds[i] == 1):
 					for i in kinds.size():
 						if KINDS[kinds[i]].has("pond") and _shares[a][i] > 0.5:
@@ -491,7 +864,7 @@ func _add_land() -> void:
 					verts.append(p[i])
 					normals.append(normal)
 					colors.append(color)
-					uvs.append(Vector2(0.75 if water else 1.0, waves[corners[i]] if ponds[corners[i]] == 0 else 0.0))
+					uvs.append(Vector2(0.75 if water else 0.94 if _cave else 1.0, waves[corners[i]] if ponds[corners[i]] == 0 else 0.0))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -500,7 +873,168 @@ func _add_land() -> void:
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, material)
+	mesh.surface_set_material(0, land)
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	add_child(node)
+	if _cave:
+		_add_roof()
+
+
+## What the road is made of where it is the ground: its color, whether it is liquid, and how
+## much it glows.
+static func ground_road(id: String) -> Dictionary:
+	var own: Dictionary = GROUND_ROADS.get(id, {})
+	if own.has("liquid"):
+		return {"color": own.liquid, "liquid": true, "glow": own.get("glow", 0.0)}
+	if own.has("dry"):
+		return {"color": own.dry, "liquid": false, "glow": 0.0}
+	var ground: Array = KINDS[id].get("ground", [])
+	const OLD := {"peaks": Color("e6edf8"), "forest": Color("6e5b3c"), "canyon": Color("cf9558"), "ruins": Color("8a7d58"), "sea": Color("4a6a4c")}
+	return {"color": OLD.get(id, ground[0] if ground else Color("6b5a4c")), "liquid": false, "glow": 0.0}
+
+
+static func feel_of(id: String) -> String:
+	return GROUND_FEELS.get(id, "sand")
+
+
+## The kind of scenery a lap has at a spot. The same as _kind_at, before anything is built.
+static func kind_on(lap: TrackLayout, s: float) -> String:
+	var has := kinds_of(lap.scenery)
+	if has.size() == 1:
+		return has[0]
+	# Where a piece says which kind starts there, going back round the lap to find it.
+	var at := lap.piece_index(fposmod(s, lap.length))
+	for back in lap.pieces.size():
+		var named: Variant = lap.pieces[posmod(at - back, lap.pieces.size())].get("scenery", "")
+		if named in has:
+			return named
+	# Two turns each, so a lap isn't just one half and then the other.
+	return has[int(fposmod(s, lap.length) / lap.length * has.size() * 2) % has.size()]
+
+
+## The stretches where the road fades out into the ground, with banks for walls that run
+## out into the land, and stakes with lights along them.
+func _add_ground_roads() -> void:
+	var stakes: Array[Transform3D] = []
+	var lights: Array[Transform3D] = []
+	for part in layout.grounds():
+		var rows := maxi(ceili((part.y - part.x) / 10.0), 2)
+		for first in range(0, rows, 40):
+			_add_ground_part(part, first, mini(first + 40, rows), rows)
+		for i in int((part.y - part.x) / 36.0):
+			var s := part.x + (i + 0.5) * 36.0
+			if layout.ground_at(s) < 0.55:
+				continue
+			for side: int in [-1, 1]:
+				var foot := layout.point(s, side * 37.0, 0.0)
+				var lean := Basis(Vector3.BACK, side * -0.12)
+				stakes.append(Transform3D(layout.frame_at(s).basis * lean * Basis.from_scale(Vector3(0.45, 13.0, 0.45)), foot + Vector3.UP * 5.0))
+				lights.append(Transform3D(layout.frame_at(s).basis * lean * Basis.from_scale(Vector3(0.8, 2.6, 0.8)), foot + layout.frame_at(s).basis * lean * Vector3(0.0, 11.0, 0.0) + Vector3.UP * 1.5))
+				_reserved.append(Vector3(foot.x, foot.z, 14.0))
+				var out := layout.point(s, side * 66.0, 0.0)
+				_placed.append(Vector3(out.x, out.z, 34.0))
+	for boxes: Array in [[stakes, Color(0.07, 0.07, 0.09), 0.0], [lights, look_of(layout.scenery).posts, 2.4]]:
+		if boxes[0].is_empty():
+			continue
+		var box := BoxMesh.new()
+		box.material = Track._light(boxes[1], boxes[2])
+		if boxes[2] == 0.0:
+			box.material.emission_enabled = false
+			box.material.albedo_color = boxes[1]
+		scatter(self, box, boxes[0])
+
+
+func _add_ground_part(part: Vector2, first: int, last: int, rows: int) -> void:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var far := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var across := PackedFloat32Array()
+	for i in range(BANK.size() - 1, 0, -1):
+		across.append(-BANK[i].x)
+	for i in 13:
+		across.append(-30.0 + i * 5.0)
+	for i in range(1, BANK.size()):
+		across.append(BANK[i].x)
+	var wide := across.size() + 4
+	var laps := int(layout.length / 30.0)
+	var shines := 0.0
+	for row in range(first, last + 1):
+		var s := lerpf(part.x, part.y, float(row) / rows)
+		var gone := layout.ground_at(s)
+		var kind := _kind_at(minf(s, layout.length - 1.0))
+		var made := ground_road(kind)
+		shines = maxf(shines, made.glow)
+		var land := _color_of(kind, 0.0, 1.0, 0.5)
+		if made.liquid and _has_sea:
+			land = Color("c2b184")
+		elif not made.liquid:
+			land = (made.color as Color).lerp(land, 0.35)
+		var line: Array[Vector3] = []
+		for side: int in [-1, 1]:
+			# Its foot stands on the land, or else there is a cliff down to it. Another road
+			# close by leaves no room for either.
+			var foot := layout.point(s, side * BANK_FOOT, 0.0)
+			var middle := layout.point(s, 0.0, 0.0)
+			var tight := false
+			# How far out the bank may go there: up to the wall of a road at its own height.
+			var most := 52.0
+			for i in _line.size():
+				var apart := absf(i * 30.0 - s)
+				if (i >= laps or minf(apart, layout.length - apart) > 260.0) and Vector2(_line[i].x - foot.x, _line[i].z - foot.z).length_squared() < 5600.0:
+					tight = true
+					if absf(_line[i].y - middle.y) < 25.0:
+						most = clampf(Vector2(_line[i].x - middle.x, _line[i].z - middle.z).length() - ROAD_EDGE - 8.0, 34.0, most)
+			var ends: Array[Vector3] = []
+			if tight:
+				ends = [layout.point(s, side * (most + 4.0), -5.0), layout.point(s, side * (most - 2.0), -9.0)]
+			else:
+				var land_at := ground_at(foot.x, foot.z)
+				foot.y = clampf(land_at - 1.0, foot.y - 30.0, foot.y + 24.0)
+				ends = [foot, Vector3(foot.x, minf(land_at, foot.y) - 4.0, foot.z)]
+			var bank: Array[Vector3] = []
+			for i in range(1, BANK.size()):
+				var rough := _bumps(s * 1.0 + i * 37.0, side * 50.0 + i * 9.0, 34.0)
+				bank.append(layout.point(s, side * (BANK[i].x if not tight else minf(BANK[i].x, most)), (BANK[i].y * (1.0 + 0.5 * rough) + (rough * 1.2 if i > 2 else 0.0)) * smoothstep(0.1, 0.75, gone) - 3.0 * (1.0 - smoothstep(0.0, 0.3, gone))))
+			bank.append_array(ends)
+			if side < 0:
+				bank.reverse()
+				line.append_array(bank)
+				for i in 13:
+					var x := -30.0 + i * 5.0
+					line.append(layout.point(s, x, 0.1 + 0.12 * absf(_bumps(s, x * 6.0, 40.0))))
+			else:
+				line.append_array(bank)
+		for i in wide:
+			verts.append(line[i])
+			normals.append(Vector3.UP)
+			var x := -BANK_FOOT if i < 2 else BANK_FOOT if i >= wide - 2 else across[i - 2]
+			uvs.append(Vector2(x, s))
+			far.append(Vector2(gone, 0.0))
+			var color: Color = made.color if absf(x) < 31.0 else land.lerp(land.darkened(0.25), _bumps(s, x * 3.0, 60.0) * 0.5 + 0.5)
+			color = color.srgb_to_linear()
+			color.a = 1.0 if made.liquid else 0.0
+			colors.append(color)
+			if row > first and i > 0:
+				var v := verts.size() - 1
+				indices.append_array([v - 1 - wide, v - 1, v - wide, v - wide, v - 1, v])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = far
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var paint := ShaderMaterial.new()
+	paint.shader = GROUND_SHADER
+	paint.set_shader_parameter("glow", shines)
+	mesh.surface_set_material(0, paint)
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	add_child(node)
@@ -515,8 +1049,8 @@ func _find_stands() -> void:
 		for turn: float in [0.0, PI]:
 			var stand := frame * Transform3D(Basis(Vector3.UP, turn), Vector3((ROAD_EDGE + 6.0) * cos(turn), 0.0, 0.0))
 			var middle := stand * Vector3(14.0, 0.0, 0.0)
-			# Another road may come by here.
-			if _look(middle.x, middle.z).away > ROAD_EDGE + 12.0:
+			# Another road may come by here, at either end of it as well.
+			if [-34.0, 0.0, 34.0].all(func(z: float) -> bool: return _look((stand * Vector3(14.0, 0.0, z)).x, (stand * Vector3(14.0, 0.0, z)).z).away > ROAD_EDGE + 12.0):
 				stands.append(stand)
 				sealed.append(KINDS[_kind_at(s)].get("airless", false))
 				_placed.append(Vector3(middle.x, middle.z, 52.0))
@@ -545,6 +1079,78 @@ func beside_road(rng: RandomNumberGenerator, near: float, far: float, id := "") 
 	return Vector3.INF
 
 
+## How much further the birds of a flock are out than its circle, and how far above and
+## below it (m).
+const SPREAD := {"wedge": Vector2(41.0, 5.0), "school": Vector2(8.0, 8.0), "loose": Vector2(16.0, 13.0), "birds": Vector2(23.0, 5.0)}
+## The least there is between a flock and a road or the land under it, and the most it may
+## be lifted for that before it goes elsewhere.
+const OVER_ROAD := 30.0
+const OVER_LAND := 8.0
+const LIFTED := 70.0
+## How much of a big tunnel is higher than OVER_ROAD (m).
+const TUNNEL_TOP := 20.0
+
+
+func _find_flyways() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	# The upper edge of the road, where it leans, and the roofs of big tunnels and of the stands.
+	var tops := PackedVector3Array()
+	for road: TrackLayout in layout.roads():
+		for i in int(road.length / 30.0):
+			var p := road.point(i * 30.0, 0.0, 0.0)
+			p.y = maxf(p.y, maxf(road.point(i * 30.0, -ROAD_EDGE, 0.0).y, road.point(i * 30.0, ROAD_EDGE, 0.0).y))
+			if road == layout and layout.bigs().any(func(big: Vector2) -> bool: return i * 30.0 > big.x - 30.0 and i * 30.0 < big.y + 30.0):
+				p.y += TUNNEL_TOP
+			tops.append(p)
+	for stand in stands:
+		for z: float in [-24.0, 0.0, 24.0]:
+			tops.append(stand * Vector3(13.0, 12.0, z))
+	for id: String in kinds:
+		var animals: Dictionary = Creatures.KINDS.get(id, {})
+		for i in ceili(animals.get("flocks", 0) / float(kinds.size())):
+			_add_flyway(rng, id, "flock", animals.wide, SPREAD[animals.form] + animals.get("wings", Vector2.ZERO), Vector2(48.0, 90.0), rng.randf_range(20.0, 38.0), tops)
+		for i: int in Life.KINDS[id].get("flocks", 0):
+			_add_flyway(rng, id, "birds", Life.BIRDS_WIDE, SPREAD.birds, Vector2(36.0, 62.0), 13.0, tops)
+		if animals.get("giant", "") == "round":
+			var around := Creatures.round_of(self, id)
+			# Its middle, and to both sides of that for one with wide wings.
+			var tips: Vector2 = animals.get("tips", Vector2.ZERO)
+			for aside: float in [0.0] if tips == Vector2.ZERO else [-tips.x, 0.0, tips.x]:
+				for i in 128:
+					var a := i * TAU / 128.0
+					_lanes.append(Vector3(around.middle.x + cos(a) * (around.wide.x + aside), around.low - tips.y + Life.LANE, around.middle.z + sin(a) * (around.wide.y + aside)))
+
+
+func _add_flyway(rng: RandomNumberGenerator, id: String, who: String, wide: float, spread: Vector2, away: Vector2, up: float, tops: PackedVector3Array) -> void:
+	var steps := ceili(TAU * wide / 40.0)
+	var apart: float = Creatures.KINDS.get(id, {}).get("apart", 0.0)
+	for attempt in 12:
+		var at := beside_road(rng, away.x, away.y, id)
+		if at == Vector3.INF or flyways.any(func(other: Dictionary) -> bool: return Vector2(other.at.x - at.x, other.at.z - at.z).length() < apart):
+			continue
+		var low := at.y + up - spread.y
+		for p in tops:
+			if absf(Vector2(p.x - at.x, p.z - at.z).length() - wide) < spread.x + ROAD_EDGE + 6.0:
+				low = maxf(low, p.y + OVER_ROAD)
+		for i in steps:
+			var a := i * TAU / steps
+			if not KINDS[id].has("floats"):
+				low = maxf(low, ground_at(at.x + cos(a) * wide, at.z + sin(a) * wide) + OVER_LAND)
+		if low + spread.y > at.y + up + LIFTED:
+			continue
+		at.y = low + spread.y
+		flyways.append({"id": id, "who": who, "at": at})
+		for i in steps:
+			var a := i * TAU / steps
+			_lanes.append(Vector3(at.x + cos(a) * wide, low + Life.LANE - 4.0, at.z + sin(a) * wide))
+		return
+
+
+func flyways_of(id: String, who: String) -> Array[Dictionary]:
+	return flyways.filter(func(one: Dictionary) -> bool: return one.id == id and one.who == who)
+
+
 ## Whether a spot is this far from every road, with nothing standing there.
 func is_free(at: Vector3, room: float) -> bool:
 	return _look(at.x, at.z).away >= room and not _taken(Vector2(at.x, at.z), 12.0) and _headroom(at.x, at.z, 15.0) == INF
@@ -556,16 +1162,17 @@ func open_water(rng: RandomNumberGenerator, near: float, far: float, room: float
 		var at := beside_road(rng, near, far, "sea")
 		if at == Vector3.INF or _taken(Vector2(at.x, at.z), room):
 			continue
-		var wet := func(turn: float) -> bool: return ground_at(at.x + cos(turn) * room, at.z + sin(turn) * room) <= SEA + 0.5
-		if ground_at(at.x, at.z) <= SEA + 0.5 and range(8).all(func(i: int) -> bool: return wet.call(i * TAU / 8.0)) and _look(at.x, at.z).away > KEEP_OUT + room:
+		var wet := func(turn: float) -> bool: return ground_at(at.x + cos(turn) * room, at.z + sin(turn) * room) <= _sea_at + 0.5
+		if ground_at(at.x, at.z) <= _sea_at + 0.5 and range(8).all(func(i: int) -> bool: return wet.call(i * TAU / 8.0)) and _look(at.x, at.z).away > KEEP_OUT + room:
 			_placed.append(Vector3(at.x, at.z, room))
-			return Vector3(at.x, SEA, at.z)
+			return Vector3(at.x, _sea_at, at.z)
 	return Vector3.INF
 
 
 ## Room for something big that is seen from the start, or from `s`: as near the road as it
-## fits. Taken from then on. With an id, only in that kind.
-func landmark_spot(reach: float, id := "", s := -1.0) -> Vector3:
+## fits. Taken from then on. With an id, only in that kind. `apart`: how much of the room
+## others may not share, more for what walks about in it.
+func landmark_spot(reach: float, id := "", s := -1.0, apart := 1.0) -> Vector3:
 	var best := INF
 	var found := Vector3.INF
 	var seen := layout.point(minf(layout.length * 0.5, 900.0) if s < 0.0 else s, 0.0, 0.0)
@@ -573,16 +1180,21 @@ func landmark_spot(reach: float, id := "", s := -1.0) -> Vector3:
 	for x in range(int(area.position.x), int(area.end.x), 80):
 		for z in range(int(area.position.y), int(area.end.y), 80):
 			var here := _look(x, z)
-			if here.away < reach + KEEP_OUT + 10.0 or _headroom(x, z, reach) != INF or _taken(Vector2(x, z), reach) or id != "" and here.share[kinds.find(id)] < 0.6:
+			if here.away < reach + KEEP_OUT + 10.0 or _headroom(x, z, reach) != INF or _taken(Vector2(x, z), reach * apart) or id != "" and here.share[kinds.find(id)] < 0.6:
 				continue
 			var cost: float = here.away + 0.2 * Vector2(x - seen.x, z - seen.z).length()
 			if cost < best:
 				best = cost
 				found = Vector3(x, 0.0, z)
 	if found != Vector3.INF:
-		_placed.append(Vector3(found.x, found.z, reach))
+		_placed.append(Vector3(found.x, found.z, reach * apart))
 		_reserved.append(_placed[-1])
 	return found
+
+
+## How high the water is at a spot in the sea, or the ground anywhere else.
+func surface_at(x: float, z: float) -> float:
+	return maxf(ground_at(x, z), _sea_at) if _has_sea else ground_at(x, z)
 
 
 ## Picks where the animals on the ground live, see Creatures.HOMES: places on the land that
@@ -606,7 +1218,7 @@ func _find_homes() -> void:
 				var height := _land_height(here, spot.x, spot.y)
 				if KINDS[id].has("pond"):
 					height = maxf(height, KINDS[id].pond[0] * BIGGER + 1.0)
-				if _has_sea and height < SEA + 2.0:
+				if _has_sea and height < _sea_at + 2.0:
 					continue
 				var level := func(turn: int) -> bool:
 					var by := spot + Vector2.from_angle(turn * TAU / 4.0) * 60.0
@@ -616,9 +1228,14 @@ func _find_homes() -> void:
 				var road := _nearest_road(spot.x, spot.y)
 				# Every other one has only something to eat, where that is enough.
 				homes.append({"id": id, "at": Vector3(spot.x, height, spot.y), "to_road": atan2(road.z - spot.y, road.x - spot.x), "dry": has.get("dry", false) and i % 2 == 1})
-				_placed.append(Vector3(spot.x, spot.y, 48.0))
+				_placed.append(Vector3(spot.x, spot.y, 62.0))
 				_reserved.append(_placed[-1])
 				break
+
+
+## Where the road is further up than this (m), the land comes up after it. No map of the game
+## itself is that high.
+const HIGH_UP := 330.0
 
 
 ## How high the land is here, all kinds together.
@@ -626,6 +1243,11 @@ func _land_height(here: Dictionary, x: float, z: float) -> float:
 	var height := 0.0
 	for i in kinds.size():
 		height += here.share[i] * _height_of(kinds[i], x / BIGGER, z / BIGGER, here.away / BIGGER) * BIGGER
+	if _cave:
+		# The walls go up steeply all the way to the ceiling and into it.
+		height += maxf(0.0, -_inside(here, x, z)) * 2.6
+	var up: float = here.level - (_sea_at - SEA if _has_sea else 0.0)
+	height += clampf((up - HIGH_UP) * 3.0, 0.0, maxf(up, 0.0))
 	return minf(height, here.ceiling)
 
 
@@ -670,7 +1292,9 @@ func dress_home(rng: RandomNumberGenerator, home: Dictionary) -> void:
 	if not home.dry or has.has("grass"):
 		var middle: Array[Transform3D] = [Transform3D(Basis(), home.at)]
 		scatter(self, to.commit(), middle, material)
-	var models := models_in([home.id])
+	var models := models_in(files_of(home.id))
+	# Where they stand, and how thick they are near the ground, for the animals to walk round.
+	home.plants = [] as Array[Vector3]
 	for plant: Array in has.get("plants", []):
 		var spots: Array[Transform3D] = []
 		for i: int in plant[1]:
@@ -680,8 +1304,16 @@ func dress_home(rng: RandomNumberGenerator, home: Dictionary) -> void:
 			at.y = ground_at(at.x, at.z) - 0.1
 			spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * plant[4] * rng.randf_range(0.85, 1.15)), at))
 		var model: Mesh = models[plant[0]]
-		scatter(self, model, spots, swaying if plant[0] in WORLD_SWAYING else material)
-		_solids.append({faces = model.get_faces(), spots = spots, reach = model.get_aabb().size.length() * 0.5})
+		var faces := model.get_faces()
+		for spot in spots:
+			var size := spot.basis.get_scale().x
+			var thick := 0.0
+			for point in faces:
+				if point.y * size < 5.0:
+					thick = maxf(thick, Vector2(point.x, point.z).length() * size)
+			home.plants.append(Vector3(spot.origin.x - home.at.x, spot.origin.z - home.at.z, thick))
+		scatter(self, model, spots, _paint_for(plant[0]))
+		_solids.append({faces = faces, spots = spots, reach = model.get_aabb().size.length() * 0.5})
 
 
 ## The way the road nearest to a spot runs, as a turn round the upright.
@@ -733,17 +1365,21 @@ static func _faces_of(mesh: PrimitiveMesh) -> PackedVector3Array:
 
 ## The height of the ground as drawn. Cities stand on a plain.
 func ground_at(x: float, z: float) -> float:
-	if _heights.is_empty():
-		return CITY_GROUND
-	var column := clampi(int((x - _xs[_first.x]) / CELL) + _first.x, 0, _xs.size() - 2)
-	var row := clampi(int((z - _zs[_first.y]) / CELL) + _first.y, 0, _zs.size() - 2)
-	var u := clampf((x - _xs[column]) / CELL, 0.0, 1.0)
-	var v := clampf((z - _zs[row]) / CELL, 0.0, 1.0)
+	return _plain_at if _heights.is_empty() else _on_grid(_heights, x, z)
+
+
+## The height at a spot, from the heights of the corners of the ground's squares, which are
+## larger far out.
+func _on_grid(from: PackedFloat32Array, x: float, z: float) -> float:
+	var column := clampi(_xs.bsearch(x, false) - 1, 0, _xs.size() - 2)
+	var row := clampi(_zs.bsearch(z, false) - 1, 0, _zs.size() - 2)
+	var u := clampf((x - _xs[column]) / (_xs[column + 1] - _xs[column]), 0.0, 1.0)
+	var v := clampf((z - _zs[row]) / (_zs[row + 1] - _zs[row]), 0.0, 1.0)
 	var a := row * _xs.size() + column
 	var b := a + _xs.size()
 	if u + v < 1.0:
-		return _heights[a] + (_heights[a + 1] - _heights[a]) * u + (_heights[b] - _heights[a]) * v
-	return _heights[b + 1] + (_heights[b] - _heights[b + 1]) * (1.0 - u) + (_heights[a + 1] - _heights[b + 1]) * (1.0 - v)
+		return from[a] + (from[a + 1] - from[a]) * u + (from[b] - from[a]) * v
+	return from[b + 1] + (from[b] - from[b + 1]) * (1.0 - u) + (from[a + 1] - from[b + 1]) * (1.0 - v)
 
 
 ## What hangs in the sky of this track: see LOOKS.
@@ -763,7 +1399,7 @@ func _add_roadside() -> void:
 	for id: String in kinds:
 		if KINDS[id].has("over") or KINDS[id].has("edge"):
 			# Two kinds may have a model of the same name.
-			var found := models_in([KINDS[id].get("beside", id)])
+			var found := models_in(beside_files(id))
 			for key: String in found:
 				models[id + "/" + key] = found[key]
 	var rng := RandomNumberGenerator.new()
@@ -772,6 +1408,8 @@ func _add_roadside() -> void:
 	var sizes := {}
 	# The stretches of road that something spans already.
 	var spanned: Array[Vector2] = []
+	if screen >= 0.0:
+		spanned.append(Vector2(screen - 20.0, screen + 20.0))
 	for what: String in ["over", "edge"]:
 		var owed := {}
 		var s := OPEN_START.x if what == "over" else 0.0
@@ -819,10 +1457,15 @@ func _add_roadside() -> void:
 			s += step * rng.randf_range(0.75, 1.25)
 	for key: String in spots:
 		var here: Array[Transform3D] = spots[key]
+		if KINDS[key.get_slice("/", 0)].get("edge", []).any(func(row: Array) -> bool: return row[0] == key.get_slice("/", 1)):
+			_keep_apart(models[key], here)
+		else:
+			_stand(models[key], here)
 		if here.is_empty():
 			continue
 		var mesh := _with_longer_legs(models[key], here)
 		scatter(self, mesh, here, material)
+		_note_props(_file_with(key.get_slice("/", 1), beside_files(key.get_slice("/", 0))) + "/" + key.get_slice("/", 1), here)
 		placed[key] = {"spots": here.duplicate(), "top": sizes[key].end.y}
 		var reach := 0.0
 		for corner in 8:
@@ -834,7 +1477,7 @@ func _add_roadside() -> void:
 ## Models side by side along both sides of the road, such as the walls of a gorge.
 func _add_rows(id: String) -> void:
 	var row: Array = KINDS[id].row
-	var models := models_in([id])
+	var models := models_in(files_of(id))
 	var spots := {}
 	var owed := {}
 	var total := 0.0
@@ -867,10 +1510,14 @@ func _add_rows(id: String) -> void:
 				var size: AABB = (models[key] as Mesh).get_aabb()
 				half = size.size.x * 0.5 * BIGGER
 				if last != Vector2.INF and at.distance_to(last) < half * 1.88:
+					if row.size() > 2:
+						break
 					continue
 				var clear := ROAD_EDGE + 6.0 + size.end.z * BIGGER
 				var fits := func(part: float) -> bool:
 					var spot := at + along * half * part
+					if homes.any(func(home: Dictionary) -> bool: return Vector2(home.at.x, home.at.z).distance_to(spot) < 62.0 + half * 0.35):
+						return false
 					return _look(spot.x, spot.y).away > clear and _headroom(spot.x, spot.y, half * 0.3) == INF
 				if [-1.0, -0.5, 0.0, 0.5, 1.0].all(fits):
 					next = key
@@ -891,6 +1538,8 @@ func _add_rows(id: String) -> void:
 		if here.is_empty():
 			continue
 		scatter(self, models[key], here, material)
+		_stand(models[key], here)
+		_note_props(_file_with(key, files_of(id)) + "/" + key, here)
 		placed[key] = {"spots": here.duplicate(), "top": (models[key] as Mesh).get_aabb().end.y}
 		_solids.append({faces = (models[key] as Mesh).get_faces(), spots = here, reach = (models[key] as Mesh).get_aabb().size.x * 0.6})
 
@@ -919,6 +1568,43 @@ func _beside(s: float, side: int) -> Transform3D:
 	return spot if side > 0 else spot * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
 
 
+## Whether something as big as `size` fits over the road or beside it, for Spectators.
+func has_room(s: float, side: int, size: AABB) -> bool:
+	return _has_room(s, side, size, maxf(-size.position.z, size.end.z))
+
+
+func across(s: float) -> Transform3D:
+	return _across_road(s)
+
+
+## Everything that stands beside the road, as pairs of [x, z, how far out it reaches] and
+## [its foot, its top, 0], for what flies about to keep clear of (m).
+func standing() -> PackedVector3Array:
+	var found := PackedVector3Array()
+	for solid in _solids:
+		var wide := 0.0
+		var low := INF
+		var top := -INF
+		for point: Vector3 in solid.faces:
+			wide = maxf(wide, point.x * point.x + point.z * point.z)
+			low = minf(low, point.y)
+			top = maxf(top, point.y)
+		for spot: Transform3D in solid.spots:
+			var size := spot.basis.get_scale()
+			found.append(Vector3(spot.origin.x, spot.origin.z, sqrt(wide) * maxf(size.x, size.z)))
+			found.append(Vector3(spot.origin.y + low * size.y, spot.origin.y + top * size.y, 0.0))
+	return found
+
+
+## How near sky highways and the ways of animals come to a height here (m).
+func lanes_near(x: float, y: float, z: float, room: float) -> float:
+	var nearest := INF
+	for lane in _lanes:
+		if absf(lane.x - x) < room and absf(lane.z - z) < room:
+			nearest = minf(nearest, absf(lane.y - y))
+	return nearest
+
+
 ## Whether a model fits at a spot of the road: over it (side 0), or beside it.
 func _has_room(s: float, side: int, size: AABB, deep: float) -> bool:
 	var frame := layout.frame_at(s)
@@ -934,7 +1620,9 @@ func _has_room(s: float, side: int, size: AABB, deep: float) -> bool:
 		for flat: Dictionary in layout.flats:
 			if minf(absf(at - float(flat.a)), absf(at - float(flat.b))) < float(flat.reach) + 40.0:
 				return false
-	if camps.any(func(camp: Vector2) -> bool: return (side == 0 or side == int(camp.y)) and absf(camp.x - s) < deep + 24.0):
+	if (camps + decks).any(func(camp: Vector2) -> bool: return (side == 0 or side == int(camp.y)) and absf(camp.x - s) < deep + 24.0):
+		return false
+	if screen >= 0.0 and absf(screen - s) < deep + 24.0 or side and flags.any(func(flag: Vector2) -> bool: return side == int(flag.y) and absf(flag.x - s) < deep + 5.0):
 		return false
 	var spot := _beside(s, side) if side else _across_road(s)
 	# Where its parts stand, seen from above: the legs, or all of it.
@@ -986,6 +1674,37 @@ func _with_longer_legs(mesh: Mesh, spots: Array[Transform3D]) -> Mesh:
 	return longer
 
 
+## The same model with its lower edge drawn down into the land, if at any of these spots the
+## slope falls away under it.
+func _with_deeper_edge(mesh: Mesh, spots: Array[Transform3D]) -> Mesh:
+	var edge := mesh.get_aabb().position.y + 0.5
+	# What starts above the ground is meant to float.
+	if edge > 1.0:
+		return mesh
+	var feet := {}
+	for point in mesh.get_faces():
+		if point.y < edge:
+			feet[point] = true
+	var deepest := 0.0
+	for spot in spots:
+		for foot: Vector3 in feet:
+			var at := spot * foot
+			deepest = maxf(deepest, (at.y - ground_at(at.x, at.z)) / spot.basis.y.length())
+	if deepest < 1.0:
+		return mesh
+	var deeper := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in verts.size():
+			if verts[i].y < edge:
+				verts[i].y -= deepest + 2.0
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		deeper.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		deeper.surface_set_material(surface, mesh.surface_get_material(surface))
+	return deeper
+
+
 ## The models in some files of assets/scenery, by name.
 static func models_in(files: Array) -> Dictionary:
 	var models := {}
@@ -1003,7 +1722,7 @@ const GROUP_GAP := 260.0
 
 func _add_groups(id: String) -> void:
 	var groups: Array = KINDS[id].groups
-	var models := models_in([id])
+	var models := models_in(files_of(id))
 	var reaches := {}
 	for key: String in models:
 		var box: AABB = (models[key] as Mesh).get_aabb()
@@ -1048,6 +1767,8 @@ func _add_groups(id: String) -> void:
 		for point in faces:
 			reach = maxf(reach, Vector2(point.x, point.z).length())
 		scatter(self, mesh, spots[key], material)
+		_stand(mesh, spots[key])
+		_note_props(id + "/" + key, spots[key])
 		placed[id + "/" + key] = {"spots": spots[key].duplicate(), "top": mesh.get_aabb().end.y}
 		_solids.append({faces = faces, spots = spots[key], reach = reach})
 
@@ -1067,12 +1788,13 @@ static func _growth(away: float, most: float) -> float:
 
 
 func _add_things(id: String) -> void:
-	var models := models_in([id] + BORROWED.get(id, []))
+	var models := models_in(files_of(id) + BORROWED.get(id, []))
 	var mine := kinds.find(id)
 	var at_sea: bool = KINDS[id].has("sea")
 	var floats: bool = KINDS[id].has("floats")
 	var streets: bool = id == "neon" or KINDS[id].has("plain")
 	var groves: bool = KINDS[id].has("groves")
+	var apart: float = KINDS[id].get("apart", 0.75)
 	for thing: Array in KINDS[id].things:
 		var mesh: Mesh = models[thing[0]]
 		var reach := 0.0
@@ -1086,11 +1808,13 @@ func _add_things(id: String) -> void:
 		var spots: Array[Transform3D] = []
 		if Life.LANDMARKS.get(id, [""])[0] == thing[0]:
 			var size: float = Life.LANDMARKS[id][1] * BIGGER
-			var at := landmark_spot(reach * size, id)
+			var at: Vector3 = _hall.at if _hall else landmark_spot(reach * size, id)
 			if at != Vector3.INF:
 				at.y = _road_height(at.x, at.z) - 60.0 if floats else ground_at(at.x, at.z)
 				spots.append(Transform3D(Basis(Vector3.UP, 0.6).scaled(Vector3.ONE * size), at))
-		for i in roundi(thing[1] * layout.length / 1000.0):
+				if KINDS[id].has("apart"):
+					_placed.append(Vector3(at.x, at.z, reach * size))
+		var find := func() -> Array[Transform3D]:
 			var size := _rng.randf_range(thing[2], thing[3]) * BIGGER
 			var around := reach * size
 			# A few tries each, as the first spot may be taken or on the road.
@@ -1106,20 +1830,25 @@ func _add_things(id: String) -> void:
 				# How much wider and how much taller.
 				var grown := Vector2.ONE
 				if top * size > TALL and not floats:
-					grown = Vector2(1.0, _growth(here.away, GIANT_TOWER)) if streets else Vector2.ONE * _growth(here.away, GIANT)
+					grown = Vector2(1.0, _growth(here.away, GIANT_TOWER)) if streets else Vector2.ONE * _growth(here.away, GIANT if not KINDS[id].has("steady") else 1.0)
 				var wide := around * grown.x
-				if here.away < KEEP_OUT + wide or here.share[mine] < _rng.randf_range(0.3, 0.7) or _taken(at, wide):
+				if here.away < KEEP_OUT + wide or here.share[mine] < _rng.randf_range(0.3, 0.7) or _taken(at, wide, apart):
 					continue
 				if floats:
 					# Anywhere beside the road, above it or below.
 					var up := _road_height(at.x, at.y) + _rng.randf_range(-1.0, 0.7) * minf(off.length() * 0.55, 420.0)
-					spots.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size), Vector3(at.x, up, at.y)))
+					# Where another world has land, it floats over that instead of sticking in it.
+					if not _heights.is_empty():
+						up = maxf(up, ground_at(at.x, at.y) - mesh.get_aabb().position.y * size + 20.0)
+					var there := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size), Vector3(at.x, up, at.y))
 					_placed.append(Vector3(at.x, at.y, around))
-					break
+					return [there]
 				var ground := ground_at(at.x, at.y)
 				if ground + top * size * grown.y > _headroom(at.x, at.y, wide):
 					continue
-				if at_sea != (_has_sea and ground <= SEA + 0.5):
+				if _cave and (_inside(here, at.x, at.y) < wide * 0.7 or thing[0] not in KINDS[id].get("pillars", []) and ground + top * size * grown.y > _roof_at(at.x, at.y) - 6.0):
+					continue
+				if at_sea != (_has_sea and ground <= _sea_at + 0.5) and not KINDS[id].has("anywhere"):
 					continue
 				var turn := _rng.randf() * TAU
 				if thing[0] in KINDS[id].get("face", []):
@@ -1133,14 +1862,218 @@ func _add_things(id: String) -> void:
 					# Its lowest edge goes into the slope, instead of hanging over it.
 					var foot := wide * 0.7 if KINDS[id].has("ground") else minf(wide * 0.5, 30.0 * grown.x)
 					ground = minf(ground, minf(minf(ground_at(at.x + foot, at.y), ground_at(at.x - foot, at.y)), minf(ground_at(at.x, at.y + foot), ground_at(at.x, at.y - foot))))
-				spots.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(grown.x, grown.y, grown.x) * size), Vector3(at.x, ground, at.y)))
 				_placed.append(Vector3(at.x, at.y, wide))
-				break
+				return [Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(grown.x, grown.y, grown.x) * size), Vector3(at.x, ground, at.y))]
+			return []
+		var landmark := spots.size()
+		for i in roundi(thing[1] * layout.length / 1000.0):
+			spots.append_array(find.call())
+		_keep_apart(mesh, spots, find, landmark)
 		if not spots.is_empty():
-			scatter(self, mesh, spots, swaying if thing[0] in SWAYING or thing[0] in WORLD_SWAYING else material)
+			if not floats and reach * thing[3] * BIGGER > 40.0:
+				mesh = _with_deeper_edge(mesh, spots)
+			scatter(self, mesh, spots, _paint_for(thing[0]))
+			_note_props(_file_with(thing[0], files_of(id) + BORROWED.get(id, [])) + "/" + thing[0], spots)
 			# A copy, as spots leave the list below once they are solid.
 			placed[thing[0]] = {"spots": spots.duplicate(), "top": top}
 			_solids.append({faces = faces, spots = spots, reach = reach})
+
+
+# --- Scenery placed by hand ---
+
+## A thing as the text it is saved as: model, x, y, z, turn (degrees), how wide and how high,
+## and how it leans if it doesn't stand upright.
+static func prop_as_text(model: String, at: Transform3D) -> String:
+	var turned := at.basis.orthonormalized().get_euler()
+	var size := at.basis.get_scale()
+	var text := "%s %d %d %d %d %s %s" % [model, roundi(at.origin.x), roundi(at.origin.y), roundi(at.origin.z), roundi(rad_to_deg(turned.y)), String.num(size.x, 2), String.num(size.y, 2)]
+	if absf(turned.x) > 0.01 or absf(turned.z) > 0.01:
+		text += " %d %d" % [roundi(rad_to_deg(turned.x)), roundi(rad_to_deg(turned.z))]
+	return text
+
+
+## The other way round, as {model, at}, or {} for a text that isn't one or a model there isn't.
+static func prop_from_text(text: String) -> Dictionary:
+	var parts := text.split(" ", false)
+	if parts.size() not in [7, 9] or not has_model(parts[0]):
+		return {}
+	for part in parts.slice(1):
+		if not part.is_valid_float() or absf(part.to_float()) > 40000.0:
+			return {}
+	var lean := Vector2(parts[7].to_float(), parts[8].to_float()) if parts.size() == 9 else Vector2.ZERO
+	var basis := Basis.from_euler(Vector3(deg_to_rad(lean.x), deg_to_rad(parts[4].to_float()), deg_to_rad(lean.y)))
+	var wide := clampf(parts[5].to_float(), 0.05, 20.0)
+	return {"model": parts[0], "at": Transform3D(basis.scaled_local(Vector3(wide, clampf(parts[6].to_float(), 0.05, 20.0), wide)), Vector3(parts[1].to_float(), parts[2].to_float(), parts[3].to_float()))}
+
+
+## The files that scenery comes from.
+static func model_files() -> Array[String]:
+	var files: Array[String] = []
+	for id: String in KINDS:
+		for file: String in [KINDS[id].get("beside", "")] + (files_of(id) if KINDS[id].has("things") else []):
+			if file != "" and file not in files:
+				files.append(file)
+	return files
+
+
+static func has_model(model: String) -> bool:
+	return model.get_slice("/", 0) in model_files() and _models_of(model.get_slice("/", 0)).has(model.get_slice("/", 1))
+
+
+static func _models_of(file: String) -> Dictionary:
+	_files_lock.lock()
+	if not _files.has(file):
+		_files[file] = models_in([file])
+	var found: Dictionary = _files[file]
+	_files_lock.unlock()
+	return found
+
+
+static func names_in(file: String) -> Array:
+	return _models_of(file).keys()
+
+
+static func _file_with(name: String, files: Array) -> String:
+	for i in range(files.size() - 1, -1, -1):
+		if _models_of(files[i]).has(name):
+			return files[i]
+	return files[0]
+
+
+static func size_of(model: String) -> AABB:
+	return (_models_of(model.get_slice("/", 0))[model.get_slice("/", 1)] as Mesh).get_aabb()
+
+
+static func faces_of(model: String) -> PackedVector3Array:
+	_files_lock.lock()
+	if not _faces.has(model):
+		_faces[model] = (_models_of(model.get_slice("/", 0))[model.get_slice("/", 1)] as Mesh).get_faces()
+	var found: PackedVector3Array = _faces[model]
+	_files_lock.unlock()
+	return found
+
+
+## Whether a model spans the road ("over"), stands right behind its wall ("edge") or comes
+## down from a ceiling ("hang").
+static func _stands(model: String, how: String) -> bool:
+	for id: String in KINDS:
+		if model.get_slice("/", 0) in beside_files(id):
+			for row: Array in KINDS[id].get(how, []):
+				if row[0] == model.get_slice("/", 1):
+					return true
+	return false
+
+
+## How large a model is when it is new.
+static func first_size(model: String) -> float:
+	return 1.0 if _stands(model, "over") or _stands(model, "edge") else BIGGER
+
+
+## Writes down what was just drawn, for the editor. It is the last thing that was added.
+func _note_props(model: String, spots: Array[Transform3D]) -> void:
+	var node := get_child(get_child_count() - 1)
+	for i in spots.size():
+		props.append({"model": model, "at": spots[i], "gone": false, "node": node, "slot": i})
+
+
+func props_as_text() -> Array:
+	return props.filter(func(one: Dictionary) -> bool: return not one.gone).map(func(one: Dictionary) -> String: return prop_as_text(one.model, one.at))
+
+
+func move_prop(index: int, to: Transform3D) -> void:
+	props[index].at = to
+	(props[index].node as MultiMeshInstance3D).multimesh.set_instance_transform(props[index].slot, to)
+
+
+func remove_prop(index: int) -> void:
+	props[index].gone = true
+	(props[index].node as MultiMeshInstance3D).multimesh.set_instance_transform(props[index].slot, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), props[index].at.origin))
+
+
+## Puts one more down, and gives its place in the list.
+func add_prop(model: String, at: Transform3D) -> int:
+	_draw_props(model, [at] as Array[Transform3D])
+	return props.size() - 1
+
+
+## Where a thing goes that is moved from `was` towards a place: over the road or right beside
+## it if that is what it is made for, and else onto the ground, as high above it as it was.
+func settle(model: String, was: Transform3D, to: Vector3) -> Transform3D:
+	var size := was.basis.get_scale()
+	var over := _stands(model, "over")
+	if over or _stands(model, "edge"):
+		var nearest := INF
+		var s := 0.0
+		for i in int(layout.length / 30.0):
+			var away := Vector2(_line[i].x - to.x, _line[i].z - to.z).length_squared()
+			if away < nearest:
+				nearest = away
+				s = i * 30.0
+		if over or nearest < 6400.0:
+			s = fposmod(s + (to - layout.frame_at(s).origin).dot(-layout.frame_at(s).basis.z), layout.length)
+			var side := 1 if layout.frame_at(s).basis.x.dot(to - layout.frame_at(s).origin) > 0.0 else -1
+			var spot := _across_road(s) if over else _beside(s, side)
+			return Transform3D(spot.basis.scaled_local(size), spot.origin)
+	var up := 0.0 if KINDS[kinds[0]].has("floats") else ground_at(to.x, to.z) - ground_at(was.origin.x, was.origin.z)
+	return Transform3D(was.basis, Vector3(to.x, was.origin.y + up, to.z))
+
+
+## What the player put down, except for what the road has run into since.
+func _add_props() -> void:
+	var spots := {}
+	for text: String in layout.props:
+		var one := prop_from_text(text)
+		if one and may_stand(one.model, one.at):
+			if not spots.has(one.model):
+				spots[one.model] = [] as Array[Transform3D]
+			spots[one.model].append(one.at)
+			_placed.append(Vector3(one.at.origin.x, one.at.origin.z, size_of(one.model).size.x * one.at.basis.get_scale().x * 0.5))
+	for model: String in spots:
+		_draw_props(model, spots[model])
+
+
+func _draw_props(model: String, spots: Array[Transform3D]) -> void:
+	var name := model.get_slice("/", 1)
+	var mesh: Mesh = _models_of(model.get_slice("/", 0))[name]
+	# What hangs from a ceiling has no feet.
+	if not _stands(model, "hang"):
+		mesh = _with_longer_legs(mesh, spots)
+	scatter(self, mesh, spots, _paint_for(name))
+	_note_props(model, spots)
+	# Smoke and lights go by the name alone, or with the kind in front.
+	for key: String in [name, model]:
+		if not placed.has(key):
+			placed[key] = {"spots": [], "top": size_of(model).end.y}
+		placed[key].spots.append_array(spots)
+	var faces := mesh.get_faces()
+	var reach := 0.0
+	for point in faces:
+		reach = maxf(reach, Vector2(point.x, point.z).length())
+	_solids.append({faces = faces, spots = spots, reach = reach})
+
+
+## Whether a thing may be where it is: not in the road, unless it is made to go over it.
+func may_stand(model: String, at: Transform3D) -> bool:
+	return _stands(model, "over") or not _in_the_road(model, at)
+
+
+## Whether a corner of a thing, or its middle, is on a road at the road's own height.
+func _in_the_road(model: String, at: Transform3D) -> bool:
+	var size := size_of(model)
+	var corners: Array[Vector3] = [at * Vector3(size.get_center().x, 0.0, size.get_center().z)]
+	for i: int in [0, 1, 4, 5]:
+		var corner := size.get_endpoint(i)
+		corners.append(at * Vector3(corner.x, 0.0, corner.z))
+	var reach := size.size.length() * at.basis.get_scale().x + 60.0
+	var foot := at.origin.y + size.position.y * at.basis.get_scale().y
+	var top := at.origin.y + size.end.y * at.basis.get_scale().y
+	for p in _line:
+		if absf(p.x - at.origin.x) > reach or absf(p.z - at.origin.z) > reach or top < p.y - 4.0 or foot > p.y + 22.0:
+			continue
+		for corner in corners:
+			if Vector2(p.x - corner.x, p.z - corner.z).length_squared() < 1100.0:
+				return true
+	return false
 
 
 ## The place on the road that is nearest to a spot, and how high that is.
@@ -1164,6 +2097,8 @@ func _road_height(x: float, z: float) -> float:
 func make_solid(place: Vector3, speed: Vector3) -> void:
 	var from := Vector2(place.x, place.z)
 	var to := from + Vector2(speed.x, speed.z) * SOLID_TIME
+	if creatures:
+		creatures.make_solid(from, to)
 	for solid in _solids:
 		for i in range(solid.spots.size() - 1, -1, -1):
 			var spot: Transform3D = solid.spots[i]
@@ -1196,12 +2131,152 @@ static func _on_lot(at: Vector2, around: float) -> Vector2:
 	return corner + Vector2.ONE * (STREET + LOT) * 0.5 + lot * LOT
 
 
-func _taken(at: Vector2, around: float) -> bool:
-	for other in _placed:
-		var room := (other.z + around) * 0.75
-		if absf(other.x - at.x) < room and absf(other.y - at.y) < room:
-			return true
+## `share` is how much of their two reaches has to lie between two things: rocks may lean on
+## each other, what was built may not. See "apart" in KINDS.
+func _taken(at: Vector2, around: float, share := 0.75) -> bool:
+	# What is new goes into every square that it reaches.
+	while _sorted < _placed.size():
+		var one := _placed[_sorted]
+		for square: Vector2i in _squares_at(Vector2(one.x, one.y), one.z):
+			if not _squares.has(square):
+				_squares[square] = [] as Array[Vector3]
+			_squares[square].append(one)
+		_sorted += 1
+	for square: Vector2i in _squares_at(at, around):
+		for other: Vector3 in _squares.get(square, []):
+			var room := (other.z + around) * share
+			if absf(other.x - at.x) < room and absf(other.y - at.y) < room:
+				return true
 	return false
+
+
+## How many boxes a model's longest side is cut into to tell what it fills, how many of
+## them are looked at, and the share of them that may be in something else.
+const FILL_BOXES := 14.0
+const FILL_LOOKS := 160
+const MOST_SHARED := 0.03
+## How often something gets another spot before it is left out.
+const TRIES := 5
+## By model: {cell, low, boxes, points, reach, volume}. Every map with the same world needs them again.
+static var _fills := {}
+
+
+## The boxes that a model fills. What is closed in on both sides, front and back and above
+## counts as filled too, so an arch is open and a hut isn't.
+static func _fill_of(mesh: Mesh) -> Dictionary:
+	_files_lock.lock()
+	if not _fills.has(mesh):
+		var size := mesh.get_aabb()
+		var cell := maxf(size.get_longest_axis_size() / FILL_BOXES, 0.5)
+		var boxes := {}
+		var faces := mesh.get_faces()
+		var reach := 0.0
+		for i in range(0, faces.size(), 3):
+			var a := faces[i]
+			var b := faces[i + 1] - a
+			var c := faces[i + 2] - a
+			reach = maxf(reach, maxf(Vector2(a.x, a.z).length(), maxf(Vector2(faces[i + 1].x, faces[i + 1].z).length(), Vector2(faces[i + 2].x, faces[i + 2].z).length())))
+			var n := ceili(maxf(b.length(), maxf(c.length(), (b - c).length())) / (cell * 0.8))
+			for u in n + 1:
+				for v in n + 1 - u:
+					boxes[Vector3i(((a + (b * u + c * v) / maxi(n, 1) - size.position) / cell).floor())] = true
+		var across := {}
+		var along := {}
+		var above := {}
+		for box: Vector3i in boxes:
+			for side: Array in [[across, Vector2i(box.y, box.z), box.x], [along, Vector2i(box.x, box.y), box.z], [above, Vector2i(box.x, box.z), box.y]]:
+				var ends: Vector2i = side[0].get(side[1], Vector2i(side[2], side[2]))
+				side[0][side[1]] = Vector2i(mini(ends.x, side[2]), maxi(ends.y, side[2]))
+		for row: Vector2i in across:
+			for x in range(across[row].x + 1, across[row].y):
+				var front: Vector2i = along.get(Vector2i(x, row.x), Vector2i.ZERO)
+				if row.y > front.x and row.y < front.y and row.x < above[Vector2i(x, row.y)].y if above.has(Vector2i(x, row.y)) else false:
+					boxes[Vector3i(x, row.x, row.y)] = true
+		var points := PackedVector3Array()
+		var every := maxf(boxes.size() / float(FILL_LOOKS), 1.0)
+		var keys := boxes.keys()
+		for i in mini(boxes.size(), FILL_LOOKS):
+			points.append(size.position + (Vector3(keys[int(i * every)]) + Vector3.ONE * 0.5) * cell)
+		_fills[mesh] = {"cell": cell, "low": size.position, "boxes": boxes, "points": points, "reach": reach, "volume": boxes.size() * cell * cell * cell}
+	var found: Dictionary = _fills[mesh]
+	_files_lock.unlock()
+	return found
+
+
+## Notes that these stand there, for whatever comes after them.
+func _stand(mesh: Mesh, spots: Array[Transform3D]) -> void:
+	var fill := _fill_of(mesh)
+	for at in spots:
+		var one := {"fill": fill, "at": at, "back": at.affine_inverse(), "volume": fill.volume * absf(at.basis.determinant())}
+		for square: Vector2i in _squares_at(Vector2(at.origin.x, at.origin.z), fill.reach * at.basis.x.length()):
+			if not _standing.has(square):
+				_standing[square] = []
+			_standing[square].append(one)
+
+
+## Whether it would stand in something. What is under the ground doesn't matter.
+func _stands_in(fill: Dictionary, at: Transform3D) -> bool:
+	var reach: float = fill.reach * at.basis.x.length()
+	var volume: float = fill.volume * absf(at.basis.determinant())
+	var back := at.affine_inverse()
+	for square: Vector2i in _squares_at(Vector2(at.origin.x, at.origin.z), reach):
+		for other: Dictionary in _standing.get(square, []):
+			var there: Transform3D = other.at
+			if Vector2(there.origin.x - at.origin.x, there.origin.z - at.origin.z).length() > reach + other.fill.reach * there.basis.x.length():
+				continue
+			# The smaller one's boxes are looked for in the bigger one.
+			var small: bool = volume < other.volume
+			var points: PackedVector3Array = fill.points if small else other.fill.points
+			var into: Transform3D = (other.back if small else back) * (at if small else there)
+			var out: Transform3D = at if small else there
+			var big: Dictionary = other.fill if small else fill
+			var most := points.size() * MOST_SHARED
+			var shared := 0
+			for point in points:
+				if big.boxes.has(Vector3i(((into * point - big.low) / big.cell).floor())):
+					var spot := out * point
+					if _heights.is_empty() or spot.y > ground_at(spot.x, spot.z) + 3.0:
+						shared += 1
+						if shared > most:
+							return true
+	return false
+
+
+## Gives whatever stands in something else another spot, or takes it out if there is none.
+## The first few, such as a landmark, stay where they are.
+func _keep_apart(mesh: Mesh, spots: Array[Transform3D], find := Callable(), fixed := 0) -> void:
+	var fill := _fill_of(mesh)
+	var usual := _rng
+	_rng = _spare
+	var good: Array[Transform3D] = []
+	for i in spots.size():
+		var here: Array[Transform3D] = [spots[i]]
+		var free := i < fixed or not _stands_in(fill, here[0])
+		for attempt in TRIES if find.is_valid() and not free else 0:
+			var before := _placed.size()
+			here = find.call()
+			if here.is_empty():
+				continue
+			# Only noted once all have been placed, or it would push the others around.
+			var noted := _placed.slice(before)
+			_placed.resize(before)
+			free = not _stands_in(fill, here[0])
+			if free:
+				_moved.append_array(noted)
+				break
+		if free:
+			good.append(here[0])
+			_stand(mesh, here)
+	_rng = usual
+	spots.assign(good)
+
+
+func _squares_at(at: Vector2, around: float) -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	for x in range(floori((at.x - around) / SQUARE), floori((at.x + around) / SQUARE) + 1):
+		for z in range(floori((at.y - around) / SQUARE), floori((at.y + around) / SQUARE) + 1):
+			found.append(Vector2i(x, z))
+	return found
 
 
 func _add_city() -> void:
@@ -1225,12 +2300,13 @@ func _add_city() -> void:
 		var here := _look(at.x, at.y)
 		size.y *= _growth(here.away, GIANT_TOWER)
 		if here.away < ROAD_EDGE + 50.0 * BIGGER:
-			size.y = rng.randf_range(20, 75) * BIGGER
-		var room := _headroom(at.x, at.y, maxf(size.x, size.z) * 0.5) - CITY_GROUND
+			# Under the road, however low that is here.
+			size.y = minf(rng.randf_range(20, 75) * BIGGER, here.ceiling - _plain_at)
+		var room := _headroom(at.x, at.y, maxf(size.x, size.z) * 0.5) - _plain_at
 		size.y = minf(size.y, room)
 		var in_the_way := _reserved.any(func(other: Vector3) -> bool: return Vector2(other.x, other.y).distance_to(at) < other.z + 40.0)
-		if here.share[mine] > 0.5 and not in_the_way:
-			spots.append(Transform3D(Basis.from_scale(size), Vector3(at.x, size.y * 0.5 + CITY_GROUND, at.y)))
+		if here.share[mine] > 0.5 and not in_the_way and size.y > 6.0:
+			spots.append(Transform3D(Basis.from_scale(size), Vector3(at.x, size.y * 0.5 + _plain_at, at.y)))
 			_placed.append(Vector3(at.x, at.y, maxf(size.x, size.z) * 0.5))
 	scatter(self, box, spots)
 	_solids.append({faces = _faces_of(box), spots = spots, reach = 0.71})
@@ -1251,7 +2327,7 @@ func _add_plain() -> void:
 	plane.material = paint
 	var node := MeshInstance3D.new()
 	node.mesh = plane
-	node.position = Vector3(_bounds.get_center().x, CITY_GROUND, _bounds.get_center().y)
+	node.position = Vector3(_bounds.get_center().x, _plain_at, _bounds.get_center().y)
 	add_child(node)
 
 

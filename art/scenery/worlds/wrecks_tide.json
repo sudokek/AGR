@@ -1,0 +1,48 @@
+{
+  "kind": "wrecks_tide",
+  "of": "wrecks",
+  "name": "Drowned fleet",
+  "about": "The coast of the ship graveyard at dusk: half of the fleet came down in shallow, mirror-still water, where it rusts and grows weed under a huge low sun, and the people who cut it up live on stilts among the wrecks.",
+  "things": [
+    ["drowned_prow", 0.4, 0.75, 1.0, 1700],
+    ["nose_down_ship", 0.6, 0.7, 1.0, 1500],
+    ["salvage_stilts", 2.6, 0.9, 1.3, 300],
+    ["keel_ribs", 4, 0.8, 1.3, 420],
+    ["cutout_barge", 3, 0.85, 1.25, 320],
+    ["torn_fin", 5, 0.6, 1.2, 400],
+    ["mooring_posts", 16, 0.9, 1.25, 170],
+    ["plate_shoal", 16, 0.7, 1.7, 360],
+    ["scrap_reeds", 46, 0.8, 1.3, 240],
+    ["sunk_turret", 3, 0.6, 1.1, 340],
+    ["bell_cluster", 2, 0.7, 1.0, 420]
+  ],
+  "over": [["weed_ribs", 1.6], ["hull_passage", 0.7]],
+  "edge": [["net_pole", 13], ["bent_rib", 7]],
+  "landmark": "drowned_prow",
+  "sways": ["scrap_reeds"],
+  "floats": false,
+  "look": {
+    "clear": ["2a1546", "ee5a2a", "a3425a", "ffbe86"],
+    "cloudy": ["150c24", "8c3b3c", "552c44", "d69a7c"],
+    "bright": 1.15, "low": [-9, 95],
+    "posts": [0.25, 0.92, 1.0], "bars": [1.0, 0.66, 0.2]
+  },
+  "ground": {
+    "flat": "3e2a38", "steep": "251824", "patch": "5c414c",
+    "shape": "Tidal flats: dark, still, shallow water about 21 to 22.5 m modelled below the road, and long low bars of wet violet-brown sand that rise only 2 to 6 m out of it, 100 to 250 m apart, with drier, lighter sand on their backs. No hills, no cliffs, no waves: the wrecks make the height."
+  },
+  "weather": {
+    "id": "tide_mist", "name": "Evening mist", "haze": 0.0022, "sun": 0.6,
+    "fall": {"count": 900, "speed": [2.2, 0.3, 1.2], "width": 0.12, "shutter": 0.004,
+             "color": [1.0, 0.72, 0.42, 0.8], "round": 1.0, "flutter": 1.6, "shine": 2.0}
+  },
+  "dangers": [
+    "Mist banks that lie on the water and drift over a stretch of the road, so that only the lamps of the poles show the way.",
+    "The tide: for part of a lap a thin sheet of water runs over the low side of the road, where ships slide.",
+    "A hull plate that swings across the road on a crane's cable, always at the same beat.",
+    "Old nets across half of the road, which slow a ship that flies through them.",
+    "Rust: a frame overhead groans, sheds flakes as a warning, and drops a plate into one lane.",
+    "Flocks of shore birds that rise from the wrecks in front of the leader and hide the road for a moment."
+  ],
+  "notes": "Eight models of its own, 8,277 triangles together; nose_down_ship, keel_ribs, torn_fin, sunk_turret, bell_cluster, hull_passage and bent_rib come from wrecks.glb, so whatever reads this file has to look in both. y = 0 is the surface of the water, or the sand where a bar comes out of it; feet go to y = -8 and more. LANDMARK: drowned_prow is 291 m tall and 221 m wide before BIGGER and leans 14 degrees towards -x, so 1.0 to 1.2 in size is enough. Its torn side with the decks is at +z, its deck with the command tower at +x, its broken jaw hangs at -x, over a belly with two hold doors; the back (-z) is whole but for one small hole that the sky shows through. FACE: salvage_stilts and cutout_barge look best with +z to the road, so they belong into \"face\" together with bell_cluster; both other sides are finished as well. WIND: scrap_reeds bend towards +x, so in \"wind\" all of them would bend one way. mooring_posts is a straight row 64 m long along x: turned in line with the road, two or three of them end to end mark its side; their lamps stand 19 to 26 m high so that they show over the wall. SUN: a huge low sun is meant; [\"red_sun\", 24, 8, 85] in \"sky\" puts it where the light comes from (180 minus the compass direction of low), and the small moon would then be better on the other side, for example at -110. BEAMS, as model, x, y, z before the 1.4: drowned_prow 101.9, 75.5, -3.3 (end of its broken mast), drowned_prow -45.6, 226.2, -15.8 (in the break where the jaw was, looks up and to -x), salvage_stilts -13, 67.8, -3 (mast of the village, all round suits it), salvage_stilts 52, 49.5, 13 (tip of the derrick), cutout_barge 16, 62.2, 2 (top of the crane). Cyan (3fe9ff) is every work lamp, warm yellow (ffb84a) every home: small lights over the water should be warm. ROAD: weed_ribs looks alike from both sides, its lowest weed over the road ends at y = 34 and its lanterns at y = 38 to 40; it shows cyan lines at x = 48 to 58 from y = -14 to 32 on both sides. net_pole has its road side at x = 0 and lies on +x, so turn it half round for the other wall; its lamp is at x = 2.3, y = 32 to 39. Runs of one kind read best. COLORS: the light here is orange, so the blue of these models is stronger than in wrecks.py, where it would turn gray. The models from the main kit bring their pale salt drifts with them (colors d8cfde, f3eeee, a496b8): in this light they look like mauve sand banks, which is fine; to have them as wet sand, paint those three colors as 4b3441, 6d4c55 and 33222f for this kind. broken_flagship, cutter_rig, spilled_cargo, escape_pod, stuck_plate, engine_ring and salvage_beacon are left out on purpose: they belong to the dry desert, or would make the two places look alike. WATER: a dark, smooth pond color such as 2a1f3c suits it; it should mirror the lamps if it can. The weather wants no wind, only small waves against metal and now and then a long creak."
+}

@@ -15,9 +15,17 @@ const SIGHT := 140.0
 const EASED := 3.5
 ## How much of its will somebody is left without who isn't paying attention.
 const DREAMING := 0.6
+## How much slower somebody takes a corner without a wall for each ship close by, and at
+## the most.
+const CROWDED := 0.03
+const MOST_CROWDED := 0.12
 ## Turning in too late: by how many seconds, and how long it then pulls to make up.
 const TOO_LATE := 0.6
 const SCRAMBLE := 0.9
+## How many seconds ahead the worst and the best see something lying on the road, and how
+## often they see it at all.
+const LOOKS_OUT := Vector2(1.1, 2.4)
+const SPOTS := Vector2(0.8, 0.985)
 ## How much a racer goes by the path of a player instead of the worked out line, 0 to 1:
 ## half as much for the worst and half as much again for the best, and give or take
 ## DRAWN_LUCK each lap.
@@ -110,6 +118,8 @@ var _spent := false
 var _steer := 0.0
 var _last_place := 0
 var _near: Array[Dictionary] = []
+## What lies on the road, by its name: whether it has seen it.
+var _seen := {}
 ## How many ships are close by.
 var _crowd := 0
 
@@ -167,6 +177,9 @@ func _most(road: TrackLayout, s: float) -> float:
 	var most := _line.fastest_at(road, s, _on_line * _commit, _path, _drawn) * ship.stats.drift_steer_rate / ShipTune.BASE.drift_steer_rate
 	if tries.is_valid():
 		return most * tries.call(road, s)
+	# Where others can push it over an edge it leaves itself something to answer with.
+	if _crowd > 0.0 and _line.open_corner(road, s):
+		most *= 1.0 - minf(_crowd * CROWDED, MOST_CROWDED)
 	return most * lerpf(1.0, _line.lesson_at(road, s), _on_line * _commit) * _margin
 
 
@@ -189,6 +202,7 @@ func get_ready() -> void:
 	_angry.clear()
 	_spared.clear()
 	_hit_before.clear()
+	_seen.clear()
 	_prey = null
 	_tail_left = 0.0
 	_tail_rest = randf_range(6.0, 14.0)
@@ -267,6 +281,14 @@ func _think() -> void:
 	var road := ship.layout
 	var v := maxf(ship.velocity.x, 1.0)
 	_near = _race.near(ship, SIGHT)
+	_decide(v)
+	if _race.hazards and not (_slip == "dreaming" or _slip == "asleep"):
+		_want_x = _dodge(_want_x, v)
+
+
+## Where to go, and how fast.
+func _decide(v: float) -> void:
+	var road := ship.layout
 	_edge = _line.room_at(road, ship.s + v * 0.3, traits.nerve)
 	_match = INF
 	_quick = false
@@ -294,7 +316,9 @@ func _think() -> void:
 		return
 	_pick_fight(road)
 	if _foe:
-		_want_x = clampf(_attack(), -_edge - 3.0, _edge + 3.0)
+		# Nobody follows another over the edge of a road without walls.
+		var reach := _edge + (0.0 if road.open_at(ship.s + v * 0.3) else 3.0)
+		_want_x = clampf(_attack(), -reach, reach)
 	else:
 		want = _follow(_tuck_in(want, road, v))
 		want = _cover(want)
@@ -530,6 +554,9 @@ func _follow(want: float) -> float:
 func _tuck_in(want: float, road: TrackLayout, v: float) -> float:
 	if _fork >= 0 or _line.in_corner(road, ship.s) or _line.in_corner(road, ship.s + v * 0.8):
 		return want
+	if ship.feel == "sand" and road.ground_at(ship.s + v * 0.3) > 0.5:
+		# There is only dust to get there.
+		return want
 	for other in _near:
 		if other.gap > Ship.LENGTH * 2.5 and other.gap < ship.stats.tow_far and absf(other.x - want) < 10.0 and other.ship.velocity.x > v - 12.0:
 			return lerpf(want, other.x, _commit)
@@ -607,6 +634,39 @@ func _lane(want: float, v: float) -> float:
 	return best
 
 
+## Past what lies on the road, on the side that is nearer to where it is and wants to be.
+func _dodge(want: float, v: float) -> float:
+	var skill := clampf(_skill, 0.0, 1.0)
+	var taken: Array[Vector2] = []
+	var soon := INF
+	for block in _race.hazards.ahead_of(ship, v, lerpf(LOOKS_OUT.x, LOOKS_OUT.y, skill)):
+		if not _seen.has(block.id):
+			_seen[block.id] = randf() < lerpf(SPOTS.x, SPOTS.y, skill)
+		if not _seen[block.id]:
+			continue
+		taken.append(Vector2(block.from - Ship.HALF_WIDTH - 1.5, block.to + Ship.HALF_WIDTH + 1.5))
+		if ship.x > taken[-1].x and ship.x < taken[-1].y:
+			soon = minf(soon, block.gap / v)
+	if taken.is_empty():
+		return want
+	var spots: Array[float] = [clampf(want, -_edge, _edge)]
+	for block in taken:
+		spots.append(block.x)
+		spots.append(block.y)
+	var best := want
+	var cost := INF
+	for spot in spots:
+		if absf(spot) > maxf(_edge, 25.0) or taken.any(func(block: Vector2) -> bool: return spot > block.x + 0.01 and spot < block.y - 0.01):
+			continue
+		var price := absf(spot - want) * 0.5 + absf(spot - ship.x)
+		if price < cost:
+			cost = price
+			best = spot
+	_quick = _quick or soon < 1.2
+	_boost = _boost and soon == INF
+	return best
+
+
 ## The speed to keep to for a slower ship right in front that it would be on within
 ## half a second, which is too late to steer round it, or INF. Not where lifting
 ## could drop it short on a jump, and not for the one who moves for nobody.
@@ -625,7 +685,7 @@ func _wants_boost(road: TrackLayout, v: float) -> bool:
 		return false
 	var left := ship.energy / ship.stats.max_energy
 	var piece := road.piece_at(ship.s + v * 0.8)
-	if piece.get("type", "") == "jump" and not ship.airborne and v < TrackLayout.JUMPS[piece.get("size", "small")].speed * 1.1:
+	if piece.get("type", "") == "jump" and piece.get("size", "small") != "step" and not ship.airborne and v < TrackLayout.JUMPS[piece.get("size", "small")].speed * 1.1:
 		return true
 	if _nervous > 0.0 or _match < INF:
 		return false

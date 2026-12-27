@@ -36,16 +36,22 @@ const KINDS := {
 		"fall": {"count": 700, "speed": Vector3(9, 1.5, 4), "width": 0.07, "shutter": 0.006, "color": Color(1.0, 0.5, 0.15, 0.9), "round": 1.0, "flutter": 1.2, "shine": 2.2},
 	},
 	# Worlds: from here to the next mark, written by art/scenery/worlds/put_in_game.py.
+	"ore_dust": {"name": "Ore dust", "haze": 0.0016, "sun": 0.8, "fall": {"count": 1500, "speed": Vector3(0.7, -0.6, 0.4), "width": 0.08, "shutter": 0.004, "color": Color(0.42, 1, 0.82, 0.8), "round": 1, "flutter": 0.7, "shine": 2.2}},
+	"golden_pollen": {"name": "Golden pollen", "haze": 0.0011, "sun": 0.95, "fall": {"count": 1700, "speed": Vector3(2.4, -0.5, 1.4), "width": 0.13, "shutter": 0.004, "color": Color(1, 0.82, 0.36, 0.9), "round": 1, "flutter": 1.3, "shine": 2}},
+	"leaf_fall": {"name": "Falling leaves", "haze": 0.0016, "sun": 0.8, "fall": {"count": 700, "speed": Vector3(1.4, -1.8, 0.8), "width": 0.28, "shutter": 0.004, "color": Color(1, 0.66, 0.24, 0.9), "round": 0.7, "flutter": 2, "shine": 1.5}},
 	"high_wind": {"name": "High wind", "haze": 0.0012, "sun": 0.9, "fall": {"count": 1300, "speed": Vector3(34, -2, 12), "width": 0.05, "shutter": 0.03, "color": Color(1, 0.96, 0.9, 0.4), "round": 0, "flutter": 0.3, "shine": 1.2}},
 	"sandstorm": {"name": "Sandstorm", "haze": 0.0038, "sun": 0.65, "fall": {"count": 4200, "speed": Vector3(40, -3, 14), "width": 0.04, "shutter": 0.026, "color": Color(0.95, 0.78, 0.5, 0.5), "round": 0, "flutter": 0.25, "shine": 1}},
 	"spores": {"name": "Glowing spores", "haze": 0.0014, "sun": 0.8, "fall": {"count": 1500, "speed": Vector3(0.8, 0.9, 0.5), "width": 0.14, "shutter": 0.004, "color": Color(0.45, 1, 0.95, 0.9), "round": 1, "flutter": 1.4, "shine": 2.6}},
 	"falls_mist": {"name": "Falls mist", "wet": 0.5, "haze": 0.002, "sun": 0.7, "fall": {"count": 1600, "speed": Vector3(2, -4, 1.5), "width": 0.06, "shutter": 0.01, "color": Color(0.78, 0.95, 1, 0.5), "round": 1, "flutter": 1, "shine": 1.1}},
 	"blizzard": {"name": "Blizzard", "snow": 1, "haze": 0.0034, "sun": 0.55, "fall": {"count": 4600, "speed": Vector3(40, -7, 14), "width": 0.08, "shutter": 0.014, "color": Color(0.95, 0.98, 1, 0.85), "round": 0.5, "flutter": 0.5, "shine": 1}},
 	"bubbles": {"name": "Rising bubbles", "haze": 0.0018, "sun": 0.85, "fall": {"count": 1600, "speed": Vector3(1.5, 4, 1), "width": 0.16, "shutter": 0.005, "color": Color(0.78, 1, 0.98, 0.6), "round": 1, "flutter": 1, "shine": 1.3}},
+	"ice_dust": {"name": "Ice dust", "snow": 0.6, "haze": 0.0006, "sun": 0.9, "fall": {"count": 1500, "speed": Vector3(0.7, -0.9, 0.4), "width": 0.06, "shutter": 0.004, "color": Color(0.86, 0.96, 1, 0.9), "round": 1, "flutter": 1.3, "shine": 3}},
 	"fireflies": {"name": "Fireflies in the murk", "haze": 0.0028, "sun": 0.55, "fall": {"count": 800, "speed": Vector3(0.8, 0.4, 0.6), "width": 0.13, "shutter": 0.004, "color": Color(0.8, 1, 0.25, 0.95), "round": 1, "flutter": 1.8, "shine": 3}},
 	"sun_shower": {"name": "Sun shower", "haze": 0.0006, "sun": 1.1, "fall": {"count": 1500, "speed": Vector3(3, -30, 2), "width": 0.03, "shutter": 0.02, "color": Color(1, 0.96, 0.82, 0.5), "round": 0, "flutter": 0, "shine": 1.8}},
 	"acid_rain": {"name": "Acid rain", "haze": 0.0018, "sun": 0.5, "fall": {"count": 3000, "speed": Vector3(5, -30, 2), "width": 0.035, "shutter": 0.024, "color": Color(0.45, 1, 0.2, 0.5), "round": 0, "flutter": 0, "shine": 1.6}},
 	"ash": {"name": "Ash fall", "haze": 0.002, "sun": 0.5, "fall": {"count": 2200, "speed": Vector3(3, -5, 2), "width": 0.13, "shutter": 0.007, "color": Color(0.42, 0.39, 0.4, 0.9), "round": 1, "flutter": 0.9, "shine": 1}},
+	"salt_storm": {"name": "Salt storm", "haze": 0.0028, "sun": 0.7, "fall": {"count": 3600, "speed": Vector3(14, -1.2, 50), "width": 0.035, "shutter": 0.024, "color": Color(0.96, 0.92, 1, 0.5), "round": 0, "flutter": 0.2, "shine": 1.1}},
+	"tide_mist": {"name": "Evening mist", "haze": 0.0022, "sun": 0.6, "fall": {"count": 900, "speed": Vector3(2.2, 0.3, 1.2), "width": 0.12, "shutter": 0.004, "color": Color(1, 0.72, 0.42, 0.8), "round": 1, "flutter": 1.6, "shine": 2}},
 	# End of the worlds.
 }
 ## Weather that only ever hangs over part of a lap. A piece of track names one of
@@ -80,6 +86,8 @@ var now := ""
 var plan := {}
 var _camera: Camera3D
 var _ship: Ship
+## How much of the haze there is: less for a view from far away.
+var haze := 1.0
 var _sun: DirectionalLight3D
 var _sky: Environment
 var _outside: Array[ShaderMaterial] = []
@@ -340,7 +348,7 @@ func _show_look() -> void:
 	paint.sun_angle_max = seen.disc
 	_sky.fog_light_color = seen.haze
 	_sky.volumetric_fog_albedo = seen.haze.lerp(Color.WHITE, 0.4)
-	_sky.fog_density = seen.thick
+	_sky.fog_density = seen.thick * haze
 	_sky.fog_sky_affect = seen.over_sky
 	_sky.ssr_enabled = maxf(goal.wet, _from.wet if _fade < 1.0 else 0.0) > 0.5 and Settings.of("reflections")
 	_sun.light_color = seen.sun

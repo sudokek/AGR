@@ -46,6 +46,7 @@ var _watched := VBoxContainer.new()
 var _watched_name := _label(30, HORIZONTAL_ALIGNMENT_CENTER)
 var _lines := ColorRect.new()
 var _edges := ColorRect.new()
+var _dust := ColorRect.new()
 var _energy_label := _label(20, HORIZONTAL_ALIGNMENT_RIGHT)
 ## While the weather eats at the ship's energy: its name over the bar, and sparks that
 ## come off the end of the bar.
@@ -57,6 +58,7 @@ var map := TrackMap.new()
 
 
 func _ready() -> void:
+	_add_overlay(_dust, preload("res://shaders/dust_veil.gdshader"))
 	_add_overlay(_lines, preload("res://shaders/speed_lines.gdshader"))
 	_add_overlay(_edges, preload("res://shaders/danger_edges.gdshader"))
 
@@ -158,6 +160,11 @@ func show_hints(on: bool) -> void:
 	_hints.visible = on and not _watched.visible
 
 
+## How far up from the bottom edge the controls reach, if they are shown.
+func hints_top() -> float:
+	return _hints.size.y - _hints.offset_bottom if _hints.visible else 0.0
+
+
 func _add_overlay(rect: ColorRect, shader: Shader) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = shader
@@ -206,7 +213,13 @@ func show_ship(ship: Ship) -> void:
 	# Not for the moment it takes to drift out of a crossing and back in.
 	_wrong_way.visible = ship.strayed_for > 0.4 and ship.alive and Time.get_ticks_msec() % 700 < 500
 	var rush := pow(clampf((ship.speed() - ship.stats.fast_speed * 0.25) / (ship.stats.fast_speed * 0.7), 0.0, 1.0), 0.6)
-	(_lines.material as ShaderMaterial).set_shader_parameter("strength", (rush * 0.9 + ship.tow * 0.5) * Settings.share("lines"))
+	(_lines.material as ShaderMaterial).set_shader_parameter("strength", (rush * 0.9 + ship.helped() * 0.5) * Settings.share("lines"))
+	var dusty := ship.dusty() if ship.alive else 0.0
+	_dust.visible = dusty > 0.0
+	if _dust.visible:
+		var paint: ShaderMaterial = _dust.material
+		paint.set_shader_parameter("strength", dusty)
+		paint.set_shader_parameter("dust", ship.dust_color())
 
 
 ## Weather that costs the ship energy shows on the bar itself: the bar flickers like

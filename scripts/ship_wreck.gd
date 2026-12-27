@@ -398,10 +398,11 @@ func _build_road(layout: TrackLayout, s: float, watched: bool) -> void:
 			var d := layout.point(to, outer.x, outer.y)
 			faces.append_array([a, b, c, b, d, c])
 		if layout.piece_at(from).get("tunnel", false):
-			var a := layout.point(from, -Track.ROAD_HALF_WIDTH, TUNNEL_ROOF)
-			var b := layout.point(from, Track.ROAD_HALF_WIDTH, TUNNEL_ROOF)
-			var c := layout.point(to, -Track.ROAD_HALF_WIDTH, TUNNEL_ROOF)
-			var d := layout.point(to, Track.ROAD_HALF_WIDTH, TUNNEL_ROOF)
+			var roof := TUNNEL_ROOF if not layout.big_at(from) else 32.0
+			var a := layout.point(from, -Track.ROAD_HALF_WIDTH, roof)
+			var b := layout.point(from, Track.ROAD_HALF_WIDTH, roof)
+			var c := layout.point(to, -Track.ROAD_HALF_WIDTH, roof)
+			var d := layout.point(to, Track.ROAD_HALF_WIDTH, roof)
 			faces.append_array([a, b, c, b, d, c])
 		from = to
 	var concave := ConcavePolygonShape3D.new()

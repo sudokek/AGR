@@ -29,6 +29,9 @@ const LINE_ROOM := 4.0
 ## with less than this many metres between them are one.
 const CORNER_BELOW := 230.0
 const CORNER_APART := 60.0
+## A corner without a wall is taken at this share of what it allows: too fast there is a
+## fall and not a scrape.
+const OPEN_CARE := 0.82
 ## The line is worked out in steps this long, in metres, the longest first, and gone
 ## over this often each time.
 const LINE_STEPS := [64.0, 32.0, 16.0]
@@ -58,6 +61,7 @@ var _room := {}
 var _corner := {}
 var _bends := {}
 var _lesson := {}
+var _care := {}
 ## By split: where across the road each of its paths starts and ends.
 var _forks := {}
 
@@ -86,7 +90,7 @@ func _survey(road: TrackLayout) -> void:
 		best.append(clampf(sum / (SMOOTH * 2 + 1) * 3500.0, -1.0, 1.0) * INSIDE)
 		# The inside is the tighter way round.
 		var tight := absf(curve[i]) / maxf(1.0 - curve[i] * best[i], 0.3)
-		fastest.append(minf(TURNING / maxf(tight, 0.0001), 500.0))
+		fastest.append(minf(TURNING / maxf(tight, 0.0001), _held_at(road, i * STEP, tight)))
 	_leave_room_to_brake(road, fastest, _fastest)
 	_fastest[road] = fastest
 	_best[road] = best
@@ -108,8 +112,22 @@ func _speeds_on(road: TrackLayout, curve: PackedFloat32Array, line: PackedFloat3
 		var before := line[maxi(i - 2, 0) if road.parent else posmod(i - 2, n)]
 		var after := line[mini(i + 2, n - 1) if road.parent else (i + 2) % n]
 		var bend := absf(curve[i] / maxf(1.0 - curve[i] * line[i], 0.3) + (before - 2.0 * line[i] + after) / pow(2.0 * STEP, 2.0))
-		fastest.append(minf(TURNING / maxf(bend, 0.0001), 500.0))
+		fastest.append(minf(TURNING / maxf(bend, 0.0001), _held_at(road, i * STEP, bend)))
 	return fastest
+
+
+## Ground holds a ship less than road does, so a corner on it allows less speed.
+func _held_at(road: TrackLayout, s: float, bend: float) -> float:
+	var share := road.ground_at(s)
+	if share <= 0.0:
+		return 500.0
+	var stats := ShipTune.BASE
+	var feel := Scenery.feel_of(Scenery.kind_on(road.lap(), s))
+	var traction: float = lerpf(1.0, stats.get(feel + "_traction"), share) if feel else 1.0
+	if traction >= 1.0:
+		return 500.0
+	bend = maxf(bend, 0.0001)
+	return minf(maxf(TURNING * traction / bend, sqrt(stats.hold * traction / bend)), 500.0)
 
 
 ## Reads how far to the side players went, every STEP metres and in tenths of a metre.
@@ -194,10 +212,14 @@ func _number_corners(road: TrackLayout, fastest: PackedFloat32Array) -> void:
 		corner[i] = corner[i] % maxi(count, 1)
 	_corner[road] = corner
 	_bends[road] = bends
-	var lesson := PackedFloat32Array()
-	lesson.resize(count)
-	lesson.fill(1.0)
-	_lesson[road] = lesson
+	var care := PackedFloat32Array()
+	care.resize(count)
+	care.fill(1.0)
+	for i in n:
+		if bends[i] and road.open_at(i * STEP):
+			care[corner[i]] = OPEN_CARE
+	_care[road] = care
+	_lesson[road] = care.duplicate()
 
 
 ## Takes in what practice says about each corner.
@@ -206,7 +228,7 @@ func learn(tallies: Array) -> void:
 	for r in mini(roads.size(), tallies.size()):
 		var lesson: PackedFloat32Array = _lesson[roads[r]]
 		for corner in mini(lesson.size(), tallies[r].size()):
-			lesson[corner] = Practice.lesson_from(tallies[r][corner])
+			lesson[corner] = Practice.lesson_from(tallies[r][corner]) * _care[roads[r]][corner]
 		_lesson[roads[r]] = lesson
 
 
@@ -221,6 +243,15 @@ func corner_at(road: TrackLayout, s: float) -> int:
 
 func in_corner(road: TrackLayout, s: float) -> bool:
 	return _value(_bends, road, s) > 0.0
+
+
+## Whether the corner a spot is in, or the next one, has no wall somewhere.
+func open_corner(road: TrackLayout, s: float) -> bool:
+	if road.parent and s >= road.length:
+		s = road.to_s + s - road.length
+		road = road.parent
+	var care: PackedFloat32Array = _care[road]
+	return care.size() > 0 and care[corner_at(road, s)] < 1.0
 
 
 ## How much of the speed worked out for a corner it can really be taken at.

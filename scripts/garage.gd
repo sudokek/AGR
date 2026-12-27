@@ -50,6 +50,9 @@ var _picker := PickRow.new("Ship", 170)
 var _rows := {}
 var _name := LineEdit.new()
 var _name_row := HBoxContainer.new()
+var _pilot := PickRow.new("Pilot", 170)
+## The player's racing number, the same in every ship.
+var _number := PickRow.new("Number", 170)
 var _note := Hud._label(18, HORIZONTAL_ALIGNMENT_LEFT)
 var _create: Button
 var _edit: Button
@@ -121,6 +124,14 @@ func _ready() -> void:
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name.text_changed.connect(_on_name_changed)
 	_name_row.add_child(_name)
+	_pilot.stepped.connect(change.bind("pilot"))
+	list.add_child(_pilot)
+	_number.stepped.connect(func(by: int) -> void:
+		ShipBuild.set_number(ShipBuild.number() + by)
+		_number.value.text = ShipBuild.plate(ShipBuild.number())
+		# On a server, the others see it right away.
+		Net.tell_look())
+	list.add_child(_number)
 	for slot: String in PARTS.merged(COLORS):
 		var row := PickRow.new(PARTS.get(slot, COLORS.get(slot)), 170)
 		row.stepped.connect(change.bind(slot))
@@ -183,9 +194,10 @@ static func _free_name() -> String:
 	return "Ship %d" % n
 
 
-## Steps a part or a color. A color outside the parts page is kept right away.
+## Steps a part, a color or the pilot. A color or pilot outside the parts page is kept
+## right away.
 func change(by: int, slot: String) -> void:
-	var ids: Array = (ShipBuild.SLOTS[slot] if PARTS.has(slot) else ShipPaint.SLOTS[slot]).keys()
+	var ids: Array = (Portraits.PILOTS if slot == "pilot" else ShipBuild.SLOTS[slot] if PARTS.has(slot) else ShipPaint.SLOTS[slot]).keys()
 	if PARTS.has(slot) and building:
 		# The advanced page compares with the ship as it was before this row was touched.
 		if slot != _before_slot:
@@ -199,7 +211,7 @@ func change(by: int, slot: String) -> void:
 		return
 	ShipBuild.paint(shown, ship)
 	_refresh()
-	_note.text = _note.text.replace(SAVES, "Colors saved.")
+	_note.text = _note.text.replace(SAVES, "Pilot saved." if slot == "pilot" else "Colors saved.")
 	_note.modulate = Color(0.45, 1.0, 0.6)
 
 
@@ -253,6 +265,7 @@ func _refresh() -> void:
 	_picker.visible = not building
 	_picker.value.text = ship.name
 	_name_row.visible = building
+	_pilot.visible = own
 	for slot: String in PARTS:
 		_rows[slot].visible = building
 		if building:
@@ -271,7 +284,9 @@ func _refresh() -> void:
 	_edit.visible = own and not building
 	_delete.visible = own and not building
 	_save.visible = building
-	_face.texture = Portraits.of(Portraits.MASKED if own else shown)
+	_face.texture = Portraits.in_ship(ship)
+	_pilot.value.text = Portraits.PILOTS[Portraits.pilot_of(ship)]
+	_number.value.text = ShipBuild.plate(ShipBuild.number())
 	_driver.text = "" if own else str(Pilot.file().ships.get(shown, {}).get("driver", ""))
 	_show_model()
 	_show_mode()

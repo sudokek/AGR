@@ -2,7 +2,6 @@ extends Control
 ## The main menu, and Arcade's list of tracks. Exporting from the track editor
 ## adds to that list.
 
-const GAME_DIR := "res://tracks/game"
 const EDITOR_SCENE := "res://scenes/track_editor.tscn"
 const GARAGE_SCENE := "res://scenes/garage.tscn"
 const SETTINGS_SCENE := "res://scenes/settings.tscn"
@@ -35,11 +34,10 @@ func _ready() -> void:
 	var small := Hud._label(UploadLine.FONT, HORIZONTAL_ALIGNMENT_CENTER)
 	small.text = SMALL_PRINT
 	small.modulate.a = 0.7
-	# Which build this is, over where the small print starts. The project itself has none.
+	# Which build this is, over where the small print starts. The project itself is "dev".
 	var build := Hud._label(VERSION_FONT, HORIZONTAL_ALIGNMENT_LEFT)
-	build.text = "V" + Updater.version()
+	build.text = "V" + Updater.version() if Updater.version() != "" else "dev"
 	build.modulate.a = 0.7
-	build.visible = Updater.version() != ""
 	var print_box := VBoxContainer.new()
 	print_box.add_theme_constant_override("separation", 0)
 	print_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -66,13 +64,11 @@ func _ready() -> void:
 
 
 func show_main() -> void:
-	_clear("AGR")
+	_clear("")
+	_list.add_child(GameName.new())
 	_in_arcade = false
 	_back = Callable()
-	var campaign := MenuKit.button(_list, "Campaign", func() -> void: pass)
-	campaign.disabled = true
-	campaign.focus_mode = Control.FOCUS_NONE
-	for entry in [["Arcade", show_modes], ["Garage", _go.bind(GARAGE_SCENE)], ["Multiplayer", _go.bind(Net.SCREEN)], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
+	for entry in [["Campaign", _go.bind(Career.SCREEN)], ["Arcade", show_modes], ["Garage", _go.bind(GARAGE_SCENE)], ["Multiplayer", _go.bind(Net.SCREEN)], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
 		var button := MenuKit.button(_list, entry[0], func() -> void:
 			_last = entry[0]
 			entry[1].call())
@@ -138,20 +134,27 @@ func show_arcade() -> void:
 	_back = show_modes if Racers.wanted else show_trials
 	if Racers.wanted:
 		_add_levels()
-	var tracks := []
-	for file in DirAccess.get_files_at(DataPack.on_disk(GAME_DIR)):
-		if not file.ends_with(".json"):
-			continue
-		var path := GAME_DIR.path_join(file)
-		var data = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if data is Dictionary:
-			tracks.append([Weather.KINDS.keys().find(data.get("weather", "clear")), data.get("name", file.get_basename()), path])
-	# Clear skies first, then by weather and name.
-	tracks.sort()
-	for track in tracks:
-		var button := MenuKit.button(_list, track[1], _race.bind(track[2]))
-		if _first == null or track[2] == _last_track:
-			_first = button
+	var sort := PickRow.new("Sort maps", 120.0)
+	sort.value.text = Settings.text("map_sort")
+	_list.add_child(sort)
+	# Side by side, so that they all fit on the screen.
+	var grid := GridContainer.new()
+	grid.columns = 4
+	_list.add_child(grid)
+	var fill := func() -> void:
+		_first = null
+		for old in grid.get_children():
+			grid.remove_child(old)
+			old.queue_free()
+		for map in MapList.all():
+			var button := MapList.button(grid, map, _race.bind(map.path))
+			if _first == null or map.path == _last_track:
+				_first = button
+	fill.call()
+	sort.stepped.connect(func(by: int) -> void:
+		Settings.step("map_sort", by)
+		sort.value.text = Settings.text("map_sort")
+		fill.call())
 	var back := MenuKit.button(_list, "Back", _back)
 	if _first == null:
 		_first = back
@@ -180,6 +183,7 @@ func _clear(title: String) -> void:
 			_list.remove_child(old)
 			old.queue_free()
 	$Center/List/Title.text = title
+	$Center/List/Title.visible = title != ""
 
 
 func _finish(hints: Array) -> void:

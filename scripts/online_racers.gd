@@ -31,6 +31,10 @@ const SLIDING := 128
 const THROTTLE := 256
 const SPINNING := 512
 const BRAKE_CHECKING := 1024
+## Letters in the name of something on the road, and how many of them somebody who comes
+## later gets to know about.
+const LONGEST_ID := 40
+const MOST_SENT := 100
 ## How far above a ship its driver's name floats.
 const NAME_HEIGHT := 3.2
 ## Names further away than this aren't shown, or 31 of them would cover the road.
@@ -66,6 +70,17 @@ var _apart := {}
 var _newest := {}
 
 
+## In the order of the grid, so that it comes out the same for everybody.
+func _picked_numbers() -> Dictionary:
+	var picked := {}
+	for ship in crew:
+		if ship == _own:
+			picked[ship] = ShipBuild.number()
+		elif ship.has_meta("number"):
+			picked[ship] = ship.get_meta("number")
+	return picked
+
+
 func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 	player = player_ship
 	lap = road
@@ -88,6 +103,7 @@ func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 			var who: Dictionary = Net.players.get(entry.p, {"name": "", "look": ShipBuild.clean(null)})
 			ship.look = who.look
 			ship.set_meta("name", who.name)
+			ship.set_meta("number", who.get("number", ShipBuild.NUMBER))
 			ship.add_child(_name_tag(who.name))
 		ship.remote = not _flies(entry)
 		if not ship.remote:
@@ -199,6 +215,9 @@ func _say_go(id := 0) -> void:
 		stands.done[crew.find(ship)] = times[ship]
 	for ship: Ship in outs:
 		stands.lost[crew.find(ship)] = outs[ship]
+	if id and hazards:
+		stands.broke = hazards.broken_so_far()
+		stands.wrecks = hazards.wrecks().map(func(wreck: Dictionary) -> Array: return [crew.find(wreck.ship), wreck.spot.x, wreck.spot.y, wreck.spot.z, wreck.at])
 	Net.say({"e": "go", "at": _went, "late": Net.delay() + (Time.get_ticks_msec() - _went) / 1000.0, "in": _there}.merged(stands), id)
 
 
@@ -221,6 +240,13 @@ func _on_go(what: Dictionary) -> void:
 		if ship:
 			_take_off(ship)
 			outs[ship] = float(what.lost[number])
+	if hazards:
+		for id: Variant in _list(what.get("broke")):
+			hazards.break_up(str(id).left(LONGEST_ID))
+		for wreck: Variant in _list(what.get("wrecks")):
+			var spot := _numbers(wreck, 5)
+			if spot and spot[0] >= 0.0 and spot[0] < crew.size():
+				_put_wreck(crew[int(spot[0])], spot.slice(1, 4), clampf(spot[4], 0.0, 3600.0))
 	for entry: Dictionary in _grid:
 		if entry.has("p") and not Net.players.has(entry.p):
 			_on_player_left(entry.p)
@@ -318,7 +344,11 @@ func _is_person(ship: Ship) -> bool:
 
 
 func portrait_of(ship: Ship) -> Texture2D:
-	return Portraits.of(ShipBuild.flying() if ship == _own else ship.look.ship)
+	if ship != _own:
+		return Portraits.in_ship(ship.look)
+	if not _player_face:
+		_player_face = Portraits.in_ship(ShipBuild.load_choice())
+	return _player_face
 
 
 func name_of(ship: Ship) -> String:
@@ -382,11 +412,12 @@ func _on_heard(from: int, what: Dictionary) -> void:
 			if from == Net.host and not Net.is_host():
 				_on_go(what)
 			return
-	var ship := _theirs(from, int(what.get("n", -1)))
+	var number := _numbers([what.get("n")], 1)
+	var ship := _theirs(from, int(number[0])) if number else null
 	if ship == null:
 		return
-	var v: Array = what.get("v", [])
-	var speed := Vector3(float(v[0]), float(v[1]), float(v[2])).limit_length(600.0) if v.size() == 3 else Vector3.ZERO
+	var v := _numbers(what.get("v"), 3)
+	var speed := Vector3(v[0], v[1], v[2]).limit_length(600.0) if v else Vector3.ZERO
 	match what.get("e"):
 		"done":
 			if not times.has(ship) and not outs.has(ship):
@@ -398,6 +429,13 @@ func _on_heard(from: int, what: Dictionary) -> void:
 			ship.fall_there(speed, bool(what.get("clear", true)))
 		"out":
 			ship.end_there(speed)
+		"broke":
+			if hazards:
+				hazards.break_up(str(what.get("id", "")).left(LONGEST_ID))
+		"wreck":
+			var spot := _numbers(what.get("spot"), 4)
+			if hazards and spot:
+				_put_wreck(ship, spot, clampf(spot[3], clock - 5.0, clock + 1.0))
 
 
 func _remote(number: int) -> Ship:
@@ -412,6 +450,28 @@ func _theirs(from: int, number: int) -> Ship:
 	if entry.get("p", Net.host) != from or not crew[number].remote:
 		return null
 	return crew[number]
+
+
+## What a ship flown here breaks or leaves on the road is so for everybody.
+func share_hazards() -> void:
+	hazards.broken.connect(func(ship: Ship, id: String) -> void: _tell_all("broke", ship, Vector3.ZERO, {"id": id}))
+	hazards.wreck_left.connect(func(ship: Ship, spot: Vector3, at: float) -> void: _tell_all("wreck", ship, Vector3.ZERO, {"spot": [spot.x, spot.y, spot.z, at]}))
+
+
+func _put_wreck(ship: Ship, spot: Array[float], at: float) -> void:
+	hazards.put_wreck(ship, Vector3(fposmod(spot[0], lap.length), clampf(spot[1], -24.0, 24.0), spot[2]), at)
+
+
+## So many numbers as somebody sent them, or none if that isn't what came.
+static func _numbers(sent: Variant, count: int) -> Array[float]:
+	var found: Array[float] = []
+	if sent is Array and sent.size() == count and sent.all(func(one: Variant) -> bool: return (one is float or one is int) and is_finite(one)):
+		found.assign(sent)
+	return found
+
+
+static func _list(sent: Variant) -> Array:
+	return sent.slice(0, MOST_SENT) if sent is Array else []
 
 
 ## Whoever leaves is out, unless they had finished.

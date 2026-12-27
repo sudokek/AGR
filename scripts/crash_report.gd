@@ -54,7 +54,7 @@ func _ready() -> void:
 			get_tree().quit()
 			return
 	# How the log of this run is found if it comes to that.
-	print("AGR %s, run %s" % [Updater.version(), _id])
+	print("SCRAMJET %s, run %s" % [Updater.version(), _id])
 	_note = FileAccess.open(NOTES.path_join(_id + ".note"), FileAccess.WRITE)
 	_write_down()
 	_next = 0.0
@@ -137,7 +137,7 @@ func _report(path: String) -> void:
 	if not note is Dictionary:
 		return
 	var at := str(note.at).split("T")
-	var lines := ["AGR %s" % note.version,
+	var lines := ["SCRAMJET %s" % note.version,
 		"Stopped at %s on %s, or up to %d seconds later, after running for %d min %d s" % [at[1], at[0], EVERY, int(note.after) / 60, int(note.after) % 60],
 		"On the screen: %s" % note.screen,
 		"Graphics card: %s, driver %s, on %s" % [RenderingServer.get_video_adapter_name(), " ".join(OS.get_video_adapter_driver_info()), note.driver],

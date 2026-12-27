@@ -29,9 +29,11 @@ const RACE := "res://scenes/race.tscn"
 const SCREEN := "res://scenes/online.tscn"
 ## Tracks that hosts sent, each named by its fingerprint. The player's own stay as they are.
 const SENT := "user://tracks_from_others"
-## Bytes of a track, and letters of it in the one message it has to fit in.
+## Bytes of a track, and letters of it that go in one message.
 const LONGEST_TRACK := 400000
 const LONGEST_SENT := 15000
+## How many messages a track may take.
+const MOST_PARTS := 10
 ## Seconds before a track goes out, so that those who want it all get it at once.
 const GATHER := 0.5
 ## Goes up whenever games before and after a change can't race each other any more.
@@ -64,7 +66,7 @@ var host := 0
 ## Which of the servers it is, or 0 while the player is on none. Everybody goes to 1
 ## until that is full.
 var number := 0
-## By number: {name, look, ready, has, takes}. `has` is the fingerprint of the track picked,
+## By number: {name, look, number, ready, has, takes}. `number` is their racing number. `has` is the fingerprint of the track picked,
 ## as that player has it, so that nobody races on another version of it. `takes` is whether
 ## they let hosts send them tracks, and `sync` whether the others are to hear their music.
 var players := {}
@@ -85,6 +87,8 @@ var needs_newest := false
 var _asked := ""
 var _to_send := ""
 var _send_in := 0.0
+## What has come so far of a track that somebody sends.
+var _parts := ""
 ## Whether the player says they are ready.
 var is_ready := false
 ## Whether the race is loaded and in front of the player.
@@ -294,7 +298,7 @@ func _on_host_changed(id: int) -> void:
 
 ## Takes in what a player says about themselves, as far as it makes sense.
 func _meet(id: int, about: Dictionary) -> void:
-	players[id] = {"name": clean_name(str(about.get("name", ""))), "look": ShipBuild.clean(about.get("look")), "ready": bool(about.get("ready", false)), "has": str(about.get("has", "")), "takes": bool(about.get("takes", true)), "sync": bool(about.get("sync", false))}
+	players[id] = {"name": clean_name(str(about.get("name", ""))), "look": ShipBuild.clean(about.get("look")), "number": ShipBuild._as_number(about.get("number")), "ready": bool(about.get("ready", false)), "has": str(about.get("has", "")), "takes": bool(about.get("takes", true)), "sync": bool(about.get("sync", false))}
 
 
 func _on_told(id: int, about: Dictionary) -> void:
@@ -338,20 +342,14 @@ static func clean_name(text: String) -> String:
 
 
 func about_me() -> Dictionary:
-	return {"name": my_name(), "look": ShipBuild.load_choice(), "ready": is_ready, "racing": in_front, "has": _what_i_have(), "takes": takes_tracks(), "sync": can_host() and syncs_music()}
+	return {"name": my_name(), "look": ShipBuild.load_choice(), "number": ShipBuild.number(), "ready": is_ready, "racing": in_front, "has": _what_i_have(), "takes": takes_tracks(), "sync": can_host() and syncs_music()}
 
 
 # --- What is going to be raced ---
 
-## The tracks there are, as [file name without ending, name].
+## The tracks there are, as [file name without ending, name], in the order picked in Arcade.
 static func tracks() -> Array:
-	var found := []
-	for file in DirAccess.get_files_at(DataPack.on_disk(TRACKS)):
-		if file.ends_with(".json"):
-			var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(TRACKS.path_join(file)))
-			if data is Dictionary:
-				found.append([file.get_basename(), str(data.get("name", file.get_basename()))])
-	return found
+	return MapList.all().map(func(map: Dictionary) -> Array: return [map.id, map.name])
 
 
 static func name_of_track(track: String) -> String:
@@ -500,10 +498,11 @@ func _send_track() -> void:
 		return
 	var data := FileAccess.get_file_as_bytes(path)
 	var packed := Marshalls.raw_to_base64(data.compress(FileAccess.COMPRESSION_DEFLATE))
-	if data.size() > LONGEST_TRACK or packed.length() > LONGEST_SENT:
+	if data.size() > LONGEST_TRACK or packed.length() > LONGEST_SENT * MOST_PARTS:
 		chat_box.note("This track is too big to send to the others.")
 		return
-	say({"track": packed, "print": printed, "size": data.size()})
+	for at in range(0, packed.length(), LONGEST_SENT):
+		say({"track": packed.substr(at, LONGEST_SENT), "at": at, "all": packed.length(), "print": printed, "size": data.size()})
 
 
 ## Keeps a track that was sent, if it is the one that is picked and really a track.
@@ -511,7 +510,16 @@ func _take_track(what: Dictionary) -> void:
 	var size := int(what.get("size", 0))
 	if not takes_tracks() or settings.print == "" or players[me].has == settings.print or str(what.get("print")) != settings.print or size <= 0 or size > LONGEST_TRACK:
 		return
-	var packed := Marshalls.base64_to_raw(str(what.track))
+	var at := int(what.get("at", 0))
+	if at == 0:
+		_parts = ""
+	if at != _parts.length() or at >= LONGEST_SENT * MOST_PARTS:
+		return
+	_parts += str(what.track)
+	if _parts.length() < int(what.get("all", 0)):
+		return
+	var packed := Marshalls.base64_to_raw(_parts)
+	_parts = ""
 	var data := packed.decompress(size, FileAccess.COMPRESSION_DEFLATE) if packed else PackedByteArray()
 	if data.is_empty() or not TrackLayout.is_track(JSON.parse_string(data.get_string_from_utf8())):
 		return
@@ -532,10 +540,11 @@ func keeps_in_bounds() -> bool:
 	return racing and not bool(race.get("wild", false))
 
 
-## The player picked another ship while on a server.
+## The player picked another ship or racing number while on a server.
 func tell_look() -> void:
 	if is_on() and players.has(me):
 		players[me].look = ShipBuild.clean(ShipBuild.load_choice())
+		players[me].number = ShipBuild.number()
 		link.tell(about_me())
 		changed.emit()
 
@@ -579,7 +588,7 @@ func start_race() -> void:
 	var from := mini(Racers.PLAYER_PLACE - 1 - people.size() / 2, grid.size())
 	for id: int in people:
 		grid.insert(maxi(from, 0), {"p": id})
-	link.start({"track": settings.track, "print": settings.print, "difficulty": settings.difficulty, "grid": grid, "song": _song_for_race(), "wild": bool(settings.get("wild", false))})
+	link.start({"track": settings.track, "print": settings.print, "difficulty": settings.difficulty, "grid": grid, "song": _song_for_race(), "wild": bool(settings.get("wild", false)), "luck": randi() % 1000000})
 
 
 func _on_started(what: Dictionary) -> void:
@@ -626,7 +635,7 @@ func read_race(what: Dictionary) -> Dictionary:
 		elif entry is Dictionary and Fleet.has(str(entry.get("ai", ""))):
 			grid.append({"ai": str(entry.ai)})
 	var level := str(what.get("difficulty", ""))
-	return {"track": str(what.get("track", "")), "print": _clean_print(what.get("print")), "difficulty": level if Racers.LEVELS.has(level) else "medium", "grid": grid.slice(0, Racers.PLACES), "song": str(what.get("song", "")), "wild": bool(what.get("wild", false))}
+	return {"track": str(what.get("track", "")), "print": _clean_print(what.get("print")), "difficulty": level if Racers.LEVELS.has(level) else "medium", "grid": grid.slice(0, Racers.PLACES), "song": str(what.get("song", "")), "wild": bool(what.get("wild", false)), "luck": int(str(what.get("luck", 0)))}
 
 
 func _on_said(from: int, what: Dictionary) -> void:

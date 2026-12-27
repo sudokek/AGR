@@ -4,6 +4,10 @@ extends Node3D
 ## has them bump into each other. The other 31 are children of this.
 
 signal over(ship: Ship)
+## The player and another ship hit each other, and whether the player went into them.
+signal touched(who: Ship, impact: float, by_player: bool)
+## The player's hit was the last one for somebody.
+signal finished_off(who: Ship)
 
 const LAPS := 3
 ## Ships on a full grid.
@@ -81,6 +85,10 @@ static var three_laps := false
 
 var level: Dictionary = LEVELS[Settings.of("difficulty")]
 var player: Ship
+## What can go wrong on the road, or null: only in races.
+var hazards: Hazards
+## The player's own face, looked up once for each race.
+var _player_face: Texture2D
 var lap: TrackLayout
 ## What the weather is like, for those who care.
 var weather := "clear"
@@ -91,6 +99,11 @@ var clock := 0.0
 ## By ship: when it finished, or when it was destroyed.
 var times := {}
 var outs := {}
+## By ship: its quickest lap from line to line, and when it began the one under way.
+var quickest := {}
+var _lap_from := {}
+## How many the player's own hits have finished off.
+var taken_out := 0
 var running := false
 ## The same ships in the order they are around the lap, whatever lap they are on.
 var _ring: Array[Ship] = []
@@ -107,17 +120,21 @@ var _ticking := 0.0
 var _tow_turn := 0
 ## By ship: when it was where.
 var _paces := {}
+## By ship: its racing number.
+var numbers := {}
 
 
 ## Makes the others. Whichever of the 32 the player flies stays out of it, or a
-## random one if the player built their own.
+## random one if the player built their own, another in every race.
 func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 	player = player_ship
 	lap = road
 	_line = RaceLine.new(road)
 	var ids: Array = Fleet.all().keys()
-	var own: String = ShipBuild.flying()
+	var own: String = Career.race.out if Career.racing() else ShipBuild.flying()
 	ids.erase(own if own in ids else ids.pick_random())
+	if Career.racing() and Career.race.kind == "duel":
+		ids = [Career.race.racer]
 	for id: String in ids:
 		var ship := Ship.new()
 		ship.racer = id
@@ -129,8 +146,42 @@ func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 	_watch()
 
 
+## The racing numbers of the 32, by id: 1 to 32 in the order of the garage. Whoever would
+## have one that a player took gets the next one, and so does everybody after them. Who of
+## them is in a race makes no difference.
+static func numbers_beside(taken: Array) -> Dictionary:
+	var found := {}
+	var next := 1
+	for id: String in Fleet.all():
+		while next in taken:
+			next += 1
+		found[id] = next
+		next += 1
+	return found
+
+
+## The players in this race and the racing numbers they picked.
+func _picked_numbers() -> Dictionary:
+	return {player: ShipBuild.number()}
+
+
+func _give_numbers() -> void:
+	numbers = _picked_numbers()
+	var taken := []
+	for ship: Ship in numbers:
+		# Of two players with the same one, the later gets the next that is free.
+		while numbers[ship] in taken:
+			numbers[ship] = (numbers[ship] + 1) % ShipBuild.NUMBERS
+		taken.append(numbers[ship])
+	var theirs := numbers_beside(taken)
+	for ship in everybody():
+		if not numbers.has(ship):
+			numbers[ship] = theirs.get(ship.racer, 0)
+
+
 ## Keeps track of what happens to everybody.
 func _watch() -> void:
+	_give_numbers()
 	for ship in everybody():
 		ship.lap_line_crossed.connect(_on_lap.bind(ship))
 		ship.died.connect(func(_speed: Vector3) -> void: _on_out(ship))
@@ -154,7 +205,7 @@ func line_up() -> void:
 	for ship in others:
 		chance[ship] = ship.pilot.traits.skill + randfn(0.0, 0.2)
 	others.sort_custom(func(a: Ship, b: Ship) -> bool: return chance[a] > chance[b])
-	others.insert(PLAYER_PLACE - 1, player)
+	others.insert(mini(PLAYER_PLACE - 1, others.size()), player)
 	_to_grid(others)
 
 
@@ -164,6 +215,9 @@ func _to_grid(ships: Array[Ship]) -> void:
 	clock = 0.0
 	times.clear()
 	outs.clear()
+	quickest.clear()
+	_lap_from.clear()
+	taken_out = 0
 	_paces.clear()
 	_braked.clear()
 	order = ships
@@ -243,6 +297,10 @@ func _rank() -> void:
 
 
 func _on_lap(ship: Ship) -> void:
+	if not times.has(ship):
+		if _lap_from.has(ship):
+			quickest[ship] = minf(quickest.get(ship, INF), clock - _lap_from[ship])
+		_lap_from[ship] = clock
 	if ship.lap <= LAPS or times.has(ship):
 		return
 	times[ship] = clock
@@ -271,9 +329,13 @@ func take_over() -> void:
 
 
 ## The face of whoever flies a ship. The player has the face of the racer whose
-## ship they took, or the masked driver in a ship of their own.
+## ship they took, or their pilot in a ship of their own.
 func portrait_of(ship: Ship) -> Texture2D:
-	return Portraits.of(ShipBuild.flying() if ship == player else ship.racer)
+	if ship != player:
+		return Portraits.of(ship.racer)
+	if not _player_face:
+		_player_face = Portraits.in_ship(ShipBuild.load_choice())
+	return _player_face
 
 
 ## Names what a ship is called in lists.
@@ -293,6 +355,9 @@ func ease(ship: Ship) -> float:
 	if ship.finished:
 		return 0.1
 	if not player.alive or player.finished:
+		return 0.0
+	# In the career only Easy lets the player catch up.
+	if Career.racing() and Settings.of("difficulty") != "easy":
 		return 0.0
 	return level.ease * smoothstep(EASE_FROM, EASE_FULL, ship.raced() - player.raced())
 
@@ -327,13 +392,13 @@ func near(ship: Ship, sight: float) -> Array[Dictionary]:
 				break
 			if not other.alive:
 				continue
-			var x := other.x
+			var x := ship.x + ship.layout.across(ship.s, ship.x, other.x)
 			if other.layout != ship.layout:
 				# On another path. Only near where the two run together does it matter.
 				var offset := other.position - ship.position
 				if offset.length() > 60.0:
 					continue
-				x = ship.x + offset.dot(ship.layout.frame_at(ship.s).basis.x)
+				x = ship.x + offset.dot(ship.layout.on_road(ship.s, ship.x).basis.x)
 			seen += 1
 			found.append({ship = other, gap = gap, x = x})
 	return found
@@ -362,7 +427,7 @@ func _bump() -> void:
 
 ## Lets two ships collide if they overlap. They weigh the same.
 func _touch(a: Ship, b: Ship) -> void:
-	var road := a.layout.frame_at(a.s).basis
+	var road := a.layout.on_road(a.s, a.x).basis
 	var offset := b.position - a.position
 	var side := offset.dot(road.x)
 	var ahead := -offset.dot(road.z)
@@ -403,6 +468,7 @@ func _touch(a: Ship, b: Ship) -> void:
 		a.bump_side(way, closing * share_a, across * 0.5, lerpf(speed_a, middle - apart, share_a), harm_a * force_a, share_a * force_a)
 		b.bump_side(-way, closing * share_b, across * 0.5, lerpf(speed_b, middle + apart, share_b), harm_b * force_b, share_b * force_b)
 		_tell(a, b, closing, rammer)
+		_credit(a, b)
 		return
 	var behind := a if ahead >= 0.0 else b
 	var front := b if ahead >= 0.0 else a
@@ -430,6 +496,7 @@ func _touch(a: Ship, b: Ship) -> void:
 	behind.bump_along(lerpf(behind.velocity.x, middle - apart, lost), closing * share, (1.0 - BRAKE_CHECK_RELIEF if checked else 1.0) * force_behind, share * force_behind)
 	front.bump_along(middle + apart, closing * share_front, (1.0 + (BRAKE_CHECK_BONUS if checked else REAR_BONUS)) * force_front, share_front * force_front, knock)
 	_tell(a, b, closing, front if checked else behind)
+	_credit(a, b)
 
 
 ## Finds the best wake for each ship to be in.
@@ -459,14 +526,14 @@ func _draft(delta: float) -> void:
 func tow_from(other: Ship, ship: Ship, gap: float) -> float:
 	if gap < 0.0 or not other.alive or absf(ship.heading) > PI * 0.25:
 		return 0.0
-	var side := other.x - ship.x
+	var side := ship.layout.across(ship.s, ship.x, other.x)
 	var above := other.h + other.lift - ship.h - ship.lift
 	if other.layout != ship.layout:
 		# On another path, near where the two run together.
 		var offset := other.position - ship.position
 		if offset.length() > gap + Ship.LENGTH * 2.0:
 			return 0.0
-		var road := ship.layout.frame_at(ship.s).basis
+		var road := ship.layout.on_road(ship.s, ship.x).basis
 		side = offset.dot(road.x)
 		above = offset.dot(road.y)
 	return wake_of(other) * (1.0 - smoothstep(ship.stats.tow_near, ship.stats.tow_far, gap)) * (1.0 - smoothstep(Ship.HALF_WIDTH, ship.stats.tow_side, absf(side))) * (1.0 - smoothstep(2.0, 5.0, absf(above)))
@@ -493,7 +560,7 @@ func _cross() -> void:
 				two.append(ship)
 		for a in one:
 			for b in two:
-				if a.position.distance_squared_to(b.position) < LENGTH * LENGTH * 1.3:
+				if a.alive and b.alive and a.position.distance_squared_to(b.position) < LENGTH * LENGTH * 1.3:
 					_clash(a, b)
 
 
@@ -517,7 +584,7 @@ func _clash(a: Ship, b: Ship) -> void:
 			way = axis * signf(offset.dot(axis))
 	var speeds: Array[Vector3] = []
 	for ship: Ship in pair:
-		var road := ship.layout.frame_at(ship.s).basis
+		var road := ship.layout.on_road(ship.s, ship.x).basis
 		speeds.append(road.x * (ship.velocity.y + ship._aside()) - road.z * ship.velocity.x)
 	var closing := (speeds[0] - speeds[1]).dot(way)
 	if closing <= 0.0:
@@ -527,9 +594,10 @@ func _clash(a: Ship, b: Ship) -> void:
 		var ship: Ship = pair[i]
 		var share := _share(ship, pair[1 - i])
 		var push := way * closing * CROSS_PUSH * share * (-1.0 if i == 0 else 1.0)
-		var road := ship.layout.frame_at(ship.s).basis
+		var road := ship.layout.on_road(ship.s, ship.x).basis
 		ship.bump_across(Vector2(-push.dot(road.z), clampf(push.dot(road.x), -CROSS_ASIDE, CROSS_ASIDE)), closing * share, share, ShipTune.force(pair[1 - i].stats.weight, ship.stats.weight))
 	_tell(a, b, closing, null)
+	_credit(a, b)
 
 
 ## How much of a hit with `other` this ship gets: the player a little less than
@@ -575,10 +643,19 @@ func brakes_for_nothing(ship: Ship) -> bool:
 	return true
 
 
+## Both were alive before this hit, so whoever isn't now was finished off by the other.
+func _credit(a: Ship, b: Ship) -> void:
+	if player.alive and not player.finished and (a == player and not b.alive or b == player and not a.alive):
+		taken_out += 1
+		finished_off.emit(b if a == player else a)
+
+
 ## `rammer` is the one that went into the other, if either did.
 func _tell(a: Ship, b: Ship, impact: float, rammer: Ship) -> void:
 	if impact < 2.0:
 		return
+	if a == player or b == player:
+		touched.emit(b if a == player else a, impact, rammer == player)
 	if a.pilot:
 		a.pilot.bumped(b, impact, rammer == a)
 	if b.pilot:

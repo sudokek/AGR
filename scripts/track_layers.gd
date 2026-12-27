@@ -166,6 +166,7 @@ static func _bare(pieces: Array, bridges_too: bool) -> Array:
 			seg.erase("layer")
 		if bridges_too and seg.erase("bridge"):
 			seg.erase("hill")
+			seg.erase("humps")
 			if seg.get("type", "") == "hill":
 				seg["type"] = "straight"
 	return bare

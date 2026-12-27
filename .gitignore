@@ -35,3 +35,6 @@ data/build.json
 
 # What lets whoever runs the servers host on all of them
 *.key
+
+# Left behind by Python
+__pycache__/

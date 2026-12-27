@@ -17,6 +17,8 @@ const FLYING_FROM := 200.0
 const FLYING_SPEED := 140.0
 ## Seconds between the ship being destroyed and the menu.
 const WRECK_PAUSE := 2.6
+## The share of speed lost in a landing that sounds and shakes as hard as it gets.
+const ROUGHEST := 0.35
 ## Below this share of the energy bar the slow alarm starts.
 const ALARM_ENERGY := 0.1
 ## From further away than this, nobody notices a ship blow up.
@@ -85,6 +87,12 @@ var _seen_road: TrackLayout
 var _lost_for := 0.0
 ## Whether the screen has flashed for the fall the ship is in.
 var _warned := false
+## In the career: what the race came to for the player, once it has. See Career.bill.
+var _result := {}
+## The lessons of a learning race.
+var _school: RuntSchool
+## What the others say in a race of the career.
+var _radio: Radio
 
 
 func _ready() -> void:
@@ -92,6 +100,7 @@ func _ready() -> void:
 	var layout := ready_made.layout if ready_made else TrackLayout.load_file(TrackLayout.current_path)
 	if not layout.errors.is_empty():
 		push_error("Track can't be raced: " + layout.errors[0])
+		Career.leave_race()
 		leave.call_deferred()
 		return
 	$Sun.shadow_enabled = Settings.of("shadows") > 0
@@ -112,10 +121,12 @@ func _ready() -> void:
 	ship.died.connect(_on_died)
 	ship.took_off.connect(Prompts.rumble.bind(0.2, 0.1, 0.15))
 	ship.landed.connect(_on_landed)
+	ship.dropped.connect(_on_dropped)
 	ship.went_over_edge.connect(Prompts.rumble.bind(0.8, 0.6, 0.3))
 	ship.started_falling.connect(_on_started_falling)
 	ship.ground = track.ground_at
 	track.set_target(func() -> Ship: return ship)
+	track.set_screen(_on_the_screen)
 	ship.changed_road.connect(camera.change_road)
 	add_child(pause_menu)
 	for sound in [_alarm, _alarm_slow, _warning, count_sound, _explosion, _explosion_low]:
@@ -142,7 +153,8 @@ func _ready() -> void:
 		var practice := Practice.new()
 		add_child(practice)
 		practice.start(layout, track.ground_at)
-	if not TrackLayout.from_editor:
+	# Upgrades would make the career's laps unfair, so they leave no ghosts or best times.
+	if not TrackLayout.from_editor and not Career.racing():
 		ghost = Ghost.new()
 		add_child(ghost)
 		ghost.start(ship, TrackLayout.current_path.get_file().get_basename(), _shape(), Ghost.ONLINE if Net.racing else three, racers == null, best_lap)
@@ -203,10 +215,22 @@ func _add_racers(layout: TrackLayout) -> void:
 	for other in racers.everybody():
 		if other != ship:
 			other.died.connect(_on_racer_died.bind(other))
+			if racers.hazards:
+				other.died.connect(func(_speed: Vector3) -> void: racers.hazards.leave_wreck(other))
 	results = Results.new()
 	results.racers = racers
 	add_child(results)
 	results.leave_pressed.connect(leave)
+	if Career.racing():
+		pause_menu.can_restart = Career.race.kind == "small"
+		if Career.race.teaches:
+			_school = RuntSchool.new()
+			_school.start(self, Career.race.teaches)
+			add_child(_school)
+		if Career.race.kind != "small":
+			_radio = Radio.new()
+			_radio.start(racers, Career.race.get("racer", Career.rival()), hud)
+			add_child(_radio)
 	if not Net.racing:
 		results.restart_pressed.connect(restart)
 		return
@@ -274,6 +298,7 @@ func restart() -> void:
 	_saved = ""
 	_splits.clear()
 	_split_from = 0.0
+	_result = {}
 	get_tree().call_group("wrecks", "queue_free")
 	_wreck = null
 	pause_menu.close()
@@ -285,7 +310,15 @@ func restart() -> void:
 	if results:
 		results.close()
 	if racers:
+		if _school:
+			_school.again()
 		racers.line_up()
+		if racers.hazards:
+			racers.hazards.begin(Net.race.luck if Net.racing else randi())
+		if Career.racing():
+			ship.energy = ship.stats.max_energy * Career.energy()
+		if _radio:
+			_radio.greet()
 		_countdown = 0.0 if Net.racing else Racers.COUNTDOWN
 	else:
 		var lap := ship.layout.lap()
@@ -322,6 +355,13 @@ func say(text: String, seconds := 0.0, small := false, change := NAN) -> void:
 
 
 func leave() -> void:
+	if Career.racing():
+		if _result.is_empty() and Career.race.kind != "small":
+			get_tree().paused = true
+			AskBox.ask(pause_menu, "Leave the race? You get no points and no prize for it." if Career.race.kind == "cup" else "Leave the duel? You lose your %s credits." % Career.count(Career.race.stake), [["Leave", _to_career], ["Keep racing", func() -> void: get_tree().paused = false]])
+		else:
+			_to_career()
+		return
 	if Net.racing:
 		Net.leave()
 		_go_to_lobby()
@@ -331,6 +371,39 @@ func leave() -> void:
 		get_tree().change_scene_to_file(EDITOR_SCENE)
 	else:
 		get_tree().change_scene_to_file(MENU_SCENE)
+
+
+## Settles what the race came to and goes back to the career's own screen.
+func _to_career() -> void:
+	if _result:
+		_settle()
+	else:
+		Career.give_up()
+	Loader.give_back(TrackLayout.current_path, track)
+	get_tree().paused = false
+	get_tree().change_scene_to_file(Career.SCREEN)
+
+
+func _settle() -> void:
+	var order := []
+	for who in racers.order:
+		if not racers.outs.has(who):
+			order.append(Career.YOU if who == ship else who.racer)
+	Career.settle(_result, order)
+	_result = {}
+
+
+## The player is done with a race of the career, one way or the other.
+func _close_books() -> void:
+	var wrecked := not ship.alive
+	var quickest: float = racers.quickest.get(ship, INF)
+	var rival := "" if wrecked else Career.rival()
+	_result = {
+		"place": ship.place, "wrecked": wrecked, "harm": ship.harmed, "clean": ship.harmed < 1.0, "taken_out": racers.taken_out,
+		"fastest": not wrecked and racers.quickest.values().all(func(time: float) -> bool: return time >= quickest),
+		"beat_rival": not wrecked and racers.order.all(func(who: Ship) -> bool: return who.racer != rival or who.place > ship.place),
+	}
+	results.note("\n".join([Career.race.name, Career.words(Career.bill(_result))]))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -347,8 +420,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and Settings.of("pause_away") and not Net.racing and is_node_ready() and ship.alive and not ship.finished and not pause_menu.visible:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and Settings.of("pause_away") and not Net.racing and is_node_ready() and not get_tree().paused and ship.alive and not ship.finished and not pause_menu.visible:
 		pause_menu.open("PAUSED", true)
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST and _result:
+		# Closing the game on the results doesn't undo the race.
+		_settle()
+		Career.leave_race()
 
 
 func _physics_process(delta: float) -> void:
@@ -429,7 +506,7 @@ func _process(delta: float) -> void:
 		if _over_left <= 0.0:
 			if Net.racing and racers.people_racing():
 				_watch_only()
-			elif Net.racing:
+			elif Net.racing or Career.racing():
 				results.open()
 			elif _done:
 				say("")
@@ -624,12 +701,20 @@ func _on_hit(strength: float) -> void:
 
 
 func _on_landed(lost: float) -> void:
-	var rough := minf(lost / ship.stats.landing_loss, 1.0)
+	var rough := minf(lost / ROUGHEST, 1.0)
 	say("PERFECT LANDING" if lost == 0.0 else "ROUGH LANDING" if rough >= 0.3 else "GOOD LANDING", 1.2, true)
 	hit_sound.volume_db = linear_to_db(0.12 + rough * 0.6)
 	hit_sound.play()
 	camera.add_shake(0.15 + rough * 0.6)
 	Prompts.rumble(0.4, 0.2 + rough * 0.8, 0.2)
+
+
+## One of some stairs: a thump and nothing more.
+func _on_dropped() -> void:
+	hit_sound.volume_db = linear_to_db(0.2)
+	hit_sound.play()
+	camera.add_shake(0.3)
+	Prompts.rumble(0.3, 0.4, 0.12)
 
 
 func _on_started_falling(clear: bool) -> void:
@@ -645,6 +730,8 @@ func _on_died(speed: Vector3) -> void:
 		hud.flash(1.0)
 	_wreck = _blow_up(ship, speed, _on_blast)
 	_over_left = WRECK_PAUSE
+	if Career.racing():
+		_close_books()
 	if Net.racing:
 		get_tree().create_timer(RACER_WRECK).timeout.connect(_wreck.queue_free)
 
@@ -659,6 +746,20 @@ func _blow_up(who: Ship, speed: Vector3, on_blast: Callable) -> ShipWreck:
 	return wreck
 
 
+## What the crowd sees on the big screen: the first three of the race, or the time to beat.
+func _on_the_screen() -> Dictionary:
+	var shows := {"title": ship.layout.lap().track_name.to_upper()}
+	if racers:
+		shows.note = "LAP %d/%d" % [clampi(racers.order[0].lap, 1, Racers.LAPS), Racers.LAPS]
+		shows.lines = racers.order.slice(0, 3).map(func(who: Ship) -> Dictionary: return {"face": racers.portrait_of(who), "name": racers.name_of(who)})
+	elif best_lap > 0.0:
+		shows.note = "TIME TRIAL"
+		shows.lines = [{"place": "", "face": Portraits.in_ship(ShipBuild.load_choice()), "name": "BEST  " + Hud.format_time(best_lap)}]
+	else:
+		shows.note = "TIME TRIAL"
+	return shows
+
+
 ## Smaller bangs are quieter, higher and shake less, and so are those further away.
 func _on_blast(size: float, closeness := 1.0) -> void:
 	camera.add_shake(size * closeness * closeness)
@@ -669,6 +770,13 @@ func _on_blast(size: float, closeness := 1.0) -> void:
 	_explosion.play()
 	if size > 0.6 and closeness > 0.8:
 		_explosion_low.play()
+
+
+## Something big happened on or beside the road.
+func _on_shook(size: float, at: Vector3) -> void:
+	var closeness := 1.0 - at.distance_to(camera.position) / SEEN_FROM
+	if closeness > 0.0:
+		_on_blast(size, closeness)
 
 
 func _on_racer_died(speed: Vector3, who: Ship) -> void:
@@ -689,6 +797,8 @@ func _on_racer_over(who: Ship) -> void:
 				ghost.next_lap(racers.times[ship])
 			ghost.stop()
 		say("")
+		if Career.racing():
+			_close_books()
 		racers.take_over()
 		results.open()
 	elif _watching and racers.own() and not racers.people_racing() and not results.visible and _over_left <= 0.0:

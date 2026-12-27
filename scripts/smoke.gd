@@ -56,6 +56,95 @@ static func make(kind: String, size := 1.0) -> CPUParticles3D:
 	return smoke
 
 
+## What a ship throws up from ground it races over: sand, snow or water of this color.
+static func spray(color: Color, liquid: bool) -> CPUParticles3D:
+	# Water flies in drops, and the rest in clouds, or in blocks like all smoke when that is low.
+	var look: String = Settings.of("smoke")
+	var clouds := not liquid and look != "low"
+	var bits := ShipWreck._particles(color, 60 if clouds else 130, 0.5, 0.2 if liquid else 0.3, 1.0, 2.0, false)
+	if not clouds:
+		var bit: BaseMaterial3D = bits.mesh.surface_get_material(0)
+		# Solid beside the ship, and see-through only right before the camera.
+		bit.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		bit.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		bit.distance_fade_min_distance = 2.0
+		bit.distance_fade_max_distance = 6.0
+	bits.gravity = Vector3(0.0, -52.0 if liquid else -10.0, 0.0)
+	bits.direction = Vector3(0.0, 0.11 if liquid else 0.07, -1.0)
+	bits.spread = 7.0 if liquid else 5.0
+	bits.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	bits.emission_box_extents = Vector3(1.9, 0.1, 0.8)
+	if clouds:
+		var puff := QuadMesh.new()
+		puff.size = Vector2.ONE * 2.1
+		var paint: ShaderMaterial = _material("trail", look).duplicate()
+		paint.set_shader_parameter("tint", color)
+		puff.material = paint
+		bits.mesh = puff
+		var grow := Curve.new()
+		grow.max_value = 3.0
+		grow.add_point(Vector2(0.0, 0.5))
+		grow.add_point(Vector2(1.0, 2.6))
+		bits.scale_amount_curve = grow
+		bits.scale_amount_min = 0.6
+		bits.scale_amount_max = 1.3
+		var life := Gradient.new()
+		life.set_color(0, Color.WHITE)
+		life.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+		bits.color_ramp = life
+		var own := Gradient.new()
+		own.set_color(0, Color.BLACK)
+		own.set_color(1, Color.WHITE)
+		bits.color_initial_ramp = own
+	return bits
+
+
+## The wake a ship leaves over sand: it hangs where it was thrown up and spreads.
+static func dust(color: Color) -> CPUParticles3D:
+	var look: String = Settings.of("smoke")
+	var clouds := look != "low"
+	var bits := ShipWreck._particles(color, 98 if clouds else 122, 3.2, 0.55, 2.0, 7.0, false)
+	# Each hangs for 2.8 to 3.2 seconds, so that the trail has no hard end.
+	bits.lifetime_randomness = 0.125
+	bits.direction = Vector3(0.0, 0.5, -1.0)
+	bits.spread = 60.0
+	bits.gravity = Vector3(0.0, 1.2, 0.0)
+	bits.damping_min = 2.0
+	bits.damping_max = 5.0
+	bits.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	bits.emission_box_extents = Vector3(1.6, 0.2, 2.5)
+	if not clouds:
+		var bit: BaseMaterial3D = bits.mesh.surface_get_material(0)
+		bit.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+		bit.distance_fade_min_distance = 5.0
+		bit.distance_fade_max_distance = 14.0
+		return bits
+	var puff := QuadMesh.new()
+	puff.size = Vector2.ONE * 3.0
+	var paint: ShaderMaterial = _material("trail", look).duplicate()
+	paint.set_shader_parameter("tint", Color(color, 0.5))
+	paint.set_shader_parameter("near", Vector2(4.0, 14.0))
+	puff.material = paint
+	bits.mesh = puff
+	bits.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
+	var grow := Curve.new()
+	grow.max_value = 2.4
+	grow.add_point(Vector2(0.0, 0.6), 0.0, 4.0)
+	grow.add_point(Vector2(1.0, 2.4))
+	bits.scale_amount_curve = grow
+	bits.scale_amount_min = 0.7
+	bits.scale_amount_max = 1.3
+	var life := Gradient.new()
+	life.set_color(0, Color.WHITE)
+	life.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	bits.color_ramp = life
+	var own := Gradient.new()
+	own.set_color(0, Color.BLACK)
+	own.set_color(1, Color.WHITE)
+	bits.color_initial_ramp = own
+	return bits
+
+
 static func _material(kind: String, look: String) -> ShaderMaterial:
 	var key := "%s %s" % [kind, look]
 	if not _materials.has(key):

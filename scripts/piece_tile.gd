@@ -45,6 +45,17 @@ func _lines(at: Vector2) -> Array[PackedVector2Array]:
 	match kind:
 		"Split":
 			return [_line("Bulge left", at), _line("Bulge right", at)]
+		"Upside down":
+			return [_line("Flip", at), _line("Flip back", at)]
+		"Wall ride":
+			return [_line("Wall foot", at), _line("Wall top", at)]
+		"Pipe":
+			return [_line("Ring", at + Vector2(-21, 0)), _line("Ring", at + Vector2(21, 0)), PackedVector2Array([at + Vector2(-21, -12), at + Vector2(-7, -12), at + Vector2(7, -12), at + Vector2(21, -12)]), PackedVector2Array([at + Vector2(-21, 12), at + Vector2(-7, 12), at + Vector2(7, 12), at + Vector2(21, 12)])]
+		"Big tunnel":
+			return [_line("Hall", at + Vector2(-15, 2)), _line("Hall", at + Vector2(15, 2)), PackedVector2Array([at + Vector2(-15, -15), at + Vector2(-5, -15), at + Vector2(5, -15), at + Vector2(15, -15)])]
+		"Open ground":
+			var wavy := _line("Ground", at)
+			return [wavy.slice(0, 7), wavy.slice(8, 10), wavy.slice(11, 13), wavy.slice(14, 16), wavy.slice(17)]
 		"Corkscrew":
 			return [_line("Corkscrew", at), _line("Corkscrew back", at)]
 		"Shortcut":
@@ -64,6 +75,10 @@ static func _line(name: String, at: Vector2) -> PackedVector2Array:
 		match name:
 			"Left", "Right":
 				p = Vector2(16 - 28 * cos(t * PI / 2), 18 - 34 * sin(t * PI / 2)) * Vector2(1 if name == "Right" else -1, 1)
+			"Wall foot", "Wall top":
+				var over := smoothstep(0.1, 0.4, t) * (1.0 - smoothstep(0.6, 0.9, t))
+				p.x = -10.0 if name == "Wall foot" else lerpf(10.0, -14.0, over)
+				p.y -= over * (0.0 if name == "Wall foot" else 6.0)
 			"180 left", "180 right":
 				var round := PI * clampf((t - 0.2) / 0.8, 0.0, 1.0)
 				p = Vector2(15 * cos(round), 20 - 80 * minf(t, 0.2) - 23 * sin(round)) * Vector2(1 if name == "180 left" else -1, 1)
@@ -74,6 +89,22 @@ static func _line(name: String, at: Vector2) -> PackedVector2Array:
 			"Loop":
 				var turn := TAU * clampf((t - 0.2) / 0.6, 0.0, 1.0)
 				p = Vector2(-24 + 48 * t + 15 * sin(turn), 2 + 15 * cos(turn))
+			"Flip", "Flip back":
+				var over := smoothstep(0.08, 0.36, t) - smoothstep(0.64, 0.92, t)
+				p = Vector2(-30 + 60 * t, 1 + 9 * cos(PI * over) * (1 if name == "Flip" else -1))
+			"Ring":
+				p = Vector2(7 * cos(TAU * t), 14 * sin(TAU * t))
+			"Hall":
+				p = Vector2(-15 * cos(PI * t), 14 - 32 * sin(PI * t) ** 0.6)
+			"Waves":
+				p = Vector2(-30 + 60 * t, 6 - 13 * sin(t * PI * 4.0) ** 2)
+			"Ground":
+				p = Vector2(-28 + 56 * t, 3 * sin(t * TAU * 2.0))
+			"Drop":
+				p = Vector2(-26 + 52 * smoothstep(0.0, 0.45, t) * 0.5 + 26 * smoothstep(0.55, 1.0, t), -17 + 34 * smoothstep(0.25, 0.75, t))
+			"Stairs":
+				var step := minf(floorf(t * 4.0), 3.0)
+				p = Vector2(-28 + 56 * (step + smoothstep(0.0, 0.6, t * 4.0 - step)) / 4.0, -15 + 10 * (step + smoothstep(0.6, 1.0, t * 4.0 - step) * float(step < 3.0)))
 			"Corkscrew", "Corkscrew back":
 				p = Vector2(-28 + 56 * t, 1 + 11 * cos(TAU * t) * (1 if name == "Corkscrew" else -1))
 			"Small jump", "Medium jump", "Large jump", "Massive jump":

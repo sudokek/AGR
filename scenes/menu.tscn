@@ -22,5 +22,5 @@ theme_override_constants/separation = 10
 [node name="Title" type="Label" parent="Center/List"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 72
-text = "AGR"
+text = "SCRAMJET"
 horizontal_alignment = 1

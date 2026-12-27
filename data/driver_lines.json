@@ -1,0 +1,675 @@
+{
+	"_about": "What the drivers say in the career. grid: before a race, if they're your rival. passes: they go past you. passed: you go past them. hit: you hit them. out: your hit finished them. won: they came in before you, or you were wrecked. lost: they came in behind you. duel: they want to race you for money. duel_won, duel_lost: after that, from their side. More than one is a list to pick from. The names are the ships' ids.",
+	"apollo_01": {
+		"grid": "Good luck out there. I mean it.",
+		"passes": [
+			"Passing you. Sorry!",
+			"Coming through, if that's all right."
+		],
+		"passed": [
+			"Nice pass. Really clean.",
+			"All yours."
+		],
+		"hit": [
+			"Hey, easy!",
+			"I'll assume that was an accident."
+		],
+		"out": "That's my race done. You all right?",
+		"won": "Good race. You had me worried for a while.",
+		"lost": "Well driven. Say hi to your mechanic for me.",
+		"duel": "Just you and me, fair and square. For a bit of money, so it counts?",
+		"duel_won": "No hard feelings? I'll buy dinner with it.",
+		"duel_lost": "Fair is fair. Spend it on the ship."
+	},
+	"apollo_02": {
+		"grid": "Try to stay in my shot. The cameras like a chase.",
+		"passes": [
+			"Smile, you're on my highlight reel.",
+			"Did they get that? They got that, right?"
+		],
+		"passed": [
+			"Whatever. Nobody saw that.",
+			"Enjoy it, the stands are empty here."
+		],
+		"hit": [
+			"Not the paint!",
+			"Do you know what this hull costs?"
+		],
+		"out": "Tell them it was mechanical.",
+		"won": "Better than my sibling, yes? You can say it.",
+		"lost": "The light was in my eyes. All the lights.",
+		"duel": "You, me, and every camera on the planet. Bring money.",
+		"duel_won": "That's going on a poster.",
+		"duel_lost": "We are cutting that part out."
+	},
+	"ascelpius": {
+		"grid": "I've got a kit on board. Please don't make me use it.",
+		"passes": [
+			"Passing. Your engines sound rough, by the way.",
+			"Excuse me. Drink some water."
+		],
+		"passed": [
+			"Go ahead. Watch that wing.",
+			"After you."
+		],
+		"hit": [
+			"Ow. Are YOU hurt?",
+			"That'll bruise. Both of us."
+		],
+		"out": "I'm fine. Keep your eyes on the road.",
+		"won": "You drove well. Now sit down for ten minutes.",
+		"lost": "Congratulations. Any headaches? Double vision?",
+		"duel": "The clinic needs a new scanner. Care to lose some money for it?",
+		"duel_won": "The scanner thanks you.",
+		"duel_lost": "Well. The old scanner still works."
+	},
+	"hephaestus": {
+		"grid": "I built this ship. Yours came in a box.",
+		"passes": [
+			"Move.",
+			"She wants through."
+		],
+		"passed": [
+			"Hm.",
+			"She'll get you back."
+		],
+		"hit": [
+			"That's a dent. I'll remember who made it.",
+			"Good steel. Hit it again and see."
+		],
+		"out": "I can fix her. I always do.",
+		"won": "Good parts, good weld, good race.",
+		"lost": "Something was loose. I'll find it.",
+		"duel": "My hull against yours. Loser pays for the dents.",
+		"duel_won": "That buys a lot of rivets.",
+		"duel_lost": "Take it. You flew her straight."
+	},
+	"hermes_01": {
+		"grid": "Hi! Hi. Nice ship. Are you nervous? I'm not nervous.",
+		"passes": [
+			"Express delivery!",
+			"Didn't see that gap? I did!"
+		],
+		"passed": [
+			"Hey, that was MY gap!",
+			"Okay okay okay, wait for me!"
+		],
+		"hit": [
+			"Handle with care!",
+			"Whoa, fragile!"
+		],
+		"out": "Return to sender...",
+		"won": "Delivered on time! Did you see me? You saw me.",
+		"lost": "Fine, fine. I'll take another street next time.",
+		"duel": "Quick one? Just us? I still have rent to pay.",
+		"duel_won": "Paid in full! First time ever.",
+		"duel_lost": "There goes the rent. Paid on time, though!"
+	},
+	"hermes_02": {
+		"grid": "Friend! We should talk money after this one.",
+		"passes": [
+			"Nothing personal, friend.",
+			"I bet on this. Don't ruin it."
+		],
+		"passed": [
+			"Easy, I have creditors watching.",
+			"Double or nothing, friend."
+		],
+		"hit": [
+			"That's coming out of your pocket.",
+			"Careful, this isn't paid for."
+		],
+		"out": "There goes the deposit.",
+		"won": "I knew it! Well, I hoped it.",
+		"lost": "You wouldn't lend me a little until next week?",
+		"duel": "I have a feeling about today. Put your money where my mouth is.",
+		"duel_won": "See? Always listen to a feeling.",
+		"duel_lost": "Take it, friend. Before my creditors see it."
+	},
+	"iris": {
+		"grid": "I've done this track four thousand times. In the simulator.",
+		"passes": [
+			"Got the line!",
+			"Just like the sim!"
+		],
+		"passed": [
+			"Wow, okay. How did you do that?",
+			"That's not in the simulator."
+		],
+		"hit": [
+			"Please don't do that again.",
+			"That's... that's real metal."
+		],
+		"out": "I'm okay. I'm okay. My hands are shaking.",
+		"won": "I won? I mean, I beat you! That counts!",
+		"lost": "I'll load it up tonight and try your line.",
+		"duel": "Would you race just me? I saved up.",
+		"duel_won": "I can buy the big screen now!",
+		"duel_lost": "It's all right. It was for a screen."
+	},
+	"zeus_01": {
+		"grid": "You're racing on my track. Mind the furniture.",
+		"passes": [
+			"Back where you belong.",
+			"I've passed better."
+		],
+		"passed": [
+			"Enjoy the view. It won't last.",
+			"You'll give that back."
+		],
+		"hit": [
+			"You dare?",
+			"Do you know who I am?"
+		],
+		"out": "I'll have your license for this.",
+		"won": "Nine titles. Ask me how.",
+		"lost": "Luck. I've seen it come and go.",
+		"duel": "I don't race for money. I'll take yours, though.",
+		"duel_won": "Pocket change. The lesson was free.",
+		"duel_lost": "Take it. A tip, from a champion."
+	},
+	"zeus_02": {
+		"grid": "I was hoping for a storm. You'll have to do.",
+		"passes": [
+			"WOOO!",
+			"Wind's behind me!"
+		],
+		"passed": [
+			"Ha! Nice one!",
+			"Go on, I like chasing."
+		],
+		"hit": [
+			"Ha! Again!",
+			"Louder!"
+		],
+		"out": "Worth it!",
+		"won": "Didn't even want to win. Felt good, though.",
+		"lost": "Good run! Now do it in the rain.",
+		"duel": "Empty track, loser pays. Let's hope it pours.",
+		"duel_won": "Ha! New storm radar it is.",
+		"duel_lost": "Worth every credit. What a run."
+	},
+	"aeolus_01": {
+		"grid": "Breathe out. Then go.",
+		"passes": [
+			"A gap is only patience.",
+			"There it was."
+		],
+		"passed": [
+			"The wind changes.",
+			"Go. I'm in no hurry."
+		],
+		"hit": [
+			"That was anger. Whose?",
+			"I felt that."
+		],
+		"out": "Then I rest here.",
+		"won": "I waited. That was all.",
+		"lost": "You were lighter today.",
+		"duel": "Money is heavy. Shall we see who carries it home?",
+		"duel_won": "I'll give it to the mountain.",
+		"duel_lost": "Good. Less to carry."
+	},
+	"ares_01": {
+		"grid": "In my day the grid shot back.",
+		"passes": [
+			"Out of the way, recruit!",
+			"Flanked."
+		],
+		"passed": [
+			"Pushing past the old guard, eh?",
+			"Don't show me your back."
+		],
+		"hit": [
+			"That's more like it!",
+			"Good! Now I respect you."
+		],
+		"out": "Man down. Carry on.",
+		"won": "Discipline wins. Fists help.",
+		"lost": "You fought well. I'd have you in my unit.",
+		"duel": "One on one. No rules I care to remember.",
+		"duel_won": "To the victor. You know how it goes.",
+		"duel_lost": "You earned it, soldier."
+	},
+	"artemis_01": {
+		"grid": "Someone on this grid is mine today.",
+		"passes": [
+			"Not you. Not today.",
+			"You leave a trail."
+		],
+		"passed": [
+			"I can still see you.",
+			"Go ahead. Run."
+		],
+		"hit": [
+			"Careless.",
+			"Now it's you."
+		],
+		"out": "Even hunters fall.",
+		"won": "I had you since the start.",
+		"lost": "You heard me coming. Few do.",
+		"duel": "I'd like to hunt you with nobody in the way.",
+		"duel_won": "Clean shot.",
+		"duel_lost": "You got away. That makes it interesting."
+	},
+	"athena_01": {
+		"grid": "You brake early in the left turns. Page forty-one.",
+		"passes": [
+			"Right where my notes said.",
+			"Predictable."
+		],
+		"passed": [
+			"Interesting. Writing that down.",
+			"That's new."
+		],
+		"hit": [
+			"Impulsive. Noted.",
+			"That goes on your page."
+		],
+		"out": "I did not plan for that.",
+		"won": "It was all in the notebook.",
+		"lost": "I'll need a fresh page for you.",
+		"duel": "A test, with stakes. I've studied. Have you?",
+		"duel_won": "Preparation pays.",
+		"duel_lost": "An expensive lesson. I kept notes."
+	},
+	"atlas_01": {
+		"grid": "Road's long. No rush, friend.",
+		"passes": [
+			"Wide load coming by!",
+			"Beep beep."
+		],
+		"passed": [
+			"Room for everybody.",
+			"Go on, little one."
+		],
+		"hit": [
+			"Didn't feel a thing.",
+			"You all right? You bounced."
+		],
+		"out": "Well, that's the truck done for today.",
+		"won": "Made good time today! Want to hear a song?",
+		"lost": "Drive safe on the way home, champ.",
+		"duel": "The wife says one bet is enough. You're it.",
+		"duel_won": "I'll tell her we won. She'll sing too.",
+		"duel_lost": "Don't tell the wife."
+	},
+	"boreas_01": {
+		"grid": "Cold.",
+		"passes": [
+			"Mm.",
+			"Ice."
+		],
+		"passed": [
+			"Go.",
+			"Fast."
+		],
+		"hit": [
+			"No.",
+			"Careful."
+		],
+		"out": "Snow.",
+		"won": "Good.",
+		"lost": "Better.",
+		"duel": "Race?",
+		"duel_won": "Warm boots.",
+		"duel_lost": "Fair."
+	},
+	"chronos_01": {
+		"grid": "I know every record on this track by heart. Shall we add one?",
+		"passes": [
+			"Right on time.",
+			"Tick."
+		],
+		"passed": [
+			"Early. You'll pay for it later.",
+			"Too fast to last."
+		],
+		"hit": [
+			"You've cost me two tenths.",
+			"That was not on the schedule."
+		],
+		"out": "So that is what time it is.",
+		"won": "One tenth a lap. It adds up.",
+		"lost": "A fine time. I'll write it in the book.",
+		"duel": "I have time for one more. For money, shall we say?",
+		"duel_won": "Time is money. Now I have both.",
+		"duel_lost": "Worth it. I shall remember the lap."
+	},
+	"demeter_01": {
+		"grid": "I've got a harvest to pay for. Don't get in the way.",
+		"passes": [
+			"Coming by. Mind the wing.",
+			"That's seed money up there."
+		],
+		"passed": [
+			"Go on, then.",
+			"You'll see me again."
+		],
+		"hit": [
+			"This ship feeds people!",
+			"Push me and I push back."
+		],
+		"out": "That's the tractor money gone.",
+		"won": "That buys a new barn door.",
+		"lost": "You earned it. Good, clean work.",
+		"duel": "One field's worth of money. You in?",
+		"duel_won": "The farm says thank you.",
+		"duel_lost": "Well. We've had bad years before."
+	},
+	"dionysus_01": {
+		"grid": "Is this the start? I thought this was the party.",
+		"passes": [
+			"Whoops! Sorry! Not sorry!",
+			"Party's moving up!"
+		],
+		"passed": [
+			"Bring some back for me!",
+			"I'll have what you're having."
+		],
+		"hit": [
+			"Ha! We're dancing!",
+			"Not so loud..."
+		],
+		"out": "I'm just going to lie down here.",
+		"won": "We won? We won! Drinks!",
+		"lost": "Come tonight anyway. Bring your ship.",
+		"duel": "Loser pays for the party. Winner has to come.",
+		"duel_won": "Best kind of party: mine, and you paid.",
+		"duel_lost": "Then it's on me! See you tonight!"
+	},
+	"eos_01": {
+		"grid": "Did you see the sunrise? Today is the one. I know it.",
+		"passes": [
+			"Good morning!",
+			"Like light over a hill..."
+		],
+		"passed": [
+			"Oh! I was miles away.",
+			"Was that you? I was writing."
+		],
+		"hit": [
+			"You broke my line. The poem, I mean.",
+			"Ouch! That woke me up."
+		],
+		"out": "It would have been a lovely ending.",
+		"won": "I'm writing this one down. You're in it.",
+		"lost": "You were the better verse today.",
+		"duel": "I dreamed we raced alone, and I won. Shall we check?",
+		"duel_won": "Just like the dream!",
+		"duel_lost": "It ended differently in the dream."
+	},
+	"hades_01": {
+		"grid": "My card. No pressure. Everyone calls in the end.",
+		"passes": [
+			"After me, I'm afraid.",
+			"My condolences."
+		],
+		"passed": [
+			"Do hurry. I can wait.",
+			"We'll meet again. We always do."
+		],
+		"hit": [
+			"How impolite.",
+			"I do have a place for you, you know."
+		],
+		"out": "How embarrassing. My own service.",
+		"won": "I'm so sorry for your loss.",
+		"lost": "A lively one. How refreshing.",
+		"duel": "A small wager? Flowers not included.",
+		"duel_won": "I'll put it toward your arrangements.",
+		"duel_lost": "You'll be back. They all come back."
+	},
+	"hecate_01": {
+		"grid": "I drew the Tower for you. Probably nothing.",
+		"passes": [
+			"The cards said now.",
+			"You weren't supposed to look here."
+		],
+		"passed": [
+			"Hm. That wasn't in the cards.",
+			"The cards did warn me. I didn't listen."
+		],
+		"hit": [
+			"Now you've got the bad luck.",
+			"That one costs you seven years."
+		],
+		"out": "Oh. THAT'S what the Tower meant.",
+		"won": "I knew. I didn't want to spoil it.",
+		"lost": "I must have held the card upside down.",
+		"duel": "The cards say one of us gets richer. They won't say who.",
+		"duel_won": "Now they'll say who.",
+		"duel_lost": "They were laughing. I should have known."
+	},
+	"helios_01": {
+		"grid": "AND HERE THEY ARE, LADIES AND GENTLEMEN, ME!",
+		"passes": [
+			"AND IT'S HELIOS! WHAT A MOVE! INCREDIBLE!",
+			"AND THE CROWD GOES WILD!"
+		],
+		"passed": [
+			"REFEREE! REFEREE!",
+			"THIS IS JUST A STRATEGIC PAUSE!"
+		],
+		"hit": [
+			"FOUL! DID YOU SEE THAT? FOUL!",
+			"OUT OF MY SPOTLIGHT!"
+		],
+		"out": "AND THE SUN... GOES... DOWN...",
+		"won": "AND THE WINNER IS: NOT YOU!",
+		"lost": "NO COMMENT. FIRST TIME EVER. NO COMMENT.",
+		"duel": "ONE ON ONE! LIVE! SOLD OUT! BRING MONEY!",
+		"duel_won": "WHAT A NIGHT! WHAT A PRIZE! WHAT A ME!",
+		"duel_lost": "WE GO TO A SHORT BREAK."
+	},
+	"icarus_01": {
+		"grid": "They told me to brake for turn one. I won't.",
+		"passes": [
+			"Too slow!",
+			"Braking is for landings!"
+		],
+		"passed": [
+			"Wait, how fast were you going?",
+			"I let you! I was... looking."
+		],
+		"hit": [
+			"Ow, ow, ow!",
+			"Is that supposed to come off?"
+		],
+		"out": "I totally had that.",
+		"won": "I beat YOU! And I hardly ever braked!",
+		"lost": "Okay, maybe I'll brake a LITTLE next time.",
+		"duel": "Me and you. Flat out. I've got my whole pay on me.",
+		"duel_won": "I'm going to buy bigger engines.",
+		"duel_lost": "That was my whole pay. Worth it?"
+	},
+	"medusa_01": {
+		"grid": "Look at me. No? Didn't think so.",
+		"passes": [
+			"Don't stare.",
+			"Eyes forward."
+		],
+		"passed": [
+			"You looked away. Smart.",
+			"I let that door stay open. Once."
+		],
+		"hit": [
+			"Bad idea.",
+			"I'll put that on your arm. For free."
+		],
+		"out": "Not a word about this.",
+		"won": "You froze. They all do.",
+		"lost": "Come by the shop. First one's on me.",
+		"duel": "Loser gets a tattoo and pays for it.",
+		"duel_won": "I'll warm up the needle.",
+		"duel_lost": "Fine. What color do you want?"
+	},
+	"nemesis_01": {
+		"grid": "...",
+		"passes": [
+			"...",
+			"..."
+		],
+		"passed": [
+			"...",
+			"..."
+		],
+		"hit": [
+			"(writes something down)",
+			"..."
+		],
+		"out": "...",
+		"won": "...",
+		"lost": "...",
+		"duel": "(points at you, then at a stack of money)",
+		"duel_won": "(counts it, twice)",
+		"duel_lost": "(hands it over and writes something down)"
+	},
+	"nike_01": {
+		"grid": "My shelf is full of silver. Today I want gold.",
+		"passes": [
+			"Yes. Yes!",
+			"Up front. Where I should be."
+		],
+		"passed": [
+			"No. No, no, no.",
+			"Not again. Please, not again."
+		],
+		"hit": [
+			"Don't you take this from me!",
+			"I need this one!"
+		],
+		"out": "Not like this.",
+		"won": "First of us two. It's a start.",
+		"lost": "So close. Again. Don't say anything.",
+		"duel": "I need to know I can beat you. Name a price.",
+		"duel_won": "That one goes on the shelf.",
+		"duel_lost": "Of course. Of course I did."
+	},
+	"orion_01": {
+		"grid": "Feeling great, thanks to Kneebula. Kneebula: bend further.",
+		"passes": [
+			"Textbook, brought to you by Gravijuice.",
+			"Clean pass, thanks to my whole team."
+		],
+		"passed": [
+			"Good for you! And good for Kneebula.",
+			"Back to the plan."
+		],
+		"hit": [
+			"My sponsors saw that!",
+			"That's a logo you scratched!"
+		],
+		"out": "No comment until I've called my agent.",
+		"won": "I'd like to thank my trainer, my other trainer and Gravijuice.",
+		"lost": "We'll look at the data. The data is presented by Kneebula.",
+		"duel": "My agent says a duel is good for the brand. You pay if you lose.",
+		"duel_won": "This win was brought to you by you.",
+		"duel_lost": "Paid in full, with the kind support of Gravijuice."
+	},
+	"pan_01": {
+		"grid": "Nice sponsor stickers. Oh wait, you've got none. Respect.",
+		"passes": [
+			"Coming through! Rules are for losers!",
+			"Bounce!"
+		],
+		"passed": [
+			"Hey! Get back here!",
+			"Boring! Do it sideways!"
+		],
+		"hit": [
+			"Haha! Now it's a race!",
+			"That part was falling off anyway!"
+		],
+		"out": "Found some good scrap here, at least.",
+		"won": "Beaten by a junk heap! How's that feel?",
+		"lost": "Eh, you're all right. Want a used engine?",
+		"duel": "My scrap money against yours. Winner takes everything.",
+		"duel_won": "Yes! That's a year of junk!",
+		"duel_lost": "Fine. I'd rather have paid in engines."
+	},
+	"pegasus_01": {
+		"grid": "Have fun out there! Let's give them something to look at!",
+		"passes": [
+			"Watch this one!",
+			"Wheee!"
+		],
+		"passed": [
+			"Lovely move! Do it again!",
+			"Beautiful line!"
+		],
+		"hit": [
+			"Oof! Careful up there!",
+			"That was less pretty."
+		],
+		"out": "What a way to go! Did it look good?",
+		"won": "Great race! Your flying? Nine out of ten.",
+		"lost": "Wonderful! You were flying!",
+		"duel": "Just us two, nice and pretty? Loser buys the smoke.",
+		"duel_won": "Pink smoke this time!",
+		"duel_lost": "You deserved it. What a show!"
+	},
+	"poseidon_01": {
+		"grid": "Rough water today. Hold on to something.",
+		"passes": [
+			"Make way for the captain!",
+			"Hah! Wash off!"
+		],
+		"passed": [
+			"You'll drown for that!",
+			"Mutiny!"
+		],
+		"hit": [
+			"HAH! Is that all?",
+			"I've been hit by whales!"
+		],
+		"out": "Abandon ship!",
+		"won": "HAH! That's how you ride a swell!",
+		"lost": "You've got salt in you. I'll sink you next time.",
+		"duel": "One ship comes home rich. Are you in, sailor?",
+		"duel_won": "A fine catch!",
+		"duel_lost": "Bah! The sea gives, the sea takes."
+	},
+	"selene_01": {
+		"grid": "Lovely ship. Is it locked at night?",
+		"passes": [
+			"You didn't hear me, did you?",
+			"Good evening."
+		],
+		"passed": [
+			"Take it. I always get things back.",
+			"How rude. How quick."
+		],
+		"hit": [
+			"Mind the necklace.",
+			"Subtle."
+		],
+		"out": "I was never here.",
+		"won": "You'll notice something's missing. Your place, I think.",
+		"lost": "Beautifully done. I couldn't have stolen it better.",
+		"duel": "A quiet little wager. Nobody has to know.",
+		"duel_won": "Easier than a window.",
+		"duel_lost": "Keep it safe. I mean that."
+	},
+	"triton_01": {
+		"grid": "It's loud up here. Could we just... start?",
+		"passes": [
+			"Excuse me. I just need the empty part.",
+			"Quiet up there..."
+		],
+		"passed": [
+			"Please go. Go far.",
+			"Too close."
+		],
+		"hit": [
+			"Please don't.",
+			"That was very loud."
+		],
+		"out": "It's quiet now.",
+		"won": "There was some empty road. It was nice.",
+		"lost": "You can be in front. It's crowded there.",
+		"duel": "Could we race with just the two of us? I'd pay for that.",
+		"duel_won": "It was quiet AND I got money.",
+		"duel_lost": "That's all right. It was quiet."
+	}
+}

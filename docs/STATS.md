@@ -1,4 +1,4 @@
-# AGR stats
+# SCRAMJET stats
 
 ## Ship
 
@@ -59,8 +59,15 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `nose_rate` | 1.2 | rad/s | How fast the nose tilts in the air (69° a second) |
 | `nose_response` | 9 | 1/s | How quickly the nose reacts in the air. Lower is heavier |
 | `perfect_angle` | 4 | degrees | Land with the nose this close to the road's slope and it costs no speed |
-| `worst_angle` | 45 | degrees | From here on, a landing costs all of `landing_loss` |
-| `landing_loss` | 0.35 | share | Speed lost in the worst landing |
+| `landing_costs` | see Landing under [Track segments](#track-segments) | degrees, share, energy | What a landing costs by how far off it is, as steps with everything in between |
+| `sand_speed`, `mud_speed` | 0.96 | share | Speed on sand or mud, of what the ship would do on road. See [Open ground](#open-ground) |
+| `water_speed` | 0.9375 | share | The same on water |
+| `snow_speed` | 1 | share | The same on snow |
+| `sand_traction` | 1 | share | How much of a hard turn the ship follows on sand. It runs wide by the rest |
+| `mud_traction`, `snow_traction` | 0.85 | share | The same on mud and snow |
+| `water_traction` | 0.9 | share | The same on water |
+| `ground_time` | 0.8 | s | How long the ground takes to slow a ship, and the road to give the speed back |
+| `dust_loss` | 0.0225 | share | Speed lost on sand right behind another ship, in its dust |
 | `short_fall` | 0.45 | share | How much of the gap a jump that was too slow still gets. Under 70% of the speed it needed, it drops sooner |
 | `edge_grace` | 0.55 | s | How long you have to steer back after going over an open edge |
 | `fall_gravity` | 70 | m/s² | How fast a ship drops once it falls |
@@ -178,16 +185,15 @@ On Scorch's massive jump at full throttle, going in at 160 m/s: diving early and
 
 **Landing:** in the air, left stick back lifts the nose and forward drops it (R and F on a keyboard). Match the slope you are coming down on. Nothing on screen helps, so it is done by eye.
 
-| Nose off by | Speed lost |
-|---|---|
-| 4° or less | None, "PERFECT LANDING" |
-| 10° | 2% |
-| 15° | 6% |
-| 25° | 18% |
-| 35° | 30% |
-| 45° or more | 35% |
+| Nose off by | Speed lost | Energy lost |
+|---|---|---|
+| 4° or less | None, "PERFECT LANDING" | None |
+| 10° | 2% | None |
+| 20° | 15% | None |
+| 30° | 35% | 8 |
+| 45° or more | 60% | 20 |
 
-The screen says "PERFECT LANDING", "GOOD LANDING", or "ROUGH LANDING" from 30% of the worst loss on (about 19° off), without a number. A bad landing never damages the ship.
+The screen says "PERFECT LANDING", "GOOD LANDING", or "ROUGH LANDING" from about 17° off, without a number. A landing can't end the race by itself: with no energy left the ship is critical, and only another hit after that wrecks it.
 
 **Falling:** there are no walls in the air, and none where a track leaves them off. Fly off the side and you have a split second to steer back. The screen only flashes red once it is too late. Then the ship falls and explodes on the first thing it hits: a building, a rock, a tree or the ground. The same goes for coming down beside the road after a jump.
 
@@ -241,7 +247,7 @@ Clicking the right stick (C on a keyboard) switches between 1st person, 3rd and 
 | `sink` | 0.25 | share | How much closer to the road both 3rd views sink by `fast_speed` |
 | `boost_fov` | 124 | degrees | Field of view while boosting |
 
-Two more things make it look fast without changing any speed. **Speed lines** begin at a quarter of `fast_speed` (300 km/h), are at about three quarters of their strength at 800 and full at about 1,140. **The road** has plates of different shades and long scrapes in no repeating order, so something is always rushing past right in front of the ship (`wear` in `shaders/track_surface.gdshader`).
+One more thing makes it look fast without changing any speed. **Speed lines** begin at a quarter of `fast_speed` (300 km/h), are at about three quarters of their strength at 800 and full at about 1,140.
 
 The player's Settings go on top of these: **Field of view** adds or takes off up to 15 degrees, and **Widening with speed** and **Screen shake** scale those effects from 0 to 100%.
 
@@ -267,6 +273,13 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | Lean any piece, straights too | Select it and twist the orange knob round its dial, or type it in the **Lean** box |
 | Make any piece climb or drop | Type it in the **Slope** box |
 | Shape a corkscrew | Blue arrows up or down for its length, **Roll the other way** to change its side |
+| Turn the road upside down | Drag in **Upside down**: the road rolls over in its first 340 m, stays that way, and rolls back in its last 340 m |
+| Ride along a wall | Drag in **Wall ride**: the road rolls onto its side in its first 240 m, runs on as a wall, and rolls back in its last 240 m. **Roll the other way** changes which side the ground is on |
+| Drop the road straight down | Drag in **Drop**, then type how far it **Falls** and how steep it gets |
+| Make steps the ships fall off | Drag in **Stairs**, then type how far it **Falls** and the number of **Steps** |
+| Run any stretch through a tunnel, a pipe or open ground | **Road** under the piece: **Road**, **Tunnel**, **Pipe**, **Glass pipe** or **Open ground**. In a pipe a ship can ride all the way round the walls. Open ground lets the road fade into the land of the map: sand, snow, mud or water, and each drives in its own way: see [Open ground](#open-ground) |
+| See the map as it is in a race | Tick **Race graphics** |
+| Place scenery yourself | **Place scenery**. Click a thing to pick it, drag it to move it, or pick a new one from the list. Q and E turn it, + and - resize it, Page Up and Page Down raise it, Delete removes it, Ctrl+D copies it, Ctrl+Z goes back. Hold Shift to put down several. **Automatic again** hands it all back to the game. A thing outlined in red stands in the road and is left out of races |
 | Shape a loop | Blue arrows up or down for its size, orange knob to lean its exit left or right |
 | Make a hill or dip | Drag the blue arrows above the piece |
 | Raise or lower a joint | Drag the blue arrows just above the joint at the end of the selected piece |
@@ -294,13 +307,16 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | Turn | degrees | Right is positive, left is negative. The whole track must add up to 360 (or -360, or 0 for a figure of eight) |
 | Lean | degrees | How far the road leans to its side, up to 90. Right is positive, left is negative. In a turn, leaning into it means less steering, because the road carries you round. A new turn leans 12, like those on the game's own maps. The inside of a turn stays level and the outside goes up, over 160 m that partly come off the straights beside it. In a turn that climbs or falls, that is part of the climb. Stored as `bank`, which is positive into the turn |
 | Slope | degrees | How steep the piece is at its steepest, up to 28. Up is positive. It sets Rise |
-| Rolls | times | Corkscrews only: how often the road rolls all the way over, up to 3. Right is positive. Each roll needs at least 400 m |
+| Rolls | times | Corkscrews only: how often the road rolls all the way over, up to 3, in halves. Right is positive. Each roll needs at least 400 m. After a half roll the road stays upside down until another half roll |
+| Falls | m | Drops and stairs only: how far down the piece ends |
+| Steepest | degrees | Drops only: 20 to 90. At 90 the road goes straight down |
+| Steps | - | Stairs only: 1 to 12 |
 | Hill | m | Rises this much and comes back down. Negative makes a dip |
 | Rise | m | Lasting height change. These should add up to 0 over the lap; any leftover is spread along the track |
 | Sideways drift | m | Loops only: how far the exit sits to the right of the entry. Keep it at 75 or more either way, or the road hits itself |
 | Launch angle | degrees | Jumps only: how steep the ramp is, 3 to 45 |
 | Landing angle | degrees | Jumps only: how steep the landing is, 3 to 45. It doesn't have to match the launch |
-| Tunnel | on/off | Adds a roof |
+| Road | - | Road, Tunnel (a roof), Pipe, Glass pipe or Open ground |
 | No walls | on/off | Leaves the walls off, so ships can fall over the edge. Red lights mark it. Tunnels always have walls |
 | Energy strip | none/left/right | Green recharge strip on that side of the road, from 5.1 to 25.6 m off the middle (`ENERGY` in `scripts/track.gd`). It charges while any of the ship is over it |
 
@@ -310,7 +326,7 @@ The road is 60 m wide, room for five ships side by side, and the ship is stopped
 
 Everything beside the track is scaled by `BIGGER` (1.4) at the top of `scripts/scenery.gd`: buildings, rocks, trees, hills, how far away they stand and the drop below the road.
 
-**Banked 180s** (**180 left** and **180 right** in the editor) stand the road on its edge. They are 900 m long, take about 6 seconds, and you gain some 260 km/h through one instead of losing speed. You only steer on the way in and out. Any turn can be banked that far. Track 01, Scorch and Whiteout have one each. Downpour, Ghost Line and Thunderhead have flatter turns only.
+**Banked 180s** (**180 left** and **180 right** in the editor) stand the road on its edge. They are 900 m long, take about 6 seconds, and you gain some 260 km/h through one instead of losing speed. You only steer on the way in and out. Any turn can be banked that far. Rush Hour, Scorch, Whiteout, Undertow, Dead Quiet, High Orbit and Cliffside have one each, and Redline has two.
 
 **Jumps** come in four sizes. Their length follows from the two angles, so it can't be set by hand. They end level with where they started.
 
@@ -327,10 +343,70 @@ The ground drops 45 m deeper under a gap. The sizes are in `JUMPS` at the top of
 
 | Map | Split |
 |---|---|
-| Downpour, Ghost Line, Whiteout | One each, two paths of 880 m, so neither side is faster |
-| Track 01, Scorch, Thunderhead | None |
+| Downpour, Ghost Line, Whiteout, Undertow, Cliffside, Backwater, Overgrowth, Rootbound | One each. Both paths are as long as each other, so neither side is faster |
+| The others | None |
 
 No map has a shortcut yet.
+
+**The game's own maps**
+
+| Map | Lap | What's on it |
+|---|---|---|
+| Undertow | 10.4 km | Under water. Glass pipe through the reef, sandy sea bed, a hard left and right, a split, and 925 m straight into a tight 180 |
+| Caldera | 10.8 km | Volcano. Spiral up the outside, 250 m drop into the crater, two tight 180s in the embers, a loop |
+| Cloudbreak | 9.9 km | Above the clouds. Two flights of stairs, two jumps, sharp corners with hardly any walls, and a climb through a cloud |
+| Caustic | 9.2 km | Acid rain. Two stretches through shallow acid, the second one a slalom, a pipe |
+| Night Bloom | 8.1 km | Glowing forest. Tight and twisty, crosses itself, a pipe |
+| Dead Quiet | 9.5 km | Airless moon. A massive, a large and a medium jump, moon dust into a tight 180, left, right and left through the rock |
+| High Orbit | 8.9 km | Space station. 2300 m upside down with the planet overhead, tight corners, a loop, a corkscrew |
+| Fire and Ice | 10.9 km | Half volcano, half ice moon, with a 200 m drop between them and a glass pipe back. A tight 180 in the ember rain and one on snow |
+| Rush Hour | 7.3 km | City. Upside down over the city, a loop, a climb on its own straight |
+| Downpour | 7.9 km | Neon city in the rain. A glass pipe, stairs, a split, a tight 180 at the end |
+| Ghost Line | 8.1 km | Ruins, forest and swamp in fog. Stairs, a split, and a long straight all in mud where the fog is thickest |
+| Scorch | 9.3 km | Canyon, refinery and dunes. A 120 m drop, sand road, a massive jump, a loop |
+| Thunderhead | 7.6 km | Sea, crystals and gorge in a storm. Upside down under the ocean, a corkscrew, a tight 180 uphill |
+| Whiteout | 8.6 km | Mountains and ice moon in snow. Square corners, one of them on snow, thick fog on the climb, a 100 m drop, a split |
+| Cliffside | 11.1 km | Gorge and forest in the mist of waterfalls. Two wall rides along the cliffs, two tight 180s at the edge, a large jump, stairs, a split |
+| Dust Devil | 9.2 km | Dunes and canyon in a sandstorm. Two long stretches on sand, a massive jump, a 120 m drop with a tight 180 on sand below it |
+| Backwater | 9.0 km | Swamp at night with fireflies. Two muddy stretches, the second in fog, a pipe, a split, sharp corners and a tight 180 |
+| Redline | 11.5 km | Neon city. Two banked 180s, a sharp left and right into a wall ride, a large jump, a loop, a tight 180 |
+| Meltdown | 6.6 km | Refinery in the heat. The easiest, all right angles: a tunnel, a pipe, stairs, a medium jump |
+| Prism | 8.1 km | Crystals. All sharp corners: a corkscrew, a wall ride, a loop, a large jump and a tight 180 one after another |
+| Breakwater | 6.7 km | Open sea in high wind. Few walls, two square corners, two jumps, and a stretch over the water between sandbanks |
+| Overgrowth | 8.1 km | Ruins in a sun shower. Two rounds that cross their own road, a tight 180, stairs down, a split |
+| Avalanche | 8.6 km | Mountains in a blizzard. Two hairpins up to 300 m along a ridge without walls, two 150 m drops, a 180 on snow, a medium jump |
+| Deep Freeze | 10.5 km | Ice moon at night. A glass pipe, upside down over the ice, a slalom on snow, a tight 180, a large jump |
+| Dead Fleet | 7.7 km | Ship graveyard. Through the hulls of wrecks, a tight 180, a loop, a large jump, salt ground. A salt storm on lap 3 |
+| Low Tide | 8.6 km | Drowned fleet at evening. Wet sand most of the way, through the hulls, a tight 180, a medium jump, stairs |
+| Highbough | 9.8 km | High up in giant trees. Hardly any walls: a full circle up round a trunk, two 180s, stairs down, a large jump |
+| Rootbound | 8.4 km | The dark floor under the same trees. Ten corners, one of them a tight 180, hollow trunks, a split, a small jump |
+| Force Twelve | 12.2 km | Oil rigs in a storm, the hardest: waves in the road, three 180s, a massive jump, stairs, a corkscrew |
+| Icebound | 9.7 km | Rigs frozen into the ice. Few walls, a wide 180 on its edge and a tight one, ice road, a large and a medium jump, a long stretch upside down |
+| Motherlode | 8.7 km | Inside an asteroid. Large tunnels nearly all the way, a 110 m drop, two 180s one after the other, a medium jump |
+| Open Cut | 10.1 km | A pit mine open to space. Two wide 180s down its steps, two tight ones, a massive jump |
+
+**How hard a map is** stands in its file as `"difficulty"`, from 1 to 10. Every map gets one. The lists of maps, in Arcade, in a lobby and on the ghost page, go by it: from easy to hard, or from A to Z or by planet, whichever is picked at the top of the Arcade page. Five bars show it there. The planet of a map follows from its first scenery, see `PLANETS` at the top of `scripts/map_list.gd`.
+
+| Planet | Maps |
+|---|---|
+| Arbor | Rootbound, Highbough |
+| Cinder | Caldera, Fire and Ice |
+| Deep Space | High Orbit |
+| Hoar | Whiteout, Avalanche, Deep Freeze |
+| Lode | Motherlode, Open Cut |
+| Metra | Rush Hour, Downpour, Redline |
+| Miasma | Caustic |
+| Mire | Backwater, Night Bloom |
+| Ochre | Meltdown, Scorch, Dust Devil |
+| Ossuary | Low Tide, Dead Fleet |
+| Pelagia | Undertow, Breakwater, Thunderhead |
+| Sylva | Overgrowth, Ghost Line, Cliffside |
+| Tempest | Icebound, Force Twelve |
+| Umbra | Dead Quiet |
+| Vitra | Prism |
+| Zephyr | Cloudbreak |
+
+**Where the scenery changes.** With more than one kind of scenery they take turns along the lap. In a track file a piece can name the kind that starts there (`"scenery"` on the piece), as Fire and Ice and Thunderhead do.
 
 **Crossings.** A lap may cross itself as often as you like. Every piece is on a **layer**: 0 is the ground and each layer is 30 m higher, up to 6. The editor picks the layers so that roads that cross clear each other, and a road climbs to its layer over the pieces before and after: gently where there is room (a piece climbs a sixth of its length at most, about 18° at its steepest), steeper where there isn't (a quarter, about 28°, the most the Slope box allows). A piece you gave a layer by hand keeps it, and the others work round it. If a later change leaves the road next to it too short to climb there, that piece goes back to Automatic and the editor says so. Raised pieces show their layer on the map. The **Crossings** menu says what a crossing becomes, for the whole track, and it is kept in the track file as `crossings`:
 
@@ -348,12 +424,18 @@ Picked per track with **Weather** at the top of the track editor, and saved with
 
 | Weather | Arcade map | What you see and hear |
 |---|---|---|
-| Clear | Track 01 | The sky and sun that go with the scenery, see Scenery below |
+| Clear | Rush Hour | The sky and sun that go with the scenery, see Scenery below |
 | Rain | Downpour | 2,600 drops falling at 32 m/s, wet road with puddles and reflections, rain sound |
 | Lightning storm | Thunderhead | 4,200 slanted drops, a bolt and flash every 4 to 11 s, thunder 0.4 to 2 s after |
 | Snow | Whiteout | 3,000 flakes, snow on the road, deepest by the walls |
 | Thick fog | Ghost Line | Haze about 5 times thicker than on a clear track |
 | Extreme heat | Scorch | Harsh low sun, baked road, embers, and far things ripple in the hot air |
+| Salt storm | Dead Fleet, lap 3 | 3,600 streaks of salt blowing across, thick air |
+| Evening mist | Low Tide, lap 3 | Glowing specks drifting up, thick air, less sun |
+| Golden pollen | Highbough, lap 3 | 1,700 golden specks in the air |
+| Falling leaves | Rootbound | 700 leaves drifting down |
+| Ice dust | Icebound, lap 2 | 1,500 glittering specks, some snow on the road |
+| Ore dust | Motherlode | 1,500 glowing specks |
 
 **Weather over part of a lap:** any piece of track can have weather of its own, picked with **Weather here** in the track editor (`"weather"` on the piece in a track file). It can be any kind above but clear, or one of the two in `ZONES` in `scripts/weather.gd` that only exist this way. It starts to show half a second before a ship reaches the piece and clears half a second behind it (`ZONE_FADE`), it never reaches under a tunnel's roof, and the road itself stays as the lap's weather left it.
 
@@ -362,7 +444,7 @@ Picked per track with **Weather** at the top of the track editor, and saved with
 | Fog bank | Air nearly four times as thick as Thick fog (haze 0.009): about 250 m of sight |
 | Ember rain | Glowing embers and red air. Costs every ship in it 2 energy a second (`harm`), the player's and the racers' alike. Like scraping a wall it can't kill: it stops at 1 energy. A finished ship loses none. `boost_cost` can make boosting take more energy in it, and is 1 (no more) for now |
 
-While weather costs the ship energy, the energy bar shows it: the bar flickers orange inside a glowing edge, sparks come off its end, and the weather's name stands over it. Ember rain shows even with weather turned off in the settings, as it costs energy either way. The 2 "works for right now" (the user, 2026-12-25), to look at again once a track uses it.
+While weather costs the ship energy, the energy bar shows it: the bar flickers orange inside a glowing edge, sparks come off its end, and the weather's name stands over it. Ember rain shows even with weather turned off in the settings, as it costs energy either way. The 2 "works for right now" (the user, 2026-12-25), to look at again once a track uses it. Since 0.22 Caldera and Fire and Ice do.
 
 The numbers for each are in `KINDS` at the top of `scripts/weather.gd`. The player can turn weather off in Settings, and **Screen flashes** also turns the lightning down.
 
@@ -372,14 +454,23 @@ Picked per track with **Scenery** at the top of the track editor. Tick more than
 
 | Map | Scenery |
 |---|---|
-| Track 01 | City + Tower city by day |
+| Rush Hour | City + Tower city by day |
 | Downpour | Neon city + Tower city by day |
 | Thunderhead | Open sea + Crystal fields + Canyon and cliff faces |
 | Whiteout | Snowy mountains + Ice moon |
 | Ghost Line | Ancient ruins + Forest + Deep swamp |
 | Scorch | Desert canyon + Refinery + Sandstorm planet |
+| Fire and Ice | Volcano + Ice moon |
+| Cliffside | Canyon and cliff faces + Forest |
+| Dust Devil | Sandstorm planet + Desert canyon |
+| Redline | Neon city + Tower city by day |
+| The others | One each, see the table of the game's own maps |
 
-What stands in each, how many per km, and their sizes are in `KINDS` at the top of `scripts/scenery.gd`. The models are in `assets/scenery`. `art/scenery/make_scenery.py` builds those of the first nine sceneries, `art/scenery/worlds` those of the other twelve and of the planets in the sky, `art/scenery/roadside.py` what stands along the walls and over the road, and `art/scenery/creatures` the animals and locals. After a change to one of the lists there, `python art/scenery/worlds/put_in_game.py` writes the numbers into the scripts.
+What stands in each, how many per km, and their sizes are in `KINDS` at the top of `scripts/scenery.gd`. The models are in `assets/scenery`. `art/scenery/make_scenery.py` builds those of the first nine sceneries, `art/scenery/worlds` those of all the later ones and of the planets in the sky, `art/scenery/roadside.py` what stands along the walls and over the road, and `art/scenery/creatures` the animals and locals. After a change to one of the lists there, `python art/scenery/worlds/put_in_game.py` writes the numbers into the scripts.
+
+**What stands apart:** two things may lean on each other up to a quarter of their size, as rocks and trees do. In the worlds with large machines and wrecks nothing touches (`apart` in `KINDS`).
+
+**The sea** goes up and down, up to 17 m in the storm of the rigs (`swell`). What stands in it stays where it is. What floats (`FLOATING`: cargo ships, crane barges and buoys) rides the waves in one piece and rocks a little.
 
 The first scenery you tick also picks the colors of the sky, haze and sun, of the lights on the walls and the lines on the road, and of the frames over the road. Those are in `LOOKS` at the top of `scripts/scenery.gd`. Weather keeps them and only changes how thick the air is and how bright the sun.
 
@@ -406,12 +497,20 @@ The first scenery you tick also picks the colors of the sky, haze and sun, of th
 | Glowing forest | One walking giant, flocks, locals who throw things |
 | Ice moon | One walking giant, birds close together at holes in the ice, northern lights |
 | Space station | Single ships flying about, no sky highway |
+| Ship graveyard | One walking giant, grazers at pink pools, dark birds, locals who throw things |
+| Drowned fleet | One walking giant, grazers at small pools, dark birds, drifting lights, locals who throw things |
+| Giant trees | One gliding giant, flocks, drifting lights, locals who throw things |
+| Root floor | Flocks, many drifting lights, locals who throw things |
+| Storm rigs | One giant that leaps out of the sea, flocks, searchlights on the rigs |
+| Frozen rigs | Flocks, northern lights, searchlights |
+| Asteroid mine | Glowing dust. No animals, as there is no air |
+| Open pit | Three ships flying about. No animals |
 
 **Animals** keep to their own kind and their own world: fish swim in a school that all faces one way and birds fly in a V. Those on the ground live in groups of 2 to 8, spread over the lap, where there is water and something to eat: frogs round a pond, goats grazing, ice birds close together at a hole in the ice. Not all of them can be seen from the road. The numbers are in `KINDS` and `HOMES` at the top of `scripts/creatures.gd`.
 
 **Locals** stand on platforms beside the road and throw things at ships that come by, the player's only. Most of them hit. They bounce off and do nothing: no damage, no push. Animals and locals can't be hit.
 
-**Where nobody can breathe** (`airless` in `scripts/scenery.gd`: Space station, Airless moon, Ice moon, Underwater and Acid rain world), the stands are closed in with glass.
+**Where nobody can breathe** (`airless` in `scripts/scenery.gd`: Space station, Airless moon, Ice moon, Underwater, Acid rain world, Asteroid mine and Open pit), the stands are closed in with glass.
 
 Every track has stands with a crowd and camera flashes along the start straight. Trees sway a little, more in rain and storm. Traffic on the sky highways keeps to 60 m/s (475 km/h), at least 45 m above the highest road. Birds scatter when you come close. The numbers are at the top of `scripts/life.gd`.
 
@@ -483,7 +582,7 @@ Every ship is a dot in its own main color. In Time Trial the ghost is the only o
 
 **After each lap** the screen shows its time and the difference to your lap before: green and minus if it was faster, red and plus if it was slower. Time Trial does the same. Against the AI it also says when a lap was your best, and that it was saved and uploaded.
 
-**Faces.** Every racer has a face, next to their name in the list on the race screen and in the results. The pictures are in `assets/portraits`, one for each ship and named after it (`apollo_01.png`), 128 pixels square. You have the face that goes with the ship you took. `custom_ship.png` is the masked driver, for a ship you built yourself. To change a face, put another picture in its place and let Godot import it.
+**Faces.** Every racer has a face, next to their name in the list on the race screen and in the results. The pictures are in `assets/portraits`, one for each ship and named after it (`apollo_01.png`), 128 pixels square. You have the face that goes with the ship you took. For a ship you built yourself you pick the pilot in the Garage. All of those are masked: `custom_ship.png` and the ones called `pilot_...`, listed in `PILOTS` at the top of `scripts/portraits.gd`. To change a face, put another picture in its place and let Godot import it.
 
 **The others play by your rules.** Each racer holds the same buttons you do, and its ship has the same speed, energy, boost lock and damage. A ship that is destroyed is out for good. They hold full throttle all race, on every difficulty and right from GO. They only come off it to brake for a corner, for a ship right in front of them, and for a moment after a hit. The difficulty is how well they drive:
 
@@ -497,7 +596,7 @@ Skill is how close they hold to the best line, how late they brake, and how soon
 
 Energy kept back is how much of the energy they like to save they do save when nobody is within 45 m. In a crowd everybody saves as usual, because a hit costs energy too.
 
-Winning and 5th place times in test races without you. One racer who gets away early can be 5 seconds quicker or slower than this, so now and then the winner on Medium beats the one on Hard. The field behind is always quicker on Hard:
+Winning and 5th place times in test races without you. One racer who gets away early can be 5 seconds quicker or slower than this, so now and then the winner on Medium beats the one on Hard. The field behind is always quicker on Hard. These are from the maps and roads as they were in 0.21:
 
 | | Easy | Medium | Hard |
 |---|---|---|---|
@@ -551,6 +650,23 @@ These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your 
 **After the finish** nothing can happen to a ship: no damage from hits or from scraping a wall, it can't fall off the road or drop short on a jump, and the low energy alarm and warnings stop. Hits on your finished ship make no sound, flash or rumble, and racers no longer pick a finished ship to go for.
 
 **The starting grid** is right before the start line. On a track with a jump, a split, a loop or a corkscrew there, it is right after the line instead.
+
+### Open ground
+
+Where the road fades out into the land of the map, the land decides how a ship drives. The speeds are for one that would do 1,200 km/h on road. The road gives the speed back within a second. The numbers are under [Ship](#ship), and which map has which is `GROUND_FEELS` in `scripts/scenery.gd`.
+
+| Ground | Speed | In a hard turn | Where |
+|---|---|---|---|
+| Sand | 1,150 km/h | As on road | Dunes, canyon, sea bed, and all dirt, ash and dust |
+| Mud | 1,150 km/h | Turns 15% less | Swamp, acid rain world |
+| Water | 1,125 km/h | Turns 10% less | Open sea, neon city, glowing forest |
+| Snow | 1,200 km/h | Turns 15% less | Mountains, ice moon, above the clouds |
+
+Turning less means the nose goes round as always, but the ship keeps going the old way for longer. It is not a slide, which is the tail coming round, and a slide starts exactly when it does on road. A space station's plates drive like road.
+
+On sand every ship leaves a wake of dust that hangs for 2.8 to 3.2 seconds, and there is no drafting. Right behind somebody you lose about 25 km/h instead and see less, both less the further back you are. The view clears a second after you leave their line.
+
+These are half of the first numbers, to be tried out and moved up or down from there.
 
 ### Drafting
 
@@ -613,11 +729,15 @@ It is all in `data/drivers.json`: who they are, their tags, and `habits`, which 
 
 The other habits belong to one or two racers each, such as `hates_passing` (Zeus 01), `daydream` (Eos), `studies` (Athena) or `respect` (Ares). `scripts/pilot.gd` has them all.
 
+**Corners without a wall** are taken at 82% of the speed they would allow (`OPEN_CARE` in `scripts/race_line.gd`), and 3% slower for each ship close by, 12% at most (`CROWDED` in `scripts/pilot.gd`). Nobody follows another over an edge to ram them.
+
 ## Garage
 
 **Garage** on the main menu. What you make here is for Arcade and Multiplayer.
 
-**Picking a ship:** **Ship** goes through the 32 ready-made ships and then the ones you made. The one showing is the one you race. Its driver looks at you from the top right corner; a ship you made has the masked driver.
+**Picking a ship:** **Ship** goes through the 32 ready-made ships and then the ones you made. The one showing is the one you race. Its driver looks at you from the top right corner; a ship you made has the pilot you pick for it with **Pilot**. Pilots hide their faces, others see yours online, and the list is `PILOTS` in `scripts/portraits.gd`.
+
+**Your racing number:** **Number** goes from 00 to 99 and starts at 33 (`NUMBER` in `scripts/ship_build.gd`). It is the same in every ship of yours and in the career, where you pick it with your ship's name. The 32 racers have 1 to 32, in the order of the garage. Take one of theirs and that racer gets the next one up, and so does everybody after them: with 12, the racer who had 12 becomes 13 and the last one becomes 33. With 00, or anything from 33 up, nobody moves. In a ship you made there is room for 31 of the 32, so one of them sits out, another one in every race, and it changes nobody's number. Numbers show in the results, the standings and the lobby. Online, everybody has the number they picked, and of two players with the same one the second gets the next free one for that race.
 
 **Turning the ship:** drag it with the mouse or push the right stick. Left alone for 4 seconds, it picks its slow spin up again over the next 5. **Spin**, at the bottom right (R3 on a controller), stops the spin for good, or starts it again.
 
@@ -784,6 +904,74 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 **Ship shapes are written down ahead of time.** `tools/bake_shapes.gd` reads every ship model and part once and keeps its triangles next to it as a `.shape.res` file, so the game never has to fetch them back from the graphics card while it starts. `Export AGR.bat` runs it before every build. After changing a model while working on the game, run it yourself (`godot --headless --path . --script tools/bake_shapes.gd`); until then the game warns and reads the model the slow way.
 
+## Career
+
+Campaign in the main menu. Everything about it is at the top of `scripts/career.gd`, and it is saved in `user://career.json` after everything that changes it.
+
+You start with 1,000 credits and no ship, build one from the shop, race three small races that teach the driving, and pay your way into six cups: three small, two middle and the top one. Winning the top cup makes you champion, which gets a page of its own, and then the career goes on.
+
+| What | Credits |
+|---|---|
+| Money to begin with | 1,000 (`START_MONEY`) |
+| A part whose best stat is +1 | 140 |
+| A part whose best stat is +2 | 300 |
+| The five steps of an upgrade | 400, 700, 1,200, 2,000, 3,200 |
+| Repairs | 1 for each point of energy lost to hits, scraping, landings and embers. Boost is not damage |
+| Repairing a wreck | 300 |
+| Fastest lap, clean race, beating your rival | 60, 40, 50 |
+| Each racer your own hit finishes off | 80 |
+
+Six +1 parts cost 840. Three learning races at 12th, 8th and 4th then leave about 360.
+
+| Cup | Entry | Winning a race | Winning the cup | Tracks |
+|---|---|---|---|---|
+| Learning races | Free | 200 | | Meltdown, Rush Hour, Scorch |
+| Dirt Cup | 500 | 500 | 2,000 more | Dust Devil, Backwater, Caldera |
+| Frost Cup | 800 | 700 | 3,000 more | Whiteout, Avalanche, Deep Freeze |
+| Neon Cup | 1,200 | 900 | 4,500 more | Downpour, Redline, Prism |
+| Tide Cup (middle) | 2,000 | 1,300 | 7,000 more | Low Tide, Dead Fleet, Breakwater, Caustic |
+| Titan Cup (middle) | 3,000 | 1,700 | 9,500 more | Night Bloom, Icebound, Cliffside, Thunderhead |
+| Galactic Grand Prix (top) | 5,000 | 2,500 | 16,000 more | Motherlode, Open Cut, Rootbound, Highbough, Force Twelve |
+
+The more a cup is worth, the harder its maps are, by the difficulty in the map files. Fees and prizes are a first try.
+
+**Prize money by place**, in a race that pays the winner 500: 2nd 470, 4th 410, 8th 305, 12th 220, 16th 155, 24th 75, last 50. A cup pays its first eight the same way.
+
+**Points:** 30, 25, 21, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1 for the first sixteen. Wrecked or left: none, and the cup goes on. Leaving a learning race costs nothing. A race of a cup can't be started again.
+
+**Moving up:** win more than half of the season's races and the next cup is half price, 85% or more and it is free.
+
+**Not repaired:** what is missing is missing from the bar at the next start, but never more than half of it. A wreck starts with half. Repairs you can't pay can be done at once and owed. Debt adds up and comes out of your prize money first.
+
+**Upgrades** go on top of what the parts give, for this ship and in the career only. Five steps each:
+
+| Upgrade | Each step |
+|---|---|
+| Top speed | 4% more (`fast_speed`, `balance_speed`) |
+| Acceleration | 10% more push |
+| Boost | 5% more push for 5% less energy |
+| Handling | 4% tighter corners and 4% more hold |
+| Strafe | 6% faster, and it builds up 6% sooner |
+| Armor | 6% less damage |
+
+All thirty steps take about 20 seconds off a lap of 2:00. Measured with the same drivers: Meltdown 45.2 to 37.3 s, Dust Devil 59.8 to 49.7 s. The worst ship without any needs 56.3 and 73.2 s there on Medium, so a ship with everything passes it a second time around the end of lap three.
+
+**The others** upgrade too. In their first season the best of them has none in the Dirt Cup, 4 steps in the Frost Cup, 8 in the Neon Cup, 13 in the Tide Cup, 18 in the Titan Cup and 24 in the Galactic Grand Prix, the worst always none, and the rest in between by how well they drive. After a season each gets 1 to 4 more, the most for whoever won it. They put them on what their ship is good at first.
+
+**Your rival** is whoever is right in front of you in the season, or right behind if you lead it.
+
+**Catching up:** leaders only wait for you on Easy (see `ease` above), not on Medium as they do in Arcade.
+
+**Duels:** after about one race in three (`DUEL_CHANCE` 0.35) a driver who finished near you asks for one, if you can pay for it. The stake is half of what winning a race pays in the best cup you have been in (`DUEL_STAKE`), on one of that cup's maps, with only the two of you. Win and you get their stake, lose, wreck or leave and yours is gone. It gives no points. The offer stands until your next cup race.
+
+**Hangar:** up to four ships of your own (`MOST_SHIPS`). Another one costs 1,500 (`SHIP_PRICE`) and starts as a copy of the one you fly. Parts are bought once and fit all of them. Upgrades and damage stay with each ship.
+
+**What drivers say:** `data/driver_lines.json` has lines of their own for all 32: at the start, passing, being passed, being hit, knocking somebody out, winning, losing and duels. In a race they come over the radio (`scripts/radio.gd`): one line at a time with a face, 3.5 seconds long, then at least 7 seconds of quiet. Your rival always has something to say, others about one time in three. The last three messages are in the garage.
+
+**Lessons** (`scripts/runt_school.gd`): one line at the top of the race screen at a time, when its moment comes. It goes once you have done it or after 14 seconds. The controls are shown on the race screen from the start of a career until the three learning races are done, unless you had them on already.
+
+Career races leave no ghosts, best times or leaderboard entries, as upgrades would make those unfair.
+
 ## Multiplayer
 
 **Multiplayer** on the main menu, then **Play online**. There are no codes: everybody lands on server 1, which holds 32. When it is full, the next player goes to the lowest-numbered server that has a place left, and another one opens only when all are full. So with 1, 2 and 4 open and 1 and 2 full, they go to 4. A server closes when the last player leaves it. Whoever is on a server first is its host, and when the host leaves, whoever has been there longest takes over. The host picks the track, whether to **Add bots** (on to begin with), and how good the bots are. Holding left or right on one of those goes on by one every 0.35 seconds. Bots take every place on the grid of 32 that no player has. Without them only the players race. You race the ship you picked in the Garage. **Garage** is on the Multiplayer page and in the lobby, and leads back there. Going to it from the lobby takes your Ready off, the others see the new ship as you pick it, and a race that starts takes you along from the garage. The host also sets **Ships past +5 and -5** (see Garage).
@@ -807,7 +995,7 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 **A newer version:** the main menu looks for one once each time the game is started, and going online looks again. If there is one, a line above the small print says so, with **[Update]** and an **[X]** that closes it until the next start. Going online asks: **Update now**, or **Not now**, which goes back to the main menu. Nothing is downloaded before you say so. The game then gets the new one from GitHub, checks it, puts it in its own folder and starts again. Ships, settings and times stay. If that can't be done, it opens the page to download it from. If a file was changed, going online offers to put it back the same way. If one was added, it says which, and taking it out is up to you. Versions up to 0.16 don't have this yet. A version from Steam shouldn't do this: see Builds.
 
-**Custom tracks:** the host can pick any track in their game, their own ones too. Whoever doesn't have exactly the same one gets it from the host by itself. It is kept in `tracks_from_others` next to their saves, only for playing online, and never replaces a track of theirs. **Custom tracks from hosts**, a small button in the lower right corner of the lobby, turns that off and on. It is on at first. With it off, the lobby shows **no custom tracks** next to the player, and they sit out races on tracks they don't have. A track can have up to 1,000 pieces and 100 km of road, and has to fit in 15,000 letters once it is packed. The game's own ones take about 1,000.
+**Custom tracks:** the host can pick any track in their game, their own ones too. Whoever doesn't have exactly the same one gets it from the host by itself. It is kept in `tracks_from_others` next to their saves, only for playing online, and never replaces a track of theirs. **Custom tracks from hosts**, a small button in the lower right corner of the lobby, turns that off and on. It is on at first. With it off, the lobby shows **no custom tracks** next to the player, and they sit out races on tracks they don't have. A track can have up to 1,000 pieces and 100 km of road, and has to fit in 150,000 letters once it is packed. The game's own ones take about 1,000.
 
 **Your name** begins as what Steam calls you, read from what Steam keeps on the computer. Nothing checks it. Type another in **Multiplayer**, or turn off **Use my Steam name until I type one** in **Settings**, **Game**.
 
@@ -863,7 +1051,7 @@ Everything here is saved in `settings.cfg` in the player's own folder. The list 
 | Sound | Everything, music, engine, wind, effects, low energy alarm, rain and thunder, mute when in another window |
 | Camera | Starting view, field of view, widening with speed, screen shake, speed lines, screen flashes, flip look |
 | Controls | Vibration, stick dead zone, invert Y axis (on to begin with: pull the stick back to lift the nose), accelerate by itself, controller icons, and a key and a button for every action |
-| Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times, difficulty, track map, ghost of your best run, both ghost limits, what goes on behind the main menu, send best laps and ghosts to the server, use the Steam name |
+| Game | km/h or mph, show controls on the race screen (off to begin with), pause when in another window, clear best times, difficulty, order of the maps, track map, ghost of your best run, both ghost limits, what goes on behind the main menu, send best laps and ghosts to the server, use the Steam name |
 
 If a key or button is already used, the two actions swap, so nothing is left without one. **Quality** sets everything on its page together, except distance haze, weather effects, the sharper picture, color and contrast, and shows Custom once you change one of them.
 
@@ -897,13 +1085,13 @@ The licenses ask for a credit. It is in `docs/Credits.txt`, along with the trade
 
 ## Loading screen
 
-The game starts with a picture of one of its maps, a tip and a bar, and goes on to the main menu once every file is loaded, every ship and map is built and everything has been drawn once out of sight. That takes about 6 seconds, and longer the very first time. After that no race on the game's own maps has to wait.
+The game starts with a picture of one of its maps, a tip and a bar, and goes on to the main menu once every file is loaded, every ship and map is built and everything has been drawn once out of sight. That takes about 11 seconds on a fast PC, and longer the very first time. Up to six maps are built at the same time (`MAPS_AT_ONCE` in `scripts/loader.gd`), and only after that is each drawn once. All of them together take about 1.8 GB on the graphics card. After that no race on the game's own maps has to wait.
 
 The tips are `TIPS` at the top of `scripts/loading.gd`. The pictures are in `assets/loading`, one for each map, and `tools/loading_pictures.gd` takes them again after a map has changed.
 
 ## Builds
 
-Double-click `Export AGR.bat` to make a build for a friend. It goes in `Builds` under the next free number (0.3, 0.4 and so on) and never overwrites an older one. You get a folder to play from and a .zip of it to send. The .zip has to be extracted first, and `AGR.exe` has to stay in its folder with the rest of the files. The track editor is in there too: it saves drafts in the player's own folder, and **Put in game** adds a track to Arcade as a file in `tracks/game`.
+Double-click `Export AGR.bat` to make a build for a friend. It goes in `Builds`, as `SCRAMJET` and its number, under the next free number (0.3, 0.4 and so on) and never overwrites an older one. You get a folder to play from and a .zip of it to send. The .zip has to be extracted first, and `AGR.exe` has to stay in its folder with the rest of the files. The track editor is in there too: it saves drafts in the player's own folder, and **Put in game** adds a track to Arcade as a file in `tracks/game`.
 
 Every build also has `Start with Direct3D 12.bat` next to `AGR.exe`. On a PC where the game stops with a graphics error, it starts the same game on Direct3D 12 instead of Vulkan. With a Radeon RX 7000 the game does that by itself, about a second after it starts: AMD's Vulkan driver can lose those cards (`scripts/graphics_driver.gd`). `Saves and replays` opens the folder with the ships, settings, best times and ghosts of whoever is logged in, on any PC. The folder is there once the game has been started.
 

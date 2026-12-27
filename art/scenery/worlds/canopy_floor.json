@@ -1,0 +1,47 @@
+{
+  "kind": "canopy_floor",
+  "of": "canopy",
+  "name": "Root floor",
+  "about": "The ground far below the giant trees, where hardly any light arrives: roots as high as houses, moss and still pools, tall funnel mushrooms that glow in amber and mint, and the lit doors and lanterns of the tree people.",
+  "things": [
+    ["disc_tree", 2, 0.8, 1.1, 700],
+    ["root_wall", 5, 0.8, 1.25, 260],
+    ["floor_ferns", 34, 0.7, 1.4, 260],
+    ["root_shrine", 0.6, 0.6, 0.9, 1100],
+    ["trumpet_caps", 18, 0.7, 1.5, 240],
+    ["hollow_stump", 7, 0.7, 1.2, 230],
+    ["balcony_tree", 1.4, 0.8, 1.1, 600],
+    ["lantern_row", 6, 0.9, 1.2, 140],
+    ["limb_bridge", 0.9, 0.8, 1.0, 800],
+    ["cracked_nut", 8, 0.7, 1.2, 190],
+    ["fork_tree", 1.2, 0.8, 1.1, 700]
+  ],
+  "over": [["root_vault", 1.5], ["hollow_trunk", 0.6]],
+  "edge": [["root_claw", 11], ["glow_sprout", 9]],
+  "landmark": "root_shrine",
+  "sways": ["floor_ferns"],
+  "floats": false,
+  "look": {
+    "clear": ["07191e", "1c4a46", "163f3b", "bdf0d0"],
+    "cloudy": ["040f12", "12302d", "0e2826", "7fb79c"],
+    "bright": 0.55, "low": [-68, 40],
+    "posts": [1.0, 0.58, 0.14], "bars": [0.35, 1.0, 0.6]
+  },
+  "ground": {
+    "flat": "1c3d2d", "steep": "3d2b22", "patch": "2e5e3e",
+    "shape": "Forest floor about 24 m (modelled) below the road: gentle humps of dark moss, long low banks of brown earth that run along buried roots, and dips where still black-green water stands. It rises slowly far out, so that there is no open horizon."
+  },
+  "weather": {
+    "id": "leaf_fall", "name": "Falling leaves", "haze": 0.0016, "sun": 0.8,
+    "fall": {"count": 700, "speed": [1.4, -1.8, 0.8], "width": 0.28, "shutter": 0.004,
+             "color": [1.0, 0.66, 0.24, 0.9], "round": 0.7, "flutter": 2.0, "shine": 1.5}
+  },
+  "dangers": [
+    "Roots that have grown into the road: a ship bounces off them.",
+    "Mud and still water where the road is ground: a ship slides there.",
+    "Seed shells that fall from the crown far above, with a crack and a shadow on the road as a warning.",
+    "Mushrooms that puff out a glowing cloud as a ship passes, which hides the road for a moment.",
+    "Dark stretches where the lanterns have gone out."
+  ],
+  "notes": "Second place of the world canopy, seen from the bottom: everything is modelled from the ground up with the road at y = 24. Fronts are +z: for \"face\" in extra.json root_shrine, hollow_stump, lantern_row and cracked_nut are meant, and above all lantern_row, whose five posts then stand along the road, and hollow_stump, whose lit gate is only seen from the front. root_wall runs along x and may stand any way round; its torn end with the gate is +x, and one can look through under its hump (x -40 to 8, up to 23 m high), where a lantern hangs. For \"groves\" the rows in things are in such an order that trees, ferns and mushrooms (even rows) keep apart from roots, stumps, lamps and shells (odd rows). Still pools: \"pond\": [-28.5, \"#0a2422\"] fits the ground as it lies now. \"steady\": true would suit it: without it, things far from the road are made up to 2.3 times larger, doors, huts and lanterns included. root_shrine is 180 m tall and 340 m wide: at \"size\" 1.2 that is 300 by 570 m in the game. No stars and no bodies in the sky, as the crown closes it. The light should come from high above, so that the moss on top of every root is lit and the flanks stay dark. The pale shafts of light are not in the kit, as its paint can't be see-through. Glow is on lanterns, doors, windows, huts, the seed on root_shrine, the rims and folds of trumpet_caps, the underside of the fungus brackets and the bud of glow_sprout; SOFT are the inside of hollow_stump, the shell and the kernel of cracked_nut and the darker folds of trumpet_caps. The fronds of floor_ferns are thin sheets painted on both sides, so they need no material without culling. The feet of disc_tree, balcony_tree, limb_bridge, fork_tree and hollow_trunk are painted to fade into the pale mist of canopy, so they come out a little paler than the ground here. root_vault has its hut on top at y = 77 to 94 and its lanterns at y = 37 to 46; the opening is clear up to 37 m. root_claw and glow_sprout have their road side at x = 0; for the left wall turn them round by 180 degrees. They look best in runs of five or more of one kind, 50 m apart."
+}

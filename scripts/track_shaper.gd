@@ -199,7 +199,11 @@ func nudge(joint: int, to: Vector2) -> int:
 func add_point(index: int, along: float) -> bool:
 	var seg: Dictionary = segments[index]
 	# A hill is cut at its top: two climbs that meet there have its shape.
-	if seg.get("hill", 0.0) != 0.0:
+	var humps := TrackLayout.humps_of(seg) if seg.get("hill", 0.0) != 0.0 else 1
+	if humps > 1:
+		# Between two of its humps.
+		along = seg.length * clampi(roundi(along / seg.length * humps), 1, humps - 1) / humps
+	elif seg.get("hill", 0.0) != 0.0:
 		along = seg.length / 2.0
 	if TrackLayout.keeps_shape(seg) or along < MIN_LENGTH or seg.length - along < MIN_LENGTH:
 		return false
@@ -216,10 +220,13 @@ func add_point(index: int, along: float) -> bool:
 			var whole: float = second.get(key, 0.0)
 			var up := whole * t * t * t * (10.0 - 15.0 * t + 6.0 * t * t)
 			if key == "rise":
-				up += seg.get("hill", 0.0) * 16.0 * t * t * (1.0 - t) * (1.0 - t)
+				up += seg.get("hill", 0.0) * 16.0 * t * t * (1.0 - t) * (1.0 - t) if humps == 1 else 0.0
 			seg[key] = snappedf(up, 0.01)
 			second[key] = snappedf(whole - up, 0.01)
-	for half: Dictionary in [seg, second]:
+	if humps > 1:
+		seg["humps"] = roundi(t * humps)
+		second["humps"] = humps - roundi(t * humps)
+	for half: Dictionary in [seg, second] if humps == 1 else []:
 		if half.erase("hill"):
 			half.erase("bridge")
 			if half.type == "hill":
@@ -604,7 +611,7 @@ func remove(index: int) -> bool:
 	var across := _span(seg, seg.length, deg_to_rad(seg.get("turn", 0.0))).y
 	if seg.get("turn", 0.0) == 0.0:
 		seg["length"] = across
-	for key in ["hill", "rise", "climb", "layer", "bank", "drift", "rolls", "size", "launch", "land", "paths"]:
+	for key in ["hill", "humps", "rise", "climb", "layer", "bank", "drift", "rolls", "size", "launch", "land", "paths", "fall", "steep", "steps", "tunnel", "big", "pipe", "glass", "ground"]:
 		seg.erase(key)
 	seg["type"] = "straight"
 	if not reshape(index, 1.0, 0.0):
@@ -621,6 +628,15 @@ static func _span(seg: Dictionary, length: float, turn: float) -> Vector2:
 	if seg.has("paths"):
 		var end := walk(seg.paths[0])
 		return Vector2(end.x, -end.y)
+	if seg.get("type", "") == "stairs":
+		var steps := clampi(int(seg.get("steps", 4)), 1, 40)
+		var step := {"type": "jump", "size": "step", "fall": seg.get("fall", 40.0) / steps, "length": length / steps}
+		return _span(step, length / steps, 0.0) * steps
+	if seg.get("type", "") == "flip":
+		var along := 0.0
+		for part in TrackLayout.flip_parts(seg, length):
+			along += _span(part, part.length, 0.0).y
+		return Vector2(0.0, along)
 	var loop: bool = seg.get("type", "") == "loop"
 	if seg.get("type", "") == "straight" and seg.get("hop", -1.0) >= 0.0:
 		# The jump in it covers a little less ground than it is long.
@@ -802,7 +818,7 @@ func _misses(lengths: PackedFloat64Array, turns: PackedFloat64Array, joints: Arr
 
 ## The least road a piece needs, turns aside.
 static func _shortest(seg: Dictionary) -> float:
-	var least := maxf(MIN_LENGTH, maxf(absf(seg.get("hill", 0.0)) * 6.0, absf(seg.get("rise", 0.0) + seg.get("climb", 0.0)) * 4.0))
+	var least := maxf(MIN_LENGTH, maxf(absf(seg.get("hill", 0.0)) * 6.0 * TrackLayout.humps_of(seg), absf(seg.get("rise", 0.0) + seg.get("climb", 0.0)) * 4.0))
 	# A jump over a crossing road, or a hollow under one, has to stay on the piece.
 	if seg.get("hop", -1.0) >= 0.0:
 		least = maxf(least, seg.hop + TrackLayout.hop_piece().length)

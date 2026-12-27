@@ -25,14 +25,26 @@ const STRIP := 8.0
 const CUT := 0.002
 const POST_SPACING := 20.0
 const GANTRY_SPACING := 220.0
+## Metres between the rings of light in a pipe, and how thick its shell is.
+const RING_SPACING := 48.0
+## The inside of a tunnel's roof from left to right: metres across, and up.
+const TUNNEL_ROOF: Array[Vector2] = [Vector2(-29.7, 8.3), Vector2(-23.3, 9.7), Vector2(-16.0, 10.8), Vector2(-8.1, 11.5), Vector2(0.0, 11.7), Vector2(8.4, 11.5), Vector2(16.3, 10.8), Vector2(23.6, 9.7), Vector2(30.0, 8.2)]
+const PIPE_SHELL := 1.6
+## Straight pieces that a pipe is round with.
+const PIPE_SIDES := 40
+## Track pieces of a pipe that go into one mesh.
+const PIPES_PER_CHUNK := 24
 
-enum Wall { NONE, THIN, FULL }
+enum Wall { NONE, THIN, FULL, BANK}
 
 var layout: TrackLayout
 ## The materials that the weather wets or snows on: the road and the land.
 var outside: Array[ShaderMaterial] = []
 ## Where the road is missing under jumps, rounded to whole track pieces.
 var _gaps: Array[Vector2] = []
+## What the road is drawn with, and the one of the lap itself.
+var _surface: ShaderMaterial
+var _lap_surface: ShaderMaterial
 ## Where splits start and end on the lap.
 var _split_ends := PackedFloat32Array()
 var _scenery: Scenery
@@ -50,16 +62,32 @@ func build(new_layout: TrackLayout, with_scenery := true) -> void:
 	for road in new_layout.roads():
 		layout = road
 		_build_road()
+		if road == new_layout:
+			_lap_surface = _surface
 	layout = new_layout
 	var arch: Node3D = ARCH.instantiate()
 	add_child(arch)
 	arch.transform = layout.frame_at(0.0) * Transform3D(Basis.from_scale(Vector3(WIDEN, 1, 1)), Vector3(0, 7.5, 0))
+	_scenery = null
 	if with_scenery:
-		var scenery := Scenery.new()
-		add_child(scenery)
-		scenery.build(layout)
-		_scenery = scenery
-		outside.append_array([scenery.material, scenery.swaying])
+		add_scenery()
+
+
+func scenery() -> Scenery:
+	return _scenery
+
+
+## What the lap's own road is drawn with, not the paths beside it.
+func surface() -> ShaderMaterial:
+	return _lap_surface
+
+
+func add_scenery() -> void:
+	var scenery := Scenery.new()
+	add_child(scenery)
+	scenery.build(layout)
+	_scenery = scenery
+	outside.append_array(scenery.paints())
 
 
 func _build_road() -> void:
@@ -74,9 +102,12 @@ func _build_road() -> void:
 	_build_ribbon(PackedVector2Array([Vector2(-ROAD_HALF_WIDTH, 0.0), Vector2(-ROAD_HALF_WIDTH + 2.0, -2.0), Vector2(ROAD_HALF_WIDTH - 2.0, -2.0), Vector2(ROAD_HALF_WIDTH, 0.0)]), shell,
 			func(s: float, _part: int) -> bool: return _is_slab(s))
 	_build_surface()
+	_build_pipes(shell)
+	_build_big_tunnels()
 	_build_dividers(shell)
 	_build_posts()
 	_build_gantries()
+	_build_tunnel_lights()
 	_build_jumps()
 	_build_edges()
 	_build_floors()
@@ -153,6 +184,8 @@ func _wall(s: float, side: int) -> Wall:
 	for edge in _split_ends:
 		if absf(edge - s) < piece / 2.0:
 			seam = TrackLayout.FAR
+	if layout.ground_at(s) > 0.5:
+		return Wall.BANK
 	if layout.open_at(s) or seam < ROAD_HALF_WIDTH:
 		return Wall.NONE
 	# Another stretch of the lap crosses here on the same ground.
@@ -234,6 +267,12 @@ func set_target(who: Callable) -> void:
 		_scenery.creatures.target = who
 
 
+## What the big screen over the road shows, see Spectators.
+func set_screen(what: Callable) -> void:
+	if _scenery:
+		_scenery.spectators.show_on_screen = what
+
+
 ## How high the ground is below a place.
 func ground_at(place: Vector3) -> float:
 	return _scenery.ground_at(place.x, place.z) if _scenery else -INF
@@ -260,7 +299,7 @@ func _build_edges() -> void:
 	var count := int(layout.length / 10.0)
 	for i in count:
 		var s := (i + 0.5) * layout.length / count
-		if not layout.open_at(s) or _missing(s):
+		if not layout.open_at(s) or _missing(s) or layout.ground_at(s) > 0.3:
 			continue
 		for side in [-1, 1]:
 			if layout.seam_at(s, side) >= ROAD_HALF_WIDTH:
@@ -298,14 +337,14 @@ func _build_pieces() -> void:
 	var count := _piece_count()
 	var piece_len := layout.length / count
 	for first in range(0, count, PIECES_PER_CHUNK):
-		for is_tunnel in [false, true]:
+		for is_tunnel: bool in [false, true]:
 			var verts := PackedVector3Array()
 			var normals := PackedVector3Array()
 			var uvs := PackedVector2Array()
 			var indices := PackedInt32Array()
 			for i in range(first, mini(first + PIECES_PER_CHUNK, count)):
 				var middle := (i + 0.5) * piece_len
-				if bool(layout.piece_at(middle).get("tunnel", false)) != is_tunnel or _missing(middle):
+				if (bool(layout.piece_at(middle).get("tunnel", false)) and not layout.big_at(middle)) != is_tunnel or _missing(middle) or layout.in_pipe(middle):
 					continue
 				var left := _wall(middle, -1) == Wall.FULL
 				var right := _wall(middle, 1) == Wall.FULL
@@ -428,7 +467,7 @@ func _build_ribbon(profile: PackedVector2Array, material: Material, wanted := Ca
 		var middle := s if last else (s + stops[i + 1]) / 2.0
 		# The parts drawn from here to the next stop.
 		var after := none
-		if not last and stops[i + 1] - s > CUT * 3.0 and not _missing(middle):
+		if not last and stops[i + 1] - s > CUT * 3.0 and not _missing(middle) and not layout.in_pipe(middle):
 			after = none.duplicate()
 			for p in parts:
 				after[p] = not wanted.is_valid() or wanted.call(middle, p)
@@ -458,8 +497,103 @@ func _build_ribbon(profile: PackedVector2Array, material: Material, wanted := Ca
 	_add_mesh(verts, normals, uvs, colors, indices, material)
 
 
+## The pipes: the road's own surface all the way round, a shell around it, and rings of
+## light. The upper half of a glass one can be seen through.
+func _build_pipes(shell: Material) -> void:
+	var count := _piece_count()
+	var piece := layout.length / count
+	var i := 0
+	while i < count:
+		if not layout.in_pipe((i + 0.5) * piece):
+			i += 1
+			continue
+		var from := i
+		while i < count and layout.in_pipe((i + 0.5) * piece) and i - from < PIPES_PER_CHUNK:
+			i += 1
+		_build_pipe(from * piece, i * piece, shell)
+
+
+func _build_big_tunnels() -> void:
+	if layout.bigs().is_empty():
+		return
+	var paint := ShaderMaterial.new()
+	paint.shader = Scenery.SHADER
+	outside.append(paint)
+	for mesh in BigTunnel.meshes(layout):
+		mesh.surface_set_material(0, paint)
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		add_child(node)
+
+
+func _build_pipe(from: float, to: float, shell: Material) -> void:
+	var steps := maxi(ceili((to - from) / 6.0), 1)
+	var kinds := {
+		"road": [_surface, 0.06],
+		"shell": [shell, -PIPE_SHELL],
+		"glass": [_glass(), 0.06],
+	}
+	var parts := {}
+	for kind: String in kinds:
+		parts[kind] = {"verts": PackedVector3Array(), "normals": PackedVector3Array(), "uvs": PackedVector2Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()}
+		for k in steps + 1:
+			var s := lerpf(from, to, float(k) / steps)
+			var wide := layout.half_width(s)
+			var clear: bool = layout.piece_at(clampf(s, from + 0.1, to - 0.1)).get("glass", false)
+			var info := Color(0.0, 0.0, clampf(0.5 + layout.turn_curve(s) * 60.0, 0.0, 1.0), 0.0)
+			for n in PIPE_SIDES + 1:
+				var x := lerpf(-wide, wide, float(n) / PIPE_SIDES)
+				var at := layout.on_road(s, x)
+				parts[kind].verts.append(at * Vector3(0.0, kinds[kind][1], 0.0))
+				parts[kind].normals.append(at.basis.y if kind != "shell" else -at.basis.y)
+				parts[kind].uvs.append(Vector2(x, s))
+				parts[kind].colors.append(info)
+			if k == 0:
+				continue
+			var row: int = k * (PIPE_SIDES + 1)
+			for n in PIPE_SIDES:
+				# Only once it has closed far enough for there to be an upper half.
+				var high := absf(n + 0.5 - PIPE_SIDES * 0.5) > PIPE_SIDES * 0.2 and clear
+				if high != (kind == "glass"):
+					continue
+				var v := row + n
+				var was := v - PIPE_SIDES - 1
+				parts[kind].indices.append_array([was, v, was + 1, was + 1, v, v + 1])
+		_add_mesh(parts[kind].verts, parts[kind].normals, parts[kind].uvs, parts[kind].colors, parts[kind].indices, kinds[kind][0])
+	# The rings.
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for k in range(ceili(from / RING_SPACING), ceili(to / RING_SPACING)):
+		var s := k * RING_SPACING
+		var wide := layout.half_width(s)
+		for n in PIPE_SIDES + 1:
+			var x := lerpf(-wide, wide, float(n) / PIPE_SIDES)
+			for side: float in [-1.1, 1.1]:
+				var at := layout.on_road(s + side, x)
+				verts.append(at * Vector3(0.0, 0.18, 0.0))
+				normals.append(at.basis.y)
+			if n:
+				var v := verts.size() - 2
+				indices.append_array([v - 2, v, v - 1, v - 1, v, v + 1])
+	var light := _light(_look().posts, 1.6)
+	light.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_add_mesh(verts, normals, PackedVector2Array(), PackedColorArray(), indices, light)
+
+
+func _glass() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.55, 0.8, 0.95, 0.09)
+	material.roughness = 0.08
+	material.metallic_specular = 0.8
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return material
+
+
 func _build_surface() -> void:
 	var material := ShaderMaterial.new()
+	_surface = material
 	outside.append(material)
 	material.shader = SURFACE_SHADER
 	material.set_shader_parameter("track_length", layout.length)
@@ -487,7 +621,7 @@ func _build_posts() -> void:
 	var count := int(layout.length / POST_SPACING)
 	for i in count:
 		var s := (i + 0.5) * layout.length / count
-		if layout.piece_at(s).get("tunnel", false) or _missing(s):
+		if layout.piece_at(s).get("tunnel", false) and not layout.big_at(s) or _missing(s):
 			continue
 		for side in [-1, 1]:
 			if _wall(s, side) == Wall.FULL:
@@ -512,6 +646,26 @@ func _build_gantries() -> void:
 	Scenery.scatter(self, box, bars)
 
 
+## Bars of light under a tunnel's roof, as far apart as the rings in a pipe.
+func _build_tunnel_lights() -> void:
+	var bars: Array[Transform3D] = []
+	for i in int(layout.length / RING_SPACING):
+		var s := (i + 0.5) * RING_SPACING
+		if not layout.piece_at(s).get("tunnel", false) or layout.big_at(s) or layout.in_pipe(s) or _missing(s) or _wall(s, -1) != Wall.FULL or _wall(s, 1) != Wall.FULL:
+			continue
+		var frame := layout.frame_at(s)
+		for k in TUNNEL_ROOF.size() - 1:
+			var from := TUNNEL_ROOF[k]
+			var to := TUNNEL_ROOF[k + 1]
+			var middle := (from + to) / 2.0
+			bars.append(frame * Transform3D(Basis(Vector3.BACK, (to - from).angle()) * Basis.from_scale(Vector3(from.distance_to(to), 0.3, 1.4)), Vector3(middle.x, middle.y - 0.2, 0.0)))
+	if bars.is_empty():
+		return
+	var box := BoxMesh.new()
+	box.material = _light(_look().bars, 1.6)
+	Scenery.scatter(self, box, bars)
+
+
 func _add_mesh(verts: PackedVector3Array, normals: PackedVector3Array, uvs: PackedVector2Array, colors: PackedColorArray, indices: PackedInt32Array, material: Material) -> void:
 	if indices.is_empty():
 		return
@@ -519,7 +673,8 @@ func _add_mesh(verts: PackedVector3Array, normals: PackedVector3Array, uvs: Pack
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	if not uvs.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
 	if not colors.is_empty():
 		arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices

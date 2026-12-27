@@ -12,6 +12,8 @@ signal died(speed: Vector3)
 signal took_off
 ## lost: share of the speed it cost. Only the nose's angle counts, not how far it flew.
 signal landed(lost: float)
+## Came down onto the next of some stairs.
+signal dropped
 ## Past the edge of a road without walls, with a moment left to get back.
 signal went_over_edge
 ## Past saving, and falling from here on.
@@ -138,6 +140,15 @@ var heading := 0.0
 var velocity := Vector2.ZERO
 var energy := 100.0
 var boosting := false
+## On ground instead of road: what that drives like (see Scenery.feel_of), and how much of
+## it there is by now, 0 to 1.
+var feel := ""
+var _feel_of := ""
+var _bogged := 0.0
+var _ground_speed := 1.0
+var _traction := 1.0
+## The share of its speed that ground and dust leave the ship.
+var _kept := 1.0
 ## In another ship's wake: how much of a tow that gives, 0 to 1, and which ship it is.
 ## Racers sees to it.
 var tow := 0.0
@@ -152,6 +163,9 @@ var recharging := false
 var controls_enabled := true
 ## False once the ship is destroyed, until the race restarts.
 var alive := true
+## All the energy it has lost to hits, scraping, landings and the weather. The career's
+## repairs go by it, so boosting costs nothing there.
+var harmed := 0.0
 ## A hit has emptied the energy bar. One more, after the grace time, is fatal.
 var critical := false
 var turn_input := 0.0
@@ -222,6 +236,12 @@ var _spin_left := 0.0
 var _spin_side := 1.0
 var _fire: CPUParticles3D
 var _smoke: CPUParticles3D
+## What it throws up from the ground, and of which kind of scenery that is.
+var _spray: CPUParticles3D
+## On sand, the wake of dust that stays behind it.
+var _dust: CPUParticles3D
+var _dust_tint := Color.WHITE
+var _sprays := ""
 ## Follows the stick slowly, to tell a turn that was thrown in from one eased into.
 var _eased := 0.0
 var _thrown_in := 0.0
@@ -276,6 +296,8 @@ func _ready() -> void:
 	var choice := look if look else ShipBuild.load_choice()
 	if tuned:
 		stats = ShipTune.stats_for(choice, Net.keeps_in_bounds())
+		if Career.racing():
+			stats = Career.tuned(stats, Career.steps_of(racer))
 	_model = ShipBuild.model(choice)
 	_model.scale = Vector3.ONE * SIZE
 	_hull_box.size = Vector3(HALF_WIDTH * 2.0 - 0.6, 1.0, LENGTH - 1.0)
@@ -310,9 +332,16 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	heading = 0.0
 	velocity = Vector2.ZERO
 	energy = stats.max_energy
+	harmed = 0.0
 	boosting = false
 	tow = 0.0
 	towed_by = null
+	feel = ""
+	_feel_of = ""
+	_bogged = 0.0
+	_ground_speed = 1.0
+	_traction = 1.0
+	_kept = 1.0
 	_boosted = 0.0
 	boost_ready = boost_at_once
 	lap = 0
@@ -421,6 +450,7 @@ func _physics_process(delta: float) -> void:
 		# Nothing to brake against.
 		brake = 0.0
 	_trim = lerpf(_trim, 0.0 if airborne else tilt, 1.0 - exp(-stats.trim_response * delta))
+	_touch_ground(delta)
 	_steer(steer, delta)
 	_slide(right - left, delta)
 	_strain(delta)
@@ -435,6 +465,7 @@ func _physics_process(delta: float) -> void:
 	_hover(delta)
 	_place(delta)
 	_animate_flames(throttle, delta)
+	_kick_up()
 	_smoke.emitting = critical
 
 
@@ -455,6 +486,30 @@ func _swing(wanted: float, delta: float) -> float:
 	return _weight
 
 
+## Ground slows a ship down bit by bit, and road gives that speed back the same way.
+func _touch_ground(delta: float) -> void:
+	var share := 0.0 if airborne else layout.ground_at(s)
+	if share > 0.0:
+		var kind := Scenery.kind_on(layout.lap(), s)
+		if kind != _feel_of:
+			_feel_of = kind
+			feel = Scenery.feel_of(kind)
+			if feel:
+				_ground_speed = stats.get(feel + "_speed")
+	_traction = lerpf(1.0, stats.get(feel + "_traction"), share) if feel and share > 0.0 else 1.0
+	_bogged = move_toward(_bogged, share if feel else 0.0, delta / stats.ground_time)
+
+
+## How much a ship ahead helps, 0 to 1. On sand there is only its dust.
+func helped() -> float:
+	return tow * (1.0 - _bogged) if feel == "sand" else tow
+
+
+## How deep the ship is in the dust of the one ahead, 0 to 1.
+func dusty() -> float:
+	return tow * _bogged if feel == "sand" else 0.0
+
+
 ## A hard turn at high speed pulls the ship to the side. More than it can hold, and it
 ## lies right over and slides wide, gently at first and then quicker and quicker, and
 ## sooner if the stick was thrown over. It can be steered all the while, until that has
@@ -462,7 +517,7 @@ func _swing(wanted: float, delta: float) -> float:
 ## boosting and a banked road help, and so do turning less and slowing down.
 func _strain(delta: float) -> void:
 	var way := signf(_yaw_rate)
-	var banked := pow(maxf(-layout.frame_at(s).basis.x.y * way * cos(heading), 0.0), stats.bank_late)
+	var banked := pow(maxf(-layout.on_road(s, x).basis.x.y * way * cos(heading), 0.0), stats.bank_late)
 	var held_on := stats.hold * (1.0 + _drift * stats.drift_hold + float(boosting) * stats.boost_hold + banked * stats.bank_hold)
 	var over := absf(_yaw_rate) * speed() / held_on - 1.0
 	# It takes both a hard turn and a high speed, however hard the pull.
@@ -525,7 +580,7 @@ func _climb_ahead() -> float:
 
 ## Where the walls stop the ship. Turned right across the road it is longer.
 func _wall_limit() -> float:
-	return WALL_X - (LENGTH * 0.5 - HALF_WIDTH) * smoothstep(0.6, 1.0, absf(sin(heading)))
+	return layout.half_width(s) - HALF_WIDTH + WING_GRACE - (LENGTH * 0.5 - HALF_WIDTH) * smoothstep(0.6, 1.0, absf(sin(heading)))
 
 
 ## One airbrake moves the ship straight sideways without turning it.
@@ -576,7 +631,12 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 	var one := absf(right - left)
 	# In the ship's own directions: x forward, y to its right.
 	var own := velocity.rotated(-heading)
-	var pace := own.x / stats.fast_speed
+	var kept := (1.0 - (1.0 - _ground_speed) * _bogged) * (1.0 - stats.dust_loss * dusty())
+	own.x *= kept / _kept
+	_kept = kept
+	# What it would do on road. The engines and the air go by that, so it settles there.
+	var free := own.x / kept
+	var pace := free / stats.fast_speed
 	var road := layout.frame_at(s).basis
 	var engine := _engine_push(pace) * throttle
 	var push := -(stats.air_coast if airborne else stats.coast_drag) * own.x * (1.0 - throttle)
@@ -590,7 +650,7 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 		kick *= cos(tilt)
 		push -= stats.air_push * sin(tilt)
 	push += engine
-	push -= stats.air_drag * own.x * own.x * (1.0 - stats.tow * tow)
+	push -= stats.air_drag * free * free * (1.0 - stats.tow * helped())
 	push -= _trim * stats.trim_push * pace * pace
 	# Forward is -Z, so this is how steeply the road climbs.
 	push -= stats.gravity * -road.z.y * cos(heading)
@@ -611,15 +671,22 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 	# Grip swings the slide round to where the nose points, keeping most of the speed.
 	var before := own.length()
 	var grip := lerpf(stats.grip, stats.drift_grip, _drift)
-	own.y *= exp(-lerpf(grip, minf(stats.slide_grip, grip), sliding()) * delta)
+	var straightened := own.y * (1.0 - exp(-lerpf(grip, minf(stats.slide_grip, grip), sliding()) * delta))
+	if _traction < 1.0:
+		# Ground only gives it a share of the pull a hard turn needs, and the ship keeps
+		# going the old way with the rest. A gentle turn needs less than there is.
+		var most := maxf(stats.hold, absf(_yaw_rate) * own.x) * _traction * delta
+		straightened = clampf(straightened, -most, most)
+	own.y -= straightened
 	if own.x > 1.0:
 		own.x = lerpf(own.x, sqrt(maxf(before * before - own.y * own.y, 0.0)), stats.turn_speed_kept)
 	velocity = own.rotated(heading)
 
 
 func _move(delta: float) -> void:
-	var curve := layout.turn_curve(s)
-	var step := velocity.x / maxf(1.0 - curve * x, 0.3) * delta
+	var bend := layout.bend_at(s, x)
+	var curve := bend.x
+	var step := velocity.x / maxf(bend.y, 0.3) * delta
 	# The road turns under the ship, so holding straight means drifting wide.
 	heading -= curve * step
 	velocity = velocity.rotated(-curve * step)
@@ -630,6 +697,9 @@ func _move(delta: float) -> void:
 		# Boost is for whoever has a lap behind them.
 		boost_ready = lap > 1 or boost_at_once
 		lap_line_crossed.emit()
+	if layout.in_pipe(s):
+		_ride_round(delta)
+		return
 	var seam := layout.seam_at(s, x)
 	var over_gap := layout.gap_at(s) != Vector2.ZERO
 	if absf(x) > seam + 0.2 and not over_gap:
@@ -674,7 +744,23 @@ func _move(delta: float) -> void:
 		# Scraping wears energy down but can't kill. A finished ship loses none.
 		if not finished:
 			energy = maxf(energy - stats.scrape_damage * delta, minf(energy, 1.0))
+			harmed += stats.scrape_damage * delta
 		velocity.x -= velocity.x * stats.scrape_drag * delta
+
+
+## In a pipe there are no walls to hit: a ship goes all the way round. Where the pipe opens
+## up into road again its edges come down, and bring the ship with them.
+func _ride_round(delta: float) -> void:
+	_off_edge = 0.0
+	if layout.goes_round(s):
+		x = layout.across(s, 0.0, x)
+		return
+	var limit := _wall_limit()
+	_wall = limit
+	var side := signf(x)
+	if absf(x) > limit:
+		x = side * maxf(limit, absf(x) - 260.0 * delta)
+		velocity.y = side * minf(velocity.y * side, 0.0)
 
 
 # --- A ship flown on somebody else's computer ---
@@ -714,7 +800,7 @@ func follow(there: Dictionary, age: float) -> void:
 	_strafe = there.strafe * stats.strafe_speed
 	_unheard = 0.0
 	_glide(age)
-	var now := layout.frame_at(s) * Transform3D(Basis(Vector3.UP, -heading), Vector3(x, h, 0.0))
+	var now := layout.on_road(s, x) * Transform3D(Basis(Vector3.UP, -heading), Vector3(0.0, h, 0.0))
 	_apart = seen.origin - now.origin
 	_turned = clampf((-seen.basis.z).signed_angle_to(-now.basis.z, now.basis.y), -1.0, 1.0)
 	if _apart.length() > 80.0:
@@ -739,10 +825,12 @@ func take_over() -> void:
 
 ## Along the road as it was going, to the side too.
 func _glide(seconds: float) -> void:
-	var step := velocity.x / maxf(1.0 - layout.turn_curve(s) * x, 0.3) * seconds
+	var step := velocity.x / maxf(layout.bend_at(s, x).y, 0.3) * seconds
 	var was := absf(x)
 	x += velocity.y * seconds
-	if absf(x) > WALL_X and not layout.open_at(s) and not airborne:
+	if layout.in_pipe(s):
+		x = layout.across(s, 0.0, x) if layout.goes_round(s) else clampf(x, -layout.half_width(s), layout.half_width(s))
+	elif absf(x) > WALL_X and not layout.open_at(s) and not airborne:
 		x = clampf(x, -maxf(was, WALL_X), maxf(was, WALL_X))
 	_advance(step)
 	_raced += step
@@ -764,6 +852,7 @@ func _carry_on(delta: float) -> void:
 	position += _apart
 	rotate(basis.y.normalized(), -_turned)
 	_animate_flames(controls.throttle, delta)
+	_kick_up()
 	_smoke.emitting = critical
 
 
@@ -959,16 +1048,42 @@ func _land() -> void:
 		# Missed the road altogether.
 		_off_edge = stats.edge_grace
 		return
+	if layout.on_stairs(s):
+		# Only a fall onto the road below, which costs nothing.
+		_climb -= 14.0
+		dropped.emit()
+		return
 	var miss := rad_to_deg(absf(nose - _climb_ahead()))
-	var lost := stats.landing_loss * smoothstep(stats.perfect_angle, stats.worst_angle, miss)
+	var cost := _landing_cost(miss)
+	var lost := cost.x
 	velocity.x *= 1.0 - lost
+	if cost.y > 0.0 and not finished:
+		energy -= cost.y
+		harmed += cost.y
+		if energy <= 0.0:
+			# Like a hit: it takes another one after this to end the race.
+			energy = 0.0
+			critical = true
 	_climb -= 6.0 + miss * 0.5
 	landed.emit(lost)
+
+
+## What landing this many degrees off costs: the share of speed, and the energy.
+func _landing_cost(miss: float) -> Vector2:
+	var before := Vector3(stats.perfect_angle, 0.0, 0.0)
+	for step in stats.landing_costs:
+		if miss < step.x:
+			var cost := before.lerp(step, clampf(inverse_lerp(before.x, step.x, miss), 0.0, 1.0))
+			return Vector2(cost.y, cost.z if before.z > 0.0 else 0.0)
+		before = step
+	return Vector2(before.y, before.z)
 
 
 ## Whether there is no saving the ship: too far out over a gap, past the end of a
 ## wall, or off the edge for longer than the moment it gets to steer back.
 func _lost(delta: float) -> bool:
+	if layout.in_pipe(s) and not airborne:
+		return false
 	if finished:
 		# Its race is over, and nothing takes it off the road any more.
 		if absf(x) > WALL_X:
@@ -1072,6 +1187,23 @@ func bump_across(push: Vector2, impact: float, most := 1.0, force := 1.0) -> voi
 	_bump(impact, force, most * force)
 
 
+## Something on the road that isn't a ship: `way` is the side it goes past on, and `slows`
+## the share of its speed that costs.
+func hit_thing(way: float, impact: float, slows: float) -> void:
+	if remote or finished or _grace_left > 0.0:
+		return
+	velocity.x *= 1.0 - slows
+	velocity.y += way * impact * 0.25
+	hit_wall.emit(impact)
+	take_hit(impact)
+
+
+## The road under it is gone.
+func drop_through() -> void:
+	if alive and not remote and not finished:
+		_fall()
+
+
 func _bump(impact: float, harm: float, most: float) -> void:
 	if impact > 2.0:
 		hit_ship.emit(impact)
@@ -1089,7 +1221,9 @@ func take_hit(strength: float, most := 1.0) -> void:
 	if critical:
 		_die()
 		return
-	energy -= minf(strength * stats.hit_damage, stats.max_hit_damage * most)
+	var cost := minf(strength * stats.hit_damage, stats.max_hit_damage * most)
+	energy -= cost
+	harmed += cost
 	if energy <= 0.0:
 		energy = 0.0
 		critical = true
@@ -1113,7 +1247,7 @@ func _spin_out(delta: float) -> void:
 	_spin_left -= delta
 	velocity.y *= exp(-2.0 * delta)
 	_advance(velocity.x * delta)
-	x = clampf(x + velocity.y * delta, -WALL_X, WALL_X)
+	x = clampf(x + velocity.y * delta, -_wall_limit(), _wall_limit())
 	heading = lerpf(heading, _along(), 1.0 - exp(-4.0 * delta))
 	_place(delta)
 	# One full turn, so the ship points up the road again as it goes.
@@ -1147,9 +1281,46 @@ func _follow_wreck(delta: float) -> void:
 	_place(delta)
 
 
+## Sand, snow or water flies up behind it where the road is ground. It keeps most of the
+## ship's speed, or none of it would be seen from behind.
+func _kick_up() -> void:
+	var on := layout.ground_at(s) > 0.35 and not airborne and velocity.x > 50.0
+	if on:
+		var kind := Scenery.kind_on(layout.lap(), s)
+		if kind != _sprays:
+			_sprays = kind
+			if _spray:
+				_spray.queue_free()
+			var made := Scenery.ground_road(kind)
+			# Water is lighter in the air, and mud stays mud.
+			_spray = Smoke.spray((made.color as Color).lerp(Color.WHITE, 0.05 + 0.6 * (made.color as Color).v if made.liquid else 0.12), made.liquid)
+			_spray.position = Vector3(0.0, -0.9, LENGTH * 0.3)
+			add_child(_spray)
+			if _dust:
+				_dust.queue_free()
+				_dust = null
+			if Scenery.feel_of(kind) == "sand":
+				_dust_tint = (made.color as Color).lerp(Color.WHITE, 0.25)
+				_dust = Smoke.dust(_dust_tint)
+				_dust.position = Vector3(0.0, -0.5, LENGTH * 0.6)
+				add_child(_dust)
+		_spray.initial_velocity_min = velocity.x * 0.78
+		_spray.initial_velocity_max = velocity.x * 0.93
+	if _spray:
+		_spray.emitting = on
+	if _dust:
+		_dust.emitting = on
+
+
+func dust_color() -> Color:
+	return _dust_tint
+
+
 func _make_smoke(changed: String) -> void:
 	if changed != "smoke":
 		return
+	# The next stretch of ground makes the spray and the dust anew.
+	_sprays = ""
 	if _smoke:
 		_smoke.queue_free()
 	_smoke = Smoke.make("trail")
@@ -1198,6 +1369,7 @@ func _update_energy(delta: float) -> void:
 	var harm := Weather.harm_of(over)
 	if harm > 0.0 and not finished:
 		energy = maxf(energy - harm * delta, minf(energy, 1.0))
+		harmed += harm * delta
 	energy = minf(energy, stats.max_energy)
 
 
@@ -1212,8 +1384,7 @@ func _hover(delta: float) -> void:
 
 
 func _place(delta: float) -> void:
-	var frame := layout.frame_at(s)
-	transform = frame * Transform3D(Basis(Vector3.UP, -heading), Vector3(x, h + lift, 0.0))
+	transform = layout.on_road(s, x) * Transform3D(Basis(Vector3.UP, -heading), Vector3(0.0, h + lift, 0.0))
 	_lean = lerpf(_lean, turn_input, 1.0 - exp(-16.0 * delta))
 	_model.rotation = Vector3(clampf(_climb * 0.015, -0.15, 0.15) + nose_tilt + _trim * deg_to_rad(stats.trim_angle), -_lean * (0.12 + _drift * 0.3), -_lean * (0.5 + _drift * 0.15) - _strafe / stats.strafe_speed * 0.35
 			- signf(x * cos(heading)) * 0.6 * minf(_off_edge / stats.edge_grace, 1.0))

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+// The road's own look stays as it is: weather, holes and the like only go over it.
 // UV.x: metres right of centre. UV.y: metres along the track.
 // COLOR.r / COLOR.g: energy strip on the left / right. COLOR.b: curve, 0.5 = straight.
 // COLOR.a: 0 under a roof, where no weather reaches.
@@ -12,6 +13,14 @@ uniform vec2 energy = vec2(2.58, 13.02);
 // The color of the lines, which goes with the scenery.
 uniform vec3 lines = vec3(0.1, 0.7, 1.0);
 uniform float wet = 0.0;
+// Where the road breaks away: from and to across it, and from and to along it. Then its edge
+// as points (across, along), whether it is gone yet, how far the cracks have come before that,
+// and how much its edge glows.
+uniform vec4 hole = vec4(0.0);
+uniform vec2 rim[16];
+uniform bool gone = false;
+uniform float cracks = 0.0;
+uniform float hot = 1.0;
 uniform float snow = 0.0;
 uniform float heat = 0.0;
 varying vec4 info;
@@ -37,25 +46,49 @@ float noise(vec2 p) {
 	return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), f.x), mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), f.x), f.y);
 }
 
-// Plates of different shades and long scrapes, so that there is always something rushing
-// past right in front of the ship. None of it repeats, or it would seem to stand still
-// or run backwards at some speeds. Gone where it would be too small to see.
-float wear(float x, float s) {
-	float fine = fwidth(s);
-	float column = floor(x / 0.8 + 0.37);
-	float plate = hash(vec2(column, floor(s / 5.5 + hash(vec2(column, 3.0)) * 9.0)));
-	float shade = mix(0.6, 1.9, plate * plate) - 1.0;
-	float thread = floor(x / 0.13 + 0.5);
-	float along = s / 21.0 + hash(vec2(thread, 7.0));
-	float scrape = step(0.8, hash(vec2(thread, floor(along) + 11.0)));
-	float ends = smoothstep(0.0, 0.25, fract(along)) * smoothstep(1.0, 0.6, fract(along));
-	scrape *= ends * (1.0 - smoothstep(0.08, 0.25, fwidth(x)));
-	return shade * (1.0 - smoothstep(1.2, 4.0, fine)) + scrape * 2.6 * (1.0 - smoothstep(4.0, 12.0, fine));
+// 1 on the cracks between shards of road.
+float cracked(vec2 p, float wide) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	float one = 9.0;
+	float two = 9.0;
+	for (int i = 0; i < 9; i++) {
+		vec2 next = vec2(float(i % 3 - 1), float(i / 3 - 1));
+		float far = length(next + vec2(hash(cell + next), hash(cell + next + 17.0)) - f);
+		two = min(two, max(one, far));
+		one = min(one, far);
+	}
+	return 1.0 - smoothstep(wide, wide * 2.2, two - one);
 }
 
 void fragment() {
 	float x = UV.x / widen;
 	float s = UV.y;
+	vec3 torn = vec3(0.0);
+	float burnt = 0.0;
+	float wide = fwidth(UV.y);
+	if (hole.y > hole.x && UV.x > hole.x - 9.0 && UV.x < hole.y + 9.0 && UV.y > hole.z - 12.0 && UV.y < hole.w + 12.0) {
+		bool inside = false;
+		float away = 1e6;
+		for (int i = 0; i < 16; i++) {
+			vec2 a = rim[i];
+			vec2 b = rim[(i + 1) % 16];
+			vec2 off = UV - a - (b - a) * clamp(dot(UV - a, b - a) / dot(b - a, b - a), 0.0, 1.0);
+			away = min(away, dot(off, off));
+			if ((a.y > UV.y) != (b.y > UV.y) && UV.x < (b.x - a.x) * (UV.y - a.y) / (b.y - a.y) + a.x) {
+				inside = !inside;
+			}
+		}
+		away = sqrt(away);
+		if (inside && gone) {
+			discard;
+		}
+		float near = inside ? 1.0 : 1.0 - smoothstep(0.0, 9.0, away);
+		float line = cracked(UV / 5.0, 0.035 + min(wide, 4.0) * 0.02) * near * near;
+		float edge = gone ? 1.0 - smoothstep(0.35 + wide * 0.5, 0.9 + wide, away) : 0.0;
+		burnt = near * cracks * 0.6;
+		torn = vec3(1.0, 0.33, 0.04) * (line * cracks * 2.6 + edge * 3.5) * hot;
+	}
 	vec3 base = vec3(0.045, 0.05, 0.075);
 	base *= 1.0 - 0.45 * band(mod(s, 12.0), 6.0, 0.25);
 	base *= 1.0 + 0.5 * step(0.5, fract(s / 48.0));
@@ -90,15 +123,13 @@ void fragment() {
 	base = mix(base * (1.0 - 0.45 * damp), vec3(0.62, 0.68, 0.8), drift);
 	base = mix(base, vec3(0.2, 0.115, 0.06) * (0.7 + 0.6 * patches), heat * 0.65);
 	glow *= 1.0 - 0.75 * drift;
-	float worn = wear(x, s) * mix(1.0, 0.3, drift) * (1.0 - 0.8 * step(0.5, strip));
-	base = base * (1.0 + worn) + vec3(0.03, 0.032, 0.042) * max(worn, 0.0) * (1.0 - drift);
 
 	// Start line.
 	float from_line = min(s, track_length - s);
 	float checker = mod(floor(x / 1.5) + floor(s / 1.5), 2.0);
 	float line = step(from_line, 3.0);
-	ALBEDO = mix(base, vec3(checker), line);
-	EMISSION = mix(glow, vec3(checker) * 0.6, line);
+	ALBEDO = mix(base * (1.0 - burnt), vec3(checker), line);
+	EMISSION = mix(glow * (1.0 - burnt), vec3(checker) * 0.6, line) + torn;
 	ROUGHNESS = mix(mix(0.7, 0.32, damp), 0.04, damp * puddle);
 	SPECULAR = mix(0.2, 0.7, damp);
 	METALLIC = 0.0;

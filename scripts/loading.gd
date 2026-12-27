@@ -53,7 +53,7 @@ func _ready() -> void:
 	low.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE, PRESET_MODE_MINSIZE, EDGE)
 	low.grow_vertical = GROW_DIRECTION_BEGIN
 	var title := Hud._label(120, HORIZONTAL_ALIGNMENT_LEFT)
-	title.text = "AGR"
+	title.text = "SCRAMJET"
 	low.add_child(title)
 	low.add_child(_tip)
 	_add_bar(low)

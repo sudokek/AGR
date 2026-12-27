@@ -99,12 +99,13 @@ func _physics_process(delta: float) -> void:
 	fov = lerpf(fov, _fov(target_fov), 1.0 - exp(-4.0 * delta))
 	_sunk = lerpf(_sunk, sink * pace, 1.0 - exp(-3.0 * delta))
 	_pull_back = lerpf(_pull_back, 2.5 if ship.boosting else 0.0, 1.0 - exp(-5.0 * delta))
-	_x = lerpf(_x, ship.x, 1.0 - exp(-20.0 * delta))
+	# In a pipe the ship may just have come past the top.
+	_x = ship.x - ship.layout.across(ship.s, _x, ship.x) * exp(-20.0 * delta)
 	_along = lerpf(_along, 0.0, 1.0 - exp(-20.0 * delta))
 	_heading = lerp_angle(_heading, ship.heading, 1.0 - exp(-14.0 * delta))
 	_lift = lerpf(_lift, ship.lift, 1.0 - exp(-12.0 * delta))
 	_shake = maxf(_shake - delta * 2.0, 0.0)
-	var free := ship.airborne or ship.layout.open_at(ship.s) or ship.layout.seam_at(ship.s, _x) < TrackLayout.NEAR
+	var free := ship.airborne or ship.layout.in_pipe(ship.s) or ship.layout.open_at(ship.s) or ship.layout.seam_at(ship.s, _x) < TrackLayout.NEAR
 	_room = lerpf(_room, absf(_x) + 40.0, 1.0 - exp(-6.0 * delta)) if free else lerpf(minf(_room, 40.0), WALLED, 1.0 - exp(-10.0 * delta))
 	var stick := Input.get_vector("look_left", "look_right", "look_down", "look_up")
 	stick *= Vector2(-1.0 if Settings.of("look_flip_x") else 1.0, -1.0 if Settings.of("look_flip_y") else 1.0)

@@ -24,7 +24,7 @@ for %%F in (Builds\0.*.exe Builds\0.*.zip) do for %%G in ("%%~nF") do (
     if !PART! gtr !LAST! set LAST=!PART!
 )
 set /a NEXT=LAST+1
-set "NAME=AGR 0.%NEXT%"
+set "NAME=SCRAMJET 0.%NEXT%"
 if exist "Builds\%NAME%" (
     echo There is already a folder called Builds\%NAME%, but no .zip of it.
     echo Rename or remove it, then try again.
@@ -62,7 +62,7 @@ if not exist "Builds\%NAME%\project.binary" (
 rem For a PC where the game stops with a graphics error: the same game on Direct3D 12.
 > "Builds\%NAME%\Start with Direct3D 12.bat" (
     echo @echo off
-    echo rem Starts AGR on Direct3D 12 instead of Vulkan. Try this if AGR.exe stops with a graphics error.
+    echo rem Starts SCRAMJET on Direct3D 12 instead of Vulkan. Try this if AGR.exe stops with a graphics error.
     echo start "" "%%~dp0AGR.exe" --rendering-driver d3d12
 )
 rem Opens the folder with the ships, settings, best times and ghosts of whoever is logged in.

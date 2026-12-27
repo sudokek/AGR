@@ -33,7 +33,7 @@ func start(player: Ship, others: Racers, best: Ghost) -> void:
 	racers = others
 	ghost = best
 	_lap = ship.layout.lap()
-	_face = racers.portrait_of(ship) if racers else Portraits.of(ShipBuild.flying())
+	_face = racers.portrait_of(ship) if racers else Portraits.in_ship(ShipBuild.load_choice())
 	_roads.clear()
 	for road in _lap.roads():
 		var line := PackedVector2Array()

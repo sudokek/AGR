@@ -1,0 +1,666 @@
+class_name Career
+## The player's career: money, the ship they build, the cups of a season and everybody's
+## points. It is one file, saved after everything that changes it. The screens are
+## CareerHub's, and a race asks here for its ship, its rivals and what it pays.
+## docs/CAMPAIGN.md has what it is meant to become.
+
+const PATH := "user://career.json"
+const SCREEN := "res://scenes/career.tscn"
+## What the ship of the career is called where ships go by an id.
+const SHIP := "career"
+## Who the player is in a table of points.
+const YOU := "you"
+const START_MONEY := 1000
+## What parts cost, by how many points the best thing about them is.
+const PART_PRICES := {1: 140, 2: 300}
+## The most steps of an upgrade, and what each costs.
+const STEPS := 5
+const STEP_PRICES := [400, 700, 1200, 2000, 3200]
+## What each step changes, as a share of the ship's number without upgrades. All of them
+## together take about 20 seconds off a lap of 2:00: a ship with everything, driven well,
+## passes the worst ones a second time around the end of the third lap.
+const STEP := {
+	"speed": {"fast_speed": 0.04, "balance_speed": 0.04},
+	"accel": {"thrust": 0.1, "bank_push": 0.1},
+	"boost": {"boost_thrust": 0.05, "boost_drain": -0.05},
+	"handling": {"steer_rate": 0.04, "drift_steer_rate": 0.04, "hold": 0.04},
+	"strafe": {"strafe_speed": 0.06, "strafe_build_time": -0.06},
+	"armor": {"hit_damage": -0.06, "max_hit_damage": -0.06, "scrape_damage": -0.06, "wall_speed_loss": -0.06},
+}
+## The same in words.
+const STEP_WORDS := {"speed": "4% more top speed", "accel": "10% more push", "boost": "5% more boost for 5% less energy", "handling": "4% tighter corners", "strafe": "6% faster strafing", "armor": "6% less damage"}
+## Repairs: for each point of energy lost to hits, not to boosting, and for a wreck.
+const REPAIR := 1
+const WRECK := 300
+## A ship that wasn't repaired never starts with less of its bar than this.
+const LEAST_ENERGY := 0.5
+## Extra for the fastest lap of the race, for no damage at all, and for each racer the
+## player's own hit finished off.
+const FASTEST_LAP := 60
+const CLEAN_RACE := 40
+const TAKEN_OUT := 80
+const BEAT_RIVAL := 50
+## A driver challenges the player to a duel after this share of the races, for this share of
+## what the winner of a race gets in the best cup so far.
+const DUEL_CHANCE := 0.35
+const DUEL_STAKE := 0.5
+## What another ship costs, and how many there is room for. It starts as a copy of the one
+## the player flies, without its upgrades. Parts are bought once and fit all of them.
+const SHIP_PRICE := 1500
+const MOST_SHIPS := 4
+## How many messages from drivers are kept.
+const MOST_MESSAGES := 3
+## The first so many of a cup get a share of its prize.
+const CUP_PAYS := 8
+## Points for the season and the cup, first to sixteenth.
+const POINTS := [30, 25, 21, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1]
+
+## The learning races come first and in this order. Then they stay, as races without a fee.
+## `teaches` are the lessons of each, see RuntSchool.
+const RUNTS := [
+	{"name": "First Laps", "track": "meltdown", "prize": 200, "teaches": ["throttle", "steer", "strafe", "brake"]},
+	{"name": "Full Bar", "track": "track_01", "prize": 200, "teaches": ["energy", "boost", "drift"]},
+	{"name": "Off the Ground", "track": "scorch", "prize": 200, "teaches": ["jump", "land", "ground"]},
+]
+## Every cup of a season. `prize` is what the winner of a race gets, `cup` what the winner
+## of the whole cup gets on top. `steps` is how many upgrades the best of the others have
+## by then in their first season. The worst have none. The more a cup is worth, the harder
+## its maps are, see "difficulty" in the map files, and each cup gets harder as it goes on.
+const CUPS := [
+	{"id": "dirt", "name": "Dirt Cup", "size": "Small", "fee": 500, "prize": 500, "cup": 2000, "steps": 0, "tracks": ["dust_devil", "backwater", "caldera"]},
+	{"id": "frost", "name": "Frost Cup", "size": "Small", "fee": 800, "prize": 700, "cup": 3000, "steps": 4, "tracks": ["whiteout", "avalanche", "deep_freeze"]},
+	{"id": "neon", "name": "Neon Cup", "size": "Small", "fee": 1200, "prize": 900, "cup": 4500, "steps": 8, "tracks": ["downpour", "redline", "prism"]},
+	{"id": "middle_1", "name": "Tide Cup", "size": "Middle", "fee": 2000, "prize": 1300, "cup": 7000, "steps": 13, "tracks": ["low_tide", "dead_fleet", "breakwater", "caustic"]},
+	{"id": "middle_2", "name": "Titan Cup", "size": "Middle", "fee": 3000, "prize": 1700, "cup": 9500, "steps": 18, "tracks": ["night_bloom", "icebound", "cliffside", "thunderhead"]},
+	{"id": "top", "name": "Galactic Grand Prix", "size": "Top", "fee": 5000, "prize": 2500, "cup": 16000, "steps": 24, "tracks": ["motherlode", "open_cut", "rootbound", "highbough", "force_twelve"]},
+]
+
+## The whole career as it is saved, or empty without one.
+static var now := {}
+## The race the player is in or about to be in: {kind, name, track, prize, cup}, and for a
+## duel also {racer, stake}. Empty outside the career.
+static var race := {}
+## What came of the last cup, for the screen to say once.
+static var news := ""
+static var _read := false
+## Numbers already worked out for ships with upgrades.
+static var _made := {}
+## The racers from worst to best, by how they drive.
+static var _by_skill := []
+
+
+## Reads the career from its file, once. False if there is none.
+static func open() -> bool:
+	if not _read:
+		_read = true
+		var data = JSON.parse_string(FileAccess.get_file_as_string(PATH)) if FileAccess.file_exists(PATH) else null
+		if data is Dictionary and data.has("money") and data.has("ship"):
+			now = _fresh().merged(data, true)
+			_tidy()
+	return not now.is_empty()
+
+
+## JSON has no whole numbers, and a file can be changed by hand.
+static func _tidy() -> void:
+	_mend_kinds(now, _fresh().keys())
+	for key: String in ["money", "debt", "season", "runts", "cup_race", "races", "wins", "season_races", "season_wins", "champion"]:
+		now[key] = maxi(int(now[key]), 0)
+	now.season = maxi(now.season, 1)
+	# The cups aren't the same in every version.
+	var tracks: Array = cup(now.cup).get("tracks", [])
+	if tracks.is_empty():
+		now.cup = ""
+	now.cup_race = clampi(now.cup_race, 0, maxi(tracks.size() - 1, 0))
+	for key: String in ["points", "cup_points", "grown"]:
+		for id: String in now[key]:
+			now[key][id] = maxi(int(_number(now[key][id])), 0)
+	now.hangar = now.hangar.filter(func(other: Variant) -> bool: return other is Dictionary)
+	for one: Dictionary in [now] + now.hangar:
+		_mend_kinds(one, ["ship", "upgrades", "missing", "wrecked"])
+		one.ship = ShipBuild.clean(one.ship.merged({"ship": "custom"}, true))
+		one.missing = clampf(one.missing, 0.0, 100.0)
+		for stat: String in ShipTune.STATS:
+			one.upgrades[stat] = clampi(int(_number(one.upgrades.get(stat, 0))), 0, STEPS)
+		# What is on a ship is paid for, also when it stands in for a part that is gone.
+		for slot: String in ShipTune.PARTS if now.built else {}:
+			if not now.parts.get(slot) is Array:
+				now.parts[slot] = []
+			if not owns(slot, one.ship[slot]):
+				now.parts[slot].append(one.ship[slot])
+	if now.duel:
+		var duel: Dictionary = now.duel
+		now.duel = {"racer": str(duel.get("racer")), "stake": int(_number(duel.get("stake"))), "track": str(duel.get("track")), "cup": str(duel.get("cup", best_cup().id))}
+		if not Fleet.has(now.duel.racer) or now.duel.stake <= 0 or not FileAccess.file_exists(track_path(now.duel.track)):
+			now.duel = {}
+	now.messages = now.messages.filter(func(said: Variant) -> bool: return said is Array and said.size() == 2 and said[0] is String and Fleet.has(said[0]) and said[1] is String)
+
+
+## Puts in a new career's value for each of these that isn't there or is the wrong kind of
+## thing.
+static func _mend_kinds(from: Dictionary, keys: Array) -> void:
+	var fresh := _fresh()
+	var numbers := [TYPE_INT, TYPE_FLOAT]
+	for key: String in keys:
+		var kinds := [typeof(from.get(key)), typeof(fresh[key])]
+		if kinds[0] != kinds[1] and not (kinds[0] in numbers and kinds[1] in numbers):
+			from[key] = fresh[key]
+
+
+static func _number(value: Variant) -> float:
+	return value if value is float or value is int else 0.0
+
+
+static func _fresh() -> Dictionary:
+	return {
+		"money": START_MONEY, "debt": 0, "season": 1, "built": false, "hints": false,
+		"ship": ShipBuild.clean(ShipBuild.START).merged({"ship": "custom", "name": "Runt", "mount": "side_by_side"}, true),
+		"parts": {}, "upgrades": {}, "missing": 0.0, "wrecked": false,
+		"runts": 0, "cup": "", "cup_race": 0, "cup_points": {}, "cups_done": [], "cups_won": [], "push": "",
+		"points": {}, "races": 0, "wins": 0, "season_races": 0, "season_wins": 0, "grown": {},
+		"hangar": [], "duel": {}, "messages": [], "champion": 0, "ended": false,
+	}
+
+
+## Starts over.
+static func begin() -> void:
+	# They may still be on from the career before.
+	var hints: bool = now.get("hints", false)
+	now = _fresh()
+	_read = true
+	news = ""
+	_tidy()
+	# The controls are on the race screen until the learning races are done.
+	if hints or not Settings.of("hints"):
+		Settings.set_value("hints", true)
+		now.hints = true
+	save()
+
+
+static func save() -> void:
+	var file := FileAccess.open(PATH + ".new", FileAccess.WRITE)
+	if file == null:
+		push_error("The career can't be saved")
+		return
+	file.store_string(JSON.stringify(now, "\t"))
+	file.close()
+	# Only a whole file takes the place of the old one.
+	DirAccess.rename_absolute(PATH + ".new", PATH)
+
+
+# --- The shop ---
+
+static func price_of(slot: String, id: String) -> int:
+	var best := 1
+	for points: int in ShipTune.part(slot, id).values():
+		best = maxi(best, points)
+	return PART_PRICES[best]
+
+
+static func owns(slot: String, id: String) -> bool:
+	return id in now.parts.get(slot, [])
+
+
+## What it costs to have the ship look like this: every part in it the player doesn't have.
+## Colors are free.
+static func cost_of(ship: Dictionary) -> int:
+	var sum := 0
+	for slot: String in ShipTune.PARTS:
+		if not owns(slot, ship[slot]):
+			sum += price_of(slot, ship[slot])
+	return sum
+
+
+## Pays for those parts and puts everything on. False if there isn't the money.
+static func fit(ship: Dictionary) -> bool:
+	if not _pay(cost_of(ship)):
+		return false
+	for slot: String in ShipTune.PARTS:
+		if not owns(slot, ship[slot]):
+			if not now.parts.has(slot):
+				now.parts[slot] = []
+			now.parts[slot].append(ship[slot])
+	now.ship = ShipBuild.clean(ship.merged({"ship": "custom"}, true))
+	now.built = true
+	save()
+	return true
+
+
+## What the next step of an upgrade costs, or 0 when there is none left.
+static func step_price(stat: String) -> int:
+	var has: int = now.upgrades.get(stat, 0)
+	return STEP_PRICES[has] if has < STEPS else 0
+
+
+static func buy_step(stat: String) -> bool:
+	var price := step_price(stat)
+	if price == 0 or not _pay(price):
+		return false
+	now.upgrades[stat] += 1
+	save()
+	return true
+
+
+static func _pay(price: int) -> bool:
+	if now.money < price:
+		return false
+	now.money -= price
+	return true
+
+
+# --- The hangar ---
+
+## Buys another ship and puts the player in it. The one they flew waits in the hangar with
+## its upgrades and its damage.
+static func buy_ship() -> bool:
+	if now.hangar.size() + 1 >= MOST_SHIPS or not _pay(SHIP_PRICE):
+		return false
+	var fresh := {"ship": now.ship.duplicate(), "upgrades": {}, "missing": 0.0, "wrecked": false}
+	var called := str(now.ship.name).left(13).rstrip(" 0123456789")
+	fresh.ship.name = "%s %d" % [called if called else "Ship", now.hangar.size() + 2]
+	for stat: String in ShipTune.STATS:
+		fresh.upgrades[stat] = 0
+	now.hangar.append(fresh)
+	take_ship(now.hangar.size() - 1)
+	return true
+
+
+## Changes places with a ship in the hangar.
+static func take_ship(index: int) -> void:
+	var other: Dictionary = now.hangar[index]
+	var mine := {}
+	for key: String in ["ship", "upgrades", "missing", "wrecked"]:
+		mine[key] = now[key]
+		now[key] = other[key]
+	now.hangar[index] = mine
+	save()
+
+
+# --- Repairs ---
+
+## What it takes to have the ship whole again.
+static func repair_price() -> int:
+	return (WRECK if now.wrecked else 0) + (0 if now.wrecked else ceili(now.missing) * REPAIR)
+
+
+## Pays for the repairs, or for as much of them as there is money for. A wreck is fixed
+## all at once or not at all.
+static func repair() -> void:
+	var price := repair_price()
+	if price == 0 or now.wrecked and now.money < price:
+		return
+	var paid := mini(price, now.money)
+	now.money -= paid
+	_mend(float(paid) / price)
+
+
+## Has it fixed now and owes the money. That adds up, and comes out of prize money.
+static func repair_later() -> void:
+	now.debt += repair_price()
+	_mend(1.0)
+
+
+static func _mend(share: float) -> void:
+	now.missing *= 1.0 - share
+	if share >= 1.0:
+		now.missing = 0.0
+	now.wrecked = now.wrecked and share < 1.0
+	save()
+
+
+## The share of its bar a ship that wasn't repaired begins the next race with.
+static func energy() -> float:
+	return LEAST_ENERGY if now.wrecked else maxf(1.0 - now.missing / 100.0, LEAST_ENERGY)
+
+
+# --- Upgrades ---
+
+## A ship's numbers with these steps on top.
+static func tuned(stats: ShipStats, steps: Dictionary) -> ShipStats:
+	var key := [stats, str(steps)]
+	if not _made.has(key):
+		var better: ShipStats = stats.duplicate()
+		for stat: String in steps:
+			for number: String in STEP[stat]:
+				better.set(number, stats.get(number) * (1.0 + STEP[stat][number] * steps[stat]))
+		_made[key] = better
+	return _made[key]
+
+
+## The steps each ship has in the race about to begin: the player's own for "", or those
+## of a racer.
+static func steps_of(racer: String) -> Dictionary:
+	if racer == "":
+		return now.upgrades
+	var left: int = mini(roundi(_standing_of(racer) * cup(race.get("cup", "")).get("steps", 0)) + int(now.grown.get(racer, 0)), STEPS * STEP.size())
+	# First on what the ship is good at already.
+	var points := ShipTune.points_of({"ship": racer})
+	var kinds: Array = STEP.keys()
+	kinds.sort_custom(func(a: String, b: String) -> bool: return points[a] * 10 - STEP.keys().find(a) > points[b] * 10 - STEP.keys().find(b))
+	var steps := {}
+	for kind: String in kinds:
+		steps[kind] = left / kinds.size() + int(kinds.find(kind) < left % kinds.size())
+	return steps
+
+
+## How good a racer is among the others: 0 for the worst, 1 for the best.
+static func _standing_of(racer: String) -> float:
+	if _by_skill.is_empty():
+		_by_skill = Fleet.all().keys()
+		var skill := {}
+		for id: String in _by_skill:
+			skill[id] = Pilot.traits_of(Pilot.file().ships.get(id, {})).skill
+		_by_skill.sort_custom(func(a: String, b: String) -> bool: return skill[a] < skill[b])
+	return maxi(_by_skill.find(racer), 0) / float(_by_skill.size() - 1)
+
+
+# --- Races ---
+
+static func racing() -> bool:
+	return not race.is_empty()
+
+
+static func cup(id: String) -> Dictionary:
+	for one: Dictionary in CUPS:
+		if one.id == id:
+			return one
+	return {}
+
+
+## What it costs to enter a cup now. Having won most races of the season makes the next
+## one cheaper, or free: see _push_through.
+static func fee(id: String) -> int:
+	var full: int = cup(id).get("fee", 0)
+	return 0 if now.push == "free" else full / 2 if now.push == "half" else full
+
+
+static func enter(id: String) -> bool:
+	if now.cup != "" or id in now.cups_done or not _pay(fee(id)):
+		return false
+	news = ""
+	now.push = ""
+	now.cup = id
+	now.cup_race = 0
+	now.cup_points = {}
+	save()
+	return true
+
+
+## Who isn't in a race, as there is room for 31 of the 32 beside the player. Another one
+## every time, but never the rival.
+static func _sits_out() -> String:
+	var ids: Array = Fleet.all().keys()
+	ids.erase(rival())
+	return ids.pick_random()
+
+
+## Makes this the race to be driven: the next one of the cup the player is in, or a race
+## without a fee by its number.
+static func line_up(small := -1) -> void:
+	if small >= 0:
+		var runt: Dictionary = RUNTS[small]
+		race = {"kind": "small", "number": small, "cup": "", "name": runt.name, "track": runt.track, "prize": runt.prize, "teaches": runt.teaches if small >= now.runts else [], "out": _sits_out()}
+		return
+	var one := cup(now.cup)
+	race = {"kind": "cup", "number": now.cup_race, "cup": now.cup, "name": "%s, race %d of %d" % [one.name, now.cup_race + 1, one.tracks.size()], "track": one.tracks[now.cup_race], "prize": one.prize, "teaches": [], "out": _sits_out()}
+
+
+## The same for a duel that the player said yes to.
+static func line_up_duel() -> void:
+	var duel: Dictionary = now.duel
+	race = {"kind": "duel", "number": 0, "cup": duel.cup, "name": "Duel with %s for %s credits" % [name_of(duel.racer), count(duel.stake)], "track": duel.track, "prize": 0, "teaches": [], "racer": duel.racer, "stake": duel.stake, "out": ""}
+
+
+## The most valuable cup the player has been in this season, or the first one there is.
+static func best_cup() -> Dictionary:
+	var best: Dictionary = CUPS[0]
+	for one: Dictionary in CUPS:
+		if one.id == now.cup or one.id in now.cups_done:
+			best = one
+	return best
+
+
+static func turn_down_duel() -> void:
+	_drop_duel()
+	save()
+
+
+## Takes back a duel that wasn't raced, and what was said about it.
+static func _drop_duel() -> void:
+	if now.duel:
+		var who: String = now.duel.racer
+		now.messages = now.messages.filter(func(said: Array) -> bool: return said[0] != who)
+	now.duel = {}
+
+
+## Now and then somebody who came in close to the player wants to race them alone for money.
+static func _challenge(order: Array) -> void:
+	var stake := roundi(best_cup().prize * DUEL_STAKE / 50.0) * 50
+	var at := order.find(YOU)
+	if randf() > DUEL_CHANCE or stake > now.money or at < 0:
+		return
+	var close := range(maxi(at - 3, 0), mini(at + 4, order.size())).map(func(i: int) -> String: return order[i]).filter(func(id: String) -> bool: return id != YOU)
+	if close.is_empty():
+		return
+	var who: String = close.pick_random()
+	now.duel = {"racer": who, "stake": stake, "track": best_cup().tracks.pick_random(), "cup": best_cup().id}
+	_message(who, "duel")
+
+
+static func _message(racer: String, moment: String) -> void:
+	var line: String = DriverLines.of(racer, moment)
+	if line:
+		now.messages = now.messages.filter(func(said: Array) -> bool: return said[0] != racer)
+		now.messages.push_front([racer, line])
+		now.messages.resize(mini(now.messages.size(), MOST_MESSAGES))
+
+
+## Out of the career's race, whatever came of it.
+static func leave_race() -> void:
+	race = {}
+
+
+## What a place pays, of what the winner gets. Even the last gets a little.
+static func prize_for(place: int, first: int) -> int:
+	return roundi(first * lerpf(0.1, 1.0, pow(1.0 - (place - 1) / 31.0, 2.2)) / 5.0) * 5
+
+
+## What a race comes to, as lines of [text, credits]. `result` has the place (1 to 32), harm
+## (the energy lost to damage), and whether it was wrecked, clean, had the fastest lap and
+## beat the rival, and how many it took out.
+static func bill(result: Dictionary) -> Array:
+	var lines := []
+	if race.kind == "duel":
+		return [["You win", race.stake] if won_duel(result) else ["You lose", -race.stake]]
+	if not result.wrecked:
+		lines.append(["%s place" % Hud.nth(result.place), prize_for(result.place, race.prize)])
+		for extra: Array in [["fastest", "Fastest lap", FASTEST_LAP], ["clean", "Clean race", CLEAN_RACE], ["beat_rival", "Beat your rival", BEAT_RIVAL]]:
+			if result[extra[0]]:
+				lines.append([extra[1], extra[2]])
+	if result.taken_out > 0:
+		lines.append(["Took out %d" % result.taken_out, TAKEN_OUT * int(result.taken_out)])
+	var owed := mini(now.debt, _sum(lines))
+	if owed > 0:
+		lines.append(["Debt", -owed])
+	return lines
+
+
+static func won_duel(result: Dictionary) -> bool:
+	return result.place == 1 and not result.wrecked
+
+
+## A bill as one line, such as "8th place 120 + Clean race 40 = 160 credits".
+static func words(lines: Array) -> String:
+	var text := ""
+	for line: Array in lines:
+		text += "%s%s %s" % ["" if text == "" else " - " if line[1] < 0 else " + ", line[0], count(absi(line[1]))]
+	return "No prize" if text == "" else text + " = %s credits" % count(_sum(lines)) if lines.size() > 1 else text + " credits"
+
+
+static func _sum(lines: Array) -> int:
+	var sum := 0
+	for line: Array in lines:
+		sum += line[1]
+	return sum
+
+
+## Settles a race that was driven to its end, or to the player's. `order` is the ids of all
+## who are still in it, first to last, with YOU for the player.
+static func settle(result: Dictionary, order: Array) -> void:
+	var lines := bill(result)
+	for line: Array in lines:
+		if line[0] == "Debt":
+			now.debt += line[1]
+	now.money += _sum(lines)
+	now.races += 1
+	if result.place == 1 and not result.wrecked:
+		now.wins += 1
+	now.missing = clampf(now.missing + result.harm, 0.0, 100.0)
+	now.wrecked = now.wrecked or result.wrecked
+	match race.kind:
+		"small":
+			_settle_small()
+		"duel":
+			_settle_duel(won_duel(result))
+		"cup":
+			_drop_duel()
+			var foe := rival()
+			_settle_cup(order)
+			# Those who are out aren't in it. With both of them out nobody came in first.
+			if YOU in order or foe in order:
+				_message(foe, "won" if foe in order and (YOU not in order or order.find(foe) < order.find(YOU)) else "lost")
+			_challenge(order)
+	save()
+
+
+## Leaving a cup race is no points and no prize, and the ship is as it was.
+static func give_up() -> void:
+	match race.get("kind", ""):
+		"cup":
+			_drop_duel()
+			_settle_cup([])
+			save()
+		"duel":
+			now.money -= race.stake
+			_settle_duel(false)
+			save()
+
+
+static func _settle_duel(won: bool) -> void:
+	news = "You %s the duel with %s: %s credits." % ["won" if won else "lost", name_of(race.racer), count(race.stake)]
+	_message(race.racer, "duel_lost" if won else "duel_won")
+	now.duel = {}
+
+
+static func _settle_small() -> void:
+	var before: int = now.runts
+	now.runts = maxi(now.runts, race.number + 1)
+	if before < RUNTS.size() and now.runts == RUNTS.size() and now.hints:
+		now.hints = false
+		Settings.set_value("hints", false)
+
+
+## Hands out the points, and after the last race the cup itself.
+static func _settle_cup(order: Array) -> void:
+	var one := cup(now.cup)
+	now.season_races += 1
+	if order and order[0] == YOU:
+		now.season_wins += 1
+	for i in mini(order.size(), POINTS.size()):
+		for table: Dictionary in [now.points, now.cup_points]:
+			table[order[i]] = table.get(order[i], 0) + POINTS[i]
+	now.cup_race += 1
+	if now.cup_race < one.tracks.size():
+		return
+	var place := standing(now.cup_points)
+	var won := prize_for(place, one.cup) if place <= CUP_PAYS else 0
+	now.money += won
+	news = "You came %s in the %s%s." % [Hud.nth(place), one.name, " and won %s credits" % count(won) if won else ""]
+	now.cups_done.append(now.cup)
+	if place == 1:
+		now.cups_won.append(now.cup)
+		if one.size == "Top":
+			now.champion += 1
+			now.ended = true
+	now.cup = ""
+	now.cup_race = 0
+	_push_through()
+
+
+## Winning more than half of the season's races gets the player into the next cup for half,
+## and nearly all of them for nothing.
+static func _push_through() -> void:
+	var share: float = float(now.season_wins) / maxf(now.season_races, 1.0)
+	now.push = "free" if share >= 0.85 else "half" if share > 0.5 else ""
+
+
+## The player's place in a table of points.
+static func standing(table: Dictionary) -> int:
+	return ranked(table).find_custom(func(row: Array) -> bool: return row[0] == YOU) + 1
+
+
+## A table of points as [racer id or YOU, points], best first, with everybody in it. The
+## player comes before those with as many points, but not with none.
+static func ranked(table: Dictionary) -> Array:
+	var rows := [[YOU, table.get(YOU, 0)]]
+	for id: String in Fleet.all():
+		rows.append([id, table.get(id, 0)])
+	var worth := func(row: Array) -> float:
+		return row[1] + (0.5 if row[0] == YOU and row[1] > 0 else 0.0 if row[0] == YOU else 0.1 + _standing_of(row[0]) * 0.1)
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return worth.call(a) > worth.call(b))
+	return rows
+
+
+## Whoever is right in front of the player in the season, or right behind if they lead it.
+## Before the first cup race it is somebody from the middle.
+static func rival() -> String:
+	var rows := ranked(now.points)
+	var place := standing(now.points)
+	if now.points.is_empty():
+		return rows[rows.size() / 2][0]
+	return rows[place - 2 if place > 1 else 1][0]
+
+
+static func name_of(id: String) -> String:
+	if id == YOU:
+		return "YOU"
+	var driver: String = Pilot.file().ships.get(id, {}).get("driver", "")
+	return driver if driver else str(Fleet.all()[id].name)
+
+
+static func track_name(id: String) -> String:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(track_path(id)))
+	return data.get("name", id) if data is Dictionary else id
+
+
+static func track_path(id: String) -> String:
+	return "res://tracks/game/%s.json" % id
+
+
+## 1234 as "1,234".
+static func count(number: int) -> String:
+	var text := str(absi(number))
+	for at in range(text.length() - 3, 0, -3):
+		text = text.insert(at, ",")
+	return ("-" if number < 0 else "") + text
+
+
+## Whether every cup there is has been raced or can't be, so a new season may begin.
+static func season_over() -> bool:
+	return now.cup == "" and CUPS.all(func(one: Dictionary) -> bool: return one.tracks.is_empty() or one.id in now.cups_done)
+
+
+## The others have raced for money too: the higher they came, the more they upgrade.
+static func next_season() -> void:
+	var rows := ranked(now.points)
+	for i in rows.size():
+		if rows[i][0] != YOU:
+			now.grown[rows[i][0]] = int(now.grown.get(rows[i][0], 0)) + 1 + roundi(3.0 * (1.0 - i / 31.0))
+	news = ""
+	now.season += 1
+	now.points = {}
+	now.cup_points = {}
+	now.cups_done = []
+	now.cups_won = []
+	now.season_races = 0
+	now.season_wins = 0
+	save()

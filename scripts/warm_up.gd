@@ -12,6 +12,8 @@ const FRAMES := 4
 ## the very first launch into a few short ones.
 const QUIET := 0.35
 const LONGEST_WAIT := 6.0
+## Frames after which a map that brought nothing new to prepare is drawn right away.
+const NOTHING_NEW := 6
 const PREPARED: Array[RenderingServer.RenderingInfo] = [
 	RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,
 	RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
@@ -43,6 +45,10 @@ func resume() -> void:
 		return
 	_running = true
 	while _running and is_inside_tree():
+		# Not while maps are being built: the two get in each other's way on the graphics card.
+		if Loader.building():
+			await get_tree().create_timer(0.05).timeout
+			continue
 		var next := ""
 		for file in DirAccess.get_files_at(DataPack.on_disk(Loader.MAPS)):
 			var path: String = Loader.MAPS.path_join(file)
@@ -73,6 +79,7 @@ func _show(path: String) -> void:
 		# With nothing to see yet, this only settles how the picture is put together.
 		if not await _draw(FRAMES):
 			return
+	var before := _prepared()
 	_map_path = path
 	_map = Loader.lend(path)
 	add_child(_map)
@@ -85,7 +92,7 @@ func _show(path: String) -> void:
 	_weather.silent = true
 	add_child(_weather)
 	_weather.start(Weather.plan_of(layout), _world, _sun, _camera, _ship, _map.outside, Scenery.look_of(layout.scenery))
-	if not await _settle():
+	if not await _settle(before):
 		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not await _draw(FRAMES):
@@ -100,8 +107,9 @@ func _show(path: String) -> void:
 		_wreck.hide()
 	for id: String in _weather.plan.values():
 		if id != _weather.now:
+			before = _prepared()
 			_weather.turn_to(id, 0.0)
-			if not await _settle() or not await _draw(FRAMES):
+			if not await _settle(before) or not await _draw(FRAMES):
 				return
 		if Weather.KINDS[id].has("lightning"):
 			_weather.strike()
@@ -112,23 +120,33 @@ func _show(path: String) -> void:
 
 
 ## Waits, without drawing, for the preparations that adding something has started.
-## False if it was told to stop meanwhile.
-func _settle() -> bool:
+## `before` is how many there had been until then. False if it was told to stop meanwhile.
+func _settle(before: int) -> bool:
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	var known := -1
+	var frames := 0
 	var since := Time.get_ticks_msec()
 	var began := since
 	while Time.get_ticks_msec() - since < QUIET * 1000.0 and Time.get_ticks_msec() - began < LONGEST_WAIT * 1000.0:
 		await get_tree().process_frame
 		if not _running:
 			return false
-		var now := 0
-		for kind in PREPARED:
-			now += RenderingServer.get_rendering_info(kind)
+		var now := _prepared()
 		if now != known:
 			known = now
 			since = Time.get_ticks_msec()
+		frames += 1
+		if frames >= NOTHING_NEW and now == before:
+			return true
 	return true
+
+
+## How many things the graphics card has been told to prepare so far.
+func _prepared() -> int:
+	var all := 0
+	for kind in PREPARED:
+		all += RenderingServer.get_rendering_info(kind)
+	return all
 
 
 ## Draws some frames. False if it was told to stop meanwhile.

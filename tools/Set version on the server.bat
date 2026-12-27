@@ -14,11 +14,11 @@ for %%F in (Builds\0.*.zip) do for %%G in ("%%~nF") do (
     set "PART=!PART:~1!"
     if !PART! gtr !LAST! set LAST=!PART!
 )
-if not exist "Builds\AGR 0.%LAST%\data.pak" (
-    echo There is no build in Builds\AGR 0.%LAST%.
+if not exist "Builds\SCRAMJET 0.%LAST%\data.pak" (
+    echo There is no build in Builds\SCRAMJET 0.%LAST%.
     exit /b 1
 )
-"%GODOT%" --headless --path . --script tools/build_sum.gd -- "Builds/AGR 0.%LAST%" "%TEMP%\agr_newest.json"
+"%GODOT%" --headless --path . --script tools/build_sum.gd -- "Builds/SCRAMJET 0.%LAST%" "%TEMP%\agr_newest.json"
 if errorlevel 1 exit /b 1
 type "%TEMP%\agr_newest.json" | ssh -o BatchMode=yes -o ConnectTimeout=10 vps "sudo sh -c 'cd /var/lib/agr-server/ && cat > newest.new && chown --reference=. newest.new && mv newest.new newest.json'"
 if errorlevel 1 (

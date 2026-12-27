@@ -18,7 +18,11 @@ END = "# End of the worlds."
 ## something to move them. size: how many times larger the landmark is made. row, face and
 ## wind, pond, groups and groves: as in KINDS in scripts/scenery.gd. fill: light from everywhere, so that
 ## shadows are not black. open: the sky below the horizon, as in LOOKS.
-## stars: how many of them. airless: nobody can breathe there, so the stands are closed in.
+## sea, water, swell, anywhere, cave, pillars, steady and apart: as in KINDS in scripts/scenery.gd. A kit's own
+## file says what hangs from the ceiling of a cave ("hang"), and "of" there names the kit whose
+## models it uses, for another place in the same world.
+## per_km: how many of a model there are, where that is not as in the kit's own file.
+## bright: how bright its sun is, if not as in the kit's own file. stars: how many of them. airless: nobody can breathe there, so the stands are closed in.
 EXTRA = {}
 EXTRA_FILE = os.path.join(HERE, "extra.json")
 if os.path.exists(EXTRA_FILE):
@@ -163,29 +167,41 @@ for path in sorted(glob.glob(os.path.join(HERE, "*.json"))):
         problems.append("%s: not valid JSON (%s)" % (kind, error))
         continue
     extra = EXTRA.get(kind, {})
-    glb = os.path.join(GAME, "assets", "scenery", kind + ".glb")
+    file = kit.get("of", kind)
+    glb = os.path.join(GAME, "assets", "scenery", file + ".glb")
     if not os.path.exists(glb):
-        problems.append("%s: no assets/scenery/%s.glb" % (kind, kind))
+        problems.append("%s: no assets/scenery/%s.glb" % (kind, file))
         continue
     models = names_in(glb)
+    faces = triangles_in(glb)
+    own = os.path.join(GAME, "assets", "scenery", kind + ".glb")
+    if file != kind and os.path.exists(own):
+        models |= names_in(own)
+        faces.update(triangles_in(own))
     things = []
     for thing in kit.get("things", []):
         if thing[0] not in models:
             problems.append("%s: no model called %s in the .glb" % (kind, thing[0]))
         elif thing[0] not in extra.get("skip", []) + [row[0] for row in kit.get("over", []) + kit.get("edge", [])] and thing[1] > 0:
+            thing[1] = extra.get("per_km", {}).get(thing[0], thing[1])
             things.append("[%s]" % ", ".join(number(v) for v in thing[:5]))
     ground = kit.get("ground", {})
-    flags = ""
+    flags = '"of": "%s", ' % file if file != kind else ""
     if extra.get("plain"):
         flags += '"plain": true, '
     if kit.get("floats"):
         flags += '"floats": true, '
     if all(ground.get(k) for k in ("flat", "steep", "patch")):
         flags += '"ground": [%s, %s, %s], ' % (color(ground["flat"]), color(ground["steep"]), color(ground["patch"]))
-    flags += roadside(kind, kit, triangles_in(glb))
+    flags += roadside(kind, kit, faces)
     named = extra.get("face", []) + extra.get("wind", []) + [r[0] for r in extra.get("row", [[]])[0]]
     problems += ["%s: extra.json names %s, which is not in the .glb" % (kind, n) for n in named if n not in models]
-    for key in ("row", "face", "wind", "pond", "groups", "groves", "airless"):
+    if file != kind and os.path.exists(own):
+        flags += '"own": true, '
+    if kit.get("hang"):
+        problems += ["%s: no model called %s in the .glb" % (kind, row[0]) for row in kit["hang"] if row[0] not in models]
+        extra["hang"] = [row[:5] for row in kit["hang"] if row[0] in models]
+    for key in ("row", "face", "wind", "pond", "groups", "groves", "airless", "sea", "water", "swell", "anywhere", "cave", "hang", "pillars", "steady", "apart"):
         if key in extra:
             flags += '"%s": %s, ' % (key, gd(extra[key]))
     kinds.append('"%s": {"name": %s, %s"things": [' % (kind, json.dumps(kit["name"]), flags))
@@ -202,7 +218,7 @@ for path in sorted(glob.glob(os.path.join(HERE, "*.json"))):
         more += ', "sky": %s' % gd(sky)
     looks.append('"%s": {"clear": [%s], "cloudy": [%s], "bright": %g, "low": Vector2(%g, %g), "posts": %s, "bars": %s%s},' % (
         kind, ", ".join(color(c) for c in look["clear"]), ", ".join(color(c) for c in look["cloudy"]),
-        look["bright"], look["low"][0], look["low"][1], rgb(look["posts"]), rgb(look["bars"]), more))
+        extra.get("bright", look["bright"]), look["low"][0], look["low"][1], rgb(look["posts"]), rgb(look["bars"]), more))
     lives.append('"%s": %s,' % (kind, gd(extra.get("life", {}))))
     if kit.get("landmark") in models and kit.get("landmark") not in extra.get("skip", []):
         marks.append('"%s": ["%s", %g],' % (kind, kit["landmark"], extra.get("size", 2.0)))
@@ -228,7 +244,7 @@ put(os.path.join(GAME, "scripts", "life.gd"), [lives, marks])
 put(os.path.join(GAME, "scripts", "weather.gd"), [falls])
 # Where the parts of the creatures are joined on.
 parts = []
-for name in ("giants", "small"):
+for name in ("giants", "small", "new_worlds"):
     path = os.path.join(HERE, "..", "creatures", name + ".json")
     if os.path.exists(path):
         for model, part in json.load(open(path, encoding="utf-8")).items():

@@ -105,7 +105,7 @@ func _process(_delta: float) -> void:
 			var pace := Racers.wake_of(ship)
 			if trail.is_empty() or trail.run.is_empty() or pace <= 0.0:
 				continue
-			_show(_wakes[shown], ship, trail, pace * (1.0 - smoothstep(REACH * 0.6, REACH, other.gap)), me.tow if me.towed_by == ship else 0.0)
+			_show(_wakes[shown], ship, trail, pace * (1.0 - smoothstep(REACH * 0.6, REACH, other.gap)), me.helped() if me.towed_by == ship else 0.0)
 			shown += 1
 	for i in range(shown, MOST):
 		_wakes[i].visible = false

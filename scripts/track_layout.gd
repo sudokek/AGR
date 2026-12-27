@@ -6,8 +6,11 @@ extends RefCounted
 ## x (metres to the right of it) and h (metres above the road).
 ##
 ## Segment fields (all optional except length):
-##   type      "straight", "turn", "hill", "loop" or "corkscrew" (the label; "loop" also
-##             adds the 360 and "corkscrew" the rolls)
+##   type      "straight", "turn", "hill", "loop", "corkscrew", "flip", "drop" or "stairs"
+##             (the label; "loop" also adds the 360 and "corkscrew" the rolls). A flip rolls
+##             half over, runs on upside down, and rolls back
+##   wall      true for a flip that only rolls a quarter over: the road runs on as a wall,
+##             with its lower edge as high as the road was
 ##   length    metres
 ##   auto      the game works out this straight's length so the track closes (needs two);
 ##             tracks from the editor have none, as it keeps every length right itself
@@ -26,10 +29,25 @@ extends RefCounted
 ##             piece's start to its lowest point, how deep, how long]. The editor
 ##             works it out
 ##   drift     metres a loop moves sideways, so its exit misses its entry
-##   rolls     how often a corkscrew rolls all the way over, right is positive
+##   rolls     how often a corkscrew rolls all the way over, right is positive. After half
+##             a roll the road goes on upside down, 60 m higher, until another half. After
+##             a quarter it goes on as a wall. Over the lap they add up to whole rolls
+##   fall      metres a drop or the stairs go down. A drop with a negative one goes up
+##   steep     degrees a drop tips over by, 90 for straight down
+##   steps     how many falls the stairs are made of
+##   humps     how many times a hill goes up and down again, like waves
 ##   tunnel    true to roof it over
+##   big       true, with `tunnel`, for one as large as a ship's hull, which it may be: see
+##             BigTunnel. Where another road is too close it is a usual one
+##   pipe      true for a tube that ships can ride all the way round. Pieces next to each
+##             other that have it are one long pipe, which opens up into road at its ends
+##   glass     true for a pipe that can be seen through
+##   ground    true where the road and its walls fade out, and ships race over the ground
+##             of the scenery between low banks. Not for loops, jumps and the like
 ##   weather   weather that hangs over this piece only, such as "fog_bank" or
 ##             "embers": see Weather.ZONES. Not under a roof
+##   scenery   the kind of scenery that starts at this piece, one of the track's own. It
+##             goes on until another piece names one. Without any, the kinds take turns
 ##   recharge  "left" or "right" for an energy strip on that side
 ##   open      true to leave the walls off, so ships can fall over the edge
 ##   paths     for a split: two or more lists of segments to choose from. They all
@@ -68,6 +86,19 @@ const LEAN_OVER := 160.0
 const LEAN_RAMP := 6.0
 ## Metres before the start line and after it that such a lean stays out of.
 const GRID_LEVEL := 115.0
+## Metres of the curve that a drop of 90 degrees tips over in, and levels out in.
+const TIP := 130.0
+## The gap of one of the stairs: metres for each metre it falls, and the least and the most.
+const STAIR_GAP := Vector3(5.0, 45.0, 100.0)
+## Metres of road for each half roll of a flip, and the least it needs altogether.
+const HALF_ROLL := 340.0
+const QUARTER_ROLL := 240.0
+const LEAST_FLIP := 900.0
+## How wide a pipe is from its middle, and metres in which the road closes to one.
+const PIPE := 22.0
+const PIPE_CLOSES := 280.0
+## Metres in which the road fades out into the ground.
+const GROUND_FADES := 200.0
 ## Closer than this and two paths have no room for full walls between them.
 const NEAR := Track.ROAD_HALF_WIDTH + 7.1
 ## Straight road at the landing's own angle, at the least.
@@ -86,12 +117,20 @@ static var _shapes := {}
 static var _shapes_lock := Mutex.new()
 
 var track_name := ""
+## How hard it is, from 1 to 10, for the lists of maps. 0 is not known.
+var difficulty := 0.0
 ## One of Weather.KINDS.
 var weather := "clear"
 ## Other weather from a later lap on: {3: "storm"}.
 var weather_on_lap := {}
 ## Some of Scenery.KINDS, in the order they come along the lap.
 var scenery: Array = ["city"]
+## Scenery that was placed by hand, one text for each thing (see Scenery.prop_as_text), or
+## null for a track whose scenery the game places.
+var props: Variant = null
+## The most things that may be placed, and the longest text for one.
+const MOST_PROPS := 2500
+const LONGEST_PROP := 90
 ## One of CROSSINGS.
 var crossings := "stack"
 ## Where the lap crosses itself on the flat, if `crossings` lets it: for each,
@@ -99,6 +138,8 @@ var crossings := "stack"
 ## the first one the second one points (radians), reach: how far from the middle
 ## the walls may be missing}.
 var flats: Array[Dictionary] = []
+## How far the end was from the start before they were joined.
+var end_miss := Vector3.ZERO
 var segments: Array = []
 ## Solved lengths and the start distance of each segment.
 var seg_length := PackedFloat64Array()
@@ -127,6 +168,15 @@ var errors: PackedStringArray = []
 ## The end doesn't meet the start.
 var loose := false
 
+## By piece: how far over the road is as it begins, from the corkscrews before it (radians).
+var _rolled := PackedFloat64Array()
+## Where there are pipes, as (from, to).
+var _pipes: Array[Vector2] = []
+## Where the road is the scenery's own ground, as (from, to).
+var _grounds: Array[Vector2] = []
+## Where there are big tunnels, once somebody has asked.
+var _bigs: Array[Vector2] = []
+var _bigs_known := false
 ## By piece: how far its lean reaches into the one before it and the one after it.
 var _leans := PackedVector2Array()
 ## By piece: how many metres the middle of the road goes up as it leans over, and as it
@@ -151,6 +201,12 @@ static func is_track(data: Variant) -> bool:
 	for kind: Variant in [data.get("weather", "clear")] + data.get("weather_on_lap", {}).values():
 		if not Weather.KINDS.has(kind):
 			return false
+	if data.has("props"):
+		if not data.props is Array or data.props.size() > MOST_PROPS:
+			return false
+		for prop: Variant in data.props:
+			if not prop is String or prop.length() > LONGEST_PROP:
+				return false
 	var pieces: Array = data.segments.duplicate()
 	var far := 0.0
 	var i := 0
@@ -185,11 +241,15 @@ static func load_file(path: String) -> TrackLayout:
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if data is Dictionary:
 		layout.track_name = data.get("name", "")
+		var hard: Variant = data.get("difficulty")
+		layout.difficulty = clampf(hard, 0.0, 10.0) if hard is float or hard is int else 0.0
 		layout.weather = data.get("weather", "clear")
 		# A file can only have text for keys.
 		for lap: String in data.get("weather_on_lap", {}):
 			layout.weather_on_lap[lap.to_int()] = data.weather_on_lap[lap]
 		layout.scenery = Scenery.kinds_of(data.get("scenery", []))
+		if data.get("props") is Array:
+			layout.props = data.props
 		layout.crossings = data.get("crossings", "stack") if data.get("crossings", "stack") in CROSSINGS else "stack"
 		layout.segments = data.get("segments", [])
 	else:
@@ -202,7 +262,12 @@ func save_file(path: String) -> Error:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify({"name": track_name, "weather": weather, "weather_on_lap": weather_on_lap, "scenery": scenery, "crossings": crossings, "segments": segments}, "\t", false))
+	var data := {"name": track_name, "weather": weather, "weather_on_lap": weather_on_lap, "scenery": scenery, "crossings": crossings, "segments": segments}
+	if props != null:
+		data["props"] = props
+	if difficulty > 0.0:
+		data["difficulty"] = difficulty
+	file.store_string(JSON.stringify(data, "\t", false))
 	return OK
 
 
@@ -220,6 +285,8 @@ func total_turn() -> float:
 
 func rebuild() -> void:
 	errors.clear()
+	_bigs.clear()
+	_bigs_known = false
 	seg_length.clear()
 	if segments.is_empty():
 		segments = [{"type": "straight", "length": 200.0}]
@@ -232,6 +299,7 @@ func rebuild() -> void:
 
 	_lay_out()
 	var end := _integrate()
+	end_miss = end
 	var miss := Vector2(end.x, end.z).length()
 	if errors.is_empty() and miss > JOIN_GAP:
 		errors.append("The end misses the start by %d m." % ceili(miss))
@@ -244,6 +312,7 @@ func rebuild() -> void:
 		if segments[i].has("paths"):
 			_build_split(i)
 	_find_flats()
+	_check_rolls()
 
 
 ## The lap this is a path of, or this itself.
@@ -435,8 +504,20 @@ func _lay_out() -> void:
 
 
 ## Adds the road of one piece of the track. A straight with a jump in it is three
-## pieces of road: the straight up to the jump, the jump, and the rest of it.
+## pieces of road: the straight up to the jump, the jump, and the rest of it. Stairs are
+## one piece for each fall.
 func _add_road(seg: Dictionary, size: float) -> void:
+	if seg.get("type", "") == "stairs":
+		var steps := clampi(int(seg.get("steps", 4)), 1, 40)
+		for k in steps:
+			var step := seg.duplicate()
+			step.merge({"type": "jump", "size": "step", "fall": seg.get("fall", 40.0) / steps, "length": size / steps}, true)
+			_add_piece(step, size / steps)
+		return
+	if seg.get("type", "") == "flip":
+		for part in flip_parts(seg, size):
+			_add_piece(part, part.length)
+		return
 	var over := hop_piece()
 	var before: float = seg.get("hop", -1.0)
 	var after: float = size - before - over.length
@@ -461,7 +542,28 @@ func _add_road(seg: Dictionary, size: float) -> void:
 			_add_piece(plain, parts[k])
 
 
+## The three pieces that a flip is made of.
+static func flip_parts(seg: Dictionary, size: float) -> Array[Dictionary]:
+	var parts: Array[Dictionary] = []
+	var wall: bool = seg.get("wall", false)
+	var roll := minf(QUARTER_ROLL if wall else HALF_ROLL, size * 0.4)
+	var way := signf(seg.get("rolls", 1.0))
+	for k in 3:
+		var part := seg.duplicate()
+		part["type"] = "straight" if k == 1 else "corkscrew"
+		part["length"] = size - roll * 2.0 if k == 1 else roll
+		# A wall comes back the way it went, and upside down goes on round.
+		part["rolls"] = (0.25 if k == 0 else -0.25) * way if wall else 0.5 * way
+		if k == 1:
+			part.erase("rolls")
+		parts.append(part)
+	return parts
+
+
 func _add_piece(piece: Dictionary, size: float) -> void:
+	if piece.get("pipe", false):
+		piece = piece.duplicate()
+		piece["tunnel"] = true
 	pieces.append(piece)
 	piece_length.append(size)
 	piece_start.append(length)
@@ -471,7 +573,7 @@ func _add_piece(piece: Dictionary, size: float) -> void:
 ## A piece as it can be where paths meet: with nothing that lifts or tilts it.
 static func level(seg: Dictionary) -> Dictionary:
 	seg = seg.duplicate()
-	for key in ["hill", "rise", "climb", "bank", "tunnel", "hop", "dip"]:
+	for key in ["hill", "humps", "rise", "climb", "bank", "tunnel", "big", "pipe", "ground", "hop", "dip"]:
 		seg.erase(key)
 	return seg
 
@@ -490,18 +592,55 @@ func _spread_leans() -> void:
 	_leans.clear()
 	_lifts.clear()
 	_lifted = PackedFloat64Array([0.0])
+	_rolled = PackedFloat64Array([0.0])
+	_pipes.clear()
+	_grounds.clear()
+	for i in pieces.size():
+		_rolled.append(_rolled[i] + (roll_at(pieces[i], 1.0) if pieces[i].get("type", "") == "corkscrew" else 0.0))
+		if pieces[i].get("pipe", false):
+			_join_on(_pipes, i)
+		elif pieces[i].get("ground", false) and not parent and not pieces[i].get("tunnel", false) and not keeps_shape(pieces[i]):
+			_join_on(_grounds, i)
 	for i in pieces.size():
 		var reach := Vector2.ZERO
 		if pieces[i].get("turn", 0.0) and pieces[i].get("bank", 0.0):
 			var wanted := maxf(LEAN_OVER - 0.3 * piece_length[i], 0.0)
 			reach = Vector2(minf(wanted, _room_for_lean(i - 1, false)), minf(wanted, _room_for_lean(i + 1, true)))
 		_leans.append(reach)
-		var most := Track.ROAD_HALF_WIDTH * absf(sin(deg_to_rad(pieces[i].get("bank", 0.0))))
+		var most := Track.ROAD_HALF_WIDTH * absf(sin(deg_to_rad(pieces[i].get("bank", 0.0)))) if _upright(i) > 0.5 else 0.0
 		# A steep lean in a short corner would be a ramp, so there it stays nearer the middle.
 		most = minf(most, (minf(reach.x, reach.y) + 0.3 * piece_length[i]) / LEAN_RAMP)
 		var up: float = pieces[i].get("rise", 0.0) + pieces[i].get("climb", 0.0)
 		_lifts.append(Vector2(most, clampf(up - most, -most, most)) if up >= 0.0 else Vector2(clampf(up + most, -most, most), -most))
 		_lifted.append(_lifted[i] + _lifts[i].x + _lifts[i].y)
+
+
+## Adds a piece to the stretches of its sort, as one with the piece before it.
+func _join_on(stretches: Array[Vector2], index: int) -> void:
+	var to := piece_start[index] + piece_length[index]
+	if not stretches.is_empty() and absf(stretches[-1].y - piece_start[index]) < 0.01:
+		stretches[-1].y = to
+	else:
+		stretches.append(Vector2(piece_start[index], to))
+
+
+## 1 where a piece is the right way up, -1 where it is upside down, 0 where it is a wall.
+func _upright(index: int) -> float:
+	return roundf(cos(_rolled[index]))
+
+
+## A lap has to end the way up it started, and nothing jumps upside down.
+func _check_rolls() -> void:
+	if absf(wrapf(_rolled[-1], -PI, PI)) > 0.01:
+		errors.append("The road ends %s. Add a %s roll." % ["upside down" if absf(wrapf(_rolled[-1], -PI, PI)) > 3.0 else "on its side", "half" if absf(wrapf(_rolled[-1], -PI, PI)) > 3.0 else "quarter"])
+	for i in pieces.size():
+		if _upright(i) < 0.5 and pieces[i].get("type", "") in ["jump", "drop"]:
+			errors.append("Jumps, stairs and drops need road that is the right way up.")
+			return
+	for i in segments.size():
+		if segments[i].has("paths") and _upright(piece_index(seg_start[i] + 0.01)) < 0.5:
+			errors.append("The road can only split where it is the right way up.")
+			return
 
 
 ## How much of a piece the corner beside it may lean into: half of a plain straight, as
@@ -533,7 +672,7 @@ func _lean_from(index: int, s: float) -> float:
 	var from := piece_start[index]
 	var size := piece_length[index]
 	var share := smoothstep(from - _leans[index].x, from + size * 0.3, s) * (1.0 - smoothstep(from + size * 0.7, from + size + _leans[index].y, s))
-	return deg_to_rad(bank) * (signf(turn) if turn else 1.0) * share
+	return deg_to_rad(bank) * (signf(turn) if turn else 1.0) * share * _upright(index)
 
 
 ## How much higher the middle of the road is because of the lean of one piece.
@@ -541,7 +680,7 @@ func _lift_from(index: int, s: float) -> float:
 	var most := absf(sin(deg_to_rad(pieces[index].get("bank", 0.0))))
 	if most == 0.0:
 		return 0.0
-	var share := absf(sin(_lean_from(index, s))) / most
+	var share := absf(sin(_lean_from(index, s))) / most if _upright(index) else 0.0
 	if s < piece_start[index] + piece_length[index] / 2.0:
 		return _lifts[index].x * share
 	return _lifts[index].x + _lifts[index].y * (1.0 - share)
@@ -601,7 +740,13 @@ static func _ease(t: float) -> float:
 static func _slope(seg: Dictionary, t: float, seg_len: float, lifted := 0.0) -> float:
 	if seg.get("type", "") == "jump":
 		return _jump_slope(jump_shape(seg), t)
-	var up: float = seg.get("hill", 0.0) * 32.0 * t * (1.0 - t) * (1.0 - 2.0 * t)
+	if seg.get("type", "") == "drop":
+		return _drop_slope(seg, t)
+	var up := 0.0
+	if seg.has("hill"):
+		var humps := humps_of(seg)
+		var u := t * humps - minf(floorf(t * humps), humps - 1.0)
+		up = seg.hill * humps * 32.0 * u * (1.0 - u) * (1.0 - 2.0 * u)
 	up += (seg.get("rise", 0.0) + seg.get("climb", 0.0) - lifted) * 30.0 * t * t * (1.0 - t) * (1.0 - t)
 	if seg.has("dip"):
 		# A hollow of its own length, wherever on the piece it is needed.
@@ -612,9 +757,13 @@ static func _slope(seg: Dictionary, t: float, seg_len: float, lifted := 0.0) -> 
 	return asin(clampf(up / seg_len, -0.7, 0.7))
 
 
+static func humps_of(seg: Dictionary) -> int:
+	return clampi(int(seg.get("humps", 1)), 1, 40)
+
+
 ## Pieces that the rest of the lap has to fit round, as they don't stretch.
 static func keeps_shape(seg: Dictionary) -> bool:
-	return seg.get("type", "") in ["loop", "corkscrew", "jump", "split"]
+	return seg.get("type", "") in ["loop", "corkscrew", "jump", "split", "drop", "stairs", "flip"]
 
 
 ## How far over a corkscrew has rolled, in radians, right is positive.
@@ -625,12 +774,54 @@ static func roll_at(seg: Dictionary, t: float) -> float:
 ## Which way a corkscrew's road runs at a spot, for every metre of it: (metres
 ## right, up, forward). It winds round a line above it, always facing that line, so
 ## its lower edge never goes under where the road came from.
-static func _winding(seg: Dictionary, t: float, seg_len: float) -> Vector3:
+static func _winding(seg: Dictionary, t: float, seg_len: float, rolled := 0.0) -> Vector3:
 	var step := 0.001
 	var turning := (roll_at(seg, minf(t + step, 1.0)) - roll_at(seg, maxf(t - step, 0.0))) / ((minf(t + step, 1.0) - maxf(t - step, 0.0)) * seg_len)
 	var around := clampf(turning * Track.ROAD_HALF_WIDTH, -0.9, 0.9)
-	var roll := roll_at(seg, t)
+	var roll := rolled + roll_at(seg, t)
 	return Vector3(-cos(roll) * around, sin(roll) * around, sqrt(1.0 - around * around))
+
+
+## A new drop: so many metres down, tipping over by so many degrees.
+static func drop(fall: float, steep := 90.0) -> Dictionary:
+	var seg := {"type": "drop", "fall": fall, "steep": steep}
+	seg["length"] = roundf(drop_shape(seg).length)
+	return seg
+
+
+## A drop's parts: how far it tips over (radians), metres of each of its two curves and its
+## length. One that is too small for that tips over less.
+static func drop_shape(seg: Dictionary) -> Dictionary:
+	var fall := absf(seg.get("fall", 150.0))
+	var most := deg_to_rad(clampf(seg.get("steep", 90.0), 20.0, 90.0))
+	var key := ["drop", fall, most]
+	_shapes_lock.lock()
+	if not _shapes.has(key):
+		# Metres that both curves together go down, when they tip over by so much.
+		var goes_down := func(over: float) -> float:
+			var down := 0.0
+			for i in 40:
+				down += sin(over * smoothstep(0.0, 1.0, (i + 0.5) / 40.0)) / 40.0
+			return down * 2.0 * TIP * over / (PI / 2.0)
+		if goes_down.call(most) > fall:
+			var least := 0.0
+			for i in 24:
+				var middle := (least + most) / 2.0
+				if goes_down.call(middle) > fall:
+					most = middle
+				else:
+					least = middle
+		var curve := maxf(TIP * most / (PI / 2.0), 5.0)
+		_shapes[key] = {"over": most, "curve": curve, "length": curve * 2.0 + maxf(fall - goes_down.call(most), 0.0) / sin(maxf(most, 0.01))}
+	var found: Dictionary = _shapes[key]
+	_shapes_lock.unlock()
+	return found
+
+
+static func _drop_slope(seg: Dictionary, t: float) -> float:
+	var shape := drop_shape(seg)
+	var at: float = t * shape.length
+	return -signf(seg.get("fall", 150.0)) * shape.over * smoothstep(0.0, shape.curve, at) * (1.0 - smoothstep(shape.length - shape.curve, shape.length, at))
 
 
 ## A new jump piece of one of the JUMPS sizes.
@@ -645,6 +836,12 @@ static func jump(size: String, launch := 0.0, land := 0.0) -> Dictionary:
 ## and the end. The ramp or the landing is made long enough to end level with
 ## the start.
 static func jump_shape(seg: Dictionary) -> Dictionary:
+	if seg.get("size", "") == "step":
+		# One of the stairs: level road, a fall, and level road again.
+		var whole: float = seg.length
+		var over := minf(clampf(absf(seg.fall) * STAIR_GAP.x, STAIR_GAP.y, STAIR_GAP.z), whole * 0.6)
+		var lip := (whole - over) * 0.5
+		return {"lip": lip, "touch": lip + over, "length": whole, "fall": seg.fall}
 	var size: Dictionary = JUMPS[seg.get("size", "small")]
 	var up := deg_to_rad(clampf(seg.get("launch", size.launch), 3.0, 45.0))
 	var down := deg_to_rad(clampf(seg.get("land", size.land), 3.0, 45.0))
@@ -671,6 +868,9 @@ static func jump_shape(seg: Dictionary) -> Dictionary:
 ## The flight is a thrown ball's curve, from the ramp's angle to the landing's.
 static func _jump_slope(shape: Dictionary, t: float) -> float:
 	var at: float = t * shape.length
+	if shape.has("fall"):
+		var u := clampf((at - shape.lip) / (shape.touch - shape.lip), 0.0, 1.0)
+		return asin(clampf(-shape.fall * 30.0 * u * u * (1.0 - u) * (1.0 - u) / (shape.touch - shape.lip), -0.9, 0.9))
 	if at < shape.lip:
 		return shape.up * smoothstep(0.0, shape.ramp, at)
 	if at < shape.touch:
@@ -724,11 +924,11 @@ func _integrate() -> Vector3:
 				for near in range(first, mini(index + 2, pieces.size())):
 					lean += _lean_from(near, s)
 					_pos[k].y += _lift_from(near, s)
-				_basis[k] = start.basis * tilted * Basis(Vector3.FORWARD, lean)
+				_basis[k] = start.basis * tilted * Basis(Vector3.FORWARD, _rolled[index] + lean)
 				if corkscrew:
-					_basis[k] = start.basis * heading * Basis(Vector3.FORWARD, roll_at(seg, t))
+					_basis[k] = start.basis * heading * Basis(Vector3.FORWARD, _rolled[index] + roll_at(seg, t))
 			elif corkscrew:
-				var along := _winding(seg, t, seg_len)
+				var along := _winding(seg, t, seg_len, _rolled[index])
 				at += heading * Vector3(along.x, along.y, -along.z) * _ds
 			else:
 				var step := -tilted.z + heading.x * side
@@ -794,7 +994,124 @@ func _on_parent(s: float) -> float:
 
 
 func point(s: float, x: float, h: float) -> Vector3:
-	return frame_at(s) * Vector3(x, h, 0.0)
+	return on_road(s, x) * Vector3(0.0, h, 0.0)
+
+
+## The road's place and directions at a spot to the side of its middle. That is only not
+## the same as in the middle where the road curls up into a pipe.
+func on_road(s: float, x: float) -> Transform3D:
+	var frame := frame_at(s)
+	var curl := curl_at(s)
+	if curl <= 0.0:
+		return frame.translated_local(Vector3(x, 0.0, 0.0))
+	var round := x * curl
+	return frame * Transform3D(Basis(Vector3.BACK, round), Vector3(sin(round), 1.0 - cos(round), 0.0) / curl)
+
+
+## How sharply the road curls up at the sides, for every metre: 0 on normal road, and up to
+## 1 / PIPE where it has closed.
+func curl_at(s: float) -> float:
+	return _closed_at(s) / PIPE
+
+
+## 0 for normal road, 1 for a closed pipe.
+func _closed_at(s: float) -> float:
+	if parent and (s < 0.0 or s > length):
+		return parent._closed_at(_on_parent(s))
+	return _far_into(_pipes, s, PIPE_CLOSES)
+
+
+## 0 outside of these stretches and 1 well inside one, over so many metres.
+func _far_into(stretches: Array[Vector2], s: float, over: float) -> float:
+	if stretches.is_empty():
+		return 0.0
+	if not parent:
+		s = fposmod(s, length)
+	for part in stretches:
+		if s > part.x and s < part.y:
+			var most := minf(over, (part.y - part.x) * 0.4)
+			return smoothstep(0.0, most, s - part.x) * smoothstep(0.0, most, part.y - s)
+	return 0.0
+
+
+## 0 on built road, 1 where it has faded out into the ground of the scenery.
+func ground_at(s: float) -> float:
+	return _far_into(_grounds, s, GROUND_FADES)
+
+
+## Where the road is ground, as (from, to).
+func grounds() -> Array[Vector2]:
+	return _grounds
+
+
+## Where there are big tunnels, as (from, to).
+func bigs() -> Array[Vector2]:
+	if _bigs_known:
+		return _bigs
+	_bigs_known = true
+	if parent != null or not pieces.any(func(piece: Dictionary) -> bool: return piece.get("big", false)):
+		return _bigs
+	# Other stretches of road it could run into: every 30 m, those of splits too.
+	var others := PackedVector4Array()
+	for road: TrackLayout in roads():
+		for i in int(road.length / 30.0):
+			var p := road.point(i * 30.0, 0.0, 0.0)
+			others.append(Vector4(p.x, p.y, p.z, i * 30.0 if road == self else -9999.0))
+	var from := -1.0
+	var count := int(length / BigTunnel.ROWS)
+	for i in count + 1:
+		var s := i * BigTunnel.ROWS
+		var piece := piece_at(minf(s, length - 0.1))
+		var fits: bool = i < count and piece.get("big", false) and piece.get("tunnel", false) and not keeps_shape(piece) and ground_at(s) == 0.0 and not in_pipe(s)
+		if fits:
+			var at := point(s, 0.0, 0.0)
+			for other in others:
+				var apart := absf(other.w - s)
+				if (other.w < -1.0 or minf(apart, length - apart) > 220.0) and absf(other.y + 6.0 - at.y) < 70.0 and Vector2(other.x - at.x, other.z - at.z).length_squared() < 8100.0:
+					fits = false
+					break
+		if fits and from < 0.0:
+			from = s
+		elif not fits and from >= 0.0:
+			if s - from > 90.0:
+				_bigs.append(Vector2(from, s))
+			from = -1.0
+	return _bigs
+
+
+func big_at(s: float) -> bool:
+	return bigs().any(func(part: Vector2) -> bool: return s >= part.x and s <= part.y)
+
+
+func in_pipe(s: float) -> bool:
+	return _closed_at(s) > 0.0
+
+
+## Whether a ship can go all the way round here.
+func goes_round(s: float) -> bool:
+	return _closed_at(s) > 0.995
+
+
+## Metres from the middle of the road to its edge. In a pipe that is half way round.
+func half_width(s: float) -> float:
+	return lerpf(Track.ROAD_HALF_WIDTH, PI * PIPE, _closed_at(s))
+
+
+## How far it is from one spot across the road to another, the short way round in a pipe.
+func across(s: float, from: float, to: float) -> float:
+	return wrapf(to - from, -PI * PIPE, PI * PIPE) if goes_round(s) else to - from
+
+
+## How sharply the road turns for a ship that is `x` metres to the side, and how much
+## longer its way is than along the middle, as (turn, share).
+func bend_at(s: float, x: float) -> Vector2:
+	var turn := turn_curve(s)
+	var curl := curl_at(s)
+	if curl <= 0.0:
+		return Vector2(turn, 1.0 - turn * x)
+	var pitch := pitch_curve(s)
+	var round := x * curl
+	return Vector2(turn * cos(round) + pitch * sin(round), 1.0 - (turn * sin(round) + pitch * (1.0 - cos(round))) / curl)
 
 
 ## A place on the starting grid, 1 for the front, as (s, x). It is right before the
@@ -877,7 +1194,13 @@ func gap_of(index: int) -> Vector2:
 
 ## m/s. How fast a ship has to leave the ramp of the jump at s to get across.
 func jump_speed(s: float) -> float:
-	return JUMPS[pieces[piece_index(s)].get("size", "small")].speed
+	var size: String = pieces[piece_index(s)].get("size", "small")
+	return 1.0 if size == "step" else JUMPS[size].speed
+
+
+## Whether a spot is on the stairs, which are falls and not jumps.
+func on_stairs(s: float) -> bool:
+	return piece_at(s).get("size", "") == "step"
 
 
 ## The gap a spot is over, or zero where there is road.
@@ -896,7 +1219,7 @@ func climb_at(s: float) -> float:
 ## Whether a spot has no walls. Tunnels always have them.
 func open_at(s: float) -> bool:
 	var seg := piece_at(s)
-	return seg.get("open", false) and not seg.get("tunnel", false)
+	return seg.get("open", false) and not seg.get("tunnel", false) and ground_at(s) < 0.5
 
 
 ## The weather that hangs over the road at a spot, or "". Never under a roof.

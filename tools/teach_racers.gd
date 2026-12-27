@@ -17,7 +17,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	# Loaded once the game's own scripts are ready, like in bake_shapes.gd.
+	# Loaded once the game's own scripts are ready, like in bake_shapes.gd. Naming one of
+	# them as a type in this file would load it too early.
+	await process_frame
 	var practice: GDScript = load("res://scripts/practice.gd")
 	var names := OS.get_cmdline_user_args()
 	if names.is_empty():
@@ -25,7 +27,7 @@ func _run() -> void:
 			if file.ends_with(".json"):
 				names.append(file.get_basename())
 	for id in names:
-		var road: TrackLayout = load("res://scripts/track_layout.gd").load_file("res://tracks/game/%s.json" % id)
+		var road: RefCounted = load("res://scripts/track_layout.gd").load_file("res://tracks/game/%s.json" % id)
 		var given: String = practice.GIVEN.path_join(practice.file_of(road))
 		if FileAccess.file_exists(given):
 			DirAccess.remove_absolute(given)

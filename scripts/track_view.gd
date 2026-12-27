@@ -122,9 +122,10 @@ func handles() -> Array:
 	var type: String = seg.get("type", "")
 	var last := road.segments.size() - 1
 	# The ends of a path stay level.
+	var stiff := type in ["loop", "corkscrew", "flip", "drop", "stairs"]
 	if type not in ["jump", "split"] and not (road.parent and selected in [0, last]):
-		add.call("size" if type in ["loop", "corkscrew"] else "hill", selected, road, _middle(selected), Vector2(0, -ARROW))
-		if type != "corkscrew":
+		add.call("size" if stiff else "hill", selected, road, _middle(selected), Vector2(0, -ARROW))
+		if not stiff or type == "loop":
 			add.call("twist", selected, road, _middle(selected), Vector2.from_angle(_dial_angle(seg)) * DIAL)
 	if (selected < last or road.loose) and not (road.parent and selected in [0, last - 1]):
 		add.call("raise", selected + 1, road, _joint(selected + 1), Vector2(0, -46))

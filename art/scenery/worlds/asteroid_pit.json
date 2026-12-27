@@ -1,0 +1,44 @@
+{
+  "kind": "asteroid_pit",
+  "of": "asteroid",
+  "name": "Open pit",
+  "about": "The outside of the asteroid the mine is in: a gigantic open pit that goes down in wide steps of rust and violet rock, under a black sky full of stars, with a hard white sun and no air.",
+  "things": [
+    ["ore_launcher", 0.2, 0.4, 0.5, 1900],
+    ["wheel_miner", 0.4, 0.45, 0.65, 1300],
+    ["pit_terrace", 2, 0.55, 0.85, 900],
+    ["pit_dragline", 2, 0.7, 1.0, 650],
+    ["belt_trestle", 1.2, 0.7, 1.0, 340],
+    ["drill_crawler", 1.4, 0.6, 0.9, 340],
+    ["airlock_domes", 1.6, 0.9, 1.2, 210],
+    ["ore_hauler", 4.5, 0.8, 1.2, 380],
+    ["tethered_chunk", 3, 0.6, 1.0, 520],
+    ["blast_block", 4, 0.9, 1.8, 340],
+    ["crate_stack", 5, 0.9, 1.4, 220],
+    ["ore_heap", 12, 0.8, 2.2, 420]
+  ],
+  "landmark": "ore_launcher",
+  "over": [["ore_train_bridge", 1.5], ["ore_conveyor", 0.7]],
+  "edge": [["survey_pylon", 13], ["cut_tooth", 7]],
+  "sways": [],
+  "floats": false,
+  "look": {
+    "clear": ["000002", "0d070b", "120a0e", "fff8f0"],
+    "cloudy": ["000001", "090508", "0c070a", "d8ccc4"],
+    "bright": 2.0, "low": [-30, 65],
+    "posts": [0.7, 0.92, 1.0], "bars": [1.0, 0.55, 0.12]
+  },
+  "ground": {
+    "flat": "7d4a3c", "steep": "4f3145", "patch": "965a40",
+    "shape": "The pit: its floor lies about 24 m modelled below the road, and wide level steps, each about 36 m modelled high, go up all round to the edge of the pit. The steps are level and their fronts are steep and straight, so the violet of the steep parts shows as long level bands above each other."
+  },
+  "dangers": [
+    "Low gravity: a ship that jumps stays up longer and comes down further on.",
+    "A blast: the red rods of a blast_block beside the road go dark one after the other, and then the block goes up without a sound and throws rock across the road.",
+    "Ore that shakes loose from the train on ore_train_bridge as a ship goes under it.",
+    "A tethered_chunk whose cables let go drifts slowly across the road.",
+    "A shot of ore_launcher: a container leaves the muzzle in a line towards the stars, and the road jolts under the ships.",
+    "Black shadows: with no air to scatter the light, the road in the shadow of a step of the pit is dark but for the lamps."
+  ],
+  "notes": "The models of this place are in two files: its own in assets/scenery/asteroid_pit.glb, and wheel_miner, belt_trestle, drill_crawler, ore_heap and ore_conveyor in asteroid.glb, so whatever reads this file has to look in both. What hangs from the ceiling in the mine (ore_stalactites, hook_crane, work_lamps) and vein_pillar, which holds the ceiling up, must not be used here. No air: no haze, no weather entry on purpose, stars by day, hard shadows. 'cloudy' is the same black sky with a dimmer sun. Values that fit extra.json: thick 0, stars about 1300, fill 8a6a68 (light from everywhere, or the shaded side of rock and machines goes black), airless true, open [1, 0], groves true. size for the landmark: 1.0. ore_launcher is already 299 m tall as modelled, 419 m in the game, so the usual 2.0 would be far too much. face, for what looks best with its broad side (+z) to the road: pit_terrace first of all, then ore_launcher, pit_dragline, airlock_domes, ore_hauler, wheel_miner. Both broad sides are finished, so none of them has a bad side. pit_terrace is a spur of the pit's own wall, in three steps of 36 m modelled like those of the land, with haul roads and a truck: the land is too coarse for sharp steps, so this is what shows from the road that the pit was cut. The sizes of pit_terrace, wheel_miner, pit_dragline, tethered_chunk and the further ore_launchers are low on purpose: the game makes tall things up to 2.3 times larger far from the road, and the landmark (419 m) has to stay the tallest. The foot of pit_terrace goes 34 m below 0 and it is 308 m wide, so it comes early in the list, before the small things take the room. The order of things matters here for another reason too: every other one shares its groves, so the digging machines stand together, and so do the domes, crates and tethered chunks. The platform under ore_launcher is 273 m wide at its foot and goes 46 m below 0, so that it stays a platform where a step of the pit falls away under it; it still looks best where the land is level for about 140 m (modelled) around its middle. Lamps a search light can come out of, as modelled: ore_launcher (30, 235.5, 16) and (30, 235.5, -16) over the hoist wheels, ore_launcher (106, 36, 0) on the hoist house, pit_dragline (28, 75, 0) on its mast, airlock_domes (0, 41, 0) on the middle dome. airlock_domes and crate_stack stay within about 210 m modelled of the road, where the floor of the pit is level: on a step they would sink into its front. The headlights of ore_hauler are at (-25.7, 13.5, 8) and (-25.7, 13.5, -8) and look along -x, its nose. The muzzle of ore_launcher is at (26, 289, 0) and points along (0.47, 0.88, 0), if containers should ever fly out of it. The ends of the rods on blast_block glow red, and so do the beacons; if anything here should blink, it is those. ore_train_bridge, survey_pylon and cut_tooth are true size, with their feet at y = -70. The bridge looks the same from both sides, its lamps hang at y = 30.3 to 31.8. survey_pylon and cut_tooth have their road side at x = 0 and lie on +x, so turn them half round for the other wall. In an even beat two pylons and then a tooth read best. ore_hauler stands on a piece of haul road 7 m thick, so that its wheels do not hang over sloping ground."
+}

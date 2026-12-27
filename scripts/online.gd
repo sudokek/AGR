@@ -228,12 +228,12 @@ func _show_lobby() -> void:
 		cell.add_theme_constant_override("separation", 10)
 		table.add_child(cell)
 		var face := Portraits.frame(FACE)
-		face.texture = Portraits.of(player.look.ship)
+		face.texture = Portraits.in_ship(player.look)
 		cell.add_child(face)
 		var both := VBoxContainer.new()
 		both.add_theme_constant_override("separation", -4)
 		cell.add_child(both)
-		for line: Array in [[player.name + ("  (host)" if id == Net.host else ""), 18, 1.0], [player.look.name + ("  -  ready" if player.ready else "") + ("" if player.takes else "  -  no custom tracks"), 13, 1.0 if player.ready else 0.7]]:
+		for line: Array in [["%s  %s%s" % [ShipBuild.plate(player.number), player.name, "  (host)" if id == Net.host else ""], 18, 1.0], [player.look.name + ("  -  ready" if player.ready else "") + ("" if player.takes else "  -  no custom tracks"), 13, 1.0 if player.ready else 0.7]]:
 			var label := Hud._label(line[1], HORIZONTAL_ALIGNMENT_LEFT)
 			label.text = line[0]
 			label.custom_minimum_size.x = 235

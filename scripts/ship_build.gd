@@ -100,7 +100,7 @@ const BODY_BREAKS: Array[float] = [-1.2, 1.4]
 const SLOTS := {"body": BODIES, "nose": NOSES, "cockpit": COCKPITS, "engine": ENGINES, "mount": MOUNTS, "wings": WINGS}
 ## A new ship, before the player changes anything. Ships saved before there were
 ## noses, bodies, cockpits and colors get theirs from here too.
-const START := {"name": "", "body": "slim", "nose": "dart", "cockpit": "bubble", "engine": "ring", "mount": "out_front", "wings": "tall_tails", "main": "", "accent": "", "flame": ""}
+const START := {"name": "", "pilot": Portraits.MASKED, "body": "slim", "nose": "dart", "cockpit": "bubble", "engine": "ring", "mount": "out_front", "wings": "tall_tails", "main": "", "accent": "", "flame": ""}
 
 ## Every race has most of the ready-made ships in it, so what takes long to work out
 ## is kept: their models, their meshes and the pieces they break into. The loader
@@ -117,7 +117,11 @@ static var _lock := Mutex.new()
 static var fetched := 0
 
 
-## The player's own ships by id, each {name, a part per slot, a color per slot},
+## The racing number of somebody who hasn't picked one, and how many there are to pick from.
+const NUMBER := 33
+const NUMBERS := 100
+
+## The player's own ships by id, each {name, pilot, a part per slot, a color per slot},
 ## in the order made.
 static func ships() -> Dictionary:
 	var found := {}
@@ -128,6 +132,7 @@ static func ships() -> Dictionary:
 		# A part that no longer exists falls back to the first ship's.
 		var ship := START.duplicate()
 		ship.name = str(kept[id].get("name", "Ship"))
+		ship.pilot = Portraits.pilot_of(kept[id])
 		for slot: String in SLOTS:
 			if SLOTS[slot].has(kept[id].get(slot, "")):
 				ship[slot] = kept[id][slot]
@@ -143,6 +148,9 @@ static func everything() -> Array:
 
 ## The id of the ship the player races.
 static func flying() -> String:
+	# In a race of the career it is the ship of the career, whatever the garage shows.
+	if Career.racing():
+		return Career.SHIP
 	var id := str(_read("flying", Fleet.APOLLO))
 	return id if Fleet.has(id) or ships().has(id) else Fleet.APOLLO
 
@@ -173,11 +181,31 @@ static func delete_ship(id: String) -> void:
 	_write("flying", Fleet.APOLLO)
 
 
-## Gives any ship its colors: main, accent and flame, as ShipPaint names them.
+## The player's own racing number, 0 to 99. It is the same in every ship, and in the career.
+static func number() -> int:
+	return _as_number(_read("number", NUMBER))
+
+
+static func set_number(to: int) -> void:
+	_write("number", posmod(to, NUMBERS))
+
+
+static func _as_number(from: Variant) -> int:
+	return posmod(int(from), NUMBERS) if from is int or from is float else NUMBER
+
+
+## A racing number as it is shown, always with two digits.
+static func plate(of: int) -> String:
+	return "%02d" % of
+
+
+## Gives any ship its colors: main, accent and flame, as ShipPaint names them. One of the
+## player's own gets its pilot too.
 static func paint(id: String, colors: Dictionary) -> void:
 	if not Fleet.has(id):
 		var ship: Dictionary = ships()[id]
 		ship.merge(_colors(colors), true)
+		ship.pilot = Portraits.pilot_of(colors)
 		save_ship(ship, id)
 		return
 	var all: Dictionary = _read("colors", {})
@@ -195,6 +223,7 @@ static func clean(choice: Variant) -> Dictionary:
 	var ship := START.duplicate()
 	ship.ship = "custom"
 	ship.name = str(from.get("name", "Ship")).left(16)
+	ship.pilot = Portraits.pilot_of(from)
 	for slot: String in SLOTS:
 		if SLOTS[slot].has(str(from.get(slot, ""))):
 			ship[slot] = str(from[slot])
@@ -231,6 +260,8 @@ static func load_choice() -> Dictionary:
 ## A ready-made ship by its id with its colors, or everything about one of the
 ## player's own.
 static func choice_of(id: String) -> Dictionary:
+	if id == Career.SHIP:
+		return Career.now.ship
 	if Fleet.has(id):
 		var kept: Dictionary = _read("colors", {})
 		return {"ship": id, "name": Fleet.all()[id].name}.merged(_colors(kept.get(id, {})))

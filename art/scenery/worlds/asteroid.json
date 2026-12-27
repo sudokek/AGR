@@ -1,0 +1,50 @@
+{
+  "kind": "asteroid",
+  "name": "Asteroid mine",
+  "about": "The inside of a hollowed-out asteroid: narrow tunnels held up by yellow steel open into huge caves of umber and violet-black rock, where turquoise-green ore glows in the walls, a wheel 184 m across eats into a hill, and a smelter pours molten metal.",
+  "things": [
+    ["wheel_miner", 0.7, 0.85, 1.05, 330],
+    ["ore_smelter", 1.0, 0.8, 1.2, 280],
+    ["vein_pillar", 2.2, 0.85, 1.05, 260],
+    ["crew_modules", 3, 0.8, 1.2, 220],
+    ["belt_trestle", 3.5, 0.8, 1.2, 240],
+    ["drill_crawler", 4, 0.8, 1.2, 200],
+    ["ore_wagons", 8, 0.9, 1.3, 150],
+    ["ore_heap", 36, 0.6, 1.5, 280]
+  ],
+  "hang": [
+    ["ore_stalactites", 11, 0.7, 1.25, 280],
+    ["hook_crane", 2.5, 0.9, 1.2, 150],
+    ["work_lamps", 7, 0.9, 1.3, 120]
+  ],
+  "over": [["shoring_frame", 1.6], ["ore_conveyor", 1.0]],
+  "edge": [["mine_lamp", 12], ["vein_fang", 8]],
+  "landmark": "wheel_miner",
+  "sways": [],
+  "floats": false,
+  "look": {
+    "clear": ["120a0e", "33232b", "3b2a34", "ffd2a0"],
+    "cloudy": ["0c070b", "281b25", "33242f", "d9ab80"],
+    "bright": 0.35, "low": [-68, 40],
+    "posts": [1.0, 0.62, 0.24], "bars": [0.06, 0.95, 0.68]
+  },
+  "ground": {
+    "flat": "4f363a", "steep": "36263a", "patch": "6d4a40",
+    "shape": "A dug-out floor about 22 m (modelled) below the road, nearly level, with low benches as steep steps 6 to 10 m high where the floor meets the walls. The walls close in to 45 to 60 m from the middle of the road in the tunnels, with the ceiling 50 to 70 m above it, and open to caves up to 700 m wide and 300 m high. Walls and ceiling are rough rock in large flat facets, darker and more violet the higher they go, with seams of ore a few meters wide that glow and run along the tunnels, so that they lead the eye along the road."
+  },
+  "weather": {
+    "id": "ore_dust", "name": "Ore dust", "haze": 0.0016, "sun": 0.8,
+    "fall": {"count": 1500, "speed": [0.7, -0.6, 0.4], "width": 0.08, "shutter": 0.004,
+             "color": [0.42, 1.0, 0.82, 0.8], "round": 1.0, "flutter": 0.7, "shine": 2.2}
+  },
+  "dangers": [
+    "Low gravity: a jump goes higher and further, and in a tunnel the ceiling is close enough to hit.",
+    "Falling rock: a quake in the mine shakes loose stalactites and slabs over the road, with a trickle of dust and a creak a moment before.",
+    "Blasting: a warning light turns, a horn sounds, and a wall beside the road bursts and throws ore across it.",
+    "Loads on hook_crane and tubs on a line that swing across the road at a steady beat.",
+    "Molten metal: a channel from the smelter that crosses under or over the road, which heats the hull of a ship that flies low over it.",
+    "A lamp failure: a stretch of tunnel goes dark but for the ore in its walls and the light of the ships.",
+    "Ore that spills from ore_conveyor onto the road and shakes the ships that run over it."
+  ],
+  "notes": "Fifteen models: eight that stand on the floor, three that hang from the ceiling (the key hang, rows as in things), two over the road and two at the wall. IN THE HANGING ONES y = 0 is the ceiling; everything of use is below it, and roots of 12 to 15 m stick up into the rock. In asteroid_each.png and asteroid_scale.png they stand on their lowest point, only so that they can be seen; in the .glb they are right. How far they reach down as modelled (times 1.4 and their size in the game): ore_stalactites 90 m, hook_crane 86 m, work_lamps 46 m. So at the largest size stalactites reach 158 m down and the hook 145 m: over the road itself they need a ceiling that is about 30 m higher than that, or they should be kept 60 m from it; none of them fit in a tunnel. vein_pillar joins floor and ceiling: it is 236 m tall with a foot of 14 m, 330 m in the game at size 1.0, thick at both ends, and it has to be scaled to the height of the cave where it stands so that its top is inside the rock (its top is flat and must not show). wheel_miner is 471 m wide with the hill it digs into, 181 m tall and 138 m deep: 660 by 253 by 193 m in the game at size 1.0. As the landmark keep it at 1.0 or a little under, not 2, or it goes through the ceiling, and place it with its long side along the road: +z towards the road shows the wheel full on, and -z shows the same machine mirrored. ore_smelter has its front, with the pot and the pour, on +z, so it should face the road (the face list in extra.json); its back is closed and painted too. All others look right from every side. Windows are 4 to 7 m high in the game on purpose, in long rows: that is what makes the machines look as large as they are, so do not swap them for the kind WINDOWS, which lights up in blue and pink. ore_wagons stands on 80 m of its own track and bed, which run along x: it looks best along the road. drill_crawler, belt_trestle and crew_modules need fairly level ground, their legs go 8 to 10 m into it. Glow: ore is painted in three glowing tones and one that glows softly, lamps are warm, molten metal is only at the smelter, at the teeth of the wheel that are in the rock, at the foot of the drill and in exhausts. The rock is painted by how its faces lie, lighter on top and darker below, as there is no sun to do that; it still needs a dim fill light (about 8a6a62) or its shaded faces go black. There is no air: airless in extra.json should be true. The weather is dust that hangs and glitters, not a storm. mine_lamp and vein_fang have their road side at x = 0; a steady beat of two lamps and then a fang reads better than a random mix. In the tunnels shoring_frame can stand far closer together than its number says, every 80 to 120 m, as the beat of the mine: its rock arch is 168 m wide and 76 m tall and disappears into the tunnel wall if that is nearer."
+}

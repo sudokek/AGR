@@ -151,13 +151,28 @@ extends Resource
 @export var nose_response := 9.0
 ## Degrees. Landing with the nose this close to the road's slope costs no speed.
 @export var perfect_angle := 4.0
-## Degrees. From here on a landing costs all of landing_loss.
-@export var worst_angle := 45.0
+## What a landing further off than that costs: degrees off, the share of speed lost, and
+## the energy. In between two of these it costs something in between, but energy only from
+## the first that has any. Further off than the last costs no more than that one.
+@export var landing_costs: Array[Vector3] = [Vector3(10, 0.02, 0), Vector3(20, 0.15, 0), Vector3(30, 0.35, 8), Vector3(45, 0.6, 20)]
 ## Share of the gap a jump that was too slow still gets, before the ship drops.
 ## Under 70% of the speed it needed, it drops sooner.
 @export_range(0.0, 1.0) var short_fall := 0.45
-## Share of speed lost in the worst landing.
-@export_range(0.0, 1.0) var landing_loss := 0.35
+@export_group("Ground")
+## Where the road fades out into the ground: the share of its speed on road that a ship
+## goes there, and the share of a hard turn that it follows. The rest it runs wide.
+@export var sand_speed := 0.96
+@export var sand_traction := 1.0
+@export var mud_speed := 0.96
+@export var mud_traction := 0.85
+@export var water_speed := 0.9375
+@export var water_traction := 0.9
+@export var snow_speed := 1.0
+@export var snow_traction := 0.85
+## s. How long the ground takes to slow a ship, and the road to give the speed back.
+@export var ground_time := 0.8
+## Share of its speed a ship loses right behind another one on sand, in its dust.
+@export var dust_loss := 0.0225
 
 @export_group("Nose on the road")
 ## Degrees. How far the stick tips the nose up or down while driving.

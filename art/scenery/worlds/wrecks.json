@@ -1,0 +1,46 @@
+{
+  "kind": "wrecks",
+  "name": "Ship graveyard",
+  "about": "A pale salt desert where a whole fleet came down long ago: colossal hulls in faded blue, chalk and oxide red lie broken and half buried, salvagers cut them up under cyan lamps, and the road runs straight through what is left.",
+  "things": [
+    ["broken_flagship", 0.8, 0.8, 1.1, 1700],
+    ["nose_down_ship", 1.4, 0.8, 1.2, 1200],
+    ["bell_cluster", 4, 0.8, 1.3, 400],
+    ["keel_ribs", 4, 0.8, 1.3, 400],
+    ["sunk_turret", 6, 0.7, 1.2, 320],
+    ["torn_fin", 6, 0.6, 1.3, 360],
+    ["cutter_rig", 5, 0.8, 1.1, 280],
+    ["stuck_plate", 28, 0.6, 1.6, 320],
+    ["spilled_cargo", 14, 0.8, 1.3, 220],
+    ["escape_pod", 12, 0.8, 1.3, 180]
+  ],
+  "over": [["hull_passage", 1.6], ["engine_ring", 0.9]],
+  "edge": [["bent_rib", 14], ["salvage_beacon", 7]],
+  "landmark": "broken_flagship",
+  "sways": [],
+  "floats": false,
+  "look": {
+    "clear": ["1f6f78", "f5c6c0", "ddc0c8", "ffe6d0"],
+    "cloudy": ["566a70", "cbb6bd", "c4b2bc", "efe0dc"],
+    "bright": 1.6, "low": [-28, 65],
+    "posts": [1.0, 0.62, 0.1], "bars": [0.25, 0.92, 1.0]
+  },
+  "ground": {
+    "flat": "d8cfde", "steep": "ad9ebc", "patch": "efe9ea",
+    "shape": "A salt flat about 22 m below the road (before the 1.4), nearly level, with long low dunes 4 to 9 m high and 150 to 250 m apart that all lie across the wind, which blows towards +z. Up to 25 m high from 600 m out. No cliffs, no steps, no water. Paler patches of clean salt on the level parts. Behind the largest wrecks a long shallow furrow, where they slid, would suit it."
+  },
+  "weather": {
+    "id": "salt_storm", "name": "Salt storm", "haze": 0.0028, "sun": 0.7,
+    "fall": {"count": 3600, "speed": [14, -1.2, 50], "width": 0.035, "shutter": 0.024,
+             "color": [0.96, 0.92, 1.0, 0.5], "round": 0.0, "flutter": 0.2, "shine": 1.1}
+  },
+  "dangers": [
+    "Loose plates: a sheet of hull tears off a wreck and slides or tumbles low across the road, always with the wind.",
+    "Cutting sparks: where salvagers work close to the road, a shower of hot sparks blows over one half of it and heats a ship that flies through.",
+    "Old fuel: a leak under the road catches fire and burns as a wall of low flames for a few seconds, then dies down.",
+    "Salt drifts: low banks of salt that the wind lays over one side of the road, soft but slow.",
+    "The last engine: a bell in a wreck beside the road coughs and blows a hot gust across it, after a warning glow in its throat.",
+    "Dead guns: a turret that still has power swings its barrel over the road and stops there."
+  ],
+  "notes": "Fourteen models: ten to scatter, two over the road, two at the wall. All ships are painted alike (blue sides, a chalk line, a red belly, one chalk and one red band round the hull), so the pieces read as one fleet: the turret of sunk_turret stands whole on the decks of broken_flagship and nose_down_ship, the fin of torn_fin is of the kind the flagship still has, bell_cluster is a stern like the flagship's. Amber is only on what the salvagers brought, and cyan is their lamps and what still has power. broken_flagship is 454 m wide with its drifts (about 440 m of ship) and 138 m tall before the 1.4, so a landmark size of 1.0 to 1.2 is enough; it is the same from both long sides, and its break is torn open to both, with a hold that still burns. nose_down_ship is the second landmark, 250 m tall. bell_cluster and cutter_rig have their front at +z (the bells, the glowing cut) and look best turned to the road, so they belong in face. Every drift is a dune with one crest along x and its steep, shaded side at +z: with wind for stuck_plate and keel_ribs all of them would point one way, but it also looks right without. Do not let the big ones stand closer together than 250 m: single wrecks with clear salt between them read best. hull_passage is the hull the road runs through: its open decks, some lit in amber, and its hoops of cyan light show from both ends; it has a deck house and a fin on its top right, so turning it by half a turn for every second one gives some change. engine_ring shows its wide glowing bell from +z and its throat with four pumps from -z, so it may be turned too. bent_rib leans to the road and reads best in runs of five or more. engine_ring closes under the road (top of its lower side at y = -36) and its feet go down to -70. The weather wants a sound of dry grit on metal and a low creak of hulls; the format has no field for it."
+}
