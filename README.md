@@ -19,7 +19,7 @@ A fast, low-poly anti-gravity racer made in Godot 4.9-dev1. Work in progress. AG
 | [![Night Bloom](art/pictures/night_bloom.jpg)](art/pictures/night_bloom.jpg)<br>Night Bloom | [![Force Twelve](art/pictures/force_twelve.jpg)](art/pictures/force_twelve.jpg)<br>Force Twelve |
 | [![Track editor](art/pictures/track_editor.jpg)](art/pictures/track_editor.jpg)<br>Track editor | [![Late game garage](art/pictures/late_game_garage.jpg)](art/pictures/late_game_garage.jpg)<br>Late game garage |
 
-[![Garage](art/pictures/garage.jpg)](art/pictures/garage.jpg)
+[![Garage](art/pictures/arcade_garage.jpg)](art/pictures/arcade_garage.jpg)
 
 Garage
 
