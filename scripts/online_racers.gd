@@ -361,6 +361,12 @@ func own() -> Ship:
 	return _own
 
 
+## Whether one of the players is in the final lap, or through it. The music is the same for
+## everybody then.
+func is_final() -> bool:
+	return everybody().any(func(ship: Ship) -> bool: return ship.lap >= LAPS and _is_person(ship))
+
+
 ## Whether anybody who isn't a bot is still on the way.
 func people_racing() -> bool:
 	return order.any(func(ship: Ship) -> bool: return _is_person(ship) and not times.has(ship) and not outs.has(ship))
