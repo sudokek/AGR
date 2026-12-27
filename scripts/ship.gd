@@ -10,6 +10,8 @@ signal hit_ship(strength: float)
 signal lap_line_crossed
 signal died(speed: Vector3)
 signal took_off
+## In the air: there is no way any more that it gets onto the landing.
+signal comes_short
 ## lost: share of the speed it cost. Only the nose's angle counts, not how far it flew.
 signal landed(lost: float)
 ## Came down onto the next of some stairs.
@@ -83,11 +85,20 @@ const WALL_X := Track.ROAD_HALF_WIDTH - HALF_WIDTH + WING_GRACE
 const LANDING_SLACK := 1.0
 ## Nobody makes it back from this far out over a gap.
 const TOO_FAR_OUT := 90.0
-## Off the ramp with this share of the speed it needed, a ship still gets as far as
-## short_fall says. Slower ones drop sooner.
-const FAR_ENOUGH := 0.7
-## Share of the gap by which it is clear whether a jump gets across.
-const KNOWN_BY := 0.3
+## m. A ship that left the ramp too slowly comes in at least this far under the edge of the
+## landing. The slower it was, the further.
+const SHORT_BY := 6.0
+## The share of fall_gravity that pulls on such a ship once it is lower than any landing,
+## as it goes on down the way it was thrown.
+const SHORT_FALL := 0.3
+## m. Up to this far under it, a ship still gets onto the landing. Any lower, and it hits
+## the edge.
+const EDGE := 2.0
+## A ship that dived comes back up to the landing at this many m/s, as long as its nose
+## points no more than this far below the landing's slope. With the nose further down it
+## goes right into the edge.
+const COMES_UP := 13.0
+const LINED_UP := deg_to_rad(10.0)
 ## In the air: how far the ship can get above or below the way it was thrown, in
 ## metres.
 const MOST_LIFT := 24.0
@@ -123,7 +134,7 @@ var lap := 0
 ## Where it is in the race, 1 being the lead. 0 when there is no race.
 var place := 0
 ## Done with the race. From then on nothing hurts or destroys it: see take_hit(),
-## _lost() and _gets_across().
+## _lost() and _float().
 var finished := false:
 	set(value):
 		finished = value
@@ -193,11 +204,10 @@ var _hull_box := BoxShape3D.new()
 ## How far the ship has lost its hold in a hard turn: 0 is none at all, from
 ## SLIDES_FROM on it slides, and at 1 it can't slide any further.
 var strain := 0.0
-## The share of the gap after which a jump that is too slow gives out, or INF if
-## this one gets across.
-var _drop_at := INF
 ## It left the ramp too slowly, so there is no saving this jump.
 var _too_slow := false
+## Whoever flies it knows by now that it comes in under the landing.
+var _told := false
 ## The ship keeps at least this speed until it lands or drops.
 var _jump_speed := 0.0
 ## Which way its weight is thrown and how far, -1 to 1.
@@ -211,6 +221,8 @@ var fall_velocity := Vector3.ZERO
 ## Says how high the ground is at a place.
 var ground := Callable()
 var _fall_left := 0.0
+## The share of fall_gravity that pulls on it.
+var _falls_like := 1.0
 var _off_edge := 0.0
 ## How often it went back over the start line. Those laps have to be made up first.
 var _owed := 0
@@ -774,7 +786,7 @@ func follow(there: Dictionary, age: float) -> void:
 	layout = there.road
 	s = clampf(there.s, 0.0, layout.length - 0.01)
 	x = clampf(there.x, -TOO_FAR_OUT, TOO_FAR_OUT)
-	h = clampf(there.h, -5.0, 60.0)
+	h = clampf(there.h, -MOST_DIVE - 5.0, 60.0)
 	heading = there.heading
 	velocity = Vector2(clampf(there.along, -600.0, 600.0), clampf(there.across, -300.0, 300.0))
 	energy = there.energy * stats.max_energy
@@ -819,7 +831,7 @@ func take_over() -> void:
 	# Over a gap this makes it look at the jump it is in, without starting it again.
 	_gap = Vector2.ZERO
 	if airborne:
-		lift = maxf(h - stats.hover_height, 0.0)
+		lift = h - stats.hover_height
 		h -= lift
 
 
@@ -946,8 +958,9 @@ func _go_over(next: Dictionary) -> void:
 ## Off the ramp, the ship is thrown across the gap, and flies on from there. The
 ## nose and the throttle decide whether it climbs away from that line or sinks
 ## under it, and what that does to its speed (see _push). If it is too slow for the
-## jump it drops partway. Too fast or too high, and it overshoots the landing. How
-## well it touches down decides how much speed that costs.
+## jump it falls short of the landing, and it hits the edge of it if it dives too long.
+## Too fast or too high, and it overshoots the landing. How well it touches down
+## decides how much speed that costs.
 func _fly(tilt: float, throttle: float, delta: float) -> void:
 	var gap := layout.gap_at(s)
 	var over_gap := gap != Vector2.ZERO
@@ -960,22 +973,31 @@ func _fly(tilt: float, throttle: float, delta: float) -> void:
 	_nose_speed = lerpf(_nose_speed, tilt * stats.nose_rate, 1.0 - exp(-stats.nose_response * delta))
 	nose = clampf(nose + _nose_speed * delta, -1.2, 1.2)
 	nose_tilt = nose - _climb_ahead()
-	if over_gap and not _gets_across(tilt, throttle, delta):
-		return
+	if over_gap:
+		_keep_speed(tilt, throttle, delta)
 	_float(over_gap, throttle, delta)
-	if not over_gap and lift <= 0.0:
+	if over_gap:
+		if not _told and _comes_short():
+			_told = true
+			comes_short.emit()
+		if lift < -MOST_DIVE - EDGE:
+			_fall()
+	elif lift < -EDGE and not finished:
+		# Right into the edge of the landing, or past the end of it.
+		_fall()
+		if absf(x) <= Track.ROAD_HALF_WIDTH + LANDING_SLACK:
+			_fall_left = 0.0
+			_explode()
+	elif lift <= 0.0:
 		_land()
 
 
 func _take_off() -> void:
 	_way = -1.0 if velocity.x < 0.0 else 1.0
 	_jump_speed = layout.jump_speed(s)
-	_drop_at = INF
-	var pace := absf(velocity.x) / _jump_speed
-	_too_slow = pace < 1.0
-	if _too_slow:
-		_drop_at = stats.short_fall * minf(pow(pace / FAR_ENOUGH, 2.0), 1.0)
-		_jump_speed = maxf(absf(velocity.x), 5.0)
+	_told = false
+	_too_slow = absf(velocity.x) < _jump_speed and not finished
+	_jump_speed = minf(_jump_speed, maxf(absf(velocity.x), 5.0))
 	_roof_in = INF
 	for step in range(0, int(_gap.y - _gap.x) + 600, 20):
 		if layout.piece_at(s + step * _way).get("tunnel", false):
@@ -992,15 +1014,9 @@ func _take_off() -> void:
 	took_off.emit()
 
 
-## Whether the ship is still fast enough. On the throttle it keeps the speed the
-## jump takes. Letting go of it, or holding the nose up, can cost it that.
-func _gets_across(tilt: float, throttle: float, delta: float) -> bool:
-	var done := inverse_lerp(_gap.x, _gap.y, s)
-	if _way < 0.0:
-		done = 1.0 - done
-	if done >= _drop_at and not finished:
-		_fall(done > KNOWN_BY)
-		return false
+## On the throttle the ship keeps the speed the jump takes. Letting go of it, or holding
+## the nose up, can cost it that.
+func _keep_speed(tilt: float, throttle: float, delta: float) -> void:
 	var along := velocity.x * _way
 	if along < _jump_speed:
 		var loses := (stats.coast_drag + stats.air_coast) * _jump_speed * (1.0 - throttle)
@@ -1008,13 +1024,27 @@ func _gets_across(tilt: float, throttle: float, delta: float) -> bool:
 			loses += stats.air_push * sin(minf(nose_tilt, FULL_TILT))
 		_jump_speed = maxf(along, _jump_speed - loses * delta)
 		velocity.x = _jump_speed * _way
-	if not _too_slow:
-		var needed := layout.jump_speed(s)
-		if along >= needed:
-			_drop_at = INF
-		elif _jump_speed < needed * 0.95 and _drop_at == INF:
-			_drop_at = lerpf(done, 1.0, 0.5)
-	return true
+
+
+## Metres to the edge of the landing.
+func _to_landing() -> float:
+	return _gap.y - s if _way > 0.0 else s - _gap.x
+
+
+## How far the nose points below the slope of the landing, in radians.
+func _under_landing() -> float:
+	return layout.climb_at(_gap.y + 2.0 if _way > 0.0 else _gap.x - 2.0) * _way - nose
+
+
+## Whether it is clear that the ship comes in too low: it was too slow and is well on its
+## way, or it dived and there is no time left to line up the nose and come back up.
+func _comes_short() -> bool:
+	if finished or layout.on_stairs(s):
+		return false
+	if _too_slow:
+		return _to_landing() < (_gap.y - _gap.x) * (1.0 - stats.short_fall)
+	var needs := (-EDGE - lift) / COMES_UP + maxf(_under_landing() - LINED_UP, 0.0) / stats.nose_rate
+	return lift < -EDGE and _to_landing() / maxf(absf(velocity.x), 10.0) < needs
 
 
 ## Up or down from the way the ship was thrown, or from the road once it is past
@@ -1026,8 +1056,13 @@ func _float(over_gap: bool, throttle: float, delta: float) -> void:
 	push -= stats.air_sink * (1.0 - throttle)
 	# What its speed does to it where the road below, or the throw, bends.
 	var bend := layout.pitch_curve(s)
+	var safe := finished or layout.on_stairs(s)
+	var short := 0.0 if safe or not over_gap else maxf(pow(layout.jump_speed(s), 2.0) - along * along, 0.0)
 	if over_gap:
 		push += absf(bend) * maxf(along * along - stats.overshoot_speed * stats.overshoot_speed, 0.0)
+		if short > 0.0:
+			# Too slow for its line, it falls away from it, and the nose can't hold it up.
+			push = minf(push, 0.0) - absf(bend) * short
 	else:
 		# The nose can stretch a landing, but not hold the ship up for good.
 		push = minf(push, stats.air_fall * 0.5) - stats.air_fall - clampf(bend * along * along, -stats.air_fall * 0.3, 200.0)
@@ -1035,14 +1070,21 @@ func _float(over_gap: bool, throttle: float, delta: float) -> void:
 	_roof_in -= along * delta
 	_rise = minf(_rise, (minf(MOST_LIFT, (_roof_in - along * EASE_OFF) * 0.16) - lift) / EASE_OFF)
 	if over_gap:
-		# It can't fly into the edge of the landing.
-		var left := _gap.y - s if _way > 0.0 else s - _gap.x
-		_rise = maxf(_rise, (-minf(MOST_DIVE, maxf(left - along * EASE_OFF, 0.0) * 0.1) - lift) / EASE_OFF)
+		var left := maxf(_to_landing() - along * EASE_OFF, 0.0)
+		if safe:
+			# It can't fly into the edge of the landing.
+			_rise = maxf(_rise, (-minf(MOST_DIVE, left * 0.1) - lift) / EASE_OFF)
+		elif short == 0.0:
+			var lowest := minf(MOST_DIVE, left / along * COMES_UP) if _under_landing() < LINED_UP else MOST_DIVE
+			_rise = maxf(_rise, minf((-lowest - lift) / EASE_OFF, COMES_UP))
+		if _too_slow:
+			_rise = minf(_rise, (-SHORT_BY * pow(1.0 - left / (_gap.y - _gap.x), 2.0) - lift) / EASE_OFF)
 	lift += _rise * delta
 
 
 func _land() -> void:
 	airborne = false
+	h = maxf(h + lift, minf(h, 0.7))
 	lift = 0.0
 	if absf(x) > Track.ROAD_HALF_WIDTH + LANDING_SLACK:
 		# Missed the road altogether.
@@ -1102,7 +1144,7 @@ func _lost(delta: float) -> bool:
 	return _off_edge > stats.edge_grace or not layout.open_at(s) and absf(x) > _wall
 
 
-## Not `clear` if it dropped before anyone could tell that it would.
+## Not `clear` if nobody could tell yet that it would.
 func _fall(clear := true) -> void:
 	alive = false
 	fell = true
@@ -1114,6 +1156,8 @@ func _fall(clear := true) -> void:
 	turn_input = 0.0
 	_fall_left = LONGEST_FALL
 	var frame := layout.frame_at(s)
+	var short := layout.gap_at(s) != Vector2.ZERO and not layout.on_stairs(s) and absf(x) < TOO_FAR_OUT
+	_falls_like = SHORT_FALL * layout.gravity() if short else 1.0
 	fall_velocity = frame.basis.x * (velocity.y + _aside()) - frame.basis.z * velocity.x + frame.basis.y * _rise
 	started_falling.emit(clear)
 
@@ -1121,10 +1165,11 @@ func _fall(clear := true) -> void:
 ## Out of track space and into the world, where there is gravity after all.
 func _fall_on(delta: float) -> void:
 	_fall_left -= delta
-	fall_velocity.y -= stats.fall_gravity * delta
+	fall_velocity.y -= stats.fall_gravity * _falls_like * delta
 	position += fall_velocity * delta
-	rotate(fall_velocity.normalized(), signf(x * cos(heading)) * 1.6 * delta)
-	rotate(basis.x.normalized(), -0.9 * delta)
+	if _falls_like >= 1.0:
+		rotate(fall_velocity.normalized(), signf(x * cos(heading)) * 1.6 * delta)
+	rotate(basis.x.normalized(), -0.9 * _falls_like * delta)
 	if _hit_scenery() or _fall_left <= 0.0 or ground.is_valid() and position.y < ground.call(position) + 1.5:
 		_fall_left = 0.0
 		_explode()
@@ -1401,6 +1446,10 @@ func _place(delta: float) -> void:
 ## Leaning far over, the ship rises just enough that no engine or wing goes into the
 ## road. Only how it looks: it drives at the height it had.
 func _clear_road() -> void:
+	if airborne and lift < 0.0 and layout.gap_at(s) != Vector2.ZERO:
+		# Nor under its line over a gap.
+		_model.position.y = 0.0
+		return
 	var up := _model.basis.transposed().y
 	var lowest := 0.0
 	for at in _low_points:

@@ -206,6 +206,18 @@ static func stats_from(points: Dictionary) -> ShipStats:
 	return _made[key]
 
 
+## The slowest ship there could be, slower than any real one: with the least of
+## everything that parts can add up to, and with the most armor, as that weighs.
+static func slowest() -> ShipStats:
+	var points := {}
+	for stat: String in STATS:
+		points[stat] = 0
+		for slot: String in PARTS:
+			var gives: Array = PARTS[slot].values().map(func(part_gives: Dictionary) -> int: return part_gives.get(stat, 0))
+			points[stat] += gives.max() if stat == "armor" else gives.min()
+	return stats_from(points)
+
+
 ## A part's points in words, such as "+2 Boost, -2 Armor".
 static func words(points: Dictionary) -> String:
 	var bits := []

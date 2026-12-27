@@ -828,7 +828,7 @@ func _show_tip() -> void:
 	elif seg.get("ground", false):
 		_tip.text = "The road fades out into the ground of the scenery here. Turn on \"Race graphics\" to see it."
 	elif seg.get("type", "") == "jump":
-		_tip.text = "Jumps keep their shape. Under \"Advanced\" you can change how steep they are."
+		_tip.text = "Jumps keep their shape. Under \"Advanced\" you can change how steep they are.\nIt takes %d km/h to get across this one." % roundi(_road().jump_speed(_road().seg_start[selected] + 1.0) * Hud.SPEED_SHOWN)
 	elif inside >= 0:
 		_tip.text = "You're changing one path of a split. The road grows if a piece needs more room."
 	elif seg.get("turn", 0.0) != 0.0:
@@ -2598,6 +2598,7 @@ func _compare(split: int) -> String:
 func _update_status() -> void:
 	var joined := layout.errors.is_empty()
 	var crossing := joined and not layout.find_overlap(Track.CLEARANCE).is_empty()
+	var too_far := "" if not joined or crossing or _loose else _too_far()
 	if _loose:
 		_status.text = "Not a lap yet. %.1f km built." % (layout.length / 1000.0)
 	elif not joined:
@@ -2608,11 +2609,13 @@ func _update_status() -> void:
 		_status.text = "Ready to race. %.1f km, about %d s a lap." % [layout.length / 1000.0, roundi(layout.length / USUAL_SPEED)]
 		if not layout.flats.is_empty():
 			_status.text += " 1 flat crossing." if layout.flats.size() == 1 else " %d flat crossings." % layout.flats.size()
+		if too_far:
+			_status.text += "\n" + too_far
 	var in_game := _is_in_game()
 	_status.text += "\nNot saved yet" if draft_path == "" else "\nSaving" if _unsaved else "\nSaved"
 	if _export.visible:
 		_status.text += ". In the game." if in_game else ". Not in the game."
-	_light.modulate = Color(1.0, 0.4, 0.3) if not joined else Color(1.0, 0.8, 0.1) if crossing else Color(0.3, 1.0, 0.45)
+	_light.modulate = Color(1.0, 0.4, 0.3) if not joined else Color(1.0, 0.8, 0.1) if crossing or too_far else Color(0.3, 1.0, 0.45)
 	_fix_button.visible = _loose or crossing
 	_fix_button.text = "Finish the lap" if _loose else "Fix it for me"
 	_fix_button.disabled = _loose and _ending.is_empty()
@@ -2623,6 +2626,21 @@ func _update_status() -> void:
 	_export.text = "Update in game" if in_game else "Put in game"
 	_unexport.disabled = not in_game
 	_show_tip()
+
+
+## Says which jump a slow ship can't get up enough speed for, if there is one.
+func _too_far() -> String:
+	for road in layout.roads():
+		for i in road.pieces.size():
+			var gap := road.gap_of(i)
+			if gap == Vector2.ZERO or road.on_stairs(gap.x):
+				continue
+			var needs := road.jump_speed(gap.x)
+			var comes := road.run_up(i)
+			if comes < needs:
+				var size: String = TrackLayout.JUMPS[road.pieces[i].get("size", "small")].name
+				return "%s at %.1f km: a slow ship gets there with %d km/h, and it takes %d. Put a longer straight before it." % [size, (road.from_s + gap.x) / 1000.0, roundi(comes * Hud.SPEED_SHOWN), roundi(needs * Hud.SPEED_SHOWN)]
+	return ""
 
 
 ## A yellow ribbon hovering over the selected segment.

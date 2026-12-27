@@ -63,14 +63,24 @@ const LONGEST_PIECE := 20000.0
 const FARTHEST := 100000.0
 ## Without auto straights, how far the end may miss the start and still be joined.
 const JOIN_GAP := 3.0
-## Jumps, by size: how steep the ramp and the landing are (degrees), and the
-## length of the ramp's curve, the gap and the landing's curve (metres).
+## Jumps, by size: how steep the ramp and the landing are (degrees), the length of the
+## ramp's curve, the gap and the landing's curve (metres), and how fast a ship has to
+## leave the ramp where gravity is normal (m/s). That is the same for a size on every map.
+## The massive one asks for a little less than the slowest ship there could be gets to
+## one with at its top speed, and the others for as much less as they always did.
 const JUMPS := {
-	"small": {"name": "Small jump", "launch": 9.0, "land": 5.0, "ramp": 60.0, "gap": 150.0, "out": 60.0, "speed": 45.0},
-	"medium": {"name": "Medium jump", "launch": 13.0, "land": 17.0, "ramp": 90.0, "gap": 285.0, "out": 100.0, "speed": 60.0},
-	"large": {"name": "Large jump", "launch": 20.0, "land": 14.0, "ramp": 140.0, "gap": 450.0, "out": 150.0, "speed": 75.0},
-	"massive": {"name": "Massive jump", "launch": 26.0, "land": 32.0, "ramp": 210.0, "gap": 780.0, "out": 240.0, "speed": 90.0},
+	"small": {"name": "Small jump", "launch": 9.0, "land": 5.0, "ramp": 60.0, "gap": 150.0, "out": 60.0, "speed": 55.5},
+	"medium": {"name": "Medium jump", "launch": 13.0, "land": 17.0, "ramp": 90.0, "gap": 285.0, "out": 100.0, "speed": 74.0},
+	"large": {"name": "Large jump", "launch": 20.0, "land": 14.0, "ramp": 140.0, "gap": 450.0, "out": 150.0, "speed": 92.5},
+	"massive": {"name": "Massive jump", "launch": 26.0, "land": 32.0, "ramp": 210.0, "gap": 780.0, "out": 240.0, "speed": 111.0},
 }
+## How far before a jump run_up() starts, its steps along the road (m), the share of what
+## a corner allows that it is taken with, and the share of the speed worked out like that
+## which ships really get to a jump with. Measured with racers on the game's own maps.
+const RUN_UP := 2400.0
+const RUN_STEP := 8.0
+const CAREFUL := 0.7
+const REALLY := 0.95
 ## How far to the side a neighbouring path is once it no longer matters.
 const FAR := 99.0
 ## The starting grid: rows of four, each ship a bit further back than the last.
@@ -1192,10 +1202,57 @@ func gap_of(index: int) -> Vector2:
 	return Vector2(piece_start[index] + shape.lip * scale, piece_start[index] + shape.touch * scale)
 
 
-## m/s. How fast a ship has to leave the ramp of the jump at s to get across.
+## m/s. How fast a ship has to leave the ramp of the jump at s to get across. Only the
+## jump's size and the planet's gravity count, and not how hard the track is.
 func jump_speed(s: float) -> float:
 	var size: String = pieces[piece_index(s)].get("size", "small")
-	return 1.0 if size == "step" else JUMPS[size].speed
+	return 1.0 if size == "step" else JUMPS[size].speed * sqrt(gravity())
+
+
+## The gravity of the planet the track is on, 1 being normal. That is where its first
+## scenery is from. Only jumps go by it.
+func gravity() -> float:
+	return Scenery.gravity_of(lap().scenery)
+
+
+## m/s. How fast the slowest ship there could be gets to a jump on the first lap: from a
+## crawl RUN_UP before it, or from the grid if that is nearer, by way of the corners in
+## between.
+func run_up(index: int) -> float:
+	var stats := ShipTune.slowest()
+	var lip := gap_of(index).x
+	var steps := int(minf(RUN_UP, lip if not parent else lip + from_s) / RUN_STEP)
+	# How fast each spot can be taken, with time to brake for the next.
+	var most := PackedFloat32Array()
+	most.resize(steps + 1)
+	most[steps] = 999.0
+	for i in range(steps - 1, -1, -1):
+		var allows := CAREFUL * RaceLine.TURNING / maxf(absf(turn_curve(lip - (steps - i) * RUN_STEP)), 0.0001)
+		most[i] = minf(allows, sqrt(most[i + 1] * most[i + 1] + 2.0 * RaceLine.BRAKING * RUN_STEP))
+	var v := 1.0
+	for i in steps:
+		var s := lip - (steps - i) * RUN_STEP
+		v = minf(v, most[i])
+		v = sqrt(maxf(v * v + 2.0 * _pulls(stats, s, v) * RUN_STEP, 1.0))
+	return v * REALLY
+
+
+## How much quicker a ship at full throttle gets at a spot, in m/s², as Ship has it: the
+## engine and the air, the slope, a road that leans over, ground, and what turning costs.
+func _pulls(stats: ShipStats, s: float, v: float) -> float:
+	var road := frame_at(s).basis
+	var kept := 1.0
+	if ground_at(s) > 0.0:
+		var feel := Scenery.feel_of(Scenery.kind_on(lap(), s))
+		if feel:
+			kept = lerpf(1.0, stats.get(feel + "_speed"), ground_at(s))
+	var free := v / kept
+	var pace := free / stats.fast_speed
+	var full_power := stats.air_drag * pow(stats.balance_speed, 3.0) / maxf(free, 1.0)
+	var push := lerpf(stats.thrust * (1.0 - pace), full_power, smoothstep(stats.punch_until, stats.punch_until + 0.05, pace))
+	push -= stats.air_drag * free * free - stats.gravity * road.z.y
+	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.y)) * smoothstep(0.0, 0.002, pitch_curve(s))
+	return push - v * stats.turn_drag * minf(absf(turn_curve(s)) * v / stats.steer_rate, 1.0)
 
 
 ## Whether a spot is on the stairs, which are falls and not jumps.

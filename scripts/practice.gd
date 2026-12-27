@@ -175,6 +175,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _went_wrong(ship: Ship) -> void:
+	if ship.fell and ship.layout.piece_at(ship.s).get("type", "") == "jump":
+		# That was the jump, and no corner.
+		return
 	# Straight after a corner it is that one's doing.
 	if _line.in_corner(ship.layout, ship.s) and not _left.has(ship):
 		_now[ship].bad = true

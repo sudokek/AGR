@@ -123,6 +123,7 @@ func _ready() -> void:
 	ship.landed.connect(_on_landed)
 	ship.dropped.connect(_on_dropped)
 	ship.went_over_edge.connect(Prompts.rumble.bind(0.8, 0.6, 0.3))
+	ship.comes_short.connect(_warn_of_fall)
 	ship.started_falling.connect(_on_started_falling)
 	ship.ground = track.ground_at
 	track.set_target(func() -> Ship: return ship)
@@ -293,6 +294,7 @@ func _go_to_lobby() -> void:
 
 func restart() -> void:
 	_over_left = 0.0
+	_warned = false
 	_done = ""
 	_news = ""
 	_saved = ""
@@ -719,10 +721,14 @@ func _on_dropped() -> void:
 
 func _on_started_falling(clear: bool) -> void:
 	track.make_solid(ship.position, ship.fall_velocity)
-	_warned = clear
-	if clear:
-		hud.flash(1.0)
+	if clear and not _warned:
+		_warn_of_fall()
 	Prompts.rumble(0.8, 0.6, 0.3)
+
+
+func _warn_of_fall() -> void:
+	_warned = true
+	hud.flash(1.0)
 
 
 func _on_died(speed: Vector3) -> void:

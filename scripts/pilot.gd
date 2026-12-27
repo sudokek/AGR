@@ -31,6 +31,15 @@ const SPOTS := Vector2(0.8, 0.985)
 ## DRAWN_LUCK each lap.
 const DRAWN := 0.35
 const DRAWN_LUCK := 0.15
+## How far ahead it sees a jump, in metres, and with how much more speed than that asks for
+## it wants to get there. Below that it does all it can.
+const JUMP_SIGHT := 1200.0
+const JUMP_SPARE := 1.12
+## m/s. A racer that would leave the ramp with less than this to spare stays out of fights
+## until it is across, as one good hit costs about that much.
+const HIT_COSTS := 20.0
+## With the nose down for speed it only drives where the road bends less than this (1/radius).
+const NEARLY_STRAIGHT := 0.0012
 const STRIP_X := (Track.ENERGY.x + Track.ENERGY.y) * 0.5
 ## A driver nobody has written anything about.
 const PLAIN := {
@@ -113,6 +122,13 @@ var _cover_wait := 0.0
 var _way := 0
 var _fork := -1
 var _nose_off := 0.0
+## Metres to the end of the next ramp, or INF. What that jump asks for, and whether it
+## has to hurry to get there with that.
+var _jump_in := INF
+var _jump_asks := 0.0
+var _hurries := false
+## Whether a hit on the way there could cost it the jump.
+var _wary := false
 var _big_lap := 2
 var _spent := false
 var _steer := 0.0
@@ -252,22 +268,29 @@ func fly(delta: float) -> void:
 	if _slip == "late":
 		fastest *= 1.2
 	hold.brake = 1.0 if v > fastest else 0.5 if v > _match + 12.0 else 0.0
-	hold.throttle = 0.0 if hold.brake > 0.0 or v > _match or _dazed > 0.0 else _throttle
+	hold.throttle = 0.0 if hold.brake > 0.0 or v > _match or _dazed > 0.0 and not _hurries else _throttle
 	hold.boost = _boost and hold.brake == 0.0 and _dazed <= 0.0
-	hold.tilt = _tilt(road) if ship.airborne else 0.0
+	if ship.airborne:
+		hold.tilt = _tilt(road)
+		# Whoever lets go of the throttle in the air may not get across.
+		hold.throttle = 1.0
+	else:
+		# With the nose down a ship is a little faster, but it turns wider.
+		hold.tilt = -1.0 if _hurries and _jump_in > v * 0.4 and absf(bend) < NEARLY_STRAIGHT else 0.0
 
 
-## Brings the nose to the slope of the landing, give or take.
+## Brings the nose to the slope of the landing, give or take, but never so far down that
+## it would go into the edge.
 func _tilt(road: TrackLayout) -> float:
 	var gap := road.gap_at(ship.s)
 	var slope := ship._climb_ahead() if gap == Vector2.ZERO else road.climb_at(gap.y + 2.0)
-	if gap != Vector2.ZERO:
+	if gap != Vector2.ZERO and ship.velocity.x > _jump_asks * JUMP_SPARE:
 		var done := inverse_lerp(gap.x, gap.y, ship.s)
 		if traits.show_jumps > 0.0 and done < 0.55:
 			return 0.8
 		if traits.long_jumps > 0.0 and done < 0.8:
 			return 0.35
-	return clampf((slope + _nose_off - ship.nose) * 6.0, -1.0, 1.0)
+	return clampf((slope + maxf(_nose_off, -Ship.LINED_UP * 0.6) - ship.nose) * 6.0, -1.0, 1.0)
 
 
 ## Nobody judges every landing right.
@@ -293,6 +316,7 @@ func _decide(v: float) -> void:
 	_match = INF
 	_quick = false
 	_feel(road)
+	_find_jump(road, v)
 	_throttle = 1.0
 	_margin = lerpf(0.88, 1.04, clampf(traits.nerve * 0.4 + _will() * 0.6, 0.0, 1.0)) * _race.level.corners
 	var want := _line_x(road, v)
@@ -314,7 +338,10 @@ func _decide(v: float) -> void:
 		_want_x = _slip_x
 		_boost = false
 		return
-	_pick_fight(road)
+	if _wary:
+		_foe = null
+	else:
+		_pick_fight(road)
 	if _foe:
 		# Nobody follows another over the edge of a road without walls.
 		var reach := _edge + (0.0 if road.open_at(ship.s + v * 0.3) else 3.0)
@@ -324,11 +351,38 @@ func _decide(v: float) -> void:
 		want = _cover(want)
 		_want_x = _lane(want, v)
 		_match = minf(_match, _in_front(road, v))
+		if _hurries:
+			# Better into somebody than into the gap.
+			_match = maxf(_match, _jump_asks * JUMP_SPARE)
 	# Pushed off the racing line, it can't take a corner as fast as on it.
 	var best := _line.best_x(road, ship.s, _commit, _path, _drawn)
 	_on_line = 0.0 if _fork >= 0 or _foe or _slip == "dreaming" else clampf(1.5 - absf(ship.x - best) / 10.0, 0.0, 1.0)
 	_boost = _wants_boost(road, v)
 	_last_place = ship.place
+
+
+## Looks for the next jump, and whether it gets there fast enough the way it is going.
+func _find_jump(road: TrackLayout, v: float) -> void:
+	_hurries = false
+	_wary = false
+	if ship.airborne:
+		return
+	_jump_in = INF
+	_jump_asks = 0.0
+	var i := road.piece_index(ship.s)
+	while i < road.pieces.size() and road.piece_start[i] - ship.s < JUMP_SIGHT:
+		var lip := road.gap_of(i).x
+		if lip > ship.s and road.pieces[i].get("size", "") != "step":
+			_jump_in = lip - ship.s
+			_jump_asks = road.jump_speed(lip)
+			var stats := ship.stats
+			var gains := stats.air_drag * (pow(stats.balance_speed, 3.0) / v - v * v) * _jump_in
+			gains -= stats.gravity * (road.frame_at(lip).origin.y - road.frame_at(ship.s).origin.y)
+			var comes := v * v + 2.0 * gains
+			_hurries = comes < pow(_jump_asks * JUMP_SPARE, 2.0)
+			_wary = comes < pow(_jump_asks + HIT_COSTS, 2.0)
+			return
+		i += 1
 
 
 ## Passing moods and mistakes.
@@ -684,8 +738,7 @@ func _wants_boost(road: TrackLayout, v: float) -> bool:
 	if not ship.boost_ready:
 		return false
 	var left := ship.energy / ship.stats.max_energy
-	var piece := road.piece_at(ship.s + v * 0.8)
-	if piece.get("type", "") == "jump" and piece.get("size", "small") != "step" and not ship.airborne and v < TrackLayout.JUMPS[piece.get("size", "small")].speed * 1.1:
+	if _hurries:
 		return true
 	if _nervous > 0.0 or _match < INF:
 		return false

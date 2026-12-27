@@ -33,12 +33,13 @@ const BIGGER := 1.4
 ## steady: things far off are not made larger, as they are modelled for the height of the road.
 ## apart: the share of their two reaches that has to lie between two things, where that is not 0.75. At 1 none ever touches another.
 ## pond: still water fills the land up to this height (m, 0 is the road's), in this color.
+## gravity: that of the planet, for jumps: 1 is normal, and more takes more speed (see TrackLayout.jump_speed).
 const KINDS := {
 	"city": {"name": "City", "beside": "roadside", "over": [["city_over", 1.6]], "edge": [["city_edge", 10], ["city_edge2", 8]]},
 	"neon": {"name": "Neon city", "beside": "roadside", "over": [["neon_over", 1.6]], "edge": [["neon_edge", 10], ["neon_edge2", 8]], "things": [
 		["arcology", 1.6, 1.0, 1.4, 600], ["needle", 1.6, 1.0, 1.3, 400], ["setback", 9, 0.8, 1.2, 500], ["twins", 8, 0.8, 1.2, 420],
 		["drum", 8, 0.8, 1.3, 420], ["wedge", 8, 0.8, 1.2, 420], ["stack", 9, 0.8, 1.3, 500], ["billboards", 12, 1.6, 2.2, 260]]},
-	"peaks": {"name": "Snowy mountains", "beside": "roadside", "over": [["peaks_over", 1.6]], "edge": [["peaks_edge", 10], ["peaks_edge2", 8]], "things": [
+	"peaks": {"name": "Snowy mountains", "gravity": 0.8, "beside": "roadside", "over": [["peaks_over", 1.6]], "edge": [["peaks_edge", 10], ["peaks_edge2", 8]], "things": [
 		["horn", 3.5, 0.7, 1.5, 1900], ["observatory", 0.7, 1.2, 1.5, 300], ["chalet", 3, 1.1, 1.5, 200], ["lift_tower", 4, 0.9, 1.2, 160],
 		["crag", 12, 0.6, 1.5, 420], ["ice_spikes", 12, 0.7, 1.4, 240], ["pine_tall", 75, 0.7, 1.2, 380], ["pine_mid", 75, 0.7, 1.2, 380], ["pine_wide", 60, 0.7, 1.2, 300]]},
 	"forest": {"name": "Forest", "beside": "roadside", "over": [["forest_over", 1.6]], "edge": [["forest_edge", 10], ["forest_edge2", 8]], "things": [
@@ -55,23 +56,23 @@ const KINDS := {
 		["colonnade", 7, 0.8, 1.2, 200], ["obelisk", 9, 0.7, 1.2, 180], ["broken_pillars", 16, 0.7, 1.2, 240], ["boulders", 10, 0.6, 1.2, 200], ["round_tree", 14, 0.8, 1.2, 260]]},
 	"sea": {"name": "Open sea", "beside": "roadside", "over": [["sea_over", 1.6]], "edge": [["sea_edge", 10], ["sea_edge2", 8]], "sea": true, "things": [
 		["rig", 2.2, 1.1, 1.5, 500], ["lighthouse", 1.6, 1.1, 1.5, 260], ["cargo_ship", 2.4, 0.8, 1.3, 500], ["cliff_arch", 3, 0.8, 1.6, 420], ["turbine", 10, 0.8, 1.1, 600], ["sea_stack", 14, 0.6, 1.5, 520]]},
-	"crystal": {"name": "Crystal fields", "beside": "roadside", "over": [["crystal_over", 1.6]], "edge": [["crystal_edge", 10], ["crystal_edge2", 8]], "things": [
+	"crystal": {"name": "Crystal fields", "gravity": 1.1, "beside": "roadside", "over": [["crystal_over", 1.6]], "edge": [["crystal_edge", 10], ["crystal_edge2", 8]], "things": [
 		["great_crystal", 4, 0.6, 1.3, 420], ["ribs", 3, 0.9, 1.4, 220], ["floating_rock", 7, 0.7, 1.4, 320], ["crystals_mint", 16, 0.5, 1.2, 260], ["crystals_rose", 16, 0.5, 1.2, 260], ["glow_plants", 32, 0.6, 1.3, 150]]},
 	# Worlds: from here to the next mark, written by art/scenery/worlds/put_in_game.py.
-	"asteroid": {"name": "Asteroid mine", "ground": [Color("4f363a"), Color("36263a"), Color("6d4a40")], "over": [["shoring_frame", 1.6], ["ore_conveyor", 1]], "edge": [["mine_lamp", 12], ["vein_fang", 8]], "face": ["ore_smelter"], "groves": true, "airless": true, "cave": [52, 330, 48, 260], "hang": [["ore_stalactites", 11, 0.7, 1.25, 280], ["hook_crane", 2.5, 0.9, 1.2, 150], ["work_lamps", 7, 0.9, 1.3, 120]], "pillars": ["vein_pillar"], "steady": true, "things": [
+	"asteroid": {"name": "Asteroid mine", "gravity": 0.7, "ground": [Color("4f363a"), Color("36263a"), Color("6d4a40")], "over": [["shoring_frame", 1.6], ["ore_conveyor", 1]], "edge": [["mine_lamp", 12], ["vein_fang", 8]], "face": ["ore_smelter"], "groves": true, "airless": true, "cave": [52, 330, 48, 260], "hang": [["ore_stalactites", 11, 0.7, 1.25, 280], ["hook_crane", 2.5, 0.9, 1.2, 150], ["work_lamps", 7, 0.9, 1.3, 120]], "pillars": ["vein_pillar"], "steady": true, "things": [
 		["wheel_miner", 0.7, 0.85, 1.05, 330], ["ore_smelter", 1, 0.8, 1.2, 280], ["vein_pillar", 2.2, 0.85, 1.05, 260], ["crew_modules", 3, 0.8, 1.2, 220],
 		["belt_trestle", 3.5, 0.8, 1.2, 240], ["drill_crawler", 4, 0.8, 1.2, 200], ["ore_wagons", 8, 0.9, 1.3, 150], ["ore_heap", 36, 0.6, 1.5, 280]]},
-	"asteroid_pit": {"name": "Open pit", "of": "asteroid", "ground": [Color("7d4a3c"), Color("4f3145"), Color("965a40")], "over": [["ore_train_bridge", 1.5], ["ore_conveyor", 0.7]], "edge": [["survey_pylon", 13], ["cut_tooth", 7]], "own": true, "face": ["ore_launcher", "pit_dragline", "airlock_domes", "ore_hauler", "wheel_miner"], "groves": true, "airless": true, "apart": 1, "things": [
+	"asteroid_pit": {"name": "Open pit", "gravity": 0.7, "of": "asteroid", "ground": [Color("7d4a3c"), Color("4f3145"), Color("965a40")], "over": [["ore_train_bridge", 1.5], ["ore_conveyor", 0.7]], "edge": [["survey_pylon", 13], ["cut_tooth", 7]], "own": true, "face": ["ore_launcher", "pit_dragline", "airlock_domes", "ore_hauler", "wheel_miner"], "groves": true, "airless": true, "apart": 1, "things": [
 		["ore_launcher", 0.2, 0.4, 0.5, 1900], ["wheel_miner", 0.4, 0.45, 0.65, 1300], ["pit_terrace", 2, 0.55, 0.85, 900], ["pit_dragline", 2, 0.7, 1, 650],
 		["belt_trestle", 1.2, 0.7, 1, 340], ["drill_crawler", 1.4, 0.6, 0.9, 340], ["airlock_domes", 1.6, 0.9, 1.2, 210], ["ore_hauler", 4.5, 0.8, 1.2, 380],
 		["tethered_chunk", 3, 0.6, 1, 520], ["blast_block", 4, 0.9, 1.8, 340], ["crate_stack", 5, 0.9, 1.4, 220], ["ore_heap", 12, 0.8, 2.2, 420]]},
-	"canopy": {"name": "Giant trees", "ground": [Color("cfeedd"), Color("b4dcc8"), Color("e4f6e2")], "over": [["hollow_trunk", 1.2], ["bough_arch", 1.4]], "edge": [["lantern_sapling", 12], ["bud_tendril", 10]], "row": [[["hanging_village", 1.2], ["limb_bridge", 1], ["vine_curtain", 1.4], ["fork_tree", 1.4], ["windfall_trunk", 0.8], ["balcony_tree", 1.6], ["riven_giant", 1]], 190, true], "steady": true, "things": [
+	"canopy": {"name": "Giant trees", "gravity": 0.8, "ground": [Color("cfeedd"), Color("b4dcc8"), Color("e4f6e2")], "over": [["hollow_trunk", 1.2], ["bough_arch", 1.4]], "edge": [["lantern_sapling", 12], ["bud_tendril", 10]], "row": [[["hanging_village", 1.2], ["limb_bridge", 1], ["vine_curtain", 1.4], ["fork_tree", 1.4], ["windfall_trunk", 0.8], ["balcony_tree", 1.6], ["riven_giant", 1]], 190, true], "steady": true, "things": [
 		["world_tree", 0.7, 1, 1.15, 1700], ["disc_tree", 5, 0.8, 1.2, 900], ["coil_fern", 16, 0.9, 1.25, 240]]},
-	"canopy_floor": {"name": "Root floor", "of": "canopy", "ground": [Color("1c3d2d"), Color("3d2b22"), Color("2e5e3e")], "over": [["root_vault", 1.5], ["hollow_trunk", 0.6]], "edge": [["root_claw", 11], ["glow_sprout", 9]], "own": true, "face": ["root_shrine", "hollow_stump", "lantern_row", "cracked_nut"], "pond": [-28.5, Color("0a2422")], "groves": true, "apart": 1, "things": [
+	"canopy_floor": {"name": "Root floor", "gravity": 0.8, "of": "canopy", "ground": [Color("1c3d2d"), Color("3d2b22"), Color("2e5e3e")], "over": [["root_vault", 1.5], ["hollow_trunk", 0.6]], "edge": [["root_claw", 11], ["glow_sprout", 9]], "own": true, "face": ["root_shrine", "hollow_stump", "lantern_row", "cracked_nut"], "pond": [-28.5, Color("0a2422")], "groves": true, "apart": 1, "things": [
 		["disc_tree", 2, 0.8, 1.1, 700], ["root_wall", 5, 0.8, 1.25, 260], ["floor_ferns", 34, 0.7, 1.4, 260], ["root_shrine", 0.6, 0.6, 0.9, 1100],
 		["trumpet_caps", 18, 0.7, 1.5, 240], ["hollow_stump", 7, 0.7, 1.2, 230], ["balcony_tree", 1.4, 0.8, 1.1, 600], ["lantern_row", 6, 0.9, 1.2, 140],
 		["limb_bridge", 0.9, 0.8, 1, 800], ["cracked_nut", 8, 0.7, 1.2, 190], ["fork_tree", 1.2, 0.8, 1.1, 700]]},
-	"clouds": {"name": "Above the clouds", "ground": [Color("fff8f0"), Color("ffd0b0"), Color("ffe8d8")], "over": [["sky_ring", 1.4], ["wing_gate", 1]], "edge": [["sky_beacon", 10], ["sail_fin", 14]], "things": [
+	"clouds": {"name": "Above the clouds", "gravity": 0.8, "ground": [Color("fff8f0"), Color("ffd0b0"), Color("ffe8d8")], "over": [["sky_ring", 1.4], ["wing_gate", 1]], "edge": [["sky_beacon", 10], ["sail_fin", 14]], "things": [
 		["cloud_big", 2.4, 0.7, 1.1, 1500], ["cloud_mid", 9, 0.7, 1.1, 600], ["cloud_small", 18, 0.6, 1.1, 420], ["airship", 0.7, 0.9, 1.2, 1100],
 		["mast", 1.6, 0.8, 1.1, 700], ["sky_platform", 3, 0.9, 1.15, 400], ["sky_island", 5, 0.8, 1.25, 450], ["kite_turbine", 6, 0.9, 1.3, 400],
 		["sky_islet", 16, 0.8, 1.35, 320], ["balloon", 12, 0.85, 1.35, 380]]},
@@ -85,11 +86,11 @@ const KINDS := {
 	"gorge": {"name": "Canyon and cliff faces", "ground": [Color("5b647f"), Color("6e4465"), Color("3a7f7c")], "over": [["gorge_bridge", 1.2], ["gorge_chockstone", 0.8]], "edge": [["gorge_buttress", 14], ["gorge_lamp", 8]], "row": [[["gorge_wall", 2.4], ["gorge_wall_high", 1.6], ["gorge_overhang", 1], ["gorge_falls", 0.9], ["cliff_dwellings", 0.9]], 175], "groves": true, "things": [
 		["gorge_span", 0.7, 0.8, 1.2, 700], ["stacked_pillars", 6, 0.7, 1.4, 300], ["wedged_boulder", 4, 0.7, 1.2, 280], ["cable_pylons", 12, 0.9, 1.4, 180],
 		["gorge_talus", 40, 0.6, 1.6, 260]]},
-	"icemoon": {"name": "Ice moon", "ground": [Color("a9d6ec"), Color("e6f1fa"), Color("3f9fb8")], "over": [["ice_vault", 1.2], ["ice_lintel", 0.8]], "edge": [["ice_blade", 10], ["ice_beacon", 10]], "face": ["seracs", "ice_cave"], "wind": ["ice_geyser"], "groves": true, "airless": true, "things": [
+	"icemoon": {"name": "Ice moon", "gravity": 0.8, "ground": [Color("a9d6ec"), Color("e6f1fa"), Color("3f9fb8")], "over": [["ice_vault", 1.2], ["ice_lintel", 0.8]], "edge": [["ice_blade", 10], ["ice_beacon", 10]], "face": ["seracs", "ice_cave"], "wind": ["ice_geyser"], "groves": true, "airless": true, "things": [
 		["ice_geyser", 0.7, 0.8, 1.2, 1700], ["seracs", 2.2, 0.8, 1.4, 1200], ["ice_arch", 2.5, 0.8, 1.3, 420], ["ice_cave", 2.5, 0.9, 1.5, 380],
 		["frozen_ship", 1.2, 0.9, 1.2, 450], ["ice_outpost", 2, 0.9, 1.2, 420], ["lake_plates", 14, 0.8, 1.8, 260], ["pressure_ridge", 30, 0.8, 1.9, 360],
 		["shelf_blocks", 28, 0.7, 1.7, 320], ["rime_rocks", 20, 0.8, 1.7, 420]]},
-	"moon": {"name": "Airless moon", "ground": [Color("8a8a8a"), Color("5a5a5a"), Color("b4b4b4")], "over": [["moon_gate", 1.2], ["moon_ore_bridge", 0.8]], "edge": [["moon_marker", 12], ["moon_needle", 8]], "groves": true, "airless": true, "things": [
+	"moon": {"name": "Airless moon", "gravity": 0.7, "ground": [Color("8a8a8a"), Color("5a5a5a"), Color("b4b4b4")], "over": [["moon_gate", 1.2], ["moon_ore_bridge", 0.8]], "edge": [["moon_marker", 12], ["moon_needle", 8]], "groves": true, "airless": true, "things": [
 		["moon_drill", 0.7, 0.8, 1.2, 1700], ["moon_arch", 1.4, 0.8, 1.4, 900], ["moon_wall", 7, 0.9, 1.9, 420], ["moon_spires", 9, 0.7, 1.5, 450],
 		["moon_crater", 7, 0.7, 1.6, 380], ["moon_domes", 3, 0.9, 1.3, 320], ["moon_lander", 4, 0.9, 1.3, 260], ["moon_dish", 6, 0.9, 1.5, 240],
 		["moon_panels", 14, 0.9, 1.4, 180], ["moon_boulders", 60, 0.6, 1.8, 420]]},
@@ -97,16 +98,16 @@ const KINDS := {
 		["shipwreck", 0.7, 0.8, 1.1, 900], ["coral_tower", 6, 0.6, 1.3, 340], ["kelp", 12, 0.8, 1.4, 380], ["fan_coral", 9, 0.6, 1.3, 240],
 		["vent", 5, 0.7, 1.4, 300], ["giant_clam", 7, 0.7, 1.3, 220], ["brain_coral", 26, 0.7, 1.7, 220], ["anemone", 32, 0.8, 1.7, 180],
 		["reef_rocks", 36, 0.7, 1.9, 400]]},
-	"rigs": {"name": "Storm rigs", "ground": [Color("0a1c19"), Color("17332d"), Color("0f2722")], "over": [["pipe_gantry", 1.4], ["derrick_gate", 0.9]], "edge": [["flood_mast", 10], ["pipe_post", 10]], "wind": ["flare_tower", "mega_rig"], "sea": true, "water": [Color("143a3e"), Color("2c6260")], "swell": 2.4, "apart": 1, "things": [
+	"rigs": {"name": "Storm rigs", "gravity": 1.1, "ground": [Color("0a1c19"), Color("17332d"), Color("0f2722")], "over": [["pipe_gantry", 1.4], ["derrick_gate", 0.9]], "edge": [["flood_mast", 10], ["pipe_post", 10]], "wind": ["flare_tower", "mega_rig"], "sea": true, "water": [Color("143a3e"), Color("2c6260")], "swell": 2.4, "apart": 1, "things": [
 		["mega_rig", 0.8, 0.8, 1.1, 1700], ["jackup_rig", 2, 0.8, 1.2, 600], ["flare_tower", 1.8, 0.8, 1.15, 600], ["tank_platform", 3, 0.8, 1.15, 500],
 		["linked_decks", 3, 0.8, 1.2, 550], ["gravity_base", 2, 0.8, 1.3, 450], ["crane_barge", 3, 0.8, 1.2, 420], ["capsized_rig", 2.4, 0.8, 1.2, 450],
 		["mooring_buoy", 9, 0.8, 1.2, 300], ["tetrapod_heap", 8, 0.85, 1.2, 280]]},
-	"rigs_ice": {"name": "Frozen rigs", "of": "rigs", "ground": [Color("c4deee"), Color("2b68ac"), Color("9cc6e4")], "over": [["rime_gantry", 1.4], ["derrick_gate", 0.7]], "edge": [["rime_rail", 11], ["glaze_blade", 9]], "own": true, "face": ["cut_iceberg", "frozen_breaker"], "groves": true, "sea": true, "water": [Color("06131f"), Color("0c2233")], "anywhere": true, "apart": 1, "things": [
+	"rigs_ice": {"name": "Frozen rigs", "gravity": 1.1, "of": "rigs", "ground": [Color("c4deee"), Color("2b68ac"), Color("9cc6e4")], "over": [["rime_gantry", 1.4], ["derrick_gate", 0.7]], "edge": [["rime_rail", 11], ["glaze_blade", 9]], "own": true, "face": ["cut_iceberg", "frozen_breaker"], "groves": true, "sea": true, "water": [Color("06131f"), Color("0c2233")], "anywhere": true, "apart": 1, "things": [
 		["icebreaker", 0.3, 0.8, 1, 1700], ["slab_ridge", 5, 0.7, 1.3, 380], ["rimed_rig", 2.4, 0.8, 1.25, 480], ["cut_iceberg", 2.4, 0.7, 1.3, 650],
 		["mega_rig", 0.4, 0.8, 1, 1800], ["frozen_breaker", 3, 0.7, 1.15, 380], ["jackup_rig", 1.2, 0.8, 1.1, 650], ["standing_floes", 20, 0.7, 1.6, 330],
 		["sled_camp", 3.5, 0.9, 1.2, 330], ["capsized_rig", 0.8, 0.8, 1.1, 500], ["flag_route", 8, 0.9, 1.2, 300], ["mooring_buoy", 4, 0.8, 1.1, 300],
 		["flare_tower", 1.2, 0.8, 1.1, 650]]},
-	"station": {"name": "Space station", "floats": true, "ground": [Color("1b4f9c"), Color("3d6b4a"), Color("e9eef5")], "over": [["road_ring", 1.4], ["truss_gate", 1.4]], "edge": [["light_mast", 12], ["solar_fin", 10]], "groups": [[235, 215, 75, [["dock_arm", -10, 0, 0, 1.2, 0], ["truss_beam", 140, -30, -8, 1.1, 0], ["truss_beam", -134, -34, -5, 1, 0], ["tug", 20, 34, -70, 1.2, 90], ["tug", 70, 34, -70, 1.2, 90], ["cargo_net", 70, 0, -30, 1.1, 0], ["cargo_net", 70, 0, 14, 1.1, 0], ["cargo_net", 112, 0, -30, 1.1, 0], ["cargo_net", 112, 0, 14, 1.1, 0], ["cargo_net", 154, 0, -30, 1.1, 0], ["cargo_net", 154, 0, 14, 1.1, 0], ["cargo_net", 196, 0, -30, 1.1, 0], ["cargo_net", 196, 0, 14, 1.1, 0], ["fuel_cluster", -96, 0, -26, 1.2, 0], ["fuel_cluster", -96, 0, 16, 1.2, 0], ["fuel_cluster", -134, 0, -26, 1.2, 0], ["fuel_cluster", -134, 0, 16, 1.2, 0], ["fuel_cluster", -172, 0, -26, 1.2, 0], ["fuel_cluster", -172, 0, 16, 1.2, 0]]], [215, 175, 95, [["solar_wings", -88, 0, -50, 1.1, 0], ["solar_wings", -88, 0, 10, 1.1, 0], ["solar_wings", -88, 0, 70, 1.1, 0], ["solar_wings", 88, 0, -50, 1.1, 0], ["solar_wings", 88, 0, 10, 1.1, 0], ["solar_wings", 88, 0, 70, 1.1, 0], ["truss_beam", 0, -26, 10, 1.05, 90]]], [175, 185, 60, [["control_tower", 0, 10, 0, 1.3, 0], ["dish_array", -130, 0, 0, 1.1, 0], ["dish_array", 130, 0, 0, 1.1, 0], ["truss_beam", -75, -58, 0, 1, 0], ["truss_beam", 75, -58, 0, 1, 0]]]], "airless": true, "things": [
+	"station": {"name": "Space station", "gravity": 0.7, "floats": true, "ground": [Color("1b4f9c"), Color("3d6b4a"), Color("e9eef5")], "over": [["road_ring", 1.4], ["truss_gate", 1.4]], "edge": [["light_mast", 12], ["solar_fin", 10]], "groups": [[235, 215, 75, [["dock_arm", -10, 0, 0, 1.2, 0], ["truss_beam", 140, -30, -8, 1.1, 0], ["truss_beam", -134, -34, -5, 1, 0], ["tug", 20, 34, -70, 1.2, 90], ["tug", 70, 34, -70, 1.2, 90], ["cargo_net", 70, 0, -30, 1.1, 0], ["cargo_net", 70, 0, 14, 1.1, 0], ["cargo_net", 112, 0, -30, 1.1, 0], ["cargo_net", 112, 0, 14, 1.1, 0], ["cargo_net", 154, 0, -30, 1.1, 0], ["cargo_net", 154, 0, 14, 1.1, 0], ["cargo_net", 196, 0, -30, 1.1, 0], ["cargo_net", 196, 0, 14, 1.1, 0], ["fuel_cluster", -96, 0, -26, 1.2, 0], ["fuel_cluster", -96, 0, 16, 1.2, 0], ["fuel_cluster", -134, 0, -26, 1.2, 0], ["fuel_cluster", -134, 0, 16, 1.2, 0], ["fuel_cluster", -172, 0, -26, 1.2, 0], ["fuel_cluster", -172, 0, 16, 1.2, 0]]], [215, 175, 95, [["solar_wings", -88, 0, -50, 1.1, 0], ["solar_wings", -88, 0, 10, 1.1, 0], ["solar_wings", -88, 0, 70, 1.1, 0], ["solar_wings", 88, 0, -50, 1.1, 0], ["solar_wings", 88, 0, 10, 1.1, 0], ["solar_wings", 88, 0, 70, 1.1, 0], ["truss_beam", 0, -26, 10, 1.05, 90]]], [175, 185, 60, [["control_tower", 0, 10, 0, 1.3, 0], ["dish_array", -130, 0, 0, 1.1, 0], ["dish_array", 130, 0, 0, 1.1, 0], ["truss_beam", -75, -58, 0, 1, 0], ["truss_beam", 75, -58, 0, 1, 0]]]], "airless": true, "things": [
 		["hab_ring", 0.35, 1, 1.5, 1700]]},
 	"swamp": {"name": "Deep swamp", "ground": [Color("1f2b22"), Color("3b3222"), Color("46522a")], "over": [["root_gate", 1.4], ["fallen_giant", 0.9]], "edge": [["moss_post", 11], ["fungus_stake", 9]], "pond": [-19.5, Color("0e1711")], "groves": true, "things": [
 		["great_mangrove", 1.6, 0.6, 1.1, 1000], ["sunk_idol", 0.9, 0.9, 1.4, 700], ["swamp_flower", 2, 0.4, 0.8, 300], ["mangrove", 22, 0.7, 1.4, 480],
@@ -119,15 +120,15 @@ const KINDS := {
 		["outfall_pipe", 0.8, 0.8, 1.2, 900], ["rust_stacks", 2.4, 0.7, 1.2, 700], ["rot_tanks", 7, 0.8, 1.3, 320], ["pipe_bridge", 5, 0.8, 1.3, 260],
 		["fallen_gantry", 4, 0.8, 1.2, 260], ["acid_pool", 8, 0.7, 1.5, 300], ["sludge_puddle", 24, 0.7, 1.6, 200], ["petrified_tree", 50, 0.7, 1.5, 380],
 		["hazard_drums", 18, 0.8, 1.5, 150], ["gas_vent", 14, 0.8, 1.6, 260]]},
-	"volcano": {"name": "Volcano", "ground": [Color("2f2a31"), Color("1f1b22"), Color("4e2320")], "over": [["basalt_gate", 1], ["lava_arch", 0.8]], "edge": [["basalt_post", 10], ["lava_fang", 8]], "face": ["lava_fall"], "groves": true, "things": [
+	"volcano": {"name": "Volcano", "gravity": 1.1, "ground": [Color("2f2a31"), Color("1f1b22"), Color("4e2320")], "over": [["basalt_gate", 1], ["lava_arch", 0.8]], "edge": [["basalt_post", 10], ["lava_fang", 8]], "face": ["lava_fall"], "groves": true, "things": [
 		["crater_cone", 0.8, 0.8, 1, 1800], ["lava_fall", 2.2, 0.8, 1.3, 700], ["basalt_columns", 9, 0.7, 1.5, 320], ["smoke_vent", 8, 0.8, 1.6, 360],
 		["lava_pool", 6, 0.7, 1.3, 320], ["lava_river", 5, 0.8, 1.3, 300], ["obsidian_spikes", 30, 0.7, 1.7, 260], ["charred_tree", 40, 0.7, 1.4, 360],
 		["ember_boulder", 34, 0.8, 2, 220]]},
-	"wrecks": {"name": "Ship graveyard", "ground": [Color("d8cfde"), Color("ad9ebc"), Color("efe9ea")], "over": [["hull_passage", 1.6], ["engine_ring", 0.9]], "edge": [["bent_rib", 14], ["salvage_beacon", 7]], "face": ["bell_cluster", "cutter_rig"], "groves": true, "apart": 1, "things": [
+	"wrecks": {"name": "Ship graveyard", "gravity": 1.1, "ground": [Color("d8cfde"), Color("ad9ebc"), Color("efe9ea")], "over": [["hull_passage", 1.6], ["engine_ring", 0.9]], "edge": [["bent_rib", 14], ["salvage_beacon", 7]], "face": ["bell_cluster", "cutter_rig"], "groves": true, "apart": 1, "things": [
 		["broken_flagship", 0.8, 0.8, 1.1, 1700], ["nose_down_ship", 1.4, 0.8, 1.2, 1200], ["bell_cluster", 4, 0.8, 1.3, 400], ["keel_ribs", 4, 0.8, 1.3, 400],
 		["sunk_turret", 6, 0.7, 1.2, 320], ["torn_fin", 6, 0.6, 1.3, 360], ["cutter_rig", 5, 0.8, 1.1, 280], ["stuck_plate", 28, 0.6, 1.6, 320],
 		["spilled_cargo", 14, 0.8, 1.3, 220], ["escape_pod", 12, 0.8, 1.3, 180]]},
-	"wrecks_tide": {"name": "Drowned fleet", "of": "wrecks", "ground": [Color("3e2a38"), Color("251824"), Color("5c414c")], "over": [["weed_ribs", 1.6], ["hull_passage", 0.7]], "edge": [["net_pole", 13], ["bent_rib", 7]], "own": true, "face": ["salvage_stilts", "cutout_barge", "bell_cluster"], "wind": ["scrap_reeds"], "pond": [-21, Color("2a1f3c")], "groves": true, "anywhere": true, "apart": 1, "things": [
+	"wrecks_tide": {"name": "Drowned fleet", "gravity": 1.1, "of": "wrecks", "ground": [Color("3e2a38"), Color("251824"), Color("5c414c")], "over": [["weed_ribs", 1.6], ["hull_passage", 0.7]], "edge": [["net_pole", 13], ["bent_rib", 7]], "own": true, "face": ["salvage_stilts", "cutout_barge", "bell_cluster"], "wind": ["scrap_reeds"], "pond": [-21, Color("2a1f3c")], "groves": true, "anywhere": true, "apart": 1, "things": [
 		["drowned_prow", 0.4, 0.75, 1, 1700], ["nose_down_ship", 0.6, 0.7, 1, 1500], ["salvage_stilts", 2.6, 0.9, 1.3, 300], ["keel_ribs", 4, 0.8, 1.3, 420],
 		["cutout_barge", 3, 0.85, 1.25, 320], ["torn_fin", 5, 0.6, 1.2, 400], ["mooring_posts", 16, 0.9, 1.25, 170], ["plate_shoal", 16, 0.7, 1.7, 360],
 		["scrap_reeds", 46, 0.8, 1.3, 240], ["sunk_turret", 3, 0.6, 1.1, 340], ["bell_cluster", 2, 0.7, 1, 420]]},
@@ -355,6 +356,12 @@ static func beside_files(id: String) -> Array:
 static func kinds_of(wanted: Array) -> Array:
 	var known := wanted.filter(func(id): return KINDS.has(id))
 	return known if not known.is_empty() else ["city"]
+
+
+## The gravity of the planet that a track with these kinds is on. Its first kind says
+## which one that is.
+static func gravity_of(wanted: Array) -> float:
+	return KINDS[kinds_of(wanted)[0]].get("gravity", 1.0)
 
 
 ## The look of a track with these kinds. See LOOKS.

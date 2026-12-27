@@ -68,7 +68,7 @@ The HUD speed is for show: real m/s x 7.92, so 150 m/s reads 1188 km/h.
 | `water_traction` | 0.9 | share | The same on water |
 | `ground_time` | 0.8 | s | How long the ground takes to slow a ship, and the road to give the speed back |
 | `dust_loss` | 0.0225 | share | Speed lost on sand right behind another ship, in its dust |
-| `short_fall` | 0.45 | share | How much of the gap a jump that was too slow still gets. Under 70% of the speed it needed, it drops sooner |
+| `short_fall` | 0.45 | share | How much of the gap is behind a ship that was too slow when the screen flashes red |
 | `edge_grace` | 0.55 | s | How long you have to steer back after going over an open edge |
 | `fall_gravity` | 70 | m/s² | How fast a ship drops once it falls |
 | `max_energy` | 100 | energy | Boost fuel and health in one bar |
@@ -169,15 +169,15 @@ The stick held to the side for 3 s, on a flat road:
 
 **Driving backwards** is allowed everywhere, over jumps and through splits too. Brake and steer: a U-turn takes about 2.3 seconds. Laps only count forwards, and every time you go back over the start line, that crossing has to be made up first.
 
-**Jumps** need speed. Leave the ramp too slowly and it looks like any other jump, until the ship drops partway over and the run is over. The screen only flashes red once it drops. Bigger jumps need more speed: see the table under Track segments. All of them can be made from a standstill at the foot of the ramp with full throttle.
+**Jumps** need speed. Leave the ramp too slowly and the ship sinks away under the line of the jump, comes in under the landing, hits the edge of it and the run is over. The screen only flashes red once nothing can save it any more. Bigger jumps need more speed, and so does more gravity: see the tables under Track segments. A ship that comes at its normal speed makes every one of them. Braking, a crash or a bad corner right before a jump can cost it.
 
 **Flying:** in the air the engine pushes where the nose points, and the air pushes on the hull.
 
 | In the air | What it does |
 |---|---|
 | Nose up | Climbs away from the line of the jump, up to 24 m, and loses speed |
-| Nose down | Dives under it, up to 10 m, and gains speed |
-| Off the throttle | Slows down and sinks. If that takes it below the speed the jump needs, it drops short |
+| Nose down | Dives under it, up to 10 m, and gains speed. With the nose brought back to the slope of the landing in time, the ship comes back up at 13 m/s. Whoever leaves it down hits the edge of the landing |
+| Off the throttle | Slows down and sinks. If that takes it below the speed the jump needs, it falls short |
 | Holding the nose up when only just fast enough | Can cost it the jump the same way. Pushing the nose down in time wins the speed back |
 | Over 1386 km/h, or too high at the end | Overshoots. Flying far costs nothing by itself: only the angle of the landing counts |
 
@@ -332,10 +332,23 @@ Everything beside the track is scaled by `BIGGER` (1.4) at the top of `scripts/s
 
 | Jump | Gap | Whole piece | Launch | Landing | In the air at 1188 km/h, following its line | Speed it needs |
 |---|---|---|---|---|---|---|
-| Small | 150 m | 354 m | 9° | 5° | 1 s | 45 m/s (356 km/h) |
-| Medium | 285 m | 598 m | 13° | 17° | 1.9 s | 60 m/s (475 km/h) |
-| Large | 450 m | 866 m | 20° | 14° | 3 s | 75 m/s (594 km/h) |
-| Massive | 780 m | 1433 m | 26° | 32° | 5.2 s | 90 m/s (713 km/h) |
+| Small | 150 m | 354 m | 9° | 5° | 1 s | 55.5 m/s (440 km/h) |
+| Medium | 285 m | 598 m | 13° | 17° | 1.9 s | 74 m/s (586 km/h) |
+| Large | 450 m | 866 m | 20° | 14° | 3 s | 92.5 m/s (733 km/h) |
+| Massive | 780 m | 1433 m | 26° | 32° | 5.2 s | 111 m/s (879 km/h) |
+
+The speed is the same for a size on every map, for every ship and online. Only the gravity of the planet changes it, by its square root. A track is on the planet of its first scenery. Gravity counts for jumps and nothing else.
+
+| Gravity | Planets | Small | Medium | Large | Massive |
+|---|---|---|---|---|---|
+| 0.7 | Umbra, Lode, Deep Space | 368 | 490 | 613 | 736 km/h |
+| 0.8 | Hoar, Arbor, Zephyr | 393 | 524 | 655 | 786 km/h |
+| 1 | All others | 440 | 586 | 733 | 879 km/h |
+| 1.1 | Cinder, Vitra, Ossuary, Tempest | 461 | 615 | 768 | 922 km/h |
+
+It is `gravity` in `KINDS` in `scripts/scenery.gd`. The massive jump on the heaviest planet asks for a little less than the slowest ship that parts can make gets to one with, without boost.
+
+The track editor says how fast a jump has to be taken when it is selected, and warns when a slow ship can't get up that much speed before it.
 
 The ground drops 45 m deeper under a gap. The sizes are in `JUMPS` at the top of `scripts/track_layout.gd`.
 
@@ -413,7 +426,7 @@ No map has a shortcut yet.
 | Crossings | What you get | What it needs |
 |---|---|---|
 | **One goes over** (`stack`) | One road passes over the other, a layer up. This is how every track starts | Room to climb. Where there is none, **Fix it for me** shows up |
-| **Jump over** (`jump`) | The road that comes first in the lap jumps the other one with a Small jump (it needs 356 km/h), and the later road dips 14 m under it over 260 m (170 m where there is less room). A ship that falls short blows up on the road below | A plain straight of about 300 m to jump from, crossing the other road at 50° or more. Where that doesn't fit, one road goes over instead |
+| **Jump over** (`jump`) | The road that comes first in the lap jumps the other one with a Small jump (it needs 440 km/h where gravity is normal), and the later road dips 14 m under it over 260 m (170 m where there is less room). A ship that falls short blows up on the road below | A plain straight of about 300 m to jump from, crossing the other road at 50° or more. Where that doesn't fit, one road goes over instead |
 | **Flat crossing** (`flat`) | Both roads stay on the ground and the walls are left open where they meet. Racers go straight through. You can turn onto the other road, but that is the **wrong way**: WRONG WAY shows, your place in the race stands still, and the start line counts no lap until you are back where you left the lap, going forward | Two straight, level roads with walls, crossing at 40° or more, at least 400 m apart along the lap. Where that doesn't fit, one road goes over instead |
 
 At a flat crossing ships on the two roads can hit each other, which is the risk of one. Both are shoved the way the other was going, lose speed and take damage, and the usual rules on who is hurt more apply. The same two ships can't hit again for 1 second. How hard it is: the `CROSS_` numbers at the top of `scripts/racers.gd`. Where a crossing goes and what it needs: the top of `scripts/track_layers.gd`.
@@ -771,7 +784,7 @@ The other habits belong to one or two racers each, such as `hates_passing` (Zeus
 
 A point lighter is the other way round. The most a hit can take moves along with it. Walls cost everybody the same, and how far a ship is shoved doesn't depend on weight. Strafing into the side of a ship at 35 m/s: Atlas (+5) takes 31 energy off Icarus (-4) and loses 4, and Icarus takes 7 off Atlas and loses 20.
 
-Over a 3-lap race 5 points of top speed, boost or handling are worth about 2 seconds, and 5 of acceleration about 1. Strafe and armor help you stay alive more than they save time. Even with -5 every jump on the built-in tracks can be made. The numbers are in `scripts/ship_tune.gd`. The guide ships in the track editor all drive like Apollo 01.
+Over a 3-lap race 5 points of top speed, boost or handling are worth about 2 seconds, and 5 of acceleration about 1. Strafe and armor help you stay alive more than they save time. Even the slowest ship gets fast enough for the jumps on the built-in tracks. The numbers are in `scripts/ship_tune.gd`. The guide ships in the track editor all drive like Apollo 01.
 
 **The 32 ships:**
 
