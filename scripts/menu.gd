@@ -158,7 +158,7 @@ func show_arcade() -> void:
 		week.picked.connect(_start)
 		_list.add_child(week)
 	var sort := PickRow.new("Sort maps", 120.0)
-	sort.value.text = Settings.text("map_sort")
+	sort.value.text = Settings.text("map_order")
 	var pictures := ShipPictures.new()
 	_list.add_child(pictures)
 	pictures.hurry([ShipBuild.flying()])
@@ -177,25 +177,31 @@ func show_arcade() -> void:
 	top.add_child(rows)
 	top.add_child(ship)
 	_list.add_child(top)
-	# Side by side, so that they all fit on the screen.
-	var grid := GridContainer.new()
-	grid.columns = 4
-	_list.add_child(grid)
+	var maps := VBoxContainer.new()
+	_list.add_child(maps)
 	var fill := func() -> void:
 		_first = null
-		for old in grid.get_children():
-			grid.remove_child(old)
+		for old in maps.get_children():
+			maps.remove_child(old)
 			old.queue_free()
-		for map in MapList.all():
-			var button := MapList.button(grid, map, _start.bind(map.path))
-			if _first == null or map.path == _last_track:
-				_first = button
+		var buttons := {}
+		if Settings.of("map_order") == "planet":
+			buttons = MapList.by_planet(maps, func(map: Dictionary) -> void: _start(map.path))
+		else:
+			# Side by side, so that they all fit on the screen.
+			var grid := GridContainer.new()
+			grid.columns = 4
+			maps.add_child(grid)
+			for map in MapList.all():
+				buttons[map.id] = MapList.button(grid, map, _start.bind(map.path))
+		if buttons:
+			_first = buttons.get(_last_track.get_file().get_basename(), buttons.values()[0])
 	fill.call()
 	if week and (_last_track == "" or Weekly.is_file(_last_track)):
 		_first = week
 	sort.stepped.connect(func(by: int) -> void:
-		Settings.step("map_sort", by)
-		sort.value.text = Settings.text("map_sort")
+		Settings.step("map_order", by)
+		sort.value.text = Settings.text("map_order")
 		fill.call())
 	var back := MenuKit.button(_list, "Back", _back)
 	if _first == null:

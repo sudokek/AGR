@@ -321,6 +321,12 @@ func _show_lobby() -> void:
 		line_up.offset_left = 4
 	if Net.can_host():
 		var tracks := Net.tracks()
+		var worlds := MapList.worlds()
+		var here := MapList.world_at(worlds, Net.settings.track)
+		var world := _row("World", "Custom", func(by: int) -> void:
+			Net.change("track", worlds[posmod(maxi(here, 0) + by, worlds.size())].maps[0].id))
+		if here >= 0:
+			MapList.show_world(world, worlds[here])
 		_row("Track", _track(), func(by: int) -> void:
 			var at := tracks.find_custom(func(track: Array) -> bool: return track[0] == Net.settings.track)
 			Net.change("track", tracks[posmod(at + by, tracks.size())][0]))
@@ -421,13 +427,14 @@ func _track() -> String:
 	return Net.settings.name if Net.settings.get("name") else Net.name_of_track(Net.settings.track)
 
 
-func _row(title: String, value: String, stepped: Callable) -> void:
+func _row(title: String, value: String, stepped: Callable) -> PickRow:
 	var row := PickRow.new(title, 170.0)
 	row.value.text = value
 	row.hold_step = PickRow.SLOW_STEP
 	row.value.set_meta("id", title)
 	row.stepped.connect(stepped)
 	_list.add_child(row)
+	return row
 
 
 # --- Both ---

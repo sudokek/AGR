@@ -19,6 +19,8 @@ const HEARD := Vector2(45.0, 135.0)
 const FAST_PITCH := 0.3
 const FAST_LOUD := 0.2
 const FAST_APART := 1.0
+## So many seconds into a race nobody breaks the sound barrier to see or hear.
+const NO_BOOMS := 60.0
 ## How many other ships are heard, and how far away (m).
 const SHIPS := 3
 const FAR := 150.0
@@ -154,7 +156,8 @@ func _process(delta: float) -> void:
 	if ship == null or ship.layout == null:
 		return
 	global_transform = camera.get_global_transform_interpolated()
-	barrier.watch(ship, delta, ship != _seen)
+	# Off the grid 32 ships go through every Mach at once, so nobody's shows for a while.
+	barrier.watch(ship, delta, ship != _seen or _racers != null and _racers.clock < NO_BOOMS)
 	_airborne = _airborne + delta if ship.airborne and ship.alive and not camera.in_crowd() else 0.0
 	_thin = move_toward(_thin, 1.0 if _airborne > THIN_AFTER else 0.0, delta * (1.6 if _airborne > 0.0 else 4.0))
 	_thinner.cutoff_hz = 20.0 * pow(THIN / 20.0, smoothstep(0.0, 1.0, _thin))

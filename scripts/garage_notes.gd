@@ -319,7 +319,8 @@ func steps(parent: Node, above: String, below: String) -> void:
 
 ## The six stats of a ship, before and after a change with the changed ones in color. For one
 ## ship by itself, give the same points twice. See ShipTune.points_of().
-func stats(parent: Node, before: Dictionary, after: Dictionary) -> void:
+## The bars go up to `most`.
+func stats(parent: Node, before: Dictionary, after: Dictionary, most := ShipTune.FURTHEST) -> void:
 	var grid := GridContainer.new()
 	var same := before == after
 	grid.columns = 3 if same else 5
@@ -332,7 +333,7 @@ func stats(parent: Node, before: Dictionary, after: Dictionary) -> void:
 		var b: int = after[stat]
 		var color := GOOD if b > a else BAD if b < a else SOFT
 		text(grid, ShipTune.STATS[stat], SMALL, Color.WHITE if a != b else SOFT).custom_minimum_size.x = 118
-		_stat_bar(grid, a, b, color)
+		_stat_bar(grid, a, b, color, most)
 		_figure(grid, a, SOFT)
 		if same:
 			continue
@@ -350,10 +351,9 @@ func _figure(parent: Node, points: int, color: Color) -> void:
 
 
 ## A stat as a bar from its middle, with a mark where it was before.
-func _stat_bar(parent: Node, a: int, b: int, color: Color) -> void:
+func _stat_bar(parent: Node, a: int, b: int, color: Color, most: int) -> void:
 	var bar := _blank(parent, Vector2(150, 20))
 	bar.draw.connect(func() -> void:
-		var most := ShipTune.FURTHEST
 		var from := 75.0 + clampi(a, -most, most) * 72.0 / most
 		var till := 75.0 + clampi(b, -most, most) * 72.0 / most
 		bar.draw_rect(Rect2(3, 9, 144, 4), Color(1, 1, 1, 0.16))

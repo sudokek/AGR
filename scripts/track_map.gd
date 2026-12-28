@@ -10,11 +10,15 @@ const BAR := Rect2(-60, 60, 12, 440)
 ## How far the loop stays from the edge of the screen.
 const RIM := 11.0
 const STEP := 24.0
+## How many pieces a green stretch has in the loop, so that it goes around the corners.
+const PAD_STEPS := 12
 const FACE := 30.0
 const YOU := Color(1.0, 0.85, 0.3)
 const GHOST := Color(0.5, 0.85, 1.0)
 const ROAD := Color(1, 1, 1, 0.75)
 const SHADE := Color(0, 0, 0, 0.5)
+## Where the green strips are that fill the energy bar.
+const PADS := Color(0.2, 1.0, 0.45)
 
 var ship: Ship
 var racers: Racers
@@ -23,6 +27,10 @@ var _face: Texture2D
 var _lap: TrackLayout
 ## The roads as lines, seen from above, before they are fitted into the map.
 var _roads: Array[PackedVector2Array] = []
+## The stretches with green strips as lines in the same way, and those of the main road as shares
+## of the lap, from and to.
+var _pads: Array[PackedVector2Array] = []
+var _pad_shares: Array[Vector2] = []
 var _area := Rect2()
 ## By ship: the color of its dot.
 var _colors := {}
@@ -35,7 +43,10 @@ func start(player: Ship, others: Racers, best: Ghost) -> void:
 	_lap = ship.layout.lap()
 	_face = racers.portrait_of(ship) if racers else Portraits.mine()
 	_roads.clear()
+	_pads.clear()
+	_pad_shares.clear()
 	for road in _lap.roads():
+		_find_pads(road)
 		var line := PackedVector2Array()
 		for i in ceili(road.length / STEP) + 1:
 			line.append(_flat(road.point(minf(i * STEP, road.length - 0.01), 0.0, 0.0)))
@@ -46,6 +57,22 @@ func start(player: Ship, others: Racers, best: Ghost) -> void:
 	for line in _roads:
 		for spot in line:
 			_area = _area.expand(spot)
+
+
+func _find_pads(road: TrackLayout) -> void:
+	var from := -1.0
+	for i in ceili(road.length / STEP) + 1:
+		var s := i * STEP
+		var here := s < road.length and (road.recharge_side(s) != 0 or road.on_roof_strip(s, PI * TrackLayout.PIPE, 0.0))
+		if here and from < 0.0:
+			from = s
+			_pads.append(PackedVector2Array())
+		if here:
+			_pads[-1].append(_flat(road.point(s, 0.0, 0.0)))
+		elif from >= 0.0:
+			if road.parent == null:
+				_pad_shares.append(Vector2(from, minf(s, road.length)) / road.length)
+			from = -1.0
 
 
 static func _flat(place: Vector3) -> Vector2:
@@ -107,6 +134,12 @@ func _draw_map() -> void:
 			for spot in line:
 				shown.append(_on_map(spot))
 			draw_polyline(shown, pass_by[0], pass_by[1], true)
+	for line in _pads:
+		var shown := PackedVector2Array()
+		for spot in line:
+			shown.append(_on_map(spot))
+		if shown.size() > 1:
+			draw_polyline(shown, PADS, 5.0, true)
 	var start := _on_map(_flat(_lap.point(0.0, 0.0, 0.0)))
 	var across := (_on_map(_flat(_lap.point(0.0, 100.0, 0.0))) - start).normalized() * 8.0
 	draw_line(start - across, start + across, Color.WHITE, 3.0, true)
@@ -131,6 +164,8 @@ func _draw_bar() -> void:
 		var y := lerpf(box.end.y, box.position.y, k / 4.0)
 		draw_line(Vector2(box.position.x - 5.0, y), Vector2(box.end.x + 5.0, y), Color(1, 1, 1, 0.9 if k % 4 == 0 else 0.4), 2.0)
 	var spot := func(share: float) -> Vector2: return Vector2(box.get_center().x, lerpf(box.end.y, box.position.y, share))
+	for pad in _pad_shares:
+		draw_line(spot.call(pad.x), spot.call(pad.y), PADS, box.size.x)
 	for other in _others():
 		_dot(spot.call(_share(other.lap_s())), _color(other), 5.0)
 	if ghost and ghost.visible:
@@ -144,6 +179,11 @@ func _draw_loop() -> void:
 	var box := Rect2(Vector2.ZERO, size).grow(-RIM)
 	draw_rect(box, Color(0, 0, 0, 0.35), false, 7.0)
 	draw_rect(box, Color(1, 1, 1, 0.45), false, 2.0)
+	for pad in _pad_shares:
+		var line := PackedVector2Array()
+		for i in PAD_STEPS + 1:
+			line.append(_around(box, lerpf(pad.x, pad.y, float(i) / PAD_STEPS)))
+		draw_polyline(line, PADS, 5.0)
 	var start := _around(box, 0.0)
 	draw_line(start - Vector2(0, 8), start + Vector2(0, 8), Color.WHITE, 4.0)
 	for other in _others():

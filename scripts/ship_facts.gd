@@ -146,19 +146,6 @@ static func about(stat: String, points: Dictionary) -> String:
 	return "%s\nThis ship has %+d: %s.%s" % [rule, n, gets, " The plain ship: %s." % plain_gets if plain_gets else ""]
 
 
-## What a ship past ShipTune.MOST races with where that isn't allowed, in words, or "".
-static func in_bounds_words(points: Dictionary) -> String:
-	var six := _six(points)
-	if not ShipTune.is_past(six):
-		return ""
-	var kept := ShipTune.in_bounds(six)
-	var bits := []
-	for stat: String in ShipTune.STATS:
-		if kept[stat] != six[stat]:
-			bits.append("%s %s" % [ShipTune.STATS[stat], "%+d" % kept[stat] if kept[stat] else "0"])
-	return "Past +5 or -5. In a lobby that doesn't allow that, it races with %s." % ", ".join(bits)
-
-
 ## The speed after driving flat out from `from` m/s for `seconds`, or the time it takes
 ## to get to `until` m/s. The same sums as Ship._push on a flat straight road.
 static func _run(stats: ShipStats, from: float, boosting: bool, until: float, seconds := 120.0) -> Dictionary:

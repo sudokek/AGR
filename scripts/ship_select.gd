@@ -299,8 +299,8 @@ func _light_up(index: int) -> void:
 	var driver := "" if own else str(Pilot.file().ships.get(at, {}).get("driver", ""))
 	if driver:
 		_notes.text(words, driver, GarageNotes.SMALL)
-	var points := ShipTune.points_of(choice)
-	_notes.stats(_head, points, points)
+	var points := ShipTune.points_of(choice, Net.keeps_in_bounds())
+	_notes.stats(_head, points, points, ShipTune.MOST if Net.keeps_in_bounds() else ShipTune.FURTHEST)
 	if not _by_mouse:
 		_go_to(index)
 

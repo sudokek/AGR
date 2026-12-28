@@ -46,9 +46,9 @@ const TON := 2000.0
 static var _made := {}
 
 
-## A ship as ShipBuild describes it, in kg, to the nearest 10.
-static func of(choice: Dictionary) -> int:
-	var built := pow(POINT, ShipTune.weight_of(ShipTune.points_of(choice)))
+## A ship as ShipBuild describes it, in kg, to the nearest 10. `capped` as in ShipTune.points_of().
+static func of(choice: Dictionary, capped := false) -> int:
+	var built := pow(POINT, ShipTune.weight_of(ShipTune.points_of(choice, capped)))
 	return roundi((EXTRA * _plain(choice) * built + PILOT) / 10.0) * 10
 
 

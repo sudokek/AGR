@@ -67,15 +67,16 @@ func _init() -> void:
 	_ago.fill(100.0)
 
 
-## Looks how fast it is now. Another ship to look at never starts with a boom.
-func watch(ship: Ship, delta: float, new_ship: bool) -> void:
+## Looks how fast it is now. Another ship to look at never starts with a boom, and as long as
+## `quiet` is on there is none.
+func watch(ship: Ship, delta: float, quiet: bool) -> void:
 	_since += delta
 	for i in _ago.size():
 		_ago[i] += delta
 	var was := _mach
 	_mach = ship.real_speed() / SPEED if ship.alive else 0.0
 	var now := mini(int(_mach), LAST)
-	if new_ship:
+	if quiet:
 		_passed = now
 		_waiting = 0
 		_gains = 0.0

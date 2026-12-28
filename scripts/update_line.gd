@@ -26,19 +26,13 @@ func _ready() -> void:
 		let_go.emit())
 	if not Updater.is_wanted():
 		return
-	if Updater.has_looked:
-		_on_looked(Updater.newer())
-		return
-	var updater := Updater.new()
-	updater.looked.connect(func(newer: String) -> void:
-		updater.queue_free()
-		_on_looked(newer))
-	add_child(updater)
-	updater.look()
+	UpdateWatch.start(get_tree())
+	UpdateWatch.here.found.connect(_on_found)
+	_on_found()
 
 
-func _on_looked(newer: String) -> void:
-	visible = newer != ""
+func _on_found() -> void:
+	visible = Updater.newer() != ""
 	if visible:
 		if not Updater.is_refused():
 			_follow()

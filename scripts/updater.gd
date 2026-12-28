@@ -1,6 +1,6 @@
 class_name Updater
 extends Node
-## Looks on GitHub for a newer version, on the main menu and when the player goes online,
+## Looks for a newer version, now and then (see UpdateWatch) and when the player goes online,
 ## and gets it by itself while the player does something else (`quiet`). It goes in place of
 ## this one when the game closes, or at once if the player says so. Whoever doesn't want it
 ## keeps this one, but can't play online with it.
@@ -28,7 +28,8 @@ const RELEASES := "https://api.github.com/repos/sudokek/AGR/releases?per_page=10
 ## GitHub sends the old address on to the new one if the project is renamed there, and then
 ## names its downloads by the new one.
 const DOWNLOADS: Array[String] = ["https://github.com/sudokek/AGR/releases/download/", "https://github.com/sudokek/SCRAMJET/releases/download/"]
-const PAGE := "https://github.com/sudokek/AGR/releases"
+## Where players find the game.
+const PAGE := "https://sudokek.itch.io/scramjet"
 ## What the game's own file may be called. It was AGR.exe up to the first 0.26. The updaters
 ## of 0.22 and later know both names.
 const GAMES: Array[String] = ["SCRAMJET.exe", "AGR.exe"]
@@ -67,7 +68,6 @@ const TOO_MUCH := 0.6
 ## {version, url, size, sum, list} of the newest one there is, as far as is known. The list
 ## has {url, size, sum} too, or nothing if that version came without one.
 static var newest := {}
-static var has_looked := false
 ## Said yes to it on the main menu, so the multiplayer screen gets it at once.
 static var go_now := false
 ## The version the server wanted when it last sent the player away.
@@ -80,6 +80,8 @@ var swapping := false
 var waits := false
 var is_ready := false
 var has_failed := false
+## The version it gets by itself.
+var gets := ""
 
 var _home := home()
 var _shop := _home.path_join(WORKSHOP)
@@ -168,6 +170,7 @@ static func begin(tree: SceneTree) -> bool:
 		made.free()
 		return false
 	made.waits = true
+	made.gets = newer()
 	made.process_mode = Node.PROCESS_MODE_ALWAYS
 	made.ready.connect(made.fetch)
 	quiet = made
@@ -180,6 +183,11 @@ static func refuse() -> void:
 	var file := FileAccess.open(REFUSED, FileAccess.WRITE)
 	if file:
 		file.store_string(newer())
+	drop()
+
+
+## Stops getting it, and leaves out what is ready. The next one can begin a moment later.
+static func drop() -> void:
 	if quiet:
 		quiet.is_ready = false
 		quiet.queue_free()
@@ -215,7 +223,6 @@ func look() -> void:
 	web.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 		web.queue_free()
 		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
-			has_looked = true
 			newest = {}
 			_read(JSON.parse_string(body.get_string_from_utf8()))
 		looked.emit(newer()))

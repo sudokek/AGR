@@ -9,7 +9,6 @@ extends PanelContainer
 const BETTER := GarageNotes.GOOD
 const WORSE := GarageNotes.BAD
 const EVEN := Color(0.75, 0.85, 1.0)
-const NOTICE := Color(1.0, 0.75, 0.35)
 const SOFT := GarageNotes.SOFT
 ## How wide the advanced page is, and how much room it leaves around it.
 const WALL := 500.0
@@ -39,8 +38,6 @@ var _points := {}
 var _facts := {}
 var _cells := {}
 var _parts := VBoxContainer.new()
-## What a ship past +5 or -5 races with online.
-var _online := Hud._label(FACT, HORIZONTAL_ALIGNMENT_LEFT)
 var _buttons := HBoxContainer.new()
 ## Everything there is to read about, from the top: {node, text}. The node lights up.
 var _marks: Array[Dictionary] = []
@@ -61,9 +58,6 @@ func _init() -> void:
 	_parts.add_theme_constant_override("separation", -2)
 	_parts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.add_child(_parts)
-	_online.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_online.modulate = NOTICE
-	_box.add_child(_online)
 	_buttons.add_theme_constant_override("separation", 22)
 	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.add_child(_buttons)
@@ -111,7 +105,6 @@ func put_in(note: Node) -> void:
 	for lines: Control in _facts.values():
 		lines.visible = advanced
 	_parts.visible = advanced
-	_online.custom_minimum_size.x = 0.0 if advanced else 400.0
 	_say_again()
 
 
@@ -128,10 +121,8 @@ func put_away() -> void:
 func show_ship(ship: Dictionary, before := {}) -> void:
 	_ship = ship
 	_before = before if before else ship
-	var now := ShipTune.points_of(ship)
-	var was := ShipTune.points_of(_before)
-	_online.text = ShipFacts.in_bounds_words(now)
-	_online.visible = _online.text != ""
+	var now := _points_of(ship)
+	var was := _points_of(_before)
 	_show_figures(now, was)
 	now.weight = ShipTune.weight_of(now)
 	was.weight = ShipTune.weight_of(was)
@@ -151,6 +142,11 @@ func show_ship(ship: Dictionary, before := {}) -> void:
 		_bars[stat].queue_redraw()
 	_show_parts()
 	_say_again()
+
+
+## What a ship drives with, which may be less than its parts add up to.
+static func _points_of(ship: Dictionary) -> Dictionary:
+	return ShipTune.points_of(ship, Net.keeps_in_bounds())
 
 
 static func _signed(n: int) -> String:
@@ -182,8 +178,8 @@ func _show_figures(now: Dictionary, was: Dictionary) -> void:
 
 ## What the whole ship weighs, which is neither good nor bad, and there is no plain ship to go by.
 func _show_weight(cells: Dictionary) -> void:
-	var kg := ShipWeight.of(_ship)
-	var kg_was := ShipWeight.of(_before)
+	var kg := ShipWeight.of(_ship, Net.keeps_in_bounds())
+	var kg_was := ShipWeight.of(_before, Net.keeps_in_bounds())
 	var before := ShipWeight.written(kg_was, false, kg)
 	var differs := before != ShipWeight.written(kg, false)
 	cells.before.text = before if differs else ""
@@ -226,7 +222,7 @@ func _add_stat(stat: String, title: String) -> void:
 	mark.custom_minimum_size = Vector2(22, 22)
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mark.add_theme_font_size_override("font_size", FACT)
-	_light(mark, Color(1, 1, 1, 0.14), Color(0.25, 0.75, 1.0, 0.55), func() -> String: return ShipFacts.about(stat, ShipTune.points_of(_ship)))
+	_light(mark, Color(1, 1, 1, 0.14), Color(0.25, 0.75, 1.0, 0.55), func() -> String: return ShipFacts.about(stat, _points_of(_ship)))
 	head.add_child(mark)
 	var bar := Control.new()
 	bar.custom_minimum_size = BAR
@@ -258,7 +254,7 @@ func _add_stat(stat: String, title: String) -> void:
 ## From the middle, with a mark where it was before.
 func _draw_bar(bar: Control) -> void:
 	var points: Vector2i = bar.get_meta("points", Vector2i.ZERO)
-	var most := ShipTune.FURTHEST
+	var most := ShipTune.MOST if Net.keeps_in_bounds() else ShipTune.FURTHEST
 	var from := 75.0 + clampi(points.x, -most, most) * 72.0 / most
 	var till := 75.0 + clampi(points.y, -most, most) * 72.0 / most
 	var changes := points.x != points.y

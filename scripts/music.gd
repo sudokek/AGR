@@ -29,16 +29,33 @@ const OLD := [
 	["overklocked.ogg", "OverKlocked", 0.0, 0.4, REPHIX], ["red_antennae/cloud_ride.ogg", "Cloud Ride", 0.0, 2.4, ANTENNAE],
 	["red_antennae/tree.ogg", "Tree", 0.0, 2.7, ANTENNAE], ["red_antennae/adrenaline_hillbilly.ogg", "Adrenaline Hillbilly", 0.0, 4.4, ANTENNAE],
 ]
-## What the main menu, the garages, the career and the lobby all play.
-const CALM := [
+## The calm ones that came with the first versions.
+const OLD_CALM := [
 	["jellyfish.mp3", "Jellyfish", 0.0, 1.5, NATURE], ["control.mp3", "Control", 0.0, 0.3, NATURE],
 	["temples.mp3", "Temples", 0.0, -0.3, NATURE], ["evolution.mp3", "Evolution", 0.0, 0.6, NATURE],
+]
+## What the main menu, the garages, the career and the lobby all play.
+const CALM := [
 	["race_tracks/celadon.ogg", "Celadon", 0.0, 8.7, SMITH], ["race_tracks/lavender.ogg", "Lavender", 0.0, 8.7, SMITH],
 	["race_tracks/onyx.ogg", "Onyx", 0.0, 8.7, SMITH], ["race_tracks/turquoise.ogg", "Turquoise", 0.0, 8.7, SMITH],
 ]
-## Whose songs come up sooner than the others outside of races, and how many times as likely.
-const FIRST := SMITH
-const LIKELIER := 5.0
+## The race songs from start to end, for the main menu.
+const FULL := [
+	["race_tracks/azure_full.ogg", "Azure", 0.0, 8.7, SMITH], ["race_tracks/carmine_full.ogg", "Carmine", 0.0, 8.7, SMITH],
+	["race_tracks/cerulean_full.ogg", "Cerulean", 0.0, 8.7, SMITH], ["race_tracks/cinnabar_full.ogg", "Cinnabar", 0.0, 8.7, SMITH],
+	["race_tracks/indigo_full.ogg", "Indigo", 0.0, 8.7, SMITH], ["race_tracks/obsidian_full.ogg", "Obsidian", 0.0, 8.7, SMITH],
+	["race_tracks/ochre_full.ogg", "Ochre", 0.0, 8.7, SMITH], ["race_tracks/periwinkle_full.ogg", "Periwinkle", 0.0, 8.7, SMITH],
+	["race_tracks/sable_full.ogg", "Sable", 0.0, 8.7, SMITH], ["race_tracks/ultramarine_full.ogg", "Ultramarine", 0.0, 8.7, SMITH],
+	["race_tracks/umber_full.ogg", "Umber", 0.0, 8.7, SMITH], ["race_tracks/vermillion_full.ogg", "Vermillion", 0.0, 8.7, SMITH],
+	["race_tracks/viridian_full.ogg", "Viridian", 0.0, 8.7, SMITH],
+]
+## How often each kind comes up outside of races, set against the others, and how often the
+## player's own songs do. Then how many songs are drawn at a time, and how many others play
+## before one may come round again.
+const SHARES := [[CALM, 45.0], [OLD_CALM, 28.0], [FULL, 20.0], [OLD, 7.0]]
+const OWN_SHARE := 28.0
+const DRAWN := 2
+const APART := 3
 ## By list, each song: its file, its name, the second it starts from, the dB that make it
 ## as loud as the others, and who made it (their licenses ask for the credit in docs/Credits.txt). The ones for races have one more: the second
 ## they go back to at their end, exactly on a beat, so that they go on without a gap. They
@@ -61,8 +78,8 @@ const LISTS := {
 		["race_tracks/vermillion.ogg", "Vermillion", 9.74, 8.7, SMITH, 13.241, 1.65517, "race_tracks/vermillion_b.ogg", 1.65517, "race_tracks/vermillion_end.ogg", DARK],
 		["race_tracks/viridian.ogg", "Viridian", 7.53, 8.7, SMITH, 11.034, 1.37931, "race_tracks/viridian_b.ogg", 1.37931, "race_tracks/viridian_end.ogg", DARK],
 	],
-	"garage": CALM,
-	"menu": CALM + OLD,
+	"garage": CALM + OLD_CALM,
+	"menu": CALM + FULL + OLD_CALM + OLD,
 }
 ## dB. How loud it plays with the slider at 100%, and how much less while paused.
 const LEVEL := -10.0
@@ -112,8 +129,8 @@ var _coming := {}
 ## Which half of the maps the race now is on.
 var _half := ""
 var _left := {}
-## The last song outside of a race.
-var _calm := []
+## The last songs outside of races, the newest one at the end.
+var _lately := []
 ## What the host plays: {list, song, at, when}. `at` is the second it was at, `when` on
 ## this computer's clock.
 var _host := {}
@@ -343,7 +360,7 @@ func _next() -> void:
 		return
 	var songs: Array = _coming[_key(_list)]
 	# The menu and the garages have some in common.
-	var song: Array = songs[1] if songs[0] in [_song, _calm] and songs.size() > 1 else songs[0]
+	var song: Array = songs[1] if (songs[0] == _song or _lately and songs[0] == _lately[-1]) and songs.size() > 1 else songs[0]
 	_start(song, song[2])
 
 
@@ -367,20 +384,38 @@ func _key(list: String) -> String:
 	return list + _half if list == "race" else list
 
 
-## Every song has its turn before any comes round again. Outside of races the new ones tend to
-## come first.
+## In races every song has its turn before any comes round again. Elsewhere it is drawn which
+## kind comes next, by its share, and then any song of that kind.
 func _fill(list: String) -> void:
 	if _coming.get(_key(list), []).is_empty():
 		var songs := _songs(list)
 		songs.shuffle()
 		if list != "race":
-			var draws := {}
-			for song: Array in songs:
-				draws[song[0]] = pow(randf(), 1.0 / (LIKELIER if song[4] == FIRST else 1.0))
-			songs.sort_custom(func(a: Array, b: Array) -> bool: return draws[a[0]] > draws[b[0]])
-		if songs.size() > 1 and songs[0] == _song:
+			songs = _draw(songs)
+		elif songs.size() > 1 and songs[0] == _song:
 			songs.append(songs.pop_front())
 		_coming[_key(list)] = songs
+
+
+## Some of these songs, which are in no order.
+func _draw(songs: Array) -> Array:
+	var fresh := songs.filter(func(song: Array) -> bool: return song not in _lately)
+	if fresh.size() < DRAWN:
+		fresh = songs
+	var kinds := SHARES.map(func(kind: Array) -> Array: return [fresh.filter(func(song: Array) -> bool: return song in kind[0]), kind[1]])
+	kinds.append([fresh.filter(_is_own), OWN_SHARE])
+	var drawn := []
+	while drawn.size() < DRAWN:
+		kinds = kinds.filter(func(kind: Array) -> bool: return not kind[0].is_empty())
+		if kinds.is_empty():
+			break
+		var at: float = randf() * kinds.reduce(func(sum: float, kind: Array) -> float: return sum + kind[1], 0.0)
+		for kind: Array in kinds:
+			at -= kind[1]
+			if at < 0.0 or kind == kinds[-1]:
+				drawn.append(kind[0].pop_back())
+				break
+	return drawn
 
 
 ## What the game's own song in this file is called. Nothing if there is none.
@@ -467,7 +502,7 @@ func _start(song: Array, from: float) -> void:
 		fade.tween_callback(old.queue_free)
 	_song = song
 	if _list != "race":
-		_calm = song
+		_lately = (_lately + [song]).slice(-APART)
 	_player = AudioStreamPlayer.new()
 	_player.bus = "Music"
 	_player.volume_db = LEVEL + _song[3] + _quieter + linear_to_db(maxf(0.0 if _is_back else (1.0 - _taken) * (1.0 - _ended), 0.0001))

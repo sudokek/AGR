@@ -11,7 +11,7 @@ signal raced(path: String)
 signal picked(path: String)
 
 const WIDTHS: Array[int] = [110, 200, 120, 70, 70, 90]
-const HIGH := 300
+const HIGH := 246
 const CODE_LENGTH := 4
 const NO_GHOST := "There is no ghost with that code."
 
@@ -20,9 +20,14 @@ const WAIT := 0.3
 
 static var _track := ""
 static var _three := true
+## The version of each track that was looked at, by its name. Working it out takes a moment.
+static var _shapes := {}
 
 var _tracks := []
 var _shape := ""
+## The planets, the track of the week as one of its own before them.
+var _worlds: Array[Dictionary] = []
+var _world := PickRow.new("World", 120.0)
 var _where := PickRow.new("Track", 120.0)
 var _what := PickRow.new("Kind", 120.0)
 var _scroll := ScrollContainer.new()
@@ -41,7 +46,13 @@ var _ask_in := 0.0
 func _init(track: String, three: bool, is_board := false, shape := "") -> void:
 	_is_board = is_board
 	_in_race = shape != ""
-	_tracks = Net.tracks() if _in_race else _all_tracks()
+	_tracks = Net.tracks()
+	if not _in_race:
+		_worlds = MapList.worlds()
+		var week := Weekly.current()
+		if week:
+			_tracks.push_front([week.id, week.name])
+			_worlds.push_front({"planet": week.planet, "title": "This week", "maps": [week]})
 	_shape = shape
 	if _track == "" or _in_race:
 		_track = track
@@ -59,6 +70,11 @@ func _ready() -> void:
 	_what.stepped.connect(func(_by: int) -> void:
 		_three = not _three
 		_show())
+	_world.stepped.connect(func(by: int) -> void:
+		if _worlds:
+			_track = _worlds[posmod(MapList.world_at(_worlds, _track) + by, _worlds.size())].maps[0].id
+			_show())
+	add_child(_world)
 	add_child(_where)
 	add_child(_what)
 	var titles := _line(["Time", "Player", "Date", "Version", "", ""])
@@ -84,6 +100,7 @@ func _ready() -> void:
 	get_button.custom_minimum_size = Vector2(150, 44)
 	add_child(row)
 	row.visible = not _is_board and not _in_race
+	_world.visible = not _in_race
 	_where.visible = not _in_race
 	_what.visible = not _in_race
 	add_child(_note)
@@ -105,12 +122,6 @@ func _exit_tree() -> void:
 		_link.close()
 
 
-## The track of the week comes first.
-static func _all_tracks() -> Array:
-	var week := Weekly.current()
-	return ([[week.id, "This week: " + week.name]] if week else []) + Net.tracks()
-
-
 func first() -> Control:
 	if not _in_race:
 		return _where.value
@@ -129,7 +140,12 @@ func _show(news := "") -> void:
 	_where.value.text = _tracks[_at()][1] if _at() >= 0 else _track
 	_what.value.text = "3 lap" if _three else "Best lap"
 	_show_medal()
-	_shape = TrackLayout.load_file(Net.path_of(_track)).shape() if _tracks else ""
+	var world := MapList.world_at(_worlds, _track)
+	if world >= 0:
+		MapList.show_world(_world, _worlds[world])
+	if _tracks and not _shapes.has(_track):
+		_shapes[_track] = TrackLayout.load_file(Net.path_of(_track)).shape()
+	_shape = _shapes.get(_track, "")
 	if _is_board:
 		_best = []
 		_list([])

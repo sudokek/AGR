@@ -175,8 +175,8 @@ func tell() -> void:
 	notes.text(words, "Your own ship" if _is_own() else "Ready-made", GarageNotes.SMALL, GarageNotes.SOFT)
 	notes.text(words, choice.name, GarageNotes.NAME)
 	notes.space(note, 6)
-	var points := ShipTune.points_of(choice)
-	notes.stats(note, points, points)
+	var points := ShipTune.points_of(choice, Net.keeps_in_bounds())
+	notes.stats(note, points, points, ShipTune.MOST if Net.keeps_in_bounds() else ShipTune.FURTHEST)
 	if more.is_valid():
 		more.call(note, id_now())
 	notes.space(note, 8)

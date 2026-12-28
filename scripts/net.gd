@@ -502,16 +502,16 @@ func about_me() -> Dictionary:
 
 # --- What is going to be raced ---
 
-## The tracks there are, as [file name without ending, name], in the order picked in Arcade.
+## The tracks there are, as [file name without ending, name], planet by planet.
 static func tracks() -> Array:
-	return MapList.all().map(func(map: Dictionary) -> Array: return [map.id, map.name])
+	var found := []
+	for world in MapList.worlds():
+		found += world.maps.map(func(map: Dictionary) -> Array: return [map.id, map.name])
+	return found
 
 
 static func name_of_track(track: String) -> String:
-	for known: Array in tracks():
-		if known[0] == track:
-			return known[1]
-	return track
+	return MapList.one(track).get("name", track)
 
 
 static func path_of(track: String) -> String:
@@ -695,9 +695,12 @@ func _take_track(what: Dictionary) -> void:
 		_go_to_race(true)
 
 
-## Whether the race under way keeps every ship within ShipTune.MOST points a stat.
+## Whether every ship is kept within ShipTune.MOST points a stat: always, but for the career and
+## a lobby whose host allows more.
 func keeps_in_bounds() -> bool:
-	return racing and not bool(race.get("wild", false))
+	if Career.racing():
+		return false
+	return not bool((race if racing else settings).get("wild", false)) if is_on() or racing else true
 
 
 ## The player picked another ship or racing number while on a server.
