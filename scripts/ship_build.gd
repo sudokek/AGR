@@ -321,7 +321,7 @@ const BODY_BREAKS: Array[float] = [-1.2, 1.4]
 const SLOTS := {"body": BODIES, "nose": NOSES, "cockpit": COCKPITS, "engine": ENGINES, "mount": MOUNTS, "wings": WINGS}
 ## A new ship, before the player changes anything. Ships saved before there were
 ## noses, bodies, cockpits and colors get theirs from here too.
-const START := {"name": "", "pilot": Portraits.MASKED, "body": "slim", "nose": "dart", "cockpit": "bubble", "engine": "ring", "mount": "out_front", "wings": "tall_tails", "main": "", "accent": "", "flame": ""}
+const START := {"name": "", "pilot": Portraits.MASKED, "body": "slim", "nose": "dart", "cockpit": "bubble", "engine": "ring", "mount": "out_front", "wings": "tall_tails", "main": "", "accent": "", "glass": "", "flame": ""}
 
 ## Every race has most of the ready-made ships in it, so what takes long to work out
 ## is kept: their models, their meshes and the pieces they break into. The loader

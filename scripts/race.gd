@@ -93,6 +93,9 @@ var _watching := false
 ## Whether another computer flew the player's ship in this race, or in this lap.
 var _was_flown := false
 var _lap_was_flown := false
+## The player has lost a life in this race, and in this lap.
+var _was_wrecked := false
+var _lap_was_wrecked := false
 ## Whether the player knows that the race is about to end for those who aren't home.
 var _told_time := false
 var _seen_road: TrackLayout
@@ -255,7 +258,7 @@ func _add_racers(layout: TrackLayout) -> void:
 		racers.hazards.shook.connect(_on_shook)
 		if Net.racing:
 			racers.share_hazards()
-		ship.died.connect(func(_speed: Vector3) -> void: racers.hazards.leave_wreck(ship))
+		ship.died.connect(func(_speed: Vector3) -> void: _leave_wreck(ship))
 	if RaceRecorder.is_wanted():
 		var recorder := RaceRecorder.new()
 		recorder.race = self
@@ -265,11 +268,12 @@ func _add_racers(layout: TrackLayout) -> void:
 	if Net.watching:
 		_watch_only()
 	racers.over.connect(_on_racer_over)
+	racers.came_back.connect(_on_came_back)
 	for other in racers.everybody():
 		if other != ship:
 			other.died.connect(_on_racer_died.bind(other))
 			if racers.hazards:
-				other.died.connect(func(_speed: Vector3) -> void: racers.hazards.leave_wreck(other))
+				other.died.connect(func(_speed: Vector3) -> void: _leave_wreck(other))
 	results = Results.new()
 	results.racers = racers
 	add_child(results)
@@ -342,7 +346,7 @@ func _keep_watching(delta: float) -> void:
 	if ship.layout != _seen_road:
 		_seen_road = ship.layout
 		camera.settle()
-	_lost_for = 0.0 if ship.alive else _lost_for + delta
+	_lost_for = 0.0 if ship.alive or racers.is_waiting(ship) else _lost_for + delta
 	if _lost_for > WRECK_PAUSE:
 		_look_at(racers.to_watch(0))
 
@@ -381,6 +385,8 @@ func restart() -> void:
 	_won = {}
 	_splits.clear()
 	_split_from = 0.0
+	_was_wrecked = false
+	_lap_was_wrecked = false
 	_result = {}
 	get_tree().call_group("wrecks", "queue_free")
 	_wreck = null
@@ -635,7 +641,7 @@ func _let_wreck_go_on(on: bool) -> void:
 
 ## Whether nothing but the menu comes after a wreck, and no results.
 func _is_wreck_all() -> bool:
-	return not Net.racing and not Career.racing() and _done == ""
+	return not Net.racing and not Career.racing() and _done == "" and not (racers and racers.is_waiting(ship))
 
 
 func _update_sound(delta: float) -> void:
@@ -763,7 +769,8 @@ func _end_race_lap() -> void:
 	_splits.append(last_lap)
 	var best := false
 	if ghost and not Net.racing:
-		if ship.lap == 2:
+		if ship.lap == 2 or _lap_was_wrecked:
+			_lap_was_wrecked = false
 			ghost.next_lap(0.0)
 		else:
 			_run = "Lap %d" % (ship.lap - 1)
@@ -856,6 +863,10 @@ func _on_died(speed: Vector3) -> void:
 	if ship.fell and not _warned:
 		hud.flash(1.0)
 	_wreck = _blow_up(ship, speed, _on_blast)
+	# The racers hear of it after this, so that life still counts.
+	if racers and racers.lives_of(ship) > 1:
+		_on_life_lost(racers.lives_of(ship) - 1)
+		return
 	_over_left = WRECK_PAUSE
 	if _wreck_goes_on:
 		_let_wreck_go_on(true)
@@ -863,6 +874,45 @@ func _on_died(speed: Vector3) -> void:
 		_close_books()
 	if Net.racing:
 		get_tree().create_timer(RACER_WRECK).timeout.connect(_wreck.queue_free)
+
+
+## There are more, so the race goes on once the ship is back.
+func _on_life_lost(left: int) -> void:
+	say("%d LIVES LEFT" % left if left > 1 else "LAST LIFE", Racers.BACK_IN)
+	_clear_later(_wreck)
+	if _wreck_goes_on:
+		_let_wreck_go_on(true)
+	# A ghost can't show a ship that is gone for a while.
+	_was_wrecked = true
+	_lap_was_wrecked = true
+	if ghost:
+		ghost.stop()
+
+
+func _on_came_back(who: Ship) -> void:
+	who.reset_physics_interpolation()
+	if who != ship:
+		return
+	_warned = false
+	_wreck = null
+	camera.snap()
+	camera.reset_physics_interpolation.call_deferred()
+
+
+## What is left of a ship lies on the road only once it is out. Before that it comes back
+## there itself.
+func _leave_wreck(who: Ship) -> void:
+	if racers.outs.has(who):
+		racers.hazards.leave_wreck(who)
+
+
+## The race may be over and gone before the wreck is due to go.
+func _clear_later(wreck: ShipWreck) -> void:
+	var one: WeakRef = weakref(wreck)
+	get_tree().create_timer(RACER_WRECK, false).timeout.connect(func() -> void:
+		var left: ShipWreck = one.get_ref()
+		if left:
+			left.queue_free())
 
 
 func _blow_up(who: Ship, speed: Vector3, on_blast: Callable) -> ShipWreck:
@@ -926,18 +976,13 @@ func _fade_bang() -> void:
 func _on_racer_died(speed: Vector3, who: Ship) -> void:
 	var closeness := 1.0 - who.position.distance_to(camera.position) / SEEN_FROM
 	if closeness > 0.0:
-		# The race may be over and gone before the wreck is due to go.
-		var wreck: WeakRef = weakref(_blow_up(who, speed, _on_blast.bind(closeness)))
-		get_tree().create_timer(RACER_WRECK, false).timeout.connect(func() -> void:
-			var left: ShipWreck = wreck.get_ref()
-			if left:
-				left.queue_free())
+		_clear_later(_blow_up(who, speed, _on_blast.bind(closeness)))
 
 
 func _on_racer_over(who: Ship) -> void:
 	if who == ship and ship.finished and not _watching:
 		if ghost:
-			if Net.racing and not _was_flown and racers.times.has(ship):
+			if Net.racing and not _was_flown and not _was_wrecked and racers.times.has(ship):
 				ghost.next_lap(racers.times[ship])
 			ghost.stop()
 		say("")

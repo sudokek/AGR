@@ -12,6 +12,8 @@ const FRESH := Color("c9cdd1")
 const BOLT := Color("3a3a38")
 ## Whose joints come loose while a slot's part is being thought about. Engines sit elsewhere with
 ## other wings, and everything is on the hull.
+## How far a part is held off the ship. Less than elsewhere, as the shed's roof is low.
+const LIFTS := {"nose": Vector3(0, 0.34, -0.5), "cockpit": Vector3(0, 0.62, 0), "engine": Vector3(0, 0.6, 0.35), "mount": Vector3(0, 0.6, 0.35), "wings": Vector3(0, 0.62, 0)}
 const LOOSE := {"nose": ["nose"], "cockpit": ["cockpit"], "engine": ["engine", "mount", "wings"], "mount": ["engine", "mount", "wings"], "wings": ["engine", "mount", "wings"], "body": ["engine", "mount", "wings", "body", "cockpit", "nose"]}
 
 ## The slots without a part.
@@ -82,7 +84,12 @@ func show_ship(ship: Dictionary, slot := "") -> void:
 
 ## The first body has nothing on it yet, so it can come down from above like everything else.
 func _way_up(slot: String) -> Vector3:
-	return Vector3(0, 1.05, 0) if slot == "body" and "body" in empty else super(slot)
+	return Vector3(0, 1.05, 0) if slot == "body" and "body" in empty else LIFTS.get(slot, Vector3.ZERO)
+
+
+## Under the shed's low roof only the part itself goes up.
+func _go_up(slot: String) -> Array:
+	return TOGETHER.get(slot, [slot])
 
 
 ## Patches need all of the skin that they are on.

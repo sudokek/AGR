@@ -32,6 +32,7 @@ const FIXED := {
 	"third": [["north"], ["e"]],
 	"song": [["lb", "rb"], ["m"]],
 	"camera": [["l3"], ["f"]],
+	"zoom": [["lt", "rt"], ["minus", "plus"]],
 	"delete": [["north"], ["del"]],
 	"new": [["north"], ["n"]],
 	"random": [["r3"], ["r"]],

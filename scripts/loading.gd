@@ -22,6 +22,8 @@ const CONTROLLER := preload("res://assets/loading/controller.svg")
 const STUCK := 30.0
 ## Before a race it stays at least this long, so that it never just flashes by (s).
 const LEAST := 1.8
+## How many frames of the main menu's flight it draws behind its picture before it leaves.
+const FIRST_FRAMES := 8
 ## The map of the race that it comes before, or "" when the game starts.
 static var wants := ""
 const TIPS := [
@@ -247,6 +249,13 @@ func _next_tip() -> void:
 
 func _leave() -> void:
 	_leaving = true
+	# What the menu has behind it is drawn here first, under the picture, as the game stands
+	# still when the graphics card sees it on the whole screen for the first time.
+	var show_first := MenuShow.new()
+	add_child(show_first)
+	for i in FIRST_FRAMES:
+		await get_tree().process_frame
+	show_first.stop()
 	var fade := create_tween()
 	fade.tween_property(_black, "modulate:a", 1.0, FADE)
 	fade.tween_callback(func() -> void: get_tree().change_scene_to_file(MENU_SCENE))

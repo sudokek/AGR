@@ -18,7 +18,7 @@ const LOOKS_AT := 2.55
 ## Where it stands from a part. As in STOPS, but lower, as the shed's roof is.
 const EYES := {
 	"engine": Vector3(5.6, 1.6, 2.6), "mount": Vector3(5.7, 2.1, 2.0), "wings": Vector3(5.9, 2.0, 0.8), "body": Vector3(6.4, 1.8, 0.3), "cockpit": Vector3(5.2, 1.6, -1.0), "nose": Vector3(5.4, 1.2, -2.0),
-	"main": Vector3(7.0, 2.0, -2.0), "accent": Vector3(7.0, 2.0, -2.0), "flame": Vector3(5.6, 1.7, 3.6),
+	"main": Vector3(7.0, 2.0, -2.0), "accent": Vector3(7.0, 2.0, -2.0), "glass": Vector3(5.2, 1.6, -1.0), "flame": Vector3(5.6, 1.7, 3.6),
 }
 
 ## Every slot has its part now.

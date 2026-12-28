@@ -74,6 +74,7 @@ func _ready() -> void:
 	look.moved.connect(_on_moved)
 	_add_spots()
 	look.start(camera, self, notes)
+	look.walls = AABB(Vector3(CareerShedPlace.LEFT + 0.35, 0.3, CareerShedPlace.FRONT + 0.4), Vector3(CareerShedPlace.RIGHT - CareerShedPlace.LEFT - 0.7, 3.4, CareerShedPlace.BACK - CareerShedPlace.FRONT - 0.8))
 	refresh()
 	if not Career.is_signed():
 		_sign_up()

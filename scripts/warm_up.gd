@@ -13,6 +13,11 @@ const FRAMES := 4
 ## the very first launch into a few short ones.
 const QUIET := 0.35
 const LONGEST_WAIT := 6.0
+## The same while a menu shows, once drawing has made the picture stop for this long (s). That
+## is on a graphics card that sees the game, or this version of it, for the first time: it
+## needs seconds for what it has been told to prepare, and doesn't say when it is done.
+const NEW_QUIET := 3.0
+const STOPS := 0.25
 ## Frames after which a map that brought nothing new to prepare is drawn right away.
 const NOTHING_NEW := 6
 const PREPARED: Array[RenderingServer.RenderingInfo] = [
@@ -36,6 +41,8 @@ const PLACES: Array[String] = ["bay", "corner", "middle", "transport", "flagship
 const SHED := "shed"
 var _places: Array[String] = []
 var _running := false
+## Whether the graphics card still has to be given time, see NEW_QUIET.
+var _is_new := false
 
 
 func _init() -> void:
@@ -264,7 +271,9 @@ func _settle(before: int) -> bool:
 	var frames := 0
 	var since := Time.get_ticks_msec()
 	var began := since
-	while Time.get_ticks_msec() - since < QUIET * 1000.0 and Time.get_ticks_msec() - began < LONGEST_WAIT * 1000.0:
+	var scene := get_tree().current_scene
+	var quiet := NEW_QUIET if _is_new and scene and scene.scene_file_path != Loader.LOADING else QUIET
+	while Time.get_ticks_msec() - since < quiet * 1000.0 and Time.get_ticks_msec() - began < LONGEST_WAIT * 1000.0:
 		await get_tree().process_frame
 		if not _running:
 			return false
@@ -286,13 +295,20 @@ func _prepared() -> int:
 	return all
 
 
-## Draws some frames. False if it was told to stop meanwhile.
+## Draws some frames, and only those: anything that comes in while it goes on drawing would
+## stop the picture until the graphics card is ready for it. False if it was told to stop
+## meanwhile.
 func _draw(frames: int) -> bool:
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var longest := 0
 	for i in frames:
+		var since := Time.get_ticks_msec()
 		await get_tree().process_frame
+		longest = maxi(longest, Time.get_ticks_msec() - since)
 		if not _running:
 			return false
+	render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_is_new = longest > STOPS * 1000.0
 	return true
 
 

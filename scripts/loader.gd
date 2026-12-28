@@ -47,6 +47,9 @@ var _going := false
 ## The black between two screens, see go(), and whether it is on its way there.
 var _black: ColorRect
 var _dips := false
+## Whether the next screen is being opened, and the one it wants to go on to instead, if any.
+var _opens := false
+var _then := ""
 ## The one map that is wanted now, before anything else.
 var _only := ""
 ## Whether the halls of the menus are made.
@@ -163,9 +166,12 @@ func wanted() -> String:
 
 
 ## Goes to another screen through a short moment of black, which is where it is built, so that
-## nobody sees the picture stop. `before` is done in the dark too.
+## nobody sees the picture stop. `before` is done in the dark too. A screen that sends the player
+## on to another one while it opens, as the campaign does without a career, stays dark until then.
 func go(scene: String, before := Callable()) -> void:
 	if _dips:
+		if _opens:
+			_then = scene
 		return
 	await _darken()
 	if before.is_valid():
@@ -190,9 +196,15 @@ func _darken() -> void:
 
 
 func _open(scene: String) -> void:
-	get_tree().change_scene_to_file(scene)
-	for i in 4:
-		await get_tree().process_frame
+	_opens = true
+	_then = scene
+	while _then:
+		var to := _then
+		_then = ""
+		get_tree().change_scene_to_file(to)
+		for i in 4:
+			await get_tree().process_frame
+	_opens = false
 	get_tree().root.gui_disable_input = false
 	_dips = false
 	await _dip_to(0.0, DIP.y)

@@ -1,9 +1,9 @@
 class_name GarageArcadePaint
 extends GarageHand
 ## Painting the ship on the stand from the paint shelf. Left and right go along the cans, up and
-## down between main, accent and flame, and the ship wears each at once.
+## down between main, accent, cockpit and flame, and the ship wears each at once.
 
-const NAMES := {"main": "Main color", "accent": "Accent color", "flame": "Flame color"}
+const NAMES := {"main": "Main color", "accent": "Accent color", "glass": "Cockpit color", "flame": "Flame color"}
 ## Seconds between two cans while a direction is held.
 const STEP := 0.09
 
@@ -114,7 +114,7 @@ func back() -> void:
 
 
 func click(at: Vector2) -> void:
-	var can := _can_under(at)
+	var can := rack.can_under(look, at)
 	if can:
 		var other: bool = can.row != row
 		row = can.row
@@ -127,16 +127,11 @@ func click(at: Vector2) -> void:
 
 ## The name of the color under the mouse.
 func point(at: Vector2) -> void:
-	var can := _can_under(at)
+	var can := rack.can_under(look, at)
 	var tags: Array[Dictionary] = []
 	if can:
-		var colors: Dictionary = ShipPaint.SLOTS[GarageArcadeRack.ROWS[can.row]]
-		tags.append({"spot": "can", "text": colors.values()[can.index][0], "way": "", "at": look.space.to_local(can.at)})
+		tags.append(GarageArcadeRack.name_of(can, look))
 	look.notes.set_names(tags)
-
-
-func _can_under(at: Vector2) -> Dictionary:
-	return rack.can_at(look.camera.project_ray_origin(at), look.camera.project_ray_normal(at))
 
 
 func pose() -> Dictionary:
@@ -149,7 +144,7 @@ func tell() -> void:
 	notes.text(note, NAMES[slot()], GarageNotes.SMALL, GarageNotes.SOFT)
 	notes.text(note, ShipPaint.SLOTS[slot()][choice[slot()]][0], GarageNotes.BIG)
 	var above: String = NAMES[GarageArcadeRack.ROWS[row - 1]] if row > 0 else str(choice.name)
-	var below: String = NAMES[GarageArcadeRack.ROWS[row + 1]] if row < 2 else beyond_words
+	var below: String = NAMES[GarageArcadeRack.ROWS[row + 1]] if row < GarageArcadeRack.ROWS.size() - 1 else beyond_words
 	notes.act(note, "select", "Done", "select")
 	notes.act(note, "random", "Randomize colors", "random", true, GarageNotes.SMALL)
 	if ShipBuild.is_repainted(choice):

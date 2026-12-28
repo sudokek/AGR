@@ -22,7 +22,7 @@ const FLAMES := {
 	"white": ["White", Color(0.9, 0.9, 0.95)],
 }
 ## What can be colored, each with its choices.
-const SLOTS := {"main": COLORS, "accent": COLORS, "flame": FLAMES}
+const SLOTS := {"main": COLORS, "accent": COLORS, "glass": COLORS, "flame": FLAMES}
 const FLAME := Color(0.3, 0.75, 1.0)
 
 ## Our own models have eight tones side by side in their paint: body, shade,
@@ -33,6 +33,7 @@ const SHINE := [0.0, 0.0, 0.0, 0.0, 0.12, 1.0, 0.0, 0.9]
 const BODY := 0
 const SHADE := 1
 const ACCENT := 3
+const GLASS := 4
 const GLOW := 5
 
 
@@ -62,6 +63,7 @@ static func from_tones(tones: Array, picked: Dictionary) -> ShaderMaterial:
 		if Color(tones[SHADE]).v < Color(tones[BODY]).v:
 			colors[SHADE] = body.darkened(0.36)
 	colors[ACCENT] = color(picked, "accent", colors[ACCENT])
+	colors[GLASS] = color(picked, "glass", colors[GLASS])
 	colors[GLOW] = color(picked, "flame", colors[GLOW])
 	var paint := Image.create(colors.size(), 1, false, Image.FORMAT_RGB8)
 	var glow := Image.create(colors.size(), 1, false, Image.FORMAT_RGB8)
@@ -75,12 +77,12 @@ static func from_tones(tones: Array, picked: Dictionary) -> ShaderMaterial:
 
 
 ## For a bought model: its pictures (its colors, then what glows), with its main
-## and accent color swapped. `own` is what Fleet says about the ship.
+## and accent color and its glass swapped. `own` is what Fleet says about the ship.
 static func from_picture(pictures: Array, own: Dictionary, picked: Dictionary) -> ShaderMaterial:
 	var material := _material(pictures[0], pictures[1])
 	material.set_shader_parameter("swap", true)
-	for i in 2:
-		var slot: String = ["main", "accent"][i]
+	for i in 3:
+		var slot: String = ["main", "accent", "glass"][i]
 		material.set_shader_parameter(slot + "_from", Color(own.from[i]))
 		material.set_shader_parameter(slot + "_to", color(picked, slot, Color(own.to[i])))
 	return material

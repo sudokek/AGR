@@ -841,9 +841,9 @@ The other habits belong to one or two racers each, such as `hates_passing` (Solo
 
 **Picking a ship:** the ship on the stand is the one you race. Left and right, or the mouse wheel, bring the next one: the 44 ready-made ones, the ones you made, and an empty stand for a new one. It opens on the ship you flew last. Its driver, name and stats stand next to it. Nobody has to build a ship.
 
-**Changing a ship you made:** go to it and press the first button, or go up to the parts wall. Left and right go along the ship, from its engines to its nose, then its paint, pilot, name and **Save**. Up and down go through what fits there. A part hangs from the crane over its place, with the stats before and after, until you put it on. The parts hang on the wall too, and can be clicked there. Leaving with changes asks whether to save them. A ready-made ship only has its colors to change. The page for **Save** has **Delete** too (triangle, Y or the Delete key), once the ship has been saved. It asks first.
+**Changing a ship you made:** go to it and press the first button, or go up to the parts wall. Left and right go along the ship, from its engines to its nose, then its paint, pilot, name and **Save**. Up and down go through what fits there. A part hangs from the crane over its place, in two yellow straps on the hook, with the stats before and after, until you put it on. A body lifts the whole ship with it (`scripts/garage_crane.gd` and `garage_ship.gd`; the straps go round any part by themselves). The parts hang on the wall too, and can be clicked there. Leaving with changes asks whether to save them. A ready-made ship only has its colors to change. The page for **Save** has **Delete** too (triangle, Y or the Delete key), once the ship has been saved. It asks first.
 
-**Paint:** down from the ship is a shelf with cans for the main and the accent color and bottles for the flame.
+**Paint:** down from the ship is a shelf with cans for the main, the accent and the cockpit color and bottles for the flame. A click on one is all it takes. Where colors are pictures, in the lobby and the career, a click puts them on too.
 
 **The pilot** of a ship you made is one of the 40 in `PILOTS` at the top of `scripts/portraits.gd`. All hide their faces, and others see yours online. The second button (Square on a controller, Tab on a keyboard) changes between **M** and **F**. Those in `WOMEN` are under F, those in `ANYBODY`, such as the robots, are under both, and all others are under M.
 
@@ -1250,13 +1250,13 @@ The other parts, by slot:
 
 Every part fits every other: 458,752 ships before colors. In a wreck the nose, body, cockpit, engines and wings come off as separate pieces.
 
-**Colors:** every ship, ready-made or your own, has a main color and an accent color (24 each) and an engine flame (13). **Standard** is the ship's own paint, and each of the 32 has a set of three no other ship has. They are kept per ship. The lists are at the top of `scripts/ship_paint.gd`. **Revert** gives a ready-made ship its own paint back.
+**Colors:** every ship, ready-made or your own, has a main color, an accent color and a cockpit color for the glass (24 each) and an engine flame (13). **Standard** is the ship's own paint, and each of the 32 has a set of three no other ship has. They are kept per ship. The lists are at the top of `scripts/ship_paint.gd`. **Revert** gives a ready-made ship its own paint back.
 
-**The camera in the garage** goes along with the part you change, also when you turn the ship. **Reset camera** (L3 or F) shows the whole ship, and pressed again goes back to the part.
+**The camera in the garage** goes along with the part you change, also when you turn the ship. It stands far enough back to show the crane too (`FARTHER` in `scripts/garage_shop.gd`). **Reset camera** (L3 or F) shows the whole ship, and pressed again goes back to the part. **Zoom** (R2 and L2, + and -, or Ctrl with the mouse wheel) goes from 0.7 to 1.45 times that distance (`ZOOM` in `scripts/garage_look.gd`), and never through a wall.
 
 **Saved in** `garage.cfg` in the player's own folder: the ships you made, the colors of every ship, and which one you race. Ships saved before there were noses, bodies, cockpits and colors keep their old look.
 
-**Adding a part:** model it in `art/ships/make_parts.py`, run that, then add a line to the lists at the top of `scripts/ship_build.gd`. Those lists also hold where each engine and cockpit sits, how big it is, and the size of its flame and where it starts.
+**Adding a part:** model it in `art/ships/make_parts.py`, run that, then add a line to the lists at the top of `scripts/ship_build.gd`. Those lists also hold where each engine and cockpit sits, how big it is, and the size of its flame and where it starts. Nothing may end in a flat wall across the wind: cockpits run down into the hull behind them by themselves (`RUN_OUT`), and a wall at the front gets a point with a line in `POINTS`.
 
 **Engines and wings make room for each other:** no wing goes through an engine or its fire. The engines move up, down, in or out, and get up to 40% smaller if that isn't enough. On **Wingtips** they sit on the ends of the wings. That is all looks. `scripts/ship_fit.gd` works it out for any mix of parts, new ones too, except how each cockpit sits on each body: how wide, how low and how tilted is a list, `SEATS`. A cockpit without a line there sits as it was made.
 

@@ -8,10 +8,16 @@ signal over(ship: Ship)
 signal touched(who: Ship, impact: float, by_player: bool)
 ## The player's hit was the last one for somebody.
 signal finished_off(who: Ship)
+## On the road again after a wreck.
+signal came_back(ship: Ship)
 
 const LAPS := 3
 ## Ships on a full grid.
 const PLACES := 32
+## How many wrecks it takes until a ship is out, in Arcade and online. In the career it is one.
+const LIVES := 3
+## Seconds after a wreck until the ship is back on the road.
+const BACK_IN := 2.5
 ## Seconds from the grid to GO.
 const COUNTDOWN := 3.5
 ## Where the player starts: the middle of the grid.
@@ -99,9 +105,12 @@ var order: Array[Ship] = []
 var next_grid: Array[Ship] = []
 ## Seconds since the start.
 var clock := 0.0
-## By ship: when it finished, or when it was destroyed.
+## By ship: when it finished, or how far it got before it was out.
 var times := {}
 var outs := {}
+## By ship: how many lives it has left, once it has lost one, and when it is back after that.
+var lives := {}
+var _waits := {}
 ## By ship: its quickest lap from line to line, and when it began the one under way.
 var quickest := {}
 var _lap_from := {}
@@ -187,7 +196,7 @@ func _watch() -> void:
 	_give_numbers()
 	for ship in everybody():
 		ship.lap_line_crossed.connect(_on_lap.bind(ship))
-		ship.died.connect(func(_speed: Vector3) -> void: _on_out(ship))
+		ship.died.connect(func(_speed: Vector3) -> void: _lose(ship))
 		# Every face is fetched now, so that none has to be in the middle of the race.
 		portrait_of(ship)
 
@@ -223,6 +232,8 @@ func _to_grid(ships: Array[Ship]) -> void:
 	clock = 0.0
 	times.clear()
 	outs.clear()
+	lives.clear()
+	_waits.clear()
 	quickest.clear()
 	_lap_from.clear()
 	taken_out = 0
@@ -257,6 +268,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if running:
 		clock += delta
+		_bring_back()
 		_time(delta)
 	# The ships' own seconds, like all they do to each other.
 	_ticking += delta * Ship.RUSH
@@ -318,8 +330,45 @@ func _on_lap(ship: Ship) -> void:
 	over.emit(ship)
 
 
+## A wreck costs a life, and with none left the ship is out.
+func _lose(ship: Ship) -> void:
+	if times.has(ship):
+		# It is home, whatever happens to it after that.
+		return
+	lives[ship] = lives_of(ship) - 1
+	if lives[ship] > 0:
+		_waits[ship] = clock + BACK_IN
+	else:
+		_on_out(ship)
+
+
+## How many a ship has left.
+func lives_of(ship: Ship) -> int:
+	return lives.get(ship, 1 if Career.racing() else LIVES)
+
+
+## Whether it was wrecked and will be back.
+func is_waiting(ship: Ship) -> bool:
+	return _waits.has(ship)
+
+
+func _bring_back() -> void:
+	for ship: Ship in _waits.keys():
+		if clock >= _waits[ship] and not ship.remote:
+			_put_back(ship, hazards.beside_holes(ship.lost_at()) if hazards else ship.lost_at())
+
+
+func _put_back(ship: Ship, at: float) -> void:
+	_waits.erase(ship)
+	ship.come_back(at)
+	if ship.pilot:
+		ship.pilot.get_ready()
+	came_back.emit(ship)
+
+
+## Those who are out are placed by how far they got.
 func _on_out(ship: Ship) -> void:
-	outs[ship] = clock
+	outs[ship] = ship.raced()
 	if ship != player:
 		ship.set_physics_process(false)
 	_rank()

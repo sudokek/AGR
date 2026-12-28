@@ -1,6 +1,6 @@
 shader_type spatial;
 // Every ship is painted with this one, so that there is only one kind of
-// material to prepare. Two of the picture's colors can be swapped for others.
+// material to prepare. Three of the picture's colors can be swapped for others.
 
 uniform sampler2D paint : source_color, filter_linear_mipmap;
 uniform sampler2D glow : source_color, hint_default_black, filter_linear_mipmap;
@@ -8,6 +8,8 @@ uniform vec3 main_from : source_color = vec3(0.0);
 uniform vec3 main_to : source_color = vec3(0.0);
 uniform vec3 accent_from : source_color = vec3(0.0);
 uniform vec3 accent_to : source_color = vec3(0.0);
+uniform vec3 glass_from : source_color = vec3(0.0);
+uniform vec3 glass_to : source_color = vec3(0.0);
 // Off for our own models, whose picture already has the right colors.
 uniform bool swap = false;
 uniform float roughness = 0.6;
@@ -34,7 +36,7 @@ vec3 painted(vec3 color) {
 	if (!swap) {
 		return color;
 	}
-	return max(swapped(color, main_from, main_to) + swapped(color, accent_from, accent_to) - color, vec3(0.0));
+	return max(swapped(color, main_from, main_to) + swapped(color, accent_from, accent_to) + swapped(color, glass_from, glass_to) - color * 2.0, vec3(0.0));
 }
 
 void fragment() {

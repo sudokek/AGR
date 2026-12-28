@@ -27,6 +27,13 @@ const LOWEST := -0.1
 const HIGHEST := 0.85
 ## How far ahead of a swing it looks for things in the way (radians).
 const AHEAD := 0.42
+## Zooming in and out on a part: how near and how far it goes, as shares of the usual distance,
+## how fast that is while a button is held (each second), a step of the wheel, and how quickly the
+## camera follows.
+const ZOOM := Vector2(0.7, 1.45)
+const ZOOMS := 0.9
+const ZOOM_STEP := 0.09
+const ZOOM_FOLLOWS := 9.0
 ## Past this distance from the ship the camera flies straight and not round it.
 const ROUND := 26.0
 const WAYS := {Vector2i.LEFT: "left", Vector2i.RIGHT: "right", Vector2i.UP: "up", Vector2i.DOWN: "down"}
@@ -61,6 +68,12 @@ var bumps: GarageBumps
 ## The view of the whole ship, as a Callable that gives its pose, and whether it is on.
 var whole := Callable()
 var _is_whole := false
+## The camera stays in here when it is zoomed or stands further off, in the space of the spots.
+## Without a size there is no limit but what it bumps into.
+var walls := AABB()
+## How far it is zoomed out, as a share of the usual distance, and how much of that is there yet.
+var _zoom := 1.0
+var _zoomed := 1.0
 ## How far a part may move (m) before the camera goes along.
 const BEHIND := 0.6
 ## How far the camera is swung round the ship and up (radians), and how much of its distance
@@ -151,6 +164,9 @@ func _follow(_id: String) -> void:
 ##   back    the spot back leads to, or a Callable. Otherwise `home`
 ##   strip   false to hide the line along the top there
 ##   spin    true if the ship may turn by itself there, for those who have that on (garage_spin)
+##   far     how many times as far from `about` as `eye` the camera stands, where there is room.
+##           Without the room it sees wider instead
+##   zooms   true if the player may zoom in on `about` and out
 ##   swing   true if the right stick and the mouse move the camera round the ship there, and not
 ##           the ship. Needs `bumps`
 func add_spot(id: String, what: Dictionary) -> void:
@@ -216,7 +232,8 @@ func follow_hand(stay := false) -> void:
 func _hand_pose() -> Dictionary:
 	if not _is_whole:
 		return hand.pose()
-	return whole.call() if whole.is_valid() else _pose_for("hangar" if spots.has("hangar") else home)
+	var pose: Dictionary = whole.call() if whole.is_valid() else _pose_for("hangar" if spots.has("hangar") else home)
+	return pose.merged({"about": _ship_at(), "zooms": true}, true) if ship else pose
 
 
 ## Puts the camera and the ship back as they are to begin with. On a page about a part it goes to
@@ -224,6 +241,7 @@ func _hand_pose() -> Dictionary:
 func reset_view() -> void:
 	if camera == null or not active:
 		return
+	_zoom = 1.0
 	if hand:
 		_is_whole = not _is_whole and hand is GarageShop and (whole.is_valid() or spots.has(home))
 		_travel(_hand_pose(), false)
@@ -285,13 +303,14 @@ func _pose_for(spot: String) -> Dictionary:
 
 
 static func _pose_with(what: Dictionary) -> Dictionary:
-	return {"eye": what.get("eye", Vector3.BACK), "aim": what.get("aim", Vector3.ZERO), "fov": float(what.get("fov", 48.0)), "turn": float(what.get("turn", 0.0)), "soft": float(what.get("soft", 200.0)), "side": 0.0, "spin": bool(what.get("spin", false)), "swing": bool(what.get("swing", false))}
+	return {"eye": what.get("eye", Vector3.BACK), "aim": what.get("aim", Vector3.ZERO), "fov": float(what.get("fov", 48.0)), "turn": float(what.get("turn", 0.0)), "soft": float(what.get("soft", 200.0)), "side": 0.0, "spin": bool(what.get("spin", false)), "swing": bool(what.get("swing", false)),
+		"about": what.get("about", what.get("aim", Vector3.ZERO)), "far": float(what.get("far", 1.0)), "zooms": float(what.get("zooms", false))}
 
 
 ## The place of the camera now, which may be anywhere.
 func _pose_of_camera() -> Dictionary:
 	var there := space.global_transform.affine_inverse() * camera.global_transform
-	return {"eye": there.origin, "aim": there.origin - there.basis.z * 12.0, "fov": _fov(camera.fov, true), "turn": ship.heading if ship else 0.0, "soft": 400.0, "side": camera.h_offset}
+	return {"eye": there.origin, "aim": there.origin - there.basis.z * 12.0, "fov": _fov(camera.fov, true), "turn": ship.heading if ship else 0.0, "soft": 400.0, "side": camera.h_offset, "about": there.origin - there.basis.z * 12.0, "far": 1.0, "zooms": 0.0}
 
 
 func _travel(to: Dictionary, at_once: bool) -> void:
@@ -328,8 +347,10 @@ func _process(delta: float) -> void:
 			_close = 1.0
 	if _t > 0.62:
 		notes.arrive()
+	_zoomed = lerpf(_zoomed, _zoom, 1.0 - exp(-ZOOM_FOLLOWS * delta))
 	_stand()
 	if not is_busy():
+		_zoom_by_hand(delta)
 		_keep_moving(delta)
 		_turn_by_stick(delta)
 
@@ -337,7 +358,7 @@ func _process(delta: float) -> void:
 ## Between two places of the camera, round the ship and not through it.
 func _between(a: Dictionary, b: Dictionary, share: float) -> Dictionary:
 	var pose := {}
-	for key: String in ["aim", "fov", "soft", "side"]:
+	for key: String in ["aim", "fov", "soft", "side", "about", "far", "zooms"]:
 		pose[key] = lerp(a[key], b[key], share)
 	pose.turn = lerp_angle(a.turn, b.turn, share)
 	var middle := space.global_transform.affine_inverse() * ship.global_position if ship else Vector3.ZERO
@@ -360,6 +381,8 @@ func _stand() -> void:
 	var sway := Vector3(sin(time * 0.43) * 0.025, sin(time * 0.61) * 0.018, 0.0) * Settings.share("shake")
 	var eye: Vector3 = _pose.eye
 	var aim: Vector3 = _pose.aim
+	var about: Vector3 = _pose.about
+	var fov := _fov(_pose.fov)
 	if hand and not _is_whole:
 		# It stays with the part that is being changed, however the ship is turned.
 		var along := hand.drift() * smoothstep(0.0, 1.0, _t)
@@ -369,6 +392,7 @@ func _stand() -> void:
 			along *= 0.8
 		eye += along
 		aim += along
+		about += along
 	if _swing or _close < 1.0:
 		var left := 1.0 - smoothstep(0.0, 1.0, _t) if _t < 1.0 else 1.0
 		eye = _swung(eye, _swing * left, lerpf(1.0, _close, left))
@@ -378,14 +402,66 @@ func _stand() -> void:
 			if not bumps.is_inside(space.to_global(eye)):
 				break
 			eye = eye.lerp(_ship_at(), 0.08)
+	var far: float = _pose.far * lerpf(1.0, _zoomed, _pose.zooms)
+	if not is_equal_approx(far, 1.0):
+		var share := _room_for(about, eye, far)
+		eye = about + (eye - about) * share
+		aim = about + (aim - about) * share
+		fov = rad_to_deg(atan(tan(deg_to_rad(fov * 0.5)) * far / share) * 2.0)
 	camera.look_at_from_position(space.to_global(eye + sway), space.to_global(aim + sway * 0.4))
-	camera.fov = _fov(_pose.fov)
+	camera.fov = fov
 	camera.h_offset = _pose.side
 	_lens.dof_blur_far_distance = _pose.soft
 	_lens.dof_blur_far_transition = _pose.soft * 0.9
 	if ship:
 		ship.heading = _pose.turn
 		ship.tilt_round = (ship.global_basis.inverse() * camera.global_basis.x * Vector3(1, 0, 1)).normalized()
+
+
+# --- Zooming ---
+
+## Whether the player may zoom here.
+func can_zoom() -> bool:
+	return hand != null and bool(_to.get("zooms", 0.0))
+
+
+## Further out by this much of the usual distance, or closer.
+func zoom_by(more: float) -> void:
+	if can_zoom():
+		_zoom = clampf(_zoom + more, ZOOM.x, ZOOM.y)
+
+
+func _zoom_by_hand(delta: float) -> void:
+	var out := Input.get_joy_axis(Prompts.pad, JOY_AXIS_TRIGGER_LEFT) - Input.get_joy_axis(Prompts.pad, JOY_AXIS_TRIGGER_RIGHT)
+	if absf(out) < 0.15:
+		out = 0.0
+	if Input.is_key_pressed(KEY_MINUS) or Input.is_key_pressed(KEY_KP_SUBTRACT):
+		out = 1.0
+	elif Input.is_key_pressed(KEY_EQUAL) or Input.is_key_pressed(KEY_PLUS) or Input.is_key_pressed(KEY_KP_ADD):
+		out = -1.0
+	if out:
+		zoom_by(out * ZOOMS * delta)
+
+
+## How many times as far from `about` as `eye` the camera can really stand, up to `wanted`.
+func _room_for(about: Vector3, eye: Vector3, wanted: float) -> float:
+	if wanted <= 1.0 or _can_be(about + (eye - about) * wanted):
+		return wanted
+	var near := 1.0
+	var far := wanted
+	for step in 7:
+		var middle := (near + far) * 0.5
+		if _can_be(about + (eye - about) * middle):
+			near = middle
+		else:
+			far = middle
+	return near
+
+
+func _can_be(there: Vector3) -> bool:
+	if walls.size and not walls.has_point(there):
+		return false
+	return bumps == null or not bumps.is_inside(space.to_global(there))
 
 
 # --- Swinging the camera ---
@@ -706,7 +782,9 @@ func _mouse(event: InputEventMouse) -> void:
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			if button.pressed:
 				var way := -1 if button.button_index == MOUSE_BUTTON_WHEEL_UP else 1
-				if hand:
+				if button.ctrl_pressed:
+					zoom_by(way * ZOOM_STEP)
+				elif hand:
 					hand.roll(way)
 				else:
 					move(Vector2i(0, way))

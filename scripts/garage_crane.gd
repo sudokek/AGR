@@ -7,31 +7,43 @@ extends Node3D
 ## What there is, by name. foot: where its post stands. beam: from where to where the trolley
 ## runs. thick: how thick the steel is.
 const KINDS := {
-	"old": {"high": 4.9, "foot": Vector3(-3.6, 0, -1.6), "beam": Vector2(-3.6, 3.6), "thick": 0.2, "lamps": false, "color": Color("9f733a")},
+	"old": {"high": 5.6, "foot": Vector3(-3.6, 0, -1.6), "beam": Vector2(-3.6, 3.6), "thick": 0.2, "lamps": false, "color": Color("9f733a")},
 	"yellow": {"high": 6.4, "foot": Vector3(-5.2, 0, 0.4), "beam": Vector2(-4.6, 5.0), "thick": 0.42, "lamps": true, "color": Color("d8a030")},
 	"white": {"high": 7.6, "foot": Vector3(-5.6, 0, 0.4), "beam": Vector2(-4.6, 5.0), "thick": 0.46, "lamps": true, "color": Color("dfe3ea")},
 	"flying": {"high": 5.6, "flies": true},
 }
-const STRAP := Color("f0a020")
-## How thick the straps are, and the one from the trolley (m).
-const THICK := 0.075
-const MAIN := 0.1
+const STRAP := Color("ffc21a")
+const STEEL := Color("b4bac4")
+## How wide and how thick the slings are, how thick each of the two ropes from the trolley is and
+## how far they are apart (m).
+const SLING := Vector2(0.1, 0.05)
+const ROPE := 0.045
+const APART := 0.17
+## How far below the middle of the hook's block the slings hang in it (m).
+const EYE := 0.56
+## How high the slings are between the part and the hook at least, and how short the ropes get (m).
+const LEAST := 0.4
+const SHORT := 0.4
 
 var kind := {}
 var _hook := Node3D.new()
+## The block with the hook, and the two ropes that hold it.
 var _knot := MeshInstance3D.new()
-var _bars: Array[MeshInstance3D] = []
-## One where each strap grips the part.
-var _clamps: Array[MeshInstance3D] = []
+var _ropes: Array[MeshInstance3D] = []
+## What goes from the hook to the part, two for each sling, and what goes round the part.
+var _legs: Array[MeshInstance3D] = []
+var _round := MeshInstance3D.new()
+var _round_of := []
 var _top := 0.0
 var _busy := false
 ## The ship it holds a part of, and how that part stood when it was last looked at.
 var _on: GarageShip
+var _wants := 0.0
 var _stood := Transform3D.IDENTITY
 var _away := 1.0
 var _rest_z := 0.0
 
-static var _bar: BoxMesh
+static var _paint: StandardMaterial3D
 
 
 static func make(which: String) -> GarageCrane:
@@ -52,36 +64,45 @@ func _ready() -> void:
 	else:
 		_top = high - 0.86
 		_add_arm(high)
-	var knot := PlaceKit.new()
-	knot.box(Vector3.ZERO, Vector3(0.3, 0.34, 0.3), GarageKit.AMBER)
-	_knot.mesh = knot.mesh()
-	_knot.material_override = GarageKit.paint()
-	add_child(_knot)
-	for i in 5:
-		_bars.append(_add_bar())
-	var clamp_kit := PlaceKit.new()
-	clamp_kit.box(Vector3(0, 0.03, 0), Vector3(0.46, 0.14, 0.46), GarageKit.IRON)
-	clamp_kit.box(Vector3(0, 0.16, 0), Vector3(0.22, 0.16, 0.22), GarageKit.AMBER)
-	var clamp_mesh := clamp_kit.mesh()
-	for i in 4:
-		var made := MeshInstance3D.new()
-		made.mesh = clamp_mesh
-		made.material_override = GarageKit.paint()
-		made.hide()
-		add_child(made)
-		_clamps.append(made)
+	_add_hook()
+	var rope := StandardMaterial3D.new()
+	rope.albedo_color = Color("3a3e46")
+	rope.metallic = 0.4
+	rope.roughness = 0.5
+	for i in 2:
+		_ropes.append(_add_bar(rope))
+	if _paint == null:
+		_paint = StandardMaterial3D.new()
+		_paint.albedo_color = STRAP
+		_paint.roughness = 0.6
+	_round.material_override = _paint
+	add_child(_round)
 	pull_up()
 
 
-func _add_bar() -> MeshInstance3D:
-	if _bar == null:
-		_bar = BoxMesh.new()
-		var iron := StandardMaterial3D.new()
-		iron.albedo_color = STRAP
-		iron.roughness = 0.6
-		_bar.material = iron
+## A block with a wheel for the rope in it, and a steel hook under it.
+func _add_hook() -> void:
+	var kit := PlaceKit.new()
+	kit.box(Vector3(0, 0.02, 0), Vector3(0.2, 0.42, 0.36), GarageKit.AMBER, PlaceKit.SATIN, Basis.IDENTITY, 0.05)
+	kit.box(Vector3(0, -0.12, 0), Vector3(0.21, 0.07, 0.37), GarageKit.IRON)
+	kit.tube(Vector3(-0.125, 0.07, 0), Vector3(0.125, 0.07, 0), 0.11, 14, GarageKit.IRON, PlaceKit.METAL)
+	kit.tube(Vector3(0, -0.18, 0), Vector3(0, -0.31, 0), 0.05, 8, STEEL, PlaceKit.METAL)
+	# From its shank round the back and the bottom to its tip, thinner towards that.
+	var last := Vector3(0, -0.3, 0)
+	for i in range(1, 11):
+		var turn := deg_to_rad(25.0 * i)
+		var next := Vector3(0, -0.46 + cos(turn) * 0.16, sin(turn) * 0.16)
+		kit.bar(last, next + (next - last) * 0.12, lerpf(0.085, 0.05, i / 10.0), STEEL, PlaceKit.METAL)
+		last = next
+	_knot.mesh = kit.mesh()
+	_knot.material_override = GarageKit.paint()
+	add_child(_knot)
+
+
+func _add_bar(paint: Material) -> MeshInstance3D:
 	var made := MeshInstance3D.new()
-	made.mesh = _bar
+	made.mesh = BoxMesh.new()
+	made.material_override = paint
 	add_child(made)
 	return made
 
@@ -123,36 +144,120 @@ func _add_flyer() -> void:
 	GarageKit.put(kit, _hook)
 
 
-## Hangs what the ship holds up (GarageShip.held_slot) from the trolley, lifted this far.
+## Hangs what the ship holds up (GarageShip.held_slot) from the hook, lifted this far.
 func hang(ship: GarageShip, lift: float) -> void:
 	ship.lift = lift
 	_on = ship
-	_stood = ship.held_at()
-	var ends := ship.holds()
-	if ends.is_empty():
+	_wants = lift
+	var slings := ship.slings()
+	if slings.is_empty():
 		pull_up()
+		_stood = ship.held_at()
 		return
 	_busy = true
-	var turned := (global_transform.affine_inverse() * _stood).basis.orthonormalized()
+	var into := global_transform.affine_inverse() * ship.held_at()
 	var middle := Vector3.ZERO
-	for i in ends.size():
-		ends[i] = to_local(ends[i])
-		middle += ends[i] / ends.size()
+	var top := -INF
+	var points := 0
+	for sling in slings:
+		for point: Vector3 in sling.loop:
+			middle += into * point
+			top = maxf(top, (into * point).y)
+			points += 1
+	middle /= points
+	# A tall part hangs lower where the crane isn't high enough for it.
+	var over := top + LEAST + EYE + SHORT - _top
+	var up := ship.lifts_by()
+	if over > 0.0 and lift <= 1.0 and up > 0.0:
+		ship.lift = maxf(lift - over / up, minf(lift, 0.25))
+		var down := (lift - ship.lift) * up
+		middle.y -= down
+		top -= down
+		into = global_transform.affine_inverse() * ship.held_at()
+	_stood = ship.held_at()
 	var beam: Vector2 = kind.get("beam", Vector2(-6, 6))
 	_hook.position.z = clampf(middle.z, beam.x + 0.4, beam.y - 0.4)
 	_rest_z = _hook.position.z
 	if kind.has("flies"):
 		_hook.position.x = middle.x
-	var from := Vector3(_hook.position.x, _top + _hook.position.y, _hook.position.z)
-	var knot := Vector3(from.x, minf(from.y - 0.5, middle.y + 1.5), from.z)
-	_knot.position = knot
-	_stretch(_bars[0], from, knot, MAIN)
-	for i in 4:
-		_bars[i + 1].visible = i < ends.size()
-		if i < ends.size():
-			_stretch(_bars[i + 1], knot, ends[i], THICK)
-			_clamps[i].transform = Transform3D(turned, ends[i])
-		_clamps[i].visible = i < ends.size()
+	var from := _trolley()
+	_hold_hook(from, Vector3(from.x, minf(from.y - SHORT, top + 1.45), from.z))
+	var eye := _knot.position + Vector3(0, -EYE, 0)
+	var ends: Array[Vector2i] = []
+	for i in slings.size():
+		var loop: PackedVector3Array = slings[i].loop
+		var two := _ends_of(loop, slings[i].across, into.affine_inverse() * eye)
+		ends.append(two)
+		for k in 2:
+			if _legs.size() <= i * 2 + k:
+				_legs.append(_add_bar(_paint))
+			_stretch_flat(_legs[i * 2 + k], eye, into * loop[two[k]], into.basis * (slings[i].across as Vector3))
+	for i in _legs.size():
+		_legs[i].visible = i < slings.size() * 2
+	if _round_of != [slings, ends]:
+		_round_of = [slings.duplicate(), ends]
+		_round.mesh = _wrap(slings, ends, 1.0 / into.basis.get_scale().y)
+	_round.transform = into
+	_round.show()
+
+
+## Which corners of a loop the sling leaves for the hook at: the outermost ones on both sides, as
+## seen from the hook.
+static func _ends_of(loop: PackedVector3Array, across: Vector3, eye: Vector3) -> Vector2i:
+	var side := across.cross(Vector3.UP)
+	var found := Vector2i.ZERO
+	var least := INF
+	var most := -INF
+	for i in loop.size():
+		var way := loop[i] - eye
+		var turn := atan2(way.dot(side), -way.y)
+		if turn < least:
+			least = turn
+			found.x = i
+		if turn > most:
+			most = turn
+			found.y = i
+	return found
+
+
+## The slings where they lie on the part: from one end to the other, under it.
+static func _wrap(slings: Array[Dictionary], ends: Array[Vector2i], size: float) -> Mesh:
+	var kit := PlaceKit.new()
+	for i in slings.size():
+		var loop: PackedVector3Array = slings[i].loop
+		var across: Vector3 = slings[i].across
+		var under := PackedVector3Array()
+		var low := INF
+		# Both ways round, and the one that goes deeper is the one.
+		for step: int in [1, -1]:
+			var way := PackedVector3Array([loop[ends[i].x]])
+			var high := 0.0
+			var k := ends[i].x
+			while k != ends[i].y:
+				k = posmod(k + step, loop.size())
+				way.append(loop[k])
+				high += loop[k].y
+			high /= maxf(way.size() - 1, 1)
+			if high < low or high == low and way.size() > under.size():
+				low = high
+				under = way
+		for k in under.size() - 1:
+			var way := under[k + 1] - under[k]
+			var out := way.normalized().cross(across)
+			kit.box((under[k] + under[k + 1]) * 0.5, Vector3(SLING.x * size, SLING.y * size, way.length() + SLING.y * size), STRAP, PlaceKit.MATTE, Basis(across, out, way.normalized()))
+	return kit.mesh()
+
+
+## Where the ropes come out of the trolley.
+func _trolley() -> Vector3:
+	return Vector3(_hook.position.x, _top + _hook.position.y, _hook.position.z)
+
+
+func _hold_hook(from: Vector3, at: Vector3) -> void:
+	_knot.position = at
+	for i in 2:
+		var side := Vector3(0, 0, APART * (i - 0.5))
+		_stretch(_ropes[i], from + side, at + side + Vector3(0, 0.18, 0), ROPE)
 
 
 ## How high something may reach under it (m).
@@ -170,16 +275,25 @@ func make_room(share: float) -> void:
 ## Nothing hangs there any more.
 func pull_up() -> void:
 	_busy = false
-	for i in range(1, _bars.size()):
-		_bars[i].hide()
-		_clamps[i - 1].hide()
+	for leg in _legs:
+		leg.hide()
+	_round.hide()
 	_rest()
 
 
 func _rest() -> void:
-	var from := Vector3(_hook.position.x, _top + _hook.position.y, _hook.position.z)
-	_knot.position = from + Vector3(0, -0.78, 0)
-	_stretch(_bars[0], from, _knot.position, THICK)
+	var from := _trolley()
+	_hold_hook(from, from + Vector3(0, -0.6, 0))
+
+
+## A sling from one point to another, its flat side as it lies on the part.
+static func _stretch_flat(leg: MeshInstance3D, from: Vector3, till: Vector3, across: Vector3) -> void:
+	var way := till - from
+	if way.length() < 0.01:
+		return
+	var on := way.normalized()
+	var out := on.cross(across).normalized()
+	leg.transform = Transform3D(Basis(out.cross(on), out, on).scaled_local(Vector3(SLING.x, SLING.y, way.length() + SLING.y)), (from + till) * 0.5)
 
 
 static func _stretch(bar: MeshInstance3D, from: Vector3, till: Vector3, thick: float) -> void:
@@ -190,11 +304,11 @@ static func _stretch(bar: MeshInstance3D, from: Vector3, till: Vector3, thick: f
 	bar.transform = Transform3D(turn.scaled_local(Vector3(thick, thick, way.length())), (from + till) * 0.5)
 
 
-## The chains stay on the part while the player turns and tilts the ship. The flying one
+## The slings stay on the part while the player turns and tilts the ship. The flying one
 ## leaves when nothing hangs from it.
 func _process(delta: float) -> void:
 	if _busy and is_instance_valid(_on) and not _on.held_at().is_equal_approx(_stood):
-		hang(_on, _on.lift)
+		hang(_on, _wants)
 	if not kind.has("flies"):
 		return
 	_away = move_toward(_away, 0.0 if _busy else 1.0, delta * 4.0)

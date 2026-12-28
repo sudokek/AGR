@@ -1,9 +1,10 @@
 class_name GarageExtras
 extends HBoxContainer
 ## Two small things every garage has: the song that plays, to change it, and the way to the view
-## of the whole ship, however the camera stands.
+## of the whole ship, however the camera stands. On a page about a part zooming stands there too.
 
 var look: GarageLook
+var _zooms := false
 
 
 func _init(for_look: GarageLook) -> void:
@@ -32,10 +33,19 @@ static func at_the_bottom(for_look: GarageLook, under: Node) -> void:
 	made.offset_bottom = -22.0
 
 
+## Zooming is only there on a page about a part.
+func _process(_delta: float) -> void:
+	if look.can_zoom() != _zooms:
+		_show()
+
+
 func _show() -> void:
+	_zooms = look.can_zoom()
 	for old in get_children():
 		remove_child(old)
 		old.queue_free()
 	add_child(GarageArcadeStats.small_button(Prompts.icons("camera"), "Reset camera", look.reset_view))
+	if _zooms:
+		add_child(GarageArcadeStats.small_button(Prompts.icons("zoom"), "Zoom"))
 	if Music.can_skip():
 		add_child(GarageArcadeStats.small_button(Prompts.icons("song"), "Song: " + Music.title(), Music.skip.bind(1)))

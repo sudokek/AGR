@@ -10,9 +10,9 @@ const APOLLO := "apollo_01"
 ## Each flame: x, y, front z, half its width and half its height. All but those
 ## in the middle are mirrored.
 const PACK := {
-	"apollo_01": {name = "Apollo 01", from = ["d22f2f", "f4f4f4"], to = ["d22f2f", "f4f4f4"], flame = "4dbfff", flames = [[1.0, 0.0, 3.2, 0.42, 0.42]]},
-	"hermes_01": {name = "Hermes", from = ["4b2c90", "fec007"], to = ["c6f135", "4b2c90"], flame = "b98aff", flames = [[1.4, 0.04, 3.45, 0.34, 0.5]]},
-	"hermes_02": {name = "Mammon", from = ["4b2c90", "fec007"], to = ["e0329a", "35d0f0"], flame = "ff6ad0", flames = [[0.7, -0.07, 3.2, 0.5, 0.4]]},
+	"apollo_01": {name = "Apollo 01", from = ["d22f2f", "f4f4f4", "5cace1"], to = ["d22f2f", "f4f4f4", "5cace1"], flame = "4dbfff", flames = [[1.0, 0.0, 3.2, 0.42, 0.42]]},
+	"hermes_01": {name = "Hermes", from = ["4b2c90", "fec007", "00befe"], to = ["c6f135", "4b2c90", "00befe"], flame = "b98aff", flames = [[1.4, 0.04, 3.45, 0.34, 0.5]]},
+	"hermes_02": {name = "Mammon", from = ["4b2c90", "fec007", "00befe"], to = ["e0329a", "35d0f0", "00befe"], flame = "ff6ad0", flames = [[0.7, -0.07, 3.2, 0.5, 0.4]]},
 }
 
 ## What our own ships and their racers are called. The ids never change, as best times, ghosts and

@@ -15,6 +15,26 @@ M = .6
 # Where a body has its full width again behind the joint with the nose, and how far apart surfaces
 # have to be not to flicker.
 FLARE_END = -2.25
+# How far back the end of a cockpit goes for each unit that it goes down.
+RUN_OUT = 1.9
+# Flat walls that would stand in the wind, and get a point in front: how far back they are, how far
+# the point goes ahead, and what is left of the wall's width and height there.
+POINTS = {
+    "body_side_pods": [(-1.9, .6, .4, .25)],
+    "nose_fork": [(-4.3, .9, .35, .2)],
+    "nose_ares_01": [(-7.1, .45, .8, .2)],
+    "nose_artemis_01": [(-4.7, .6, .35, .25)],
+    "nose_ascelpius": [(-4.3, .5, .5, .3)],
+    "nose_asterion_01": [(-6.3, .35, .7, .3)],
+    "nose_atlas_01": [(-5.28, .5, .7, .3)],
+    "nose_bayard_01": [(-7.6, .3, .4, .35)],
+    "nose_boreas_01": [(-5.5, .4, .5, .2)],
+    "nose_hephaestus": [(-5.45, .3, .8, .5), (-5.6, .35, .8, .4)],
+    "nose_hermes_01": [(-4.5, .5, .5, .2)],
+    "nose_pegasus_01": [(-7.7, .3, .4, .35)],
+    "nose_yaksha_01": [(-4.9, 1.1, .3, .2)],
+    "nose_zeus_02": [(-4.5, .6, .35, .25)],
+}
 SAFE = .013
 out = sys.argv[sys.argv.index("--") + 1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -217,6 +237,42 @@ def snug(s):
             v.co.z *= z
 
 
+def run_out(s):
+    """Lets a cockpit run down into the hull behind it. Its last ring would stand there as a flat
+    wall: the lower a corner of that is, the further back it goes, and the slope has the color of
+    what it belongs to."""
+    s.bm.normal_update()
+    for f in list(s.bm.faces):
+        high = [v.co.z for v in f.verts]
+        if len(high) < 5 or f.normal.y > -.9 or min(high) > 0 or max(high) < .04:
+            continue
+        top = max(high)
+        beside = [g for e in f.edges for g in e.link_faces if g is not f and max(v.co.z for v in g.verts) > top + 1e-4]
+        if beside:
+            f[s.tone] = max(beside, key=lambda g: g.calc_center_median().z)[s.tone]
+        for v in f.verts:
+            v.co.y -= (top - v.co.z) * RUN_OUT
+
+
+def pointed(s):
+    """Closes the walls named above with a point, each side of it in the color of the side behind it."""
+    s.bm.normal_update()
+    for z, reach, wide, high in POINTS.get(s.name, []):
+        walls = [f for f in s.bm.faces if f.normal.y > .9 and abs(f.calc_center_median().y + z) < .012 and f.calc_area() > .1]
+        if not walls:
+            print(f"NO WALL {s.name} {z}")
+        for f in walls:
+            mid = f.calc_center_bounds()
+            row = list(f.verts)
+            tones = [next((g[s.tone] for g in e.link_faces if g is not f), DARK) for e in (l.edge for l in f.loops)]
+            tip = [s.vert((mid.x + (v.co.x - mid.x) * wide, mid.z + (v.co.z - mid.z) * high, z - reach)) for v in row]
+            s.bm.faces.remove(f)
+            for i, tone in enumerate(tones):
+                k = (i + 1) % len(row)
+                s.face([row[i], row[k], tip[k], tip[i]], tone)
+            s.face(tip, DARK)
+
+
 def flared(s):
     """Lets a body widen from the joint with the nose. Side pieces that begin right behind it, further
     out than any nose reaches, would show a flat front there."""
@@ -295,6 +351,8 @@ def make(folder_name, budget, *makers):
         maker(s)
         if folder_name == "cockpit":
             snug(s)
+            run_out(s)
+        pointed(s)
         s.finish(out, budget, False)
 
 
@@ -363,8 +421,10 @@ for file in sorted(os.listdir(CUTS)):
         getattr(cut, kind)(s)
         if kind == "cockpit":
             snug(s)
+            run_out(s)
         if kind == "body":
             flared(s)
+        pointed(s)
         moved = apart(s)
         if moved:
             print(f"APART {kind}_{ship}: {moved}")

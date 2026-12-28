@@ -8,7 +8,7 @@ extends GarageHand
 ## Without more being said everything is free, and the ship with its changes is in `fitted`.
 
 const PARTS: Array[String] = ["engine", "mount", "wings", "body", "cockpit", "nose"]
-const COLORS: Array[String] = ["main", "accent", "flame"]
+const COLORS: Array[String] = ["main", "accent", "glass", "flame"]
 ## Every stop there is. near: the part it is about. eye: where the camera stands, from there (m).
 ## aside: how far left of the middle of the picture the part is, so that its words have room.
 const STOPS := {
@@ -20,12 +20,17 @@ const STOPS := {
 	"nose": {"name": "Nose", "near": "nose", "eye": Vector3(4.8, 1.3, -2.6), "aside": 1.3},
 	"main": {"name": "Main color", "near": "cockpit", "eye": Vector3(8.4, 3.2, -2.9), "aside": 1.9},
 	"accent": {"name": "Accent color", "near": "cockpit", "eye": Vector3(8.4, 3.2, -2.9), "aside": 1.9},
+	"glass": {"name": "Cockpit color", "near": "cockpit", "eye": Vector3(4.6, 2.2, -1.2), "aside": 1.2},
 	"flame": {"name": "Flame color", "near": "engine", "eye": Vector3(5.6, 1.8, 4.6), "aside": 1.9},
 	"pilot": {"name": "Pilot", "near": "cockpit", "eye": Vector3(4.6, 2.2, -1.2), "aside": 1.2},
 	"number": {"name": "Racing number", "near": "body", "eye": Vector3(8.4, 3.2, -2.9), "aside": 1.9},
 	"name": {"name": "Name", "near": "body", "eye": Vector3(8.4, 3.2, 2.9), "aside": 1.9},
 }
 const LONGEST_NAME := 16
+## How many times as far off the camera stands for a part, so that the crane is in the picture,
+## and how much higher it looks for that (m).
+const FARTHER := 1.32
+const LOOKS_UP := 0.3
 ## Where the note stands, as a share of the screen.
 const NOTE := Vector2(0.695, 0.1)
 ## Seconds a part comes down in, and seconds it goes onto the ship in.
@@ -356,7 +361,9 @@ func pose() -> Dictionary:
 	var eye: Vector3 = what.eye * Vector3(side, 1, 1) * reach
 	# The part stands left of the middle, so that there is room for its numbers.
 	var aside: float = what.aside
-	return {"eye": there + turn * eye, "aim": there + turn * Vector3(0, 0.75, -aside * side) * reach, "fov": 47.0, "turn": 0.0, "soft": 11.0 * reach}
+	var up := 0.75 + (LOOKS_UP if _is_part() else 0.0)
+	return {"eye": there + turn * eye, "aim": there + turn * Vector3(0, up, -aside * side) * reach, "fov": 47.0, "turn": 0.0, "soft": 11.0 * reach,
+		"about": there, "far": FARTHER if _is_part() else 1.0, "zooms": true}
 
 
 # --- What is said ---
@@ -450,7 +457,7 @@ func fill_tray() -> void:
 func _tray_key(at: String, ship_now: Dictionary) -> String:
 	var key := "%s %s" % [at, Portraits.picks_women if at == "pilot" else false]
 	if ShipBuild.SLOTS.has(at):
-		key += " %s %s %s" % [ship_now.main, ship_now.accent, ship_now.flame]
+		key += " %s %s %s %s" % [ship_now.main, ship_now.accent, ship_now.glass, ship_now.flame]
 	return key + " " + GarageShip._fit_name(ship_now.merged({"mount": ""}, true)) + str(ship_now.nose, ship_now.cockpit) if at == "mount" else key
 
 
@@ -482,7 +489,8 @@ func _price_tag(at: String, id: Variant) -> Dictionary:
 	return {"less": Career.count(needs), "less_color": GarageNotes.YOU if not money.is_valid() or needs <= int(money.call()) else GarageNotes.BAD}
 
 
-## A click shows it, and one on what is shown already puts it on.
+## A click shows it, and one on what is shown already puts it on. Colors are free, so they go on
+## with the first one.
 func _on_picked(index: int) -> void:
 	if look.is_busy():
 		return
@@ -491,6 +499,8 @@ func _on_picked(index: int) -> void:
 		select()
 	else:
 		show_value(id)
+		if now_at() in COLORS:
+			select()
 
 
 func _on_turned(index: int) -> void:

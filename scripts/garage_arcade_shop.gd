@@ -21,6 +21,8 @@ var id := NEW
 var stats: GarageArcadeStats
 ## Goes to the paint, as a Callable. Left out, the colors are stops here like the parts.
 var to_paint := Callable()
+## The cans that are in view at the paint.
+var rack: GarageArcadeRack
 ## Another view for a stop, by its name, as in GarageLook.spots. With `note` in it, a spot in the
 ## world, its words stand there.
 var views := {}
@@ -197,6 +199,29 @@ func back() -> void:
 		stats.stop_reading()
 	else:
 		super()
+
+
+# --- The mouse ---
+
+## A click on a can is all it takes: it opens the paint and puts that color on.
+func click(at: Vector2) -> void:
+	if _can_under(at):
+		to_paint.call()
+		look.hand.click(at)
+	else:
+		super(at)
+
+
+func point(at: Vector2) -> void:
+	var can := _can_under(at)
+	if can:
+		look.notes.set_names([GarageArcadeRack.name_of(can, look)])
+	else:
+		super(at)
+
+
+func _can_under(at: Vector2) -> Dictionary:
+	return rack.can_under(look, at) if rack and now_at() == "paint" else {}
 
 
 # --- What is seen and said ---

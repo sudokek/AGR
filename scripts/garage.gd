@@ -189,6 +189,7 @@ func _change(id: String) -> void:
 	_shop = GarageArcadeShop.new(place.ship, stats, place.crane, place.wall)
 	_shop.wears.connect(_wear)
 	_shop.saves_itself = _keeps
+	_shop.rack = rack
 	_shop.to_paint = func() -> void:
 		var paint := _paint(_shop.fitted, func(choice: Dictionary) -> void:
 			_shop.wear_colors(choice)

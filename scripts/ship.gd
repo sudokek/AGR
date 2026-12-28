@@ -139,6 +139,8 @@ const PERFECT_PUSH := 8.0
 const PUSH_CLEAR := 1000.0
 ## Seconds a fall can last, if there is no ground to hit before then.
 const LONGEST_FALL := 3.0
+## Seconds nothing harms a ship that is back on the road after a wreck.
+const BACK_SAFE := 2.5
 
 ## Who flies it instead of the player.
 var pilot: Pilot
@@ -273,6 +275,10 @@ var _wall := WALL_X
 
 ## How fast the camera carries on after the ship is destroyed, in m/s.
 var _coast := 0.0
+## Where on the lap it was lost, how far it had raced by then, and what it owed.
+var _lost_at := 0.0
+var _lost_raced := 0.0
+var _lost_owed := 0
 ## The pieces the ship breaks into, worked out once while loading.
 var parts: Array[Dictionary] = []
 var _spin_left := 0.0
@@ -451,10 +457,13 @@ func speed() -> float:
 	return velocity.length()
 
 
-## Metres since the start line, all laps together. Below 0 on the grid.
+## Metres since the start line, all laps together. Below 0 on the grid. What a wreck glides on
+## doesn't count.
 func raced() -> float:
 	if remote:
 		return _raced
+	if not alive:
+		return _lost_raced
 	if strayed:
 		return _left_raced
 	return (lap - 1 - _owed) * layout.lap().length + lap_s()
@@ -931,6 +940,40 @@ func fall_there(speed: Vector3, clear: bool) -> void:
 	fall_velocity = speed
 
 
+func _note_loss() -> void:
+	_lost_raced = raced()
+	_lost_at = fposmod(_left_at - _left_reach, layout.lap().length) if strayed else lap_s()
+	_lost_owed = _owed
+
+
+## Where on the lap it was lost.
+func lost_at() -> float:
+	return _lost_at
+
+
+## The same from whoever flew it.
+func lose_there(at: float, far: float) -> void:
+	_lost_at = at
+	_lost_raced = far
+	_raced = far
+
+
+## After a wreck: on the lap again, whole and in the middle of the road, and for a moment
+## nothing can harm it.
+func come_back(at: float) -> void:
+	var was := [lap, _lost_owed, harmed]
+	var spot := layout.lap().back_on(at)
+	reset(spot.x)
+	lap = was[0]
+	_owed = was[1]
+	harmed = was[2]
+	_raced = (lap - 1 - _owed) * layout.length + s
+	boost_ready = boost_at_once or lap > 1
+	velocity.x = spot.y
+	_grace_left = BACK_SAFE
+	reset_physics_interpolation()
+
+
 ## It is gone there. Here it may have blown up already, at the end of its fall.
 func end_there(speed: Vector3) -> void:
 	if not visible or not alive and not fell:
@@ -1228,6 +1271,7 @@ func _lost(delta: float) -> bool:
 
 ## Not `clear` if nobody could tell yet that it would.
 func _fall(clear := true) -> void:
+	_note_loss()
 	alive = false
 	fell = true
 	boosting = false
@@ -1367,6 +1411,7 @@ func _take(cost: float) -> void:
 
 ## The fatal hit. The ship is out of control from here and blows up shortly after.
 func _die() -> void:
+	_note_loss()
 	alive = false
 	boosting = false
 	recharging = false

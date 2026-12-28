@@ -296,6 +296,8 @@ func show_race(racers: Racers) -> void:
 	var ship := racers.player
 	_place.text = "%d / %d" % [ship.place, racers.order.size()]
 	var lines := [["LAP", _lap_of(ship.lap)], ["TIME", format_time(racers.clock)]]
+	if not Career.racing():
+		lines.insert(1, ["LIVES", str(racers.lives_of(ship))])
 	if racers is OnlineRacers and not is_nan(racers.time_left()):
 		lines.append(["LEFT", format_time(racers.time_left())])
 	_show_lines(lines)
@@ -308,7 +310,7 @@ func show_race(racers: Racers) -> void:
 			continue
 		var other := racers.order[from + k]
 		_faces[k].texture = racers.portrait_of(other)
-		_numbers[k].text = str(from + k + 1)
+		_numbers[k].text = "–" if racers.outs.has(other) else str(from + k + 1)
 		_names[k].text = racers.name_of(other)
 		for label: Label in [_numbers[k], _names[k]]:
 			label.modulate = Results.YOU if other == ship else Color.WHITE

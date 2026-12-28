@@ -1,14 +1,16 @@
 class_name GarageArcadeRack
 extends Node3D
-## The paint shelf: a can for every main and accent color and a bottle for every flame, on three
+## The paint shelf: a can for every main, accent and cockpit color and a bottle for every flame, on four
 ## steps one behind the other, so that the ship can be seen over them. It looks along its own +z.
 ## The ones that are on the ship stand on a bright plate. GarageArcadePaint goes through them.
 
-const ROWS: Array[String] = ["main", "accent", "flame"]
-const SIGNS := {"main": "MAIN", "accent": "ACCENT", "flame": "FLAME"}
+const ROWS: Array[String] = ["main", "accent", "glass", "flame"]
+const SIGNS := {"main": "MAIN", "accent": "ACCENT", "glass": "COCKPIT", "flame": "FLAME"}
 ## How high each step is and how far in front (m), in the order of ROWS.
-const STEPS: Array[Vector2] = [Vector2(1.2, -0.42), Vector2(0.8, 0.0), Vector2(0.4, 0.42)]
+const STEPS: Array[Vector2] = [Vector2(1.3, -0.84), Vector2(1.0, -0.42), Vector2(0.7, 0.0), Vector2(0.4, 0.42)]
 const DEEP := 0.42
+## The middle of all steps, seen from the side.
+const MIDDLE := -0.21
 const GAP := 0.262
 ## The ship's own color stands a little apart from the others.
 const APART := 0.16
@@ -111,7 +113,7 @@ static func _draw_shelf(kit: PlaceKit) -> void:
 		kit.box(Vector3(0, step.x - 0.02, step.y), Vector3(WIDE, 0.04, DEEP + 0.02), Color("6d7686"), PlaceKit.SATIN)
 	var back := STEPS[0]
 	for side: float in [-1.0, 1.0]:
-		kit.box(Vector3(side * (WIDE * 0.5 + 0.05), 0.64, 0), Vector3(0.1, 1.28, DEEP * 3.0 + 0.04), Color(0.9, 0.9, 0.9), GarageKit.YOURS)
+		kit.box(Vector3(side * (WIDE * 0.5 + 0.05), back.x * 0.5 + 0.04, MIDDLE), Vector3(0.1, back.x + 0.08, DEEP * STEPS.size() + 0.04), Color(0.9, 0.9, 0.9), GarageKit.YOURS)
 	kit.box(Vector3(0, back.x + 0.05, back.y - DEEP * 0.5 - 0.03), Vector3(WIDE + 0.2, 0.1, 0.06), Color(0.9, 0.9, 0.9), GarageKit.YOURS)
 
 
@@ -169,18 +171,29 @@ static func color_on(choice: Dictionary, slot: String) -> Color:
 static func own_color(choice: Dictionary, slot: String) -> Color:
 	if slot == "flame":
 		return ShipBuild.fire_color(choice.merged({"flame": ShipPaint.OWN}, true))
-	var tone := ShipPaint.BODY if slot == "main" else ShipPaint.ACCENT
+	var which := ROWS.find(slot)
+	var tone: int = [ShipPaint.BODY, ShipPaint.ACCENT, ShipPaint.GLASS][which]
 	if not GarageShip.is_ready_made(choice):
 		return Color(ShipPaint.PARTS_PAINT[tone])
 	var own: Dictionary = Fleet.all()[choice.ship]
-	return Color(own.paint[tone] if own.has("paint") else own.to[0 if slot == "main" else 1])
+	return Color(own.paint[tone] if own.has("paint") else own.to[which])
 
 
 # --- The mouse ---
 
 ## All of it, for GarageLook.add_thing().
 static func box() -> AABB:
-	return AABB(Vector3(-WIDE * 0.5, 0, -DEEP * 1.5), Vector3(WIDE, 1.55, DEEP * 3.0))
+	return AABB(Vector3(-WIDE * 0.5, 0, MIDDLE - DEEP * STEPS.size() * 0.5), Vector3(WIDE, STEPS[0].x + 0.35, DEEP * STEPS.size()))
+
+
+## The can at a point of the screen, see can_at().
+func can_under(look: GarageLook, at: Vector2) -> Dictionary:
+	return can_at(look.camera.project_ray_origin(at), look.camera.project_ray_normal(at))
+
+
+## The color of a can, over it, as GarageNotes.set_names() takes it.
+static func name_of(can: Dictionary, look: GarageLook) -> Dictionary:
+	return {"spot": "can", "text": ShipPaint.SLOTS[ROWS[can.row]].values()[can.index][0], "way": "", "at": look.space.to_local(can.at)}
 
 
 ## The can along a line of sight as {row, index, at}, `at` its foot in the world, or {}.

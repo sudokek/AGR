@@ -176,7 +176,8 @@ func _fill() -> void:
 		var ship := racers.order[i]
 		var first := (i % ROWS) * 8 + (i / ROWS) * 4
 		var time := "DSQ" if _is_late(ship) else "OUT" if racers.outs.has(ship) else "racing" if not racers.times.has(ship) else Hud.format_time(racers.times[ship])
-		var texts := [str(i + 1), ShipBuild.plate(racers.numbers.get(ship, 0)), racers.name_of(ship), time]
+		# Nobody wins with a wreck.
+		var texts := ["–" if racers.outs.has(ship) else str(i + 1), ShipBuild.plate(racers.numbers.get(ship, 0)), racers.name_of(ship), time]
 		var face := _faces[first / 4]
 		face.texture = racers.portrait_of(ship)
 		face.modulate = Color.WHITE if racers.times.has(ship) or ship == mine else OUT

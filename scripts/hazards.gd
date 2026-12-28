@@ -779,6 +779,15 @@ func _show_hole(clock: float) -> void:
 	_torn_shell.set_shader_parameter("gone", gone)
 
 
+## Where a ship can come back onto the road: past the hole, if that is where it would be.
+func beside_holes(s: float) -> float:
+	for block in blocks:
+		var ahead := wrapf(block.s - s, -_lap.length * 0.5, _lap.length * 0.5)
+		if block.kind == "hole" and ahead > -HOLE_LONG and ahead < HOLE_LONG * 4.0:
+			return fposmod(block.s + HOLE_LONG + 10.0, _lap.length)
+	return s
+
+
 ## What is left of a ship that blew up slides on and lies on the road for a while. Whoever
 ## flew it says where.
 func leave_wreck(ship: Ship) -> void:

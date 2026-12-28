@@ -26,7 +26,7 @@ const OLD_PAINT: Array[Array] = [
 	["b8b4a8", "8a867c", "26272d", "3f6f9a", "5fb7c0", "ffd27a", "7d828c", "ffffff"],
 ]
 ## How far a part that is being thought about is held off the ship, in the ship's own size.
-const HELD := {"nose": Vector3(0, 0.34, -0.5), "body": Vector3.ZERO, "cockpit": Vector3(0, 0.62, 0), "engine": Vector3(0, 0.6, 0.35), "mount": Vector3(0, 0.6, 0.35), "wings": Vector3(0, 0.62, 0)}
+const HELD := {"nose": Vector3(0, 0.75, -0.6), "body": Vector3(0, 0.95, 0), "cockpit": Vector3(0, 1.4, 0), "engine": Vector3(0, 0.95, 0.4), "mount": Vector3(0, 0.95, 0.4), "wings": Vector3(0, 1.05, 0)}
 ## Engines and what holds them are lifted together.
 const TOGETHER := {"engine": ["engine", "mount"], "mount": ["engine", "mount"]}
 ## Shapes kept for ships seen before, at most.
@@ -80,9 +80,9 @@ var lift := 0.0:
 		lift = value
 		_held.position = _way_up(held_slot) * lift
 var _held := Node3D.new()
-## Where the held part is gripped, in its own space, and which part that was worked out for.
-var _grips: Array[Vector3] = []
-var _grips_of := []
+## What the held part hangs in, see slings(), and which part that was worked out for.
+var _slings: Array[Dictionary] = []
+var _slings_of := []
 var _rest := Node3D.new()
 var _marks := Node3D.new()
 var _flames: Array[MeshInstance3D] = []
@@ -134,6 +134,11 @@ func show_ship(ship: Dictionary, slot := "") -> void:
 ## How far a part is held off the ship, and which way.
 func _way_up(slot: String) -> Vector3:
 	return HELD.get(slot, Vector3.ZERO)
+
+
+## The slots whose parts go up when this one's does. With a body it is the whole ship.
+func _go_up(slot: String) -> Array:
+	return ["body", "nose", "cockpit", "engine", "mount", "wings"] if slot == "body" else TOGETHER.get(slot, [slot])
 
 
 static func _name_of(ship: Dictionary, slot: String) -> String:
@@ -202,8 +207,8 @@ func _add(slot: String, mesh: Mesh, at: Transform3D) -> void:
 	var made := MeshInstance3D.new()
 	made.mesh = mesh
 	made.transform = at
-	var up: bool = held_slot != "" and slot in TOGETHER.get(held_slot, [held_slot])
-	if up:
+	var up: bool = held_slot != "" and slot in _go_up(held_slot)
+	if up and (held_slot != "body" or slot == "body"):
 		made.material_overlay = _rim_paint()
 	(_held if up else _rest).add_child(made)
 	if not _slots.has(slot):
@@ -236,7 +241,7 @@ func _paint_all() -> void:
 	_flames = ShipBuild.flames(choice)
 	var tail := Vector3.ZERO
 	for flame in _flames:
-		(_held if held_slot in TOGETHER else _rest).add_child(flame)
+		(_held if "engine" in _go_up(held_slot) else _rest).add_child(flame)
 		tail += flame.position / _flames.size()
 	if _slots.has("ship"):
 		spots.engine = Vector3(0, tail.y, tail.z) if _flames else spots.ship
@@ -467,8 +472,14 @@ func held_at() -> Transform3D:
 	return _held.global_transform
 
 
-## Where whatever holds up a part has to take hold of it, in the world.
-func holds() -> Array[Vector3]:
+## How much higher the held part is when it is all the way up (m).
+func lifts_by() -> float:
+	return _way_up(held_slot).y * SIZE
+
+
+## The slings a part hangs in, in its own space: `loop` is a line round the part, all in one plane,
+## and `across` is the way that plane faces.
+func slings() -> Array[Dictionary]:
 	var pieces: Array[MeshInstance3D] = []
 	for piece: Node in _held.get_children():
 		var one := piece as MeshInstance3D
@@ -477,50 +488,73 @@ func holds() -> Array[Vector3]:
 		pieces.append(one)
 	# Looked up once for each part: this is asked on every frame while the ship turns.
 	var which := [held_slot, pieces.map(func(one: MeshInstance3D) -> Array: return [one.mesh.get_instance_id(), one.transform])]
-	if which != _grips_of:
-		_grips_of = which
-		_grips = _find_grips(pieces)
-	var found: Array[Vector3] = []
-	for grip in _grips:
-		found.append(_held.global_transform * grip)
-	return found
+	if which != _slings_of:
+		_slings_of = which
+		_slings = _find_slings(pieces)
+	return _slings
 
 
-func _find_grips(pieces: Array[MeshInstance3D]) -> Array[Vector3]:
-	var found: Array[Vector3] = []
+## Two round a single part, near its ends, and one round the middle of each engine if there are
+## more. Engines on top of each other hang in the same one.
+func _find_slings(pieces: Array[MeshInstance3D]) -> Array[Dictionary]:
+	var groups: Array[Array] = []
+	var boxes: Array[AABB] = []
 	for one in pieces:
 		var box := one.transform * one.get_aabb()
-		var top := box.end.y - box.size.y * 0.12
-		var middle := box.get_center()
-		if held_slot == "wings":
-			for side: float in [-0.5, 0.5]:
-				found.append(_top_at(one, box.size.x * 0.5 * side))
-		elif absf(middle.x) < 0.01:
-			for side: float in [-0.35, 0.35]:
-				found.append(Vector3(side, top, middle.z))
+		var mine := -1
+		for i in groups.size():
+			if absf(boxes[i].get_center().x - box.get_center().x) < (boxes[i].size.x + box.size.x) * 0.25:
+				mine = i
+		if mine < 0:
+			groups.append([one])
+			boxes.append(box)
 		else:
-			found.append(Vector3(middle.x, top, middle.z))
+			groups[mine].append(one)
+			boxes[mine] = boxes[mine].merge(box)
+	var found: Array[Dictionary] = []
+	for i in groups.size():
+		var axis := Vector3.AXIS_X if held_slot == "wings" else Vector3.AXIS_Z
+		var places := [[0.27, 0.33, 0.2, 0.4, 0.12], [-0.27, -0.33, -0.2, -0.4, -0.12]] if groups.size() == 1 else [[0.01, 0.06, -0.06, 0.15, -0.15]]
+		for place: Array in places:
+			# Where there is nothing of it, a little further on.
+			for share: float in place:
+				var loop := _loop_at(groups[i], axis, boxes[i].get_center()[axis] + boxes[i].size[axis] * share)
+				if loop.size() > 2:
+					var across := Vector3.ZERO
+					across[axis] = 1.0
+					found.append({"loop": loop, "across": across})
+					break
 	return found
 
 
-## The highest spot of a part this far to the side, so that a strap ends on it.
-static func _top_at(one: MeshInstance3D, x: float) -> Vector3:
-	var best := Vector3(x, -INF, 0.0)
-	var faces := one.mesh.get_faces()
-	for i in range(0, faces.size(), 3):
-		var a := one.transform * faces[i]
-		var b := one.transform * faces[i + 1]
-		var c := one.transform * faces[i + 2]
-		# Where the triangle is cut through at that x.
-		var cut: Array[Vector3] = []
-		for edge: Array in [[a, b], [b, c], [c, a]]:
-			var from: Vector3 = edge[0]
-			var till: Vector3 = edge[1]
-			if (from.x - x) * (till.x - x) < 0.0:
-				cut.append(from.lerp(till, (x - from.x) / (till.x - from.x)))
-		if cut.size() == 2 and maxf(cut[0].y, cut[1].y) > best.y + 0.02:
-			best = (cut[0] + cut[1]) * 0.5
-	return best if is_finite(best.y) else one.transform * one.get_aabb().get_center()
+## The line round parts where a plane cuts them, as a rope pulled tight would go.
+static func _loop_at(pieces: Array, axis: int, at: float) -> PackedVector3Array:
+	var side := Vector3.AXIS_Z if axis == Vector3.AXIS_X else Vector3.AXIS_X
+	var flat := PackedVector2Array()
+	for one: MeshInstance3D in pieces:
+		var faces := one.transform * one.mesh.get_faces()
+		for i in range(0, faces.size(), 3):
+			for k in 3:
+				var from := faces[i + k]
+				var till := faces[i + (k + 1) % 3]
+				if (from[axis] - at) * (till[axis] - at) < 0.0:
+					var cut := from.lerp(till, (at - from[axis]) / (till[axis] - from[axis]))
+					flat.append(Vector2(cut[side], cut.y))
+	var loop := PackedVector3Array()
+	if flat.size() < 3:
+		return loop
+	var hull := Geometry2D.convex_hull(flat)
+	hull.remove_at(hull.size() - 1)
+	var last := Vector2.INF
+	for i in hull.size():
+		if hull[i].distance_to(last) < 0.06 or i == hull.size() - 1 and hull[i].distance_to(hull[0]) < 0.06:
+			continue
+		last = hull[i]
+		var point := Vector3(0, last.y, 0)
+		point[axis] = at
+		point[side] = last.x
+		loop.append(point)
+	return loop
 
 
 # --- What the last race did to it ---

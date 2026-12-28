@@ -86,6 +86,12 @@ const JUMPS := {
 ## a corner allows that it is taken with, and the share of the speed worked out like that
 ## which ships really get to a jump with. Measured with racers on the game's own maps.
 const RUN_UP := 2400.0
+## A ship that comes back after a wreck: how fast it goes (m/s), how far past a gap it is put
+## (m), how far ahead it looks for a jump (m), and how much more than that takes it gets.
+const BACK_SPEED := 60.0
+const BACK_PAST := 12.0
+const BACK_LOOKS := 900.0
+const BACK_SPARE := 1.2
 const RUN_STEP := 8.0
 const CAREFUL := 0.7
 const REALLY := 0.95
@@ -1391,6 +1397,21 @@ func jump_speed(s: float) -> float:
 ## scenery is from. Only jumps go by it.
 func gravity() -> float:
 	return 1.0 if lap().drum else Scenery.gravity_of(lap().scenery)
+
+
+## Where a ship that was lost at s comes back onto the lap, and how fast (m/s): past the gap,
+## if it was over one, and quick enough for a jump that comes soon.
+func back_on(s: float) -> Vector2:
+	var past := gap_at(s)
+	while past != Vector2.ZERO:
+		s = past.y + BACK_PAST * big
+		past = gap_at(s)
+	var speed := BACK_SPEED
+	for i in int(BACK_LOOKS / 10.0):
+		if gap_at(s + i * 10.0 * big) != Vector2.ZERO:
+			speed = maxf(speed, jump_speed(s + i * 10.0 * big) * BACK_SPARE)
+			break
+	return Vector2(s, speed)
 
 
 ## m/s. How fast the slowest ship there could be gets to a jump on the first lap: from a
