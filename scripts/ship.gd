@@ -575,7 +575,7 @@ func dusty() -> float:
 ## boosting and a banked road help, and so do turning less and slowing down.
 func _strain(delta: float) -> void:
 	var way := signf(_yaw_rate)
-	var banked := pow(maxf(-layout.on_road(s, x).basis.x.y * way * cos(heading), 0.0), stats.bank_late)
+	var banked := pow(maxf(-layout.lean_at(s, x) * way * cos(heading), 0.0), stats.bank_late)
 	var held_on := stats.hold * (1.0 + _drift * stats.drift_hold + float(boosting) * stats.boost_hold + banked * stats.bank_hold)
 	var over := absf(_yaw_rate) * speed() / held_on - 1.0
 	# It takes both a hard turn and a high speed, however hard the pull.
@@ -716,8 +716,9 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 	push -= stats.air_drag * free * free * (1.0 - stats.tow * helped())
 	push -= _trim * stats.trim_push * pace * pace
 	# Forward is -Z, so this is how steeply the road climbs.
-	push -= stats.gravity * -road.z.y * cos(heading)
-	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.y)) * smoothstep(0.0, 0.002, layout.pitch_curve(s) * layout.big) * throttle
+	var up := layout.up_at(position)
+	push -= stats.gravity * -road.z.dot(up) * cos(heading)
+	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.dot(up))) * smoothstep(0.0, 0.002, layout.pitch_curve(s) * layout.big) * throttle
 	own.x += push * delta
 	if boosting:
 		own.x += kick * delta

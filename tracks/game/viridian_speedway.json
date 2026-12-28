@@ -1,0 +1,160 @@
+{
+	"name": "Viridian Speedway",
+	"scenery": [
+		"forest"
+	],
+	"difficulty": 3.0,
+	"no_hazards": true,
+	"crossings": "stack",
+	"segments": [
+		{
+			"type": "straight",
+			"length": 1050.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "turn",
+			"length": 980.0,
+			"turn": 180.0,
+			"bank": 28.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "straight",
+			"length": 300.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "turn",
+			"length": 330.0,
+			"turn": -60.0,
+			"bank": 14.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "turn",
+			"length": 520.0,
+			"turn": 100.0,
+			"bank": 16.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "turn",
+			"length": 260.0,
+			"turn": -40.0,
+			"bank": 12.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "straight",
+			"length": 270.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "turn",
+			"length": 230.0,
+			"turn": -80.0,
+			"bank": 14.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "straight",
+			"length": 60.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "straight",
+			"length": 270.0,
+			"rise": -21.0,
+			"strip": "both",
+			"barrier": "both"
+		},
+		{
+			"type": "straight",
+			"length": 230.0,
+			"tunnel": true,
+			"big": true,
+			"under": true
+		},
+		{
+			"type": "straight",
+			"length": 270.0,
+			"rise": 21.0,
+			"strip": "both",
+			"barrier": "both"
+		},
+		{
+			"type": "straight",
+			"length": 87.831,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "turn",
+			"length": 300.0,
+			"turn": 180.0,
+			"bank": 18.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "straight",
+			"length": 1030.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "turn",
+			"length": 280.0,
+			"turn": -100.0,
+			"bank": 14.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "straight",
+			"length": 250.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "turn",
+			"length": 900.0,
+			"turn": 180.0,
+			"bank": 28.0,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		},
+		{
+			"type": "straight",
+			"length": 1132.212,
+			"strip": "both",
+			"barrier": "both",
+			"crowd": "both"
+		}
+	]
+}

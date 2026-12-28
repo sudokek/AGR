@@ -129,7 +129,7 @@ try {
 	$open = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $zip).Path)
 	$names = @($open.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
 	$open.Dispose()
-	if ($names.Count -lt 1000 -or -not ($names -like '*/AGR.exe') -or -not ($names -like '*/data.pak')) { Stop-Release 'Files are missing in the .zip.' }
+	if ($names.Count -lt 1000 -or -not ($names -like '*/SCRAMJET.exe') -or -not ($names -like '*/data.pak')) { Stop-Release 'Files are missing in the .zip.' }
 	if (-not ($names -like '*race_tracks*')) { Stop-Release 'The race music is missing in the .zip.' }
 	$wrong = @($names | Where-Object { $_ -match '\.key$|RELEASE\.md|CAMPAIGN|design_chat|medals/' })
 	if ($wrong.Count) { Stop-Release "This doesn't belong in the .zip: $($wrong[0])" }

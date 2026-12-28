@@ -19,8 +19,8 @@ const RELEASES := "https://api.github.com/repos/sudokek/AGR/releases?per_page=10
 ## names its downloads by the new one.
 const DOWNLOADS: Array[String] = ["https://github.com/sudokek/AGR/releases/download/", "https://github.com/sudokek/SCRAMJET/releases/download/"]
 const PAGE := "https://github.com/sudokek/AGR/releases"
-## What the game's own file may be called. Up to 0.21 the updater only knows AGR.exe, so it
-## keeps that name for as long as somebody could come from there.
+## What the game's own file may be called. It was AGR.exe up to the first 0.26. The updaters
+## of 0.22 and later know both names.
 const GAMES: Array[String] = ["SCRAMJET.exe", "AGR.exe"]
 ## Lists the files of a build, so that the next version can take away what it no longer has.
 ## It is inside data.pak, where nobody edits it by mistake.

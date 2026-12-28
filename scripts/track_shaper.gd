@@ -611,7 +611,7 @@ func remove(index: int) -> bool:
 	var across := _span(seg, seg.length, deg_to_rad(seg.get("turn", 0.0))).y
 	if seg.get("turn", 0.0) == 0.0:
 		seg["length"] = across
-	for key in ["hill", "humps", "rise", "climb", "layer", "bank", "drift", "rolls", "size", "launch", "land", "paths", "fall", "steep", "steps", "tunnel", "big", "pipe", "glass", "ground"]:
+	for key in ["hill", "humps", "rise", "climb", "layer", "bank", "drift", "rolls", "size", "launch", "land", "paths", "fall", "steep", "steps", "tunnel", "big", "under", "pipe", "glass", "ground"]:
 		seg.erase(key)
 	seg["type"] = "straight"
 	if not reshape(index, 1.0, 0.0):
@@ -780,6 +780,9 @@ static func _mirrored(seg: Dictionary) -> Dictionary:
 			seg[key] = -seg[key]
 	if seg.has("recharge"):
 		seg["recharge"] = "right" if seg.recharge == "left" else "left"
+	for what: String in Venue.SETTINGS:
+		if seg.get(what, "") in ["left", "right"]:
+			seg[what] = "right" if seg[what] == "left" else "left"
 	if seg.has("paths"):
 		seg["paths"] = seg.paths.map(func(path: Array) -> Array: return path.map(_mirrored))
 	return seg

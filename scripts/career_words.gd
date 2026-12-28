@@ -151,6 +151,10 @@ func parts(_index: int) -> void:
 	var used: Array = Career.now.market.keys().filter(func(slot: String) -> bool: return Career.used_price(slot, Career.now.market[slot]) > 0).map(func(slot: String) -> String: return GarageShop.word(slot, Career.now.market[slot]))
 	if used:
 		notes.text(note, "Used ones: %s" % ", ".join(used), GarageNotes.SMALL, GarageNotes.SOFT, 320.0)
+	for slot: String in Career.now.rare:
+		var id: String = Career.now.market[slot]
+		if Career.rare_grade(slot, id):
+			notes.text(note, "Rare find: %s, %s, for %s" % [GarageShop.word(slot, id), Career.GRADES[Career.rare_grade(slot, id)], Career.count(Career.rare_price(slot, id))], GarageNotes.SMALL, GarageNotes.GOOD, 320.0)
 
 	notes.act(note, "select", "Change the ship", "select")
 

@@ -104,6 +104,9 @@ static func _find(scenery: Scenery, calm: Array[bool], bursts: Array[Vector2], w
 				return calm[mini(floori(s / 10.0), calm.size() - 1)] and calm[mini(ceili(s / 10.0), calm.size() - 1)] and scenery.kind_at(s) == id
 			var free := func(k: int) -> bool:
 				var s := from + k * beat
+				# A race track has its lit frames, and people who want to see something.
+				if not Venue.at(layout, s, -1).is_empty() or not Venue.at(layout, s, 1).is_empty():
+					return false
 				var out := REACH * (WIDER if is_wide(layout, s) else 1.0)
 				return scenery.has_room(s, 0, AABB(Vector3(-out, -60.0, -DEEP), Vector3(out * 2.0, 60.0 + TALL, DEEP * 2.0)))
 			if not range(many).all(fits) or not range(many).all(free):

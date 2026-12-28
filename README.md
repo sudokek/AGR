@@ -6,7 +6,7 @@ A fast, low-poly anti-gravity racer made in Godot 4.9-dev1. Work in progress. AG
 
 - Time trials on six tracks, with rain, storms, snow, fog and extreme heat
 - Races against 31 computer racers, and online with friends
-- 32 ships to pick from, or build your own from parts in the garage, in your own colors. They all drive differently
+- 44 ships to pick from, or build your own from parts in the garage, in your own colors. They all drive differently
 - A track editor
 - All handling numbers explained in [docs/STATS.md](docs/STATS.md)
 

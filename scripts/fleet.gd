@@ -11,14 +11,8 @@ const APOLLO := "apollo_01"
 ## in the middle are mirrored.
 const PACK := {
 	"apollo_01": {name = "Apollo 01", from = ["d22f2f", "f4f4f4"], to = ["d22f2f", "f4f4f4"], flame = "4dbfff", flames = [[1.0, 0.0, 3.2, 0.42, 0.42]]},
-	"apollo_02": {name = "Apollo 02", from = ["d22f2f", "f4f4f4"], to = ["ffd21f", "1d1e24"], flame = "ff7a1f", flames = [[0.8, -0.2, 2.6, 0.45, 0.35]]},
-	"ascelpius": {name = "Samaritan", from = ["d22f2f", "f4f4f4"], to = ["8fe3c0", "c8203f"], flame = "7dffc0", flames = [[0.55, -0.02, 3.4, 0.36, 0.25]]},
-	"hephaestus": {name = "Wayland", from = ["1e3a77", "fe3d00"], to = ["b04a22", "26272d"], flame = "ff4a12", flames = [[0.0, 0.19, 3.7, 0.6, 0.42], [0.0, -0.74, 3.0, 0.55, 0.17]]},
 	"hermes_01": {name = "Hermes", from = ["4b2c90", "fec007"], to = ["c6f135", "4b2c90"], flame = "b98aff", flames = [[1.4, 0.04, 3.45, 0.34, 0.5]]},
 	"hermes_02": {name = "Mammon", from = ["4b2c90", "fec007"], to = ["e0329a", "35d0f0"], flame = "ff6ad0", flames = [[0.7, -0.07, 3.2, 0.5, 0.4]]},
-	"iris": {name = "Iris", from = ["4b0081", "fec007"], to = ["5a12a8", "2ff0c8"], flame = "d04dff", flames = [[0.55, -0.02, 1.95, 0.42, 0.28]]},
-	"zeus_01": {name = "Solomon", from = ["1e3a77", "fe3d00"], to = ["1e3a77", "e8f0ff"], flame = "35e0ff", flames = [[0.0, -0.55, 5.2, 0.28, 0.2], [0.58, -0.55, 5.1, 0.1, 0.14]]},
-	"zeus_02": {name = "Raiju", from = ["1e3a77", "fe3d00"], to = ["3b3f4a", "ffe81f"], flame = "fff27a", flames = [[1.48, 0.82, 4.1, 0.3, 0.2], [1.48, 0.18, 4.25, 0.3, 0.2], [1.48, -0.45, 4.4, 0.3, 0.2]]},
 }
 
 ## What our own ships and their racers are called. The ids never change, as best times, ghosts and
@@ -30,9 +24,20 @@ const NAMES := {
 	"helios_01": "Jericho", "icarus_01": "Icarus", "medusa_01": "Medusa", "nemesis_01": "Nemesis",
 	"nike_01": "Grani", "orion_01": "Orion", "pan_01": "Grendel", "pegasus_01": "Pegasus",
 	"poseidon_01": "Poseidon", "selene_01": "Lilith", "triton_01": "Dagon",
+	"apollo_02": "Apollo 02", "ascelpius": "Samaritan", "hephaestus": "Wayland", "iris": "Iris",
+	"zeus_01": "Solomon", "zeus_02": "Raiju",
+	"asterion_01": "Asterion", "azathoth_01": "Azathoth", "bayard_01": "Bayard", "fenrir_01": "Fenrir",
+	"gungnir_01": "Gungnir", "kanthaka_01": "Kanthaka", "mjolnir_01": "Mjolnir", "roc_01": "Roc",
+	"seraph_01": "Seraph", "shoggoth_01": "Shoggoth", "sleipnir_01": "Sleipnir", "yaksha_01": "Yaksha",
 }
 
+## Those that come first in the garage, and those that came last. In between are the others by
+## id. The racers' numbers go by this order, so what is new goes at the end.
+const FIRST: Array[String] = ["apollo_01", "apollo_02", "ascelpius", "hephaestus", "hermes_01", "hermes_02", "iris", "zeus_01", "zeus_02"]
+const NEWEST: Array[String] = ["asterion_01", "azathoth_01", "bayard_01", "fenrir_01", "gungnir_01", "kanthaka_01", "mjolnir_01", "roc_01", "seraph_01", "shoggoth_01", "sleipnir_01", "yaksha_01"]
+
 static var _all := {}
+static var _racers: Array[String] = []
 
 
 ## Every ship by id, in the order the garage shows them. Each has a name, a file
@@ -41,6 +46,7 @@ static var _all := {}
 static func all() -> Dictionary:
 	if not _all.is_empty():
 		return _all
+	var made := {}
 	for id: String in PACK:
 		var ship: Dictionary = PACK[id].duplicate()
 		ship.file = DIR + "pack/" + id + ".glb"
@@ -50,11 +56,26 @@ static func all() -> Dictionary:
 			if flame[0] != 0.0:
 				flames.append([-flame[0]] + flame.slice(1))
 		ship.flames = flames
-		_all[id] = ship
+		made[id] = ship
 	var ours: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + "fleet.json"))
 	for id: String in ours:
-		_all[id] = {name = NAMES[id], file = DIR + id + ".glb", flames = ours[id].flames, paint = ours[id].paint, flame = ours[id].paint[ShipPaint.GLOW]}
+		made[id] = {name = NAMES[id], file = DIR + id + ".glb", flames = ours[id].flames, paint = ours[id].paint, flame = ours[id].paint[ShipPaint.GLOW]}
+	var between := ours.keys().filter(func(id: String) -> bool: return not id in FIRST and not id in NEWEST)
+	for id: String in FIRST + between + NEWEST:
+		_all[id] = made[id]
 	return _all
+
+
+## The ships that somebody races, by id. One that isn't in data/drivers.json can be flown,
+## but no racer comes to the start in it.
+static func racers() -> Array[String]:
+	if _racers.is_empty():
+		# Read here and not by Pilot, or tools/bake_shapes.gd would need the whole game to run.
+		var drivers: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/drivers.json"))
+		for id: String in all():
+			if drivers.ships.has(id):
+				_racers.append(id)
+	return _racers.duplicate()
 
 
 static func has(id: String) -> bool:

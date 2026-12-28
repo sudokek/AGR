@@ -76,7 +76,7 @@ const CROSSING_NAMES := ["One goes over", "Jump over", "Flat crossing"]
 ## Settings that only one type of piece has.
 const ONLY := {"humps": ["hill"], "drift": ["loop"], "rolls": ["corkscrew"], "launch": ["jump"], "land": ["jump"], "fall": ["drop", "stairs"], "steep": ["drop"], "steps": ["stairs"]}
 ## What the road of a piece can be, as the menu says it and as it is written down.
-const ROADS := [["Road", []], ["Tunnel", ["tunnel"]], ["Pipe", ["pipe"]], ["Glass pipe", ["pipe", "glass"]], ["Open ground", ["ground"]], ["Big tunnel", ["tunnel", "big"]]]
+const ROADS := [["Road", []], ["Tunnel", ["tunnel"]], ["Pipe", ["pipe"]], ["Glass pipe", ["pipe", "glass"]], ["Open ground", ["ground"]], ["Big tunnel", ["tunnel", "big"]], ["Under the ground", ["tunnel", "big", "under"]]]
 const RECHARGE := ["", "left", "right"]
 ## A quick ship's usual speed in metres a second, for guessing times.
 const USUAL_SPEED := 200.0
@@ -123,6 +123,10 @@ var _recharge := OptionButton.new()
 var _zone := OptionButton.new()
 var _zone_ids: Array[String] = [""]
 var _bare := CheckBox.new()
+## What stands beside the road, by its key in the track's file: Venue.SETTINGS.
+var _beside := {}
+var _strip_of := OptionButton.new()
+var _no_hazards := CheckBox.new()
 var _status := Label.new()
 var _fix_button: Button
 var _other_button: Button
@@ -398,6 +402,7 @@ func _build_panel() -> void:
 	box.add_child(HSeparator.new())
 	_title.add_theme_font_size_override("font_size", 18)
 	_title.add_theme_color_override("font_color", PieceTile.GOLD)
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_title)
 	box.add_child(_split_info)
 	_split_row = _row(box)
@@ -441,7 +446,7 @@ func _build_panel() -> void:
 	row = _row(box)
 	for entry: Array in ROADS:
 		_made_of.add_item(entry[0])
-	_made_of.tooltip_text = "Tunnel: a roof over the road.\nPipe: ships can ride its walls all the way round. It wants a long piece, or several in a row.\nOpen ground: the road and its walls fade out into the ground of the scenery."
+	_made_of.tooltip_text = "Tunnel: a roof over the road.\nPipe: ships can ride its walls all the way round. It wants a long piece, or several in a row.\nOpen ground: the road and its walls fade out into the ground of the scenery.\nUnder the ground: a big tunnel with earth over it. Let the road go down before it and up again after it."
 	_made_of.item_selected.connect(_on_road_picked)
 	row.add_child(_made_of)
 	var recharge_label := _text("Energy strip")
@@ -472,6 +477,7 @@ func _build_panel() -> void:
 	_bare.toggled.connect(func(on): _set_value("open", on, false))
 	row.add_child(_bare)
 	_button(row, "Same for every piece", _walls_everywhere)
+	_build_beside(box)
 
 	box.add_child(_more_box)
 	_more_box.add_child(HSeparator.new())
@@ -1356,10 +1362,77 @@ func _on_road_picked(index: int) -> void:
 	if _loading:
 		return
 	_remember(layout.segments)
-	for key: String in ["tunnel", "big", "pipe", "glass", "ground"]:
+	for key: String in ["tunnel", "big", "under", "pipe", "glass", "ground"]:
 		_piece().erase(key)
 	for key: String in ROADS[index][1]:
 		_piece()[key] = true
+	_changed()
+
+
+## What makes a race track of a road, see Venue: people, a wall and a strip of ground.
+func _build_beside(box: Control) -> void:
+	box.add_child(_text("Beside the road"))
+	var row := _row(box)
+	for entry: Array in [["People", "crowd", "Rows of people all along this piece, above a wall.\nWhere another road is too close or a corner too sharp, they are left out."],
+			["Wall", "barrier", "A solid wall along this piece. People always have one under them."],
+			["Strip", "strip", "Level ground between the road and the wall."]]:
+		if entry[1] == "strip":
+			row = _row(box)
+		row.add_child(_text(entry[0]))
+		var pick := OptionButton.new()
+		for side: String in ["None", "Left", "Right", "Both sides"]:
+			pick.add_item(side)
+		pick.size_flags_horizontal = SIZE_EXPAND_FILL
+		pick.clip_text = true
+		pick.tooltip_text = entry[2] + "\nWith \"Pick several\" on, this sets every ticked piece."
+		pick.item_selected.connect(func(i: int) -> void: _set_beside(entry[1], Venue.SIDES[i]))
+		row.add_child(pick)
+		_beside[entry[1]] = pick
+	_strip_of.add_item("Automatic")
+	for id: String in Venue.GROUNDS:
+		_strip_of.add_item(Venue.GROUNDS[id][0])
+	_strip_of.size_flags_horizontal = SIZE_EXPAND_FILL
+	_strip_of.clip_text = true
+	_strip_of.tooltip_text = "What the strip is made of. Automatic goes by the scenery."
+	_strip_of.item_selected.connect(func(i: int) -> void: _set_beside("strip_of", "" if i == 0 else Venue.GROUNDS.keys()[i - 1]))
+	row.add_child(_strip_of)
+	row = _row(box)
+	_no_hazards.text = "No hazards"
+	_no_hazards.tooltip_text = "On: this track never has any hazards, for everybody who races on it."
+	_no_hazards.size_flags_horizontal = SIZE_EXPAND_FILL
+	_no_hazards.toggled.connect(func(on: bool) -> void:
+		if not _loading and layout.no_hazards != on:
+			layout.no_hazards = on
+			_touch())
+	row.add_child(_no_hazards)
+	_button(row, "Same for every piece", _beside_everywhere)
+
+
+func _set_beside(key: String, value: String) -> void:
+	if _loading:
+		return
+	_remember(layout.segments)
+	for i: int in _chosen():
+		var piece: Dictionary = _road().segments[i]
+		if value == "" or piece.has("paths"):
+			piece.erase(key)
+		else:
+			piece[key] = value
+	_changed()
+
+
+## Gives every piece of the lap what this one has beside it.
+func _beside_everywhere() -> void:
+	_remember(layout.segments)
+	var like := _piece()
+	for seg: Dictionary in layout.segments:
+		if seg.has("paths"):
+			continue
+		for key: String in Venue.SETTINGS + ["strip_of"]:
+			if like.has(key):
+				seg[key] = like[key]
+			else:
+				seg.erase(key)
 	_changed()
 
 
@@ -2438,7 +2511,7 @@ func _dress() -> void:
 	_weather_now.silent = true
 	_weather_now.haze = 0.15
 	add_child(_weather_now)
-	_weather_now.start(Weather.plan_of(layout), $WorldEnvironment, $Sun, camera, _stand_in, track.outside, Scenery.look_of(layout.scenery))
+	_weather_now.start(Weather.plan_of(layout), $WorldEnvironment, $Sun, camera, _stand_in, track.outside, layout.look())
 	$WorldEnvironment.environment.volumetric_fog_enabled = false
 
 
@@ -2532,12 +2605,16 @@ func _describe(seg: Dictionary, seg_length: float) -> String:
 		text += "  no walls"
 	if seg.get("recharge", "") != "":
 		text += "  energy " + seg.recharge
+	for where: String in Venue.SIDES.slice(1):
+		var has := [["crowd", "people"], ["barrier", "wall"], ["strip", "strip"]].filter(func(entry: Array) -> bool: return str(seg.get(entry[0], "")) == where)
+		if has:
+			text += "  %s %s" % [", ".join(has.map(func(entry: Array) -> String: return entry[1])), "on both sides" if where == "both" else where]
 	return text
 
 
 ## Which of ROADS a piece is.
 static func _road_of(seg: Dictionary) -> int:
-	return 5 if seg.get("tunnel", false) and seg.get("big", false) else 4 if seg.get("ground", false) else 3 if seg.get("pipe", false) and seg.get("glass", false) else 2 if seg.get("pipe", false) else int(seg.get("tunnel", false))
+	return 6 if seg.get("tunnel", false) and seg.get("big", false) and seg.get("under", false) else 5 if seg.get("tunnel", false) and seg.get("big", false) else 4 if seg.get("ground", false) else 3 if seg.get("pipe", false) and seg.get("glass", false) else 2 if seg.get("pipe", false) else int(seg.get("tunnel", false))
 
 
 static func _lean_text(seg: Dictionary) -> String:
@@ -2569,6 +2646,13 @@ func _show_segment() -> void:
 	_recharge.select(maxi(RECHARGE.find(seg.get("recharge", "")), 0))
 	_zone.get_parent().visible = type != "split"
 	_zone.select(maxi(_zone_ids.find(seg.get("weather", "")), 0))
+	for key: String in _beside:
+		_beside[key].select(maxi(Venue.SIDES.find(seg.get(key, "")), 0))
+		# Paths of a split run too close to each other for it.
+		_beside[key].disabled = type == "split" or inside >= 0
+	_strip_of.select(Venue.GROUNDS.keys().find(seg.get("strip_of", "")) + 1)
+	_strip_of.disabled = type == "split" or inside >= 0
+	_no_hazards.button_pressed = layout.no_hazards
 	var split := inside if inside >= 0 else selected if type == "split" else -1
 	_split_info.visible = split >= 0
 	_split_row.visible = split >= 0

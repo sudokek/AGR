@@ -107,7 +107,7 @@ func start(road: TrackLayout, ground: Callable, count := CREW) -> void:
 			_tallies[r] = []
 		while _tallies[r].size() < _line.corners(roads[r]):
 			_tallies[r].append(range(roundi((FASTEST - SLOWEST) / STEP)).map(func(_i: int) -> Array: return [0, 0]))
-	var ids: Array = Fleet.all().keys()
+	var ids: Array = Fleet.racers()
 	for i in count:
 		var ship := Ship.new()
 		ship.racer = ids[i % ids.size()]

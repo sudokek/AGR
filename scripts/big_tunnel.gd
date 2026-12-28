@@ -72,7 +72,14 @@ static func meshes(layout: TrackLayout) -> Array[ArrayMesh]:
 	return found
 
 
+## Whether it is under the ground there. Its last row reaches past the end of the piece.
+static func _is_closed(layout: TrackLayout, s: float) -> bool:
+	return layout.piece_at(clampf(s - ROWS * 0.5, 0.0, layout.length - 0.1)).get("under", false)
+
+
 static func skin_at(layout: TrackLayout, s: float) -> Array:
+	if _is_closed(layout, s):
+		return SKINS[""]
 	return SKINS.get(Scenery.kind_on(layout, s), SKINS[""])
 
 
@@ -86,6 +93,8 @@ func _build(part: Vector2, first: int, last: int, rows: int) -> void:
 		var next := lerpf(part.x, part.y, (row + 1.0) / rows)
 		var skin := skin_at(_layout, (s + next) * 0.5)
 		var made: Array = MADE[skin[0]]
+		# There is no sky under the ground.
+		var closed := _is_closed(_layout, (s + next) * 0.5)
 		var near := _ring(s, row, skin[0], row == 0, false)
 		var far := _ring(next, row + 1, skin[0], false, row + 1 == rows)
 		var middle := _layout.frame_at((s + next) * 0.5)
@@ -96,7 +105,7 @@ func _build(part: Vector2, first: int, last: int, rows: int) -> void:
 			color = color.darkened(0.12 * _hash(row, k + 40.0))
 			var cover := Color(skin[3] as String).lerp(Color(skin[4] as String), clampf(1.0 if skin[0] == "hull" and k in [3, 7] else _hash(floorf(row / 3.0), k) if skin[0] != "hull" else 0.15 * _hash(row, k), 0.0, 1.0))
 			# Some plates of the upper half are gone, and the sky shows.
-			if k > 2 and k < count - 4 and _hash(row * 3.1, k * 1.7) < made[4] and row > 0 and row + 1 < rows:
+			if not closed and k > 2 and k < count - 4 and _hash(row * 3.1, k * 1.7) < made[4] and row > 0 and row + 1 < rows:
 				for edge: Array in [[near[0][k], near[0][k + 1], near[1][k], near[1][k + 1]], [far[0][k], far[0][k + 1], far[1][k], far[1][k + 1]], [near[0][k], far[0][k], near[1][k], far[1][k]], [near[0][k + 1], far[0][k + 1], near[1][k + 1], far[1][k + 1]]]:
 					_quad(edge[0], edge[1], edge[2], edge[3], color.darkened(0.3), (near[0][k] + near[0][k + 1] + far[0][k] + far[0][k + 1]) * 0.25, true)
 				continue

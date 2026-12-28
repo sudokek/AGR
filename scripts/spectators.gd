@@ -234,6 +234,7 @@ func _add_flags() -> void:
 	for deck in _scenery.decks:
 		for z: float in [-15.4, 15.4]:
 			put.call(_scenery.beside(deck.x, int(deck.y)), Vector3(13.2, 17.0, z), 8.5, 6.0)
+	_add_venue_flags(put)
 	if poles.is_empty():
 		return
 	_boxes(poles, _painted(Color("dfe4ea")), 12.0)
@@ -254,6 +255,29 @@ func _add_flags() -> void:
 	for i in cloths.size():
 		custom.append(Color(fposmod(i * 0.618034 + 0.137, 1.0), 0.0, 0.0, 0.0))
 	_life._place(cloth, cloths, custom, [], 8.0)
+
+
+## On a race track they fly from the top of the stands: from the roofs near the start, and
+## everywhere else where there is none.
+func _add_venue_flags(put: Callable) -> void:
+	var layout := _scenery.layout
+	var plan := layout.venue()
+	if plan.is_empty():
+		return
+	for side: int in [-1, 1]:
+		var all: Array = plan.sides[side]
+		for i: int in plan.count:
+			var here: Dictionary = all[i]
+			if not here.get("crowd", false) or not all[i - 1].get("crowd", false) or here.sealed:
+				continue
+			var from_start: float = minf(i, plan.count - i) * plan.long
+			if here.roof and all[i - 1].roof and from_start > 500.0:
+				continue
+			var edge := Venue.edge_of(layout, i, side)
+			if here.roof and all[i - 1].roof:
+				put.call(edge, Vector3(here.out0 + 26.0, Venue.ROOF_BACK.y + 0.4 + here.lift0, 0.0), 10.0, 7.0)
+			else:
+				put.call(edge, Vector3(here.out0 + Venue.BACK - 1.0, Venue.RAIL - 0.5 + here.lift0, 0.0), 11.0, 7.5)
 
 
 # --- The big screen ---
@@ -415,18 +439,23 @@ static func _liner_twin() -> ArrayMesh:
 
 ## One of the crowd, standing at 0 and looking along -Z. White takes the color of the clothes.
 static func person(who: String) -> ArrayMesh:
+	return Life._model(person_parts(who))
+
+
+## What they are made of, see Life._box.
+static func person_parts(who: String) -> Array:
 	var skin := {"human": Color(1.0, 0.8, 0.65), "tall": Color(0.62, 0.86, 0.72), "broad": Color(0.72, 0.5, 0.86), "crested": Color(1.0, 0.78, 0.35), "robot": Color(0.75, 0.8, 0.88)}
 	var body: Color = skin[who]
 	match who:
 		"tall":
-			return Life._model([[Vector3(0, 0.95, 0), Vector2(0.55, 1.9), Vector2(0.55, 1.9), 0.45], [Vector3(0, 2.05, 0), Vector2(0.18, 0.4), Vector2(0.18, 0.4), 0.18, 1.0, body], [Vector3(0, 2.5, 0.06), Vector2(0.42, 0.66), Vector2(0.34, 0.5), 0.5, 1.0, body], [Vector3(0, 2.52, -0.2), Vector2(0.36, 0.12), Vector2(0.36, 0.12), 0.06, 0.9]])
+			return [[Vector3(0, 0.95, 0), Vector2(0.55, 1.9), Vector2(0.55, 1.9), 0.45], [Vector3(0, 2.05, 0), Vector2(0.18, 0.4), Vector2(0.18, 0.4), 0.18, 1.0, body], [Vector3(0, 2.5, 0.06), Vector2(0.42, 0.66), Vector2(0.34, 0.5), 0.5, 1.0, body], [Vector3(0, 2.52, -0.2), Vector2(0.36, 0.12), Vector2(0.36, 0.12), 0.06, 0.9]]
 		"broad":
-			return Life._model([[Vector3(0, 0.6, 0), Vector2(1.15, 1.2), Vector2(1.05, 1.1), 0.85], [Vector3(0, 1.36, -0.12), Vector2(0.62, 0.36), Vector2(0.5, 0.3), 0.6, 1.0, body], [Vector3(-0.72, 0.8, -0.1), Vector2(0.3, 0.8), Vector2(0.3, 0.7), 0.36, 1.0, body], [Vector3(0.72, 0.8, -0.1), Vector2(0.3, 0.8), Vector2(0.3, 0.7), 0.36, 1.0, body]])
+			return [[Vector3(0, 0.6, 0), Vector2(1.15, 1.2), Vector2(1.05, 1.1), 0.85], [Vector3(0, 1.36, -0.12), Vector2(0.62, 0.36), Vector2(0.5, 0.3), 0.6, 1.0, body], [Vector3(-0.72, 0.8, -0.1), Vector2(0.3, 0.8), Vector2(0.3, 0.7), 0.36, 1.0, body], [Vector3(0.72, 0.8, -0.1), Vector2(0.3, 0.8), Vector2(0.3, 0.7), 0.36, 1.0, body]]
 		"crested":
-			return Life._model([[Vector3(0, 0.7, 0), Vector2(0.7, 1.4), Vector2(0.6, 1.4), 0.6], [Vector3(0, 1.6, -0.05), Vector2(0.4, 0.42), Vector2(0.2, 0.2), 0.62, 1.0, body], [Vector3(0, 1.98, 0.14), Vector2(0.08, 0.6), Vector2(0.08, 0.3), 0.55, 1.0, Color(1.0, 0.35, 0.3)]])
+			return [[Vector3(0, 0.7, 0), Vector2(0.7, 1.4), Vector2(0.6, 1.4), 0.6], [Vector3(0, 1.6, -0.05), Vector2(0.4, 0.42), Vector2(0.2, 0.2), 0.62, 1.0, body], [Vector3(0, 1.98, 0.14), Vector2(0.08, 0.6), Vector2(0.08, 0.3), 0.55, 1.0, Color(1.0, 0.35, 0.3)]]
 		"robot":
-			return Life._model([[Vector3(0, 0.3, 0), Vector2(0.4, 0.6), Vector2(0.4, 0.6), 0.4, 0.9], [Vector3(0, 0.95, 0), Vector2(0.72, 0.8), Vector2(0.72, 0.8), 0.52], [Vector3(0, 1.56, 0), Vector2(0.46, 0.34), Vector2(0.46, 0.34), 0.42, 1.0, body], [Vector3(0, 1.57, -0.22), Vector2(0.36, 0.1), Vector2(0.36, 0.1), 0.05, 0.3]])
-	return Life._model([[Vector3(0, 0.65, 0), Vector2(0.75, 1.3), Vector2(0.75, 1.3), 0.6], [Vector3(0, 1.55, 0), Vector2(0.42, 0.45), Vector2(0.42, 0.45), 0.42, 1.0, body]])
+			return [[Vector3(0, 0.3, 0), Vector2(0.4, 0.6), Vector2(0.4, 0.6), 0.4, 0.9], [Vector3(0, 0.95, 0), Vector2(0.72, 0.8), Vector2(0.72, 0.8), 0.52], [Vector3(0, 1.56, 0), Vector2(0.46, 0.34), Vector2(0.46, 0.34), 0.42, 1.0, body], [Vector3(0, 1.57, -0.22), Vector2(0.36, 0.1), Vector2(0.36, 0.1), 0.05, 0.3]]
+	return [[Vector3(0, 0.65, 0), Vector2(0.75, 1.3), Vector2(0.75, 1.3), 0.6], [Vector3(0, 1.55, 0), Vector2(0.42, 0.45), Vector2(0.42, 0.45), 0.42, 1.0, body]]
 
 
 ## A camera with four rotors and a red light: it is live.

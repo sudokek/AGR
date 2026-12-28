@@ -11,7 +11,7 @@ const SPOTS := {
 	"high_orbit": 0.335, "fire_and_ice": 0.485, "cliffside": 0.155, "dust_devil": 0.17, "backwater": 0.22,
 	"redline": 0.545, "meltdown": 0.01, "prism": 0.336, "breakwater": 0.509, "overgrowth": 0.041, "avalanche": 0.626, "deep_freeze": 0.362,
 	"dead_fleet": 0.2, "low_tide": 0.32, "highbough": 0.225, "rootbound": 0.677, "force_twelve": 0.78, "icebound": 0.34,
-	"motherlode": 0.915, "open_cut": 0.36,
+	"motherlode": 0.915, "open_cut": 0.36, "viridian_speedway": 0.13, "liner": 0.042,
 }
 const FOLDER := "res://assets/loading"
 

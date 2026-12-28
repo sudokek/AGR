@@ -71,7 +71,7 @@ static func _add_fame(id: String, much: float) -> void:
 ## Notes down how a race of a cup went for everybody. `order` has those who finished.
 static func note_race(cup: String, order: Array, taken_out: int, cup_winner := "") -> void:
 	var worth: float = CUP_WORTH.get(cup, 1.0)
-	for id: String in [Career.YOU] + Fleet.all().keys():
+	for id: String in [Career.YOU] + Fleet.racers():
 		if id == Career.race.get("out", ""):
 			continue
 		var place := order.find(id) + 1
@@ -218,7 +218,7 @@ static func opening(map: String, planet: String) -> Array:
 
 ## Whom one of them bets on: a favorite, whoever wins a lot just now, or a big name.
 static func _tip_of(who: String) -> String:
-	var all: Array = ([Career.YOU] + Fleet.all().keys()).filter(func(id: String) -> bool: return id != Career.race.get("out", "") and (id != Career.YOU or fame_of(id) >= UNKNOWN) and not (id == VILLAIN and who in AGAINST))
+	var all: Array = ([Career.YOU] + Fleet.racers()).filter(func(id: String) -> bool: return id != Career.race.get("out", "") and (id != Career.YOU or fame_of(id) >= UNKNOWN) and not (id == VILLAIN and who in AGAINST))
 	var dice := randf()
 	var some := all.filter(func(id: String) -> bool: return likes(who, id)) if dice < 0.45 else []
 	if dice >= 0.45 and dice < 0.75:

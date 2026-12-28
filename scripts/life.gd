@@ -343,7 +343,7 @@ func _add_lights(scenery: Scenery, kind: Dictionary) -> void:
 		var at := scenery.beside_road(_rng, 44.0, 130.0)
 		if at == Vector3.INF or not scenery.is_free(at, 44.0):
 			at = scenery.beside_road(_rng, 44.0, 130.0)
-		if at == Vector3.INF:
+		if at == Vector3.INF or scenery.in_venue(Vector2(at.x, at.z), 4.0):
 			continue
 		at.y = maxf(at.y + 3.0, scenery.ground_at(at.x, at.z) + 3.0) + _rng.randf_range(0.0, 34.0)
 		spots.append(Transform3D(Basis.from_scale(Vector3.ONE * kind.light_size * _rng.randf_range(0.8, 1.4)), at))

@@ -1,7 +1,6 @@
 extends SceneTree
 ## Works out how every cockpit sits on every body, so that its rim ends in the hull all round and
-## as little of it as possible sinks in, and writes it to data/seats.json for ShipFit. The pairs in
-## ShipFit.SEATS were set by hand and stay out of it.
+## as little of it as possible sinks in, and writes it to data/seats.json for ShipFit.
 ##
 ## Run it after a body or a cockpit is added or changed, once tools/bake_shapes.gd has been run:
 ##     godot --headless --path . --script tools/bake_seats.gd
@@ -33,8 +32,6 @@ func _run() -> void:
 	for body: String in _build.BODIES:
 		kept[body] = {}
 		for kind: String in _build.COCKPITS:
-			if _fit.SEATS.has(body) and _fit.SEATS[body].has(kind):
-				continue
 			if seats.has(body) and seats[body].has(kind):
 				kept[body][kind] = seats[body][kind]
 			else:

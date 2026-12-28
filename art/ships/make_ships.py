@@ -15,7 +15,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.modules.setdefault("make_ships", sys.modules[__name__])
 
 
+# How long one unit of the models is in the game, in meters.
+M = .6
+
+
+def fit_pilot(long, wide, high, glass=9.0):
+    """What a cockpit of this size, in units, is made smaller by to be one for a single pilot:
+    1.40 to 1.80 m long with at least 1.10 m of it glass, 0.60 to 0.90 m wide and up to 0.50 m
+    above its rim."""
+    long, wide, high, glass = long * M, wide * M, high * M, glass * M
+    return (min(1.0, max(max(1.4, min(.81 * long, 1.8)) / long, 1.1 / glass)), min(1.0, min(.6 + .4 * (wide - .58), .9) / wide),
+            min(1.0, (.38 + .35 * (high - .32)) / high))
+
+
 class Ship:
+    snug = False  # whether cockpits are brought to the size of one pilot
+    foot = 0.0  # wings at least this long at their root get thicker there
+
     def __init__(self, name, colours):
         self.name, self.colours = name, colours
         self.bm = bmesh.new()
@@ -76,6 +92,8 @@ class Ship:
     def plate(self, sections, tone, edge=DARK, mirror=True):
         """A wing or fin. Each section: (x, y, z front, z back, thickness), root to tip.
         Its front and back edges are sharpened."""
+        if mirror and self.foot:
+            sections = self._footed(sections)
         for m in ((1, -1) if mirror else (1,)):
             rings = []
             for x, y, a, b, t, *up in sections:
@@ -85,9 +103,21 @@ class Ship:
                 rings.append([(m * (x + ux * d), y + uy * d, z) for d, z in pts])
             self.loft(rings, lambda i, j: edge if j in (0, 6, 3) else tone, (tone, edge))
 
-    def canopy(self, z0, z1, w, y, h, glass=0.55, tail=DARK, x=0.0, closed=False):
-        """A cockpit bubble: glass in front, solid behind. A closed one runs down into the
-        body in front instead of ending in a flat face."""
+    def _footed(self, sections):
+        """Makes a side wing thicker and longer in front where it leaves the body."""
+        (x, y, a, b, t, *up), (x1, y1, a1, b1, t1, *_) = sections[:2]
+        if up or not .3 <= x <= 1.3 or x1 - x < .9 or b - a < self.foot or not .08 <= t < .24:
+            return sections
+        k = min(.8 / (x1 - x), .7)
+        thin = [p + (q - p) * k for p, q in zip((x, y, a, b, t), (x1, y1, a1, b1, t1))]
+        return [(x, y, a - .3, b, min(t * 2, .24)), tuple(thin), *sections[1:]]
+
+    def canopy(self, z0, z1, w, y, h, glass=0.55, tail=DARK, x=0.0):
+        """A cockpit bubble: glass in front, solid behind. Its front runs down into the body."""
+        if self.snug:
+            a, b, c = fit_pilot(z1 - z0, w * 2, h)
+            middle, half = (z0 + z1) / 2, (z1 - z0) / 2 * a
+            z0, z1, w, h = middle - half, middle + half, w * b, h * c
         rings, n = [], 9
         for i in range(n):
             t = i / (n - 1)
@@ -96,16 +126,20 @@ class Ship:
             a, b, z = w * size, h * rise, z0 + (z1 - z0) * t
             half = [(0.45 * a, b), (0.85 * a, 0.62 * b), (a, 0.0), (0.7 * a, -0.25)]
             ring = [(0.0, b * 1.03)] + half + [(0.0, -0.25)] + [(-p, q) for p, q in reversed(half)]
-            if closed and i == 0:
+            if i == 0:
                 ring = [(p * .4, -.25 + (q + .25) * .25) for p, q in ring]
             rings.append([(x + p, y + q, z) for p, q in ring])
         cut = round(glass * (n - 1))
-        self.loft(rings, lambda i, j: DARK if min(j, 9 - j) >= 3 or i == cut else GLASS if i < cut else tail, (GLASS if closed else DARK, DARK))
+        self.loft(rings, lambda i, j: GLASS if i == 0 else DARK if min(j, 9 - j) >= 3 or i == cut else GLASS if i < cut else tail, (GLASS, DARK))
 
     def cab(self, stations, tones, sill=-.25):
         """An angular cockpit of framed windows. Each station: z, half width at the
         roof, half width at the sill, roof height, sill height. tones has one colour
         per gap between stations: GLASS gets a frame, anything else is solid."""
+        if self.snug:
+            k, q, c = fit_pilot(stations[-1][0] - stations[0][0], max(s[2] for s in stations) * 2, max(s[3] - s[4] for s in stations), stations[tones.index(next(t for t in tones if t != GLASS))][0] - stations[0][0])
+            middle = (stations[0][0] + stations[-1][0]) / 2
+            stations = [(middle + (z - middle) * k, a * q, b * q, low + (top - low) * c, low) for z, a, b, top, low in stations]
         rings = []
         for z, a, b, top, low in stations:
             half = [(a, top), (b, low), (b * .8, low + sill)]
@@ -186,7 +220,7 @@ class Ship:
         """Fire runs down a bare metal spike instead of out of a bell."""
         self._spin(x, y, z, l, r, [(.1, .6), (.0, .84), (.1, 1.0), (.24, 1.04), (.32, 1.04), (.56, 1.0), (.64, .9), (.6, .66)], [DARK, DARK, tone, band, tone, METAL, GLOW])
         self._spin(x, y, z, l, r, [(-.16, .04), (.1, .5)], [METAL], 8)
-        self._spin(x, y, z, l, r, [(.58, .56), (.7, .5), (.74, .43), (.86, .26), (1.0, .05)], [METAL, GLOW, METAL, DARK], 8)
+        self._spin(x, y, z, l, r, [(.61, .54), (.7, .5), (.74, .43), (.86, .26), (1.0, .05)], [METAL, GLOW, METAL, DARK])
 
     def _cluster(self, x, y, z, l, r, tone, band):
         """Five thin rockets strapped together."""
@@ -529,8 +563,8 @@ def nike():
     s.panel(h(4, 1), DARK, .2)
     s.panel(h(3, 3), DARK, .2)
     s.tail(DARK, plain=True)
-    s.box(0, -.12, 3.16, .9, .1, .16, LIGHT, mirror=False)
-    s.box(0, -.42, 3.16, .7, .1, .16, ACCENT, mirror=False)
+    s.box(0, -.12, 3.16, .9, .1, .16, GLOW, mirror=False)
+    s.box(0, -.42, 3.16, .7, .1, .16, DARK, mirror=False)
     s.canopy(-3.4, .4, .5, .30, .56, .7, BODY)
     s.plate([(0, .5, -.9, 2.9, .13, (1, 0)), (0, 1.0, .5, 2.6, .05, (1, 0))], BODY, ACCENT, mirror=False)
     s.plate([(1.0, -.32, .6, 3.3, .17), (2.1, -.42, -.7, 1.7, .12), (3.0, -.50, -2.1, -.4, .07)], BODY)
@@ -557,7 +591,7 @@ def ares():
     s.tail(METAL, .16, plain=True)
     for y in (.05, -.15, -.35, -.55):
         s.box(0, y, 3.24, 1.7, .08, .16, DARK, mirror=False)
-    s.box(1.02, .05, 3.3, .3, .16, .12, LIGHT)
+    s.box(1.02, .05, 3.3, .3, .16, .12, GLOW)
     # The ram.
     s.hull([(-6.5, 1.9, 2.3, 1.9, -.42, -.62, -.86, .04), (-5.9, 2.2, 2.75, 2.2, -.16, -.55, -.98, .1), (-5.2, 2.1, 2.7, 2.1, -.18, -.55, -.96, .1), (-4.9, 1.5, 1.9, 1.5, -.3, -.55, -.85, .06)],
            lambda i, j: DARK if j == 2 else ACCENT if i == 0 else BODY)
@@ -587,7 +621,7 @@ def artemis():
     s.panel(c(1, 1), ACCENT, .16)
     s.canopy(-2.6, 1.5, .56, .2, .66, .6)
     # Bridges between the hulls.
-    s.plate([(.5, -.15, -1.0, 1.0, .14), (1.7, -.3, -.4, 1.4, .14)], SHADE)
+    s.plate([(.4, -.15, -1.0, 1.0, .3), (1.85, -.3, -.4, 1.4, .3)], SHADE)
     s.plate([(0, -.42, -5.3, -4.5, .08), (2.0, -.48, -5.3, -4.5, .08)], ACCENT)
     s.plate([(2.75, -.38, -.4, 2.6, .12), (3.15, -.75, 1.0, 3.2, .06)], BODY, ACCENT)
     s.plate([(2.1, .2, .9, 2.8, .1, (1, 0)), (1.7, 1.15, 2.2, 3.3, .06, (1, 0))], BODY, ACCENT)
@@ -614,7 +648,7 @@ def boreas():
     s.tail(DARK, .1, plain=True)
     s.box(0, -.2, 3.05, 1.0, .08, .18, LIGHT, mirror=False)
     s.box(1.85, -.32, 3.0, .7, .08, .2, ACCENT)
-    s.cab([(-3.9, .30, .72, .02, -.04), (-3.0, .46, 1.0, .40, .06), (-2.0, .52, 1.05, .62, .16), (-.8, .5, .95, .68, .28), (1.1, .26, .5, .48, .34)], [GLASS, GLASS, DARK, BODY])
+    s.cab([(-3.9, .30, .72, .08, .03), (-3.0, .46, 1.0, .43, .1), (-2.0, .52, 1.05, .62, .16), (-.8, .5, .95, .68, .28), (1.1, .26, .5, .48, .34)], [GLASS, GLASS, DARK, BODY])
     # Horns.
     s.plate([(.75, -.42, -4.9, -3.2, .12), (1.5, -.48, -6.0, -3.0, .10), (1.75, -.5, -6.6, -3.6, .04)], BODY, ACCENT)
     # Wing tips curl down, tail fins lean out.
@@ -622,8 +656,8 @@ def boreas():
     s.plate([(1.75, .1, .9, 2.9, .09, (1, 0)), (2.25, 1.0, 2.3, 3.6, .05, (1, 0))], SHADE, ACCENT)
     s.engine(1.15, -.12, .5, 3.7, .56, DARK, kind="slab")
     s.vents(0, .4, 1.3, .8, 1.2, 6, -.08)
-    s.emblem(1.75, .5, .42, 6, .4, ACCENT)
-    s.emblem(-1.75, .5, .42, 6, .4, ACCENT)
+    s.emblem(1.75, .5, .34, 6, .4, ACCENT)
+    s.emblem(-1.75, .5, .34, 6, .4, ACCENT)
     return s
 
 
@@ -660,7 +694,10 @@ if __name__ == "__main__":
     sys.path.insert(0, HERE)
     sys.dont_write_bytecode = True
     import fleet
-    makers = {f.__name__: f for f in (nike, ares, artemis, boreas)} | fleet.SHIPS
+    import twelve
+    import better
+    Ship.snug, Ship.foot = True, 1.6
+    makers = {f.__name__: f for f in (nike, ares, artemis, boreas)} | fleet.SHIPS | twelve.SHIPS | better.SHIPS
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ships = [makers[name]() for name in (wanted or makers) if name in makers]
     made = [ship.finish(out, paint=False) for ship in ships]

@@ -60,8 +60,8 @@ if errorlevel 1 (
     exit /b 1
 )
 rem The game's files go beside the .exe as normal folders, not in one big pack.
-"%GODOT%" --headless --path . --export-release "Windows" "Builds\%NAME%\AGR.exe" >> Builds\last_export.log 2>&1
-if exist "Builds\%NAME%\AGR.pck" del "Builds\%NAME%\AGR.pck"
+"%GODOT%" --headless --path . --export-release "Windows" "Builds\%NAME%\SCRAMJET.exe" >> Builds\last_export.log 2>&1
+if exist "Builds\%NAME%\SCRAMJET.pck" del "Builds\%NAME%\SCRAMJET.pck"
 "%GODOT%" --headless --path . --export-pack "Windows" "Builds\%NAME%\files.zip" >> Builds\last_export.log 2>&1
 del data\build.json
 if exist "Builds\%NAME%\files.zip" (
@@ -76,8 +76,8 @@ if not exist "Builds\%NAME%\project.binary" (
 rem For a PC where the game stops with a graphics error: the same game on Direct3D 12.
 > "Builds\%NAME%\Start with Direct3D 12.bat" (
     echo @echo off
-    echo rem Starts SCRAMJET on Direct3D 12 instead of Vulkan. Try this if AGR.exe stops with a graphics error.
-    echo start "" "%%~dp0AGR.exe" --rendering-driver d3d12
+    echo rem Starts SCRAMJET on Direct3D 12 instead of Vulkan. Try this if SCRAMJET.exe stops with a graphics error.
+    echo start "" "%%~dp0SCRAMJET.exe" --rendering-driver d3d12
 )
 rem Opens the folder with the ships, settings, best times and ghosts of whoever is logged in.
 copy /y "tools\Saves and replays.lnk" "Builds\%NAME%\" >nul

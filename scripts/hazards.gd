@@ -176,7 +176,7 @@ func set_up(all: Racers, track: Track) -> void:
 	_surface = track.surface()
 	_storm_from = _find_storm()
 	# Red where the road's own lights are about as yellow already.
-	var posts: Color = Scenery.look_of(_lap.scenery).posts
+	var posts: Color = _lap.look().posts
 	_amber = Track._light(Color(1.0, 0.05, 0.02) if posts.h > 0.055 and posts.h < 0.2 else Color(1.0, 0.6, 0.02), 4.0)
 	_shadow = HazardLooks.spot(0.05, 1, 0.55)
 	_scorch = HazardLooks.spot(0.5, 2, 0.8)

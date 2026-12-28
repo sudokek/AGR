@@ -64,6 +64,16 @@ const DUELS := ["duel", "cup_won", "cup_lost"]
 ## six on offer, one for each slot, are other ones after a race. A used part keeps what it is good
 ## at and is a point worse at what it is worst at. loses: what that is for one without a weakness.
 const USED := {"price": 0.5, "change": 2, "loses": {"nose": "speed", "engine": "accel", "cockpit": "boost", "wings": "handling", "mount": "strafe", "body": "armor"}}
+## Better parts. Only the career has them: everywhere else all parts are plain ones. The player
+## can pay a part they have up from one grade to the next, and it is better on all their ships.
+## See ShipTune.graded().
+const GRADES := ["", "Tuned", "Race", "Master"]
+## What each grade costs, from the one before it.
+const GRADE_PRICES := [0, 2250, 4500, 9000]
+## Now and then the hall sells one that is better already, by its grade. more: what it costs on top
+## of the plain one, which is less than paying it up. from: the first cup it turns up in, and it
+## goes on after that. chance: how many of the parts on offer are one.
+const RARE := {2: {"more": 3750, "from": "neon", "chance": 0.125}, 3: {"more": 9000, "from": "middle_2", "chance": 0.04}}
 ## What another ship costs, which is its GravCore, and how many there is room for. The core is
 ## the heart of a ship: it is what makes it float. The ship starts as a copy of the one
 ## the player flies, without its upgrades. Parts are bought once and fit all of them.
@@ -178,6 +188,17 @@ static func _tidy() -> void:
 	for slot: String in now.market.keys():
 		if not (now.market[slot] is String and ShipTune.PARTS.get(slot, {}).has(now.market[slot])):
 			now.market.erase(slot)
+	for slot: String in now.rare.keys():
+		now.rare[slot] = int(_number(now.rare[slot]))
+		if not RARE.has(now.rare[slot]) or not now.market.has(slot):
+			now.rare.erase(slot)
+	for slot: String in now.grades.keys():
+		var grades: Dictionary = now.grades[slot] if now.grades[slot] is Dictionary else {}
+		for id: String in grades.keys():
+			grades[id] = clampi(int(_number(grades[id])), 0, GRADES.size() - 1)
+			if grades[id] == 0 or not owns(slot, id) or is_used(slot, id):
+				grades.erase(id)
+		now.grades[slot] = grades
 	_restock()
 	if now.duel:
 		var duel: Dictionary = now.duel
@@ -215,7 +236,7 @@ static func _fresh() -> Dictionary:
 		"money": START_MONEY, "debt": 0, "season": 1, "built": false, "hints": false, "steer_help": false,
 		"ship": ShipBuild.clean(ShipBuild.START).merged({"ship": "custom", "name": UNNAMED, "mount": "side_by_side"}, true),
 		"own_name": "", "racer": "", "head": "",
-		"pilot": Portraits.MASKED, "woman": false, "parts": {}, "used": {}, "market": {}, "upgrades": {}, "missing": 0.0, "mend": 0.0, "wrecked": false,
+		"pilot": Portraits.MASKED, "woman": false, "parts": {}, "used": {}, "grades": {}, "market": {}, "rare": {}, "upgrades": {}, "missing": 0.0, "mend": 0.0, "wrecked": false,
 		"runts": 0, "cup": "", "cup_race": 0, "cup_points": {}, "cups_done": [], "cups_won": [], "push": "",
 		"points": {}, "races": 0, "wins": 0, "season_races": 0, "season_wins": 0, "grown": {},
 		"hangar": [], "duel": {}, "messages": [], "headlines": [], "banter": [], "form": {}, "fame": {}, "champion": 0, "crown": CHAMPION, "cup_wins": 0, "ended": false,
@@ -349,7 +370,7 @@ static func _pay(price: int) -> bool:
 
 ## What this part costs used, or 0 where nobody sells it like that now.
 static func used_price(slot: String, id: String) -> int:
-	if now.market.get(slot, "") != id or owns(slot, id):
+	if now.market.get(slot, "") != id or owns(slot, id) or now.rare.has(slot):
 		return 0
 	return roundi(price_of(slot, id) * float(USED.get("price", 0.0)) / 10.0) * 10
 
@@ -393,6 +414,70 @@ static func renew(slot: String, id: String) -> bool:
 	return true
 
 
+# --- Better parts ---
+
+static func grade_of(slot: String, id: String) -> int:
+	return int(now.grades.get(slot, {}).get(id, 0))
+
+
+static func _set_grade(slot: String, id: String, grade: int) -> void:
+	if not now.grades.has(slot):
+		now.grades[slot] = {}
+	now.grades[slot][id] = grade
+
+
+## What the next grade of a part the player has costs, or 0 when there is none. A used part has
+## to be replaced by a new one first.
+static func grade_price(slot: String, id: String) -> int:
+	var next := grade_of(slot, id) + 1
+	return GRADE_PRICES[next] if owns(slot, id) and not is_used(slot, id) and next < GRADES.size() else 0
+
+
+static func buy_grade(slot: String, id: String) -> bool:
+	var price := grade_price(slot, id)
+	if price == 0 or not _pay(price):
+		return false
+	_set_grade(slot, id, grade_of(slot, id) + 1)
+	save()
+	return true
+
+
+## The grade of the part if it is the better one that the hall sells now, or 0.
+static func rare_grade(slot: String, id: String) -> int:
+	return now.rare.get(slot, 0) if now.market.get(slot, "") == id and not owns(slot, id) else 0
+
+
+static func rare_price(slot: String, id: String) -> int:
+	var grade := rare_grade(slot, id)
+	return price_of(slot, id) + int(RARE[grade].more) if grade else 0
+
+
+static func buy_rare(slot: String, id: String) -> bool:
+	var grade := rare_grade(slot, id)
+	if grade == 0 or not _pay(rare_price(slot, id)):
+		return false
+	if not now.parts.has(slot):
+		now.parts[slot] = []
+	now.parts[slot].append(id)
+	_set_grade(slot, id, grade)
+	now.market.erase(slot)
+	now.rare.erase(slot)
+	save()
+	return true
+
+
+## The grade of the next part on offer: mostly 0, which is a used one.
+static func _luck() -> int:
+	var far := CUPS.size() if now.season > 1 else CUPS.find(best_cup())
+	var roll := randf()
+	for grade: int in [3, 2]:
+		if far >= CUPS.find(cup(RARE[grade].from)):
+			roll -= RARE[grade].chance
+			if roll < 0.0:
+				return grade
+	return 0
+
+
 ## Puts one part the player doesn't have on offer for each slot without one. Before that, so
 ## many of the others are gone.
 static func _restock(gone := 0) -> void:
@@ -407,6 +492,10 @@ static func _restock(gone := 0) -> void:
 			continue
 		var others: Array = ShipTune.PARTS[slot].keys().filter(func(id: String) -> bool: return id != was and not owns(slot, id))
 		now.market[slot] = others.pick_random() if others else ""
+		now.rare.erase(slot)
+		var grade := _luck() if others else 0
+		if grade:
+			now.rare[slot] = grade
 
 
 # --- The hangar ---
@@ -498,7 +587,7 @@ static func grounded() -> String:
 ## A ship as the career keeps it, with the player's own pilot in it, whoever's ship it was. All
 ## of them share the list of which parts are used, as they share the parts.
 static func _manned(ship: Dictionary) -> Dictionary:
-	return ShipBuild.clean(ship).merged({"pilot": now.pilot, "used": now.used}, true)
+	return ShipBuild.clean(ship).merged({"pilot": now.pilot, "used": now.used, "grades": now.grades}, true)
 
 
 # --- Repairs ---
@@ -573,7 +662,7 @@ static func steps_of(racer: String) -> Dictionary:
 ## How good a racer is among the others: 0 for the worst, 1 for the best.
 static func _standing_of(racer: String) -> float:
 	if _by_skill.is_empty():
-		_by_skill = Fleet.all().keys()
+		_by_skill = Fleet.racers()
 		var skill := {}
 		for id: String in _by_skill:
 			skill[id] = Pilot.traits_of(Pilot.file().ships.get(id, {})).skill
@@ -633,7 +722,7 @@ static func enter(id: String) -> bool:
 static func _sits_out() -> String:
 	if grounded():
 		return grounded()
-	var ids: Array = Fleet.all().keys()
+	var ids: Array = Fleet.racers()
 	ids.erase(rival())
 	return ids.pick_random()
 
@@ -918,7 +1007,7 @@ static func standing(table: Dictionary) -> int:
 ## player comes before those with as many points, but not with none.
 static func ranked(table: Dictionary) -> Array:
 	var rows := [[YOU, table.get(YOU, 0)]]
-	for id: String in Fleet.all():
+	for id: String in Fleet.racers():
 		rows.append([id, table.get(id, 0)])
 	var worth := func(row: Array) -> float:
 		return row[1] + (0.5 if row[0] == YOU and row[1] > 0 else 0.0 if row[0] == YOU else 0.1 + _standing_of(row[0]) * 0.1)

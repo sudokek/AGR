@@ -47,6 +47,8 @@ const HURTS: Array[String] = ["hit_damage", "max_hit_damage", "bump_damage", "ma
 
 ## The same for a point of weight, on top of that.
 const WEIGHT := {"thrust": -0.02, "bank_push": -0.02, "punch_until": -0.004, "fast_speed": 0.002, "balance_speed": 0.002}
+## Ready-made ships that look heavier or lighter than their points say, and what they weigh.
+const LOOKS_WEIGH := {"triton_01": 2, "zeus_01": 2, "ascelpius": 1, "dionysus_01": 2, "medusa_01": -2, "chronos_01": -3, "apollo_02": -1}
 
 ## The ready-made ships, matched to how they look and who flies them.
 const FLEET := {
@@ -82,6 +84,18 @@ const FLEET := {
 	"poseidon_01": {"speed": 4, "boost": 2, "armor": 2, "strafe": 1, "handling": -4, "accel": -5},
 	"selene_01": {"handling": 3, "strafe": 3, "speed": 2, "boost": 1, "armor": -4, "accel": -5},
 	"triton_01": {"speed": 5, "armor": 4, "handling": 1, "boost": -2, "accel": -3, "strafe": -5},
+	"asterion_01": {"armor": 5, "accel": 3, "speed": 1, "handling": -4, "strafe": -5},
+	"azathoth_01": {"armor": 4, "boost": 2, "handling": 2, "strafe": 1, "accel": -4, "speed": -5},
+	"bayard_01": {"handling": 4, "accel": 3, "armor": -1, "boost": -3, "strafe": -3},
+	"fenrir_01": {"accel": 5, "armor": 3, "speed": 1, "handling": -2, "boost": -3, "strafe": -4},
+	"gungnir_01": {"speed": 5, "boost": 3, "handling": 1, "accel": -1, "armor": -3, "strafe": -5},
+	"kanthaka_01": {"speed": 3, "handling": 2, "accel": 1, "boost": 1, "armor": -3, "strafe": -4},
+	"mjolnir_01": {"boost": 5, "armor": 4, "speed": 3, "strafe": -3, "handling": -4, "accel": -5},
+	"roc_01": {"boost": 5, "speed": 2, "strafe": 1, "handling": -1, "accel": -3, "armor": -4},
+	"seraph_01": {"speed": 4, "accel": 3, "boost": 3, "strafe": -1, "handling": -4, "armor": -5},
+	"shoggoth_01": {"armor": 5, "speed": 3, "boost": 1, "accel": -4, "handling": -5},
+	"sleipnir_01": {"speed": 5, "handling": 2, "accel": 1, "strafe": -1, "boost": -3, "armor": -4},
+	"yaksha_01": {"armor": 5, "handling": 2, "strafe": 1, "boost": -1, "speed": -2, "accel": -5},
 }
 
 ## What each part of a ship of the player's own brings, by slot.
@@ -95,6 +109,50 @@ const PARTS := {
 		"side_pods": {"armor": 2, "accel": -1, "speed": -1},
 		"twin_hull": {"strafe": 1, "armor": 1, "boost": -1, "handling": -1},
 		"stripped_frame": {"accel": 2, "armor": -2},
+		"aeolus_01": {"strafe": 2, "accel": 1, "boost": -1, "armor": -2},
+		"apollo_01": {"speed": 1, "strafe": -1},
+		"apollo_02": {"speed": 2, "strafe": -2},
+		"ares_01": {"handling": 2, "accel": -2},
+		"artemis_01": {"speed": 2, "armor": -2},
+		"ascelpius": {"strafe": 1, "armor": 1, "boost": -2},
+		"athena_01": {"boost": 2, "speed": -1, "accel": -1},
+		"atlas_01": {"boost": 2, "armor": 1, "strafe": -1, "handling": -2},
+		"boreas_01": {"handling": 2, "boost": -2},
+		"chronos_01": {"accel": 2, "handling": 1, "armor": -1, "strafe": -2},
+		"demeter_01": {"boost": 2, "strafe": -2},
+		"dionysus_01": {"boost": 2, "speed": 1, "strafe": -1, "accel": -2},
+		"eos_01": {"accel": 2, "armor": -2},
+		"hades_01": {"armor": 2, "accel": -2},
+		"hecate_01": {"strafe": 1, "boost": 1, "armor": -2},
+		"helios_01": {"speed": 1, "strafe": 1, "handling": -2},
+		"hephaestus": {"armor": 2, "boost": 1, "speed": -1, "accel": -2},
+		"hermes_01": {"strafe": 2, "boost": -2},
+		"hermes_02": {"boost": 2, "accel": -2},
+		"icarus_01": {"boost": 2, "handling": 1, "strafe": -1, "armor": -2},
+		"iris": {"handling": 2, "strafe": 1, "boost": -1, "armor": -2},
+		"medusa_01": {"boost": 2, "speed": 1, "handling": -1, "strafe": -2},
+		"nemesis_01": {"speed": 2, "armor": -2},
+		"nike_01": {"accel": 2, "handling": 1, "speed": -1, "boost": -2},
+		"orion_01": {"speed": 2, "handling": 1, "armor": -1, "strafe": -2},
+		"pan_01": {"armor": 2, "speed": -1, "strafe": -1},
+		"pegasus_01": {"boost": 2, "armor": -2},
+		"poseidon_01": {"boost": 2, "armor": 1, "handling": -1, "accel": -2},
+		"selene_01": {"strafe": 2, "boost": 1, "armor": -1, "accel": -2},
+		"triton_01": {"speed": 2, "armor": 1, "boost": -1, "strafe": -2},
+		"zeus_01": {"speed": 2, "accel": -2},
+		"zeus_02": {"speed": 2, "armor": 1, "accel": -1, "strafe": -2},
+		"fenrir_01": {"armor": 2, "accel": 1, "strafe": -1, "handling": -2},
+		"roc_01": {"boost": 2, "speed": 1, "armor": -1, "accel": -2},
+		"yaksha_01": {"armor": 2, "boost": 1, "accel": -1, "speed": -2},
+		"seraph_01": {"boost": 2, "speed": 1, "handling": -1, "armor": -2},
+		"azathoth_01": {"armor": 2, "boost": 1, "strafe": -1, "accel": -2},
+		"sleipnir_01": {"speed": 2, "handling": 1, "accel": -1, "boost": -2},
+		"asterion_01": {"speed": 2, "accel": 1, "handling": -1, "strafe": -2},
+		"bayard_01": {"armor": 2, "handling": 1, "strafe": -1, "boost": -2},
+		"shoggoth_01": {"speed": 1, "boost": 1, "armor": 1, "strafe": -1, "handling": -2},
+		"kanthaka_01": {"boost": 2, "accel": 1, "armor": -1, "strafe": -2},
+		"mjolnir_01": {"boost": 2, "speed": 1, "accel": -1, "strafe": -2},
+		"gungnir_01": {"speed": 2, "boost": 1, "handling": -1, "strafe": -2},
 	},
 	"nose": {
 		"dart": {"speed": 1, "strafe": -1},
@@ -105,6 +163,50 @@ const PARTS := {
 		"open_intake": {"boost": 1, "armor": -1},
 		"beak": {"handling": 1, "boost": -1},
 		"bullet": {"armor": 1, "handling": -1},
+		"aeolus_01": {"strafe": 1, "handling": 1, "armor": -2},
+		"apollo_01": {},
+		"apollo_02": {"speed": 1, "boost": 1, "handling": -2},
+		"ares_01": {"armor": 2, "speed": -2},
+		"artemis_01": {"strafe": 1, "armor": -1},
+		"ascelpius": {"handling": 2, "boost": -2},
+		"athena_01": {"boost": 1, "strafe": 1, "speed": -2},
+		"atlas_01": {"boost": 1, "armor": 1, "handling": -1, "accel": -1},
+		"boreas_01": {"handling": 2, "boost": -2},
+		"chronos_01": {"accel": 2, "strafe": -2},
+		"demeter_01": {"boost": 1, "armor": 1, "speed": -2},
+		"dionysus_01": {"handling": 2, "accel": -2},
+		"eos_01": {"accel": 2, "armor": -2},
+		"hades_01": {"speed": 2, "accel": -2},
+		"hecate_01": {"handling": 2, "armor": -2},
+		"helios_01": {"speed": 2, "handling": -2},
+		"hephaestus": {"armor": 2, "strafe": -2},
+		"hermes_01": {"strafe": 2, "boost": -1, "armor": -1},
+		"hermes_02": {"boost": 2, "accel": -2},
+		"icarus_01": {"speed": 2, "armor": -2},
+		"iris": {"accel": 2, "armor": -2},
+		"medusa_01": {"boost": 2, "armor": -2},
+		"nemesis_01": {"speed": 2, "armor": -2},
+		"nike_01": {"accel": 2, "armor": -2},
+		"orion_01": {"handling": 2, "accel": 1, "boost": -1, "strafe": -2},
+		"pan_01": {"boost": 2, "speed": -2},
+		"pegasus_01": {"boost": 1, "handling": 1, "speed": -2},
+		"poseidon_01": {"speed": 2, "accel": -2},
+		"selene_01": {"handling": 2, "accel": -1, "armor": -1},
+		"triton_01": {"speed": 2, "accel": -1, "boost": -1},
+		"zeus_01": {"speed": 2, "accel": -1, "handling": -1},
+		"zeus_02": {"speed": 2, "strafe": -2},
+		"fenrir_01": {"accel": 2, "handling": -2},
+		"roc_01": {"speed": 2, "armor": 1, "strafe": -1, "handling": -2},
+		"yaksha_01": {"armor": 2, "boost": -2},
+		"seraph_01": {"speed": 2, "accel": 1, "strafe": -1, "armor": -2},
+		"azathoth_01": {"accel": 1, "boost": 1, "speed": -2},
+		"sleipnir_01": {"speed": 1, "handling": 1, "armor": -2},
+		"asterion_01": {"accel": 2, "armor": 1, "strafe": -1, "handling": -2},
+		"bayard_01": {"handling": 2, "accel": 1, "strafe": -1, "speed": -2},
+		"shoggoth_01": {"armor": 2, "accel": -2},
+		"kanthaka_01": {"boost": 2, "handling": 1, "accel": -1, "armor": -2},
+		"mjolnir_01": {"boost": 2, "armor": 1, "handling": -1, "accel": -2},
+		"gungnir_01": {"boost": 2, "speed": 1, "strafe": -1, "armor": -2},
 	},
 	"cockpit": {
 		"bubble": {"handling": 1, "armor": -1},
@@ -115,6 +217,50 @@ const PARTS := {
 		"twin_bubbles": {"strafe": 1, "speed": -1},
 		"armoured": {"armor": 2, "accel": -1, "handling": -1},
 		"wedge": {"accel": 1, "strafe": -1},
+		"aeolus_01": {"handling": 2, "speed": -1, "boost": -1},
+		"apollo_01": {},
+		"apollo_02": {"accel": 2, "handling": -2},
+		"ares_01": {"armor": 1, "boost": 1, "speed": -1, "strafe": -1},
+		"artemis_01": {"boost": 1, "armor": -1},
+		"ascelpius": {"armor": 1, "speed": -1},
+		"athena_01": {"armor": 2, "handling": -2},
+		"atlas_01": {"armor": 1, "speed": 1, "strafe": -2},
+		"boreas_01": {"speed": 2, "accel": -2},
+		"chronos_01": {"accel": 1, "speed": 1, "strafe": -1, "armor": -1},
+		"demeter_01": {"handling": 2, "strafe": -2},
+		"dionysus_01": {"boost": 2, "armor": -2},
+		"eos_01": {"speed": 2, "armor": -1, "boost": -1},
+		"hades_01": {"boost": 1, "strafe": -1},
+		"hecate_01": {"handling": 1, "speed": -1},
+		"helios_01": {"boost": 2, "armor": -2},
+		"hephaestus": {"handling": 2, "strafe": -1, "speed": -1},
+		"hermes_01": {"accel": 1, "handling": -1},
+		"hermes_02": {"boost": 1, "speed": 1, "accel": -1, "strafe": -1},
+		"icarus_01": {"speed": 1, "handling": 1, "armor": -1, "accel": -1},
+		"iris": {"handling": 2, "armor": -1, "boost": -1},
+		"medusa_01": {"boost": 1, "accel": 1, "armor": -2},
+		"nemesis_01": {"speed": 1, "handling": 1, "accel": -2},
+		"nike_01": {"accel": 1, "handling": 1, "armor": -2},
+		"orion_01": {"speed": 1, "accel": 1, "armor": -2},
+		"pan_01": {"armor": 1, "speed": -1},
+		"pegasus_01": {"accel": 1, "speed": -1},
+		"poseidon_01": {"speed": 2, "accel": -1, "handling": -1},
+		"selene_01": {"speed": 2, "armor": -2},
+		"triton_01": {"speed": 1, "armor": 1, "strafe": -2},
+		"zeus_01": {"armor": 2, "boost": -2},
+		"zeus_02": {"boost": 1, "armor": 1, "strafe": -1, "handling": -1},
+		"fenrir_01": {"handling": 2, "armor": 1, "boost": -1, "strafe": -2},
+		"roc_01": {"strafe": 2, "boost": 1, "accel": -1, "armor": -2},
+		"yaksha_01": {"armor": 2, "handling": 1, "strafe": -1, "accel": -2},
+		"seraph_01": {"speed": 2, "boost": 1, "armor": -1, "handling": -2},
+		"azathoth_01": {"armor": 2, "strafe": 1, "speed": -1, "accel": -2},
+		"sleipnir_01": {"speed": 2, "strafe": -2},
+		"asterion_01": {"armor": 2, "strafe": -2},
+		"bayard_01": {"accel": 2, "strafe": -1, "armor": -1},
+		"shoggoth_01": {"strafe": 2, "speed": 1, "handling": -1, "accel": -2},
+		"kanthaka_01": {"accel": 2, "speed": 1, "boost": -1, "strafe": -2},
+		"mjolnir_01": {"speed": 2, "armor": 1, "strafe": -1, "handling": -2},
+		"gungnir_01": {"speed": 2, "handling": 1, "armor": -1, "boost": -2},
 	},
 	"engine": {
 		"barrel": {"accel": 1, "boost": -1},
@@ -131,6 +277,51 @@ const PARTS := {
 		"coil": {"boost": 2, "speed": -1, "accel": -1},
 		"hot_rod": {"accel": 2, "handling": -2},
 		"disc": {"handling": 2, "speed": -1, "boost": -1},
+		"turbine": {},
+		"fenrir_01": {"accel": 1, "boost": 1, "handling": -1, "strafe": -1},
+		"roc_01": {"boost": 2, "handling": -1, "strafe": -1},
+		"yaksha_01": {"armor": 2, "speed": -1, "boost": -1},
+		"seraph_01": {"boost": 2, "handling": -1, "armor": -1},
+		"azathoth_01": {"boost": 1, "armor": 1, "handling": -2},
+		"sleipnir_01": {"speed": 1, "handling": 1, "armor": -2},
+		"asterion_01": {"accel": 1, "armor": 1, "speed": -1, "strafe": -1},
+		"bayard_01": {"accel": 1, "strafe": 1, "speed": -2},
+		"shoggoth_01": {"armor": 2, "speed": -2},
+		"kanthaka_01": {"speed": 2, "accel": -1, "boost": -1},
+		"mjolnir_01": {"boost": 1, "armor": 1, "handling": -1, "strafe": -1},
+		"gungnir_01": {"speed": 2, "accel": -1, "strafe": -1},
+		"aeolus_01": {"strafe": 2, "speed": -1, "armor": -1},
+		"apollo_01": {"speed": 1, "handling": 1, "accel": -1, "boost": -1},
+		"apollo_02": {"speed": 1, "boost": 1, "handling": -1, "armor": -1},
+		"ares_01": {"accel": 1, "armor": 1, "handling": -2},
+		"artemis_01": {"speed": 1, "strafe": 1, "armor": -2},
+		"ascelpius": {"strafe": 1, "armor": 1, "speed": -1, "boost": -1},
+		"athena_01": {"armor": 2, "handling": -1, "strafe": -1},
+		"atlas_01": {"accel": 1, "armor": 1, "speed": -2},
+		"boreas_01": {"speed": 1, "handling": 1, "boost": -2},
+		"chronos_01": {"accel": 1, "handling": 1, "speed": -1, "boost": -1},
+		"demeter_01": {"boost": 2, "accel": -2},
+		"dionysus_01": {"boost": 2, "strafe": -2},
+		"eos_01": {"speed": 2, "armor": -2},
+		"hades_01": {"boost": 1, "armor": 1, "accel": -1, "strafe": -1},
+		"hecate_01": {"handling": 1, "strafe": 1, "speed": -1, "boost": -1},
+		"helios_01": {"boost": 2, "speed": -1, "armor": -1},
+		"hephaestus": {"armor": 2, "accel": -2},
+		"hermes_01": {"accel": 1, "handling": 1, "armor": -2},
+		"hermes_02": {"boost": 1, "armor": 1, "accel": -2},
+		"icarus_01": {"handling": 2, "armor": -2},
+		"iris": {"handling": 1, "strafe": 1, "boost": -2},
+		"medusa_01": {"accel": 1, "boost": 1, "armor": -2},
+		"nemesis_01": {"speed": 1, "strafe": 1, "accel": -1, "boost": -1},
+		"nike_01": {"speed": 1, "accel": 1, "strafe": -1, "armor": -1},
+		"orion_01": {"handling": 2, "strafe": -1, "armor": -1},
+		"pan_01": {"accel": 2, "boost": -1, "handling": -1},
+		"pegasus_01": {"accel": 1, "handling": 1, "boost": -2},
+		"poseidon_01": {"speed": 1, "boost": 1, "handling": -1, "strafe": -1},
+		"selene_01": {"strafe": 2, "armor": -2},
+		"triton_01": {"speed": 1, "accel": 1, "handling": -1, "armor": -1},
+		"zeus_01": {"handling": 1, "armor": 1, "speed": -1, "accel": -1},
+		"zeus_02": {"accel": 1, "boost": 1, "speed": -1, "armor": -1},
 	},
 	"mount": {
 		"side_by_side": {"armor": 1, "handling": -1},
@@ -151,6 +342,50 @@ const PARTS := {
 		"box": {"armor": 1, "speed": -1},
 		"stub_fins": {"speed": 1, "accel": 1, "handling": -2},
 		"tall_tails": {"strafe": 1, "boost": 1, "accel": -1, "armor": -1},
+		"aeolus_01": {"strafe": 2, "speed": -2},
+		"apollo_01": {"speed": 1, "armor": -1},
+		"apollo_02": {"accel": 1, "boost": 1, "strafe": -1, "armor": -1},
+		"ares_01": {"handling": 2, "accel": -1, "strafe": -1},
+		"artemis_01": {"speed": 1, "strafe": 1, "armor": -1, "accel": -1},
+		"ascelpius": {"strafe": 2, "speed": -1, "accel": -1},
+		"athena_01": {"armor": 1, "strafe": 1, "handling": -1, "accel": -1},
+		"atlas_01": {"boost": 2, "armor": 1, "accel": -1, "handling": -2},
+		"boreas_01": {"strafe": 2, "accel": -1, "armor": -1},
+		"chronos_01": {"speed": 2, "boost": -2},
+		"demeter_01": {"armor": 1, "accel": 1, "speed": -2},
+		"dionysus_01": {"handling": 1, "speed": 1, "armor": -2},
+		"eos_01": {"handling": 2, "boost": -2},
+		"hades_01": {"armor": 1, "boost": 1, "strafe": -2},
+		"hecate_01": {"strafe": 2, "armor": -1, "speed": -1},
+		"helios_01": {"boost": 1, "strafe": 1, "armor": -2},
+		"hephaestus": {"armor": 1, "handling": 1, "boost": 1, "strafe": -1, "accel": -2},
+		"hermes_01": {"speed": 2, "armor": -2},
+		"hermes_02": {"speed": 2, "handling": -2},
+		"icarus_01": {"boost": 1, "handling": 1, "strafe": -2},
+		"iris": {"accel": 1, "strafe": 1, "boost": -2},
+		"medusa_01": {"speed": 2, "strafe": -2},
+		"nemesis_01": {"handling": 2, "boost": -1, "strafe": -1},
+		"nike_01": {"handling": 2, "boost": -1, "strafe": -1},
+		"orion_01": {"handling": 2, "accel": 1, "strafe": -1, "armor": -2},
+		"pan_01": {"boost": 1, "handling": 1, "accel": -2},
+		"pegasus_01": {"handling": 2, "armor": -2},
+		"poseidon_01": {"armor": 1, "strafe": 1, "handling": -2},
+		"selene_01": {"handling": 1, "strafe": 1, "accel": -2},
+		"triton_01": {"armor": 2, "handling": 1, "strafe": -1, "accel": -2},
+		"zeus_01": {"armor": 1, "strafe": 1, "boost": -1, "handling": -1},
+		"zeus_02": {"boost": 2, "handling": -2},
+		"fenrir_01": {"accel": 2, "speed": 1, "strafe": -1, "boost": -2},
+		"roc_01": {"boost": 2, "handling": 1, "speed": -1, "armor": -2},
+		"yaksha_01": {"strafe": 2, "handling": 1, "armor": -1, "accel": -2},
+		"seraph_01": {"accel": 2, "speed": -1, "handling": -1},
+		"azathoth_01": {"handling": 2, "strafe": 1, "accel": -1, "speed": -2},
+		"sleipnir_01": {"accel": 2, "strafe": 1, "boost": -1, "armor": -2},
+		"asterion_01": {"armor": 2, "speed": -1, "handling": -1},
+		"bayard_01": {"speed": 2, "handling": 1, "boost": -1, "armor": -2},
+		"shoggoth_01": {"armor": 2, "speed": 1, "strafe": -1, "handling": -2},
+		"kanthaka_01": {"speed": 2, "handling": 1, "accel": -1, "boost": -2},
+		"mjolnir_01": {"armor": 2, "boost": 1, "handling": -1, "accel": -2},
+		"gungnir_01": {"boost": 2, "handling": 1, "accel": -1, "strafe": -2},
 	},
 }
 
@@ -159,16 +394,19 @@ static var _made := {}
 
 
 ## The points of a ship, as ShipBuild describes it, for every stat. `capped` keeps them
-## within MOST, as a lobby does that doesn't allow more.
+## within MOST, as a lobby does that doesn't allow more. One of LOOKS_WEIGH has its "weight" in
+## there too.
 static func points_of(choice: Dictionary, capped := false) -> Dictionary:
 	var sum := {}
 	for stat: String in STATS:
 		sum[stat] = 0
 	if Fleet.has(choice.get("ship", "")):
 		sum.merge(FLEET.get(choice.ship, {}), true)
+		if LOOKS_WEIGH.has(choice.ship):
+			sum.weight = LOOKS_WEIGH[choice.ship]
 		return sum
 	for slot: String in PARTS:
-		var gives := part(slot, choice.get(slot, ""))
+		var gives := graded(slot, choice.get(slot, ""), grade_on(choice, slot))
 		for stat: String in gives:
 			sum[stat] += gives[stat]
 		if is_used(choice, slot):
@@ -180,6 +418,37 @@ static func points_of(choice: Dictionary, capped := false) -> Dictionary:
 
 static func part(slot: String, id: String) -> Dictionary:
 	return PARTS[slot].get(id, {})
+
+
+## A part's points at one of Career.GRADES: 1, 2 and 4 points better than a plain one. What it
+## is worst at gets better first, then what it is best at, and then both again. Without a
+## weakness left all of it goes to what it is best at.
+static func graded(slot: String, id: String, grade: int) -> Dictionary:
+	var gives := part(slot, id)
+	if grade <= 0:
+		return gives
+	if gives.is_empty():
+		# One that is plain in everything gets a little better all round.
+		var all_round := {}
+		for stat: String in ["speed", "handling", "accel", "boost"].slice(0, [0, 1, 2, 4][mini(grade, 3)]):
+			all_round[stat] = 1
+		return all_round
+	var better := gives.duplicate()
+	for what: String in ["worst", "best", "worst", "best"].slice(0, [0, 1, 2, 4][mini(grade, 3)]):
+		var best: String = better.keys()[0]
+		var worst := best
+		for stat: String in better:
+			if better[stat] > better[best]:
+				best = stat
+			if better[stat] <= better[worst]:
+				worst = stat
+		better[worst if what == "worst" and better[worst] < 0 else best] += 1
+	return better
+
+
+## The grade of a ship's part. Only a ship of the career has any but plain ones.
+static func grade_on(choice: Dictionary, slot: String) -> int:
+	return int(choice.get("grades", {}).get(slot, {}).get(choice.get(slot, ""), 0))
 
 
 ## Whether a ship's part is a used one. Only a ship of the career has any, see Career.USED.
@@ -207,9 +476,9 @@ static func is_past(points: Dictionary) -> bool:
 
 
 ## How heavy a ship with these points is: armor weighs, and whatever gets off the line
-## quickly is light. The plain ship is in the middle, with 0.
+## quickly is light. The plain ship is in the middle, with 0. Some weigh what they look like.
 static func weight_of(points: Dictionary) -> int:
-	return roundi((points.armor - points.accel) * 0.5)
+	return points.get("weight", roundi((points.armor - points.accel) * 0.5))
 
 
 ## One of the rows of ARMOR for this many points.
@@ -229,7 +498,7 @@ static func stats_from(points: Dictionary) -> ShipStats:
 	var key := str(points)
 	if not _made.has(key):
 		var stats: ShipStats = BASE.duplicate()
-		for stat: String in points:
+		for stat: String in STATS:
 			var gives: Dictionary = POINT[stat] if points[stat] > 0 else LESS[stat]
 			for number: String in gives:
 				# Nothing is ever free, however many points a ship of the player's own has.

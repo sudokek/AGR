@@ -98,7 +98,7 @@ static func _read(week: int) -> Dictionary:
 		# One from before the game made them in another way isn't the one that others have.
 		if not data is Dictionary or data.get("maker") != float(WeeklyMaker.VERSION):
 			return {}
-		var ships := Fleet.all().keys()
+		var ships := Fleet.racers()
 		ships.sort()
 		_known[week] = {"id": id(week), "name": str(data.name), "path": path, "planet": MapList.planet_of(data.scenery),
 			"world": Scenery.KINDS[data.scenery[0]].name, "hard": 0.0, "ship": ships[WeeklyMaker.pick(ships.size(), week, "ship")]}

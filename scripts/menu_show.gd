@@ -126,7 +126,7 @@ func _begin() -> void:
 	_weather = Weather.new()
 	_weather.silent = true
 	add_child(_weather)
-	_weather.start(Weather.plan_of(layout), _world, _sun, _camera, _ship, _map.outside, Scenery.look_of(layout.scenery))
+	_weather.start(Weather.plan_of(layout), _world, _sun, _camera, _ship, _map.outside, layout.look())
 	_camera.make_current()
 	_time = GHOST_TIME if lap else TIME
 	_left = _time

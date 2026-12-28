@@ -89,6 +89,8 @@ var _ship: Ship
 ## How much of the haze there is: less for a view from far away.
 var haze := 1.0
 var _sun: DirectionalLight3D
+## Inside a drum the light comes from the lamps along its middle.
+var _in_drum := false
 var _sky: Environment
 var _outside: Array[ShaderMaterial] = []
 ## How the sky, the air, the sun and the road look: with nothing falling, now, and
@@ -186,13 +188,19 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 		_sky.ambient_light_sky_contribution = 0.5
 	_clear = _read_look()
 	_sun.rotation_degrees = Vector3(air.low.x, air.low.y, 0.0)
+	_in_drum = air.has("drum")
+	if _in_drum:
+		_sun.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		_sky.fog_sun_scatter = 0.0
+		# Mist would glow white all round the lamps and hide what lies beyond them.
+		_sun.light_volumetric_fog_energy = 0.1
 	_sky.fog_enabled = true
 	for id: String in plan.values():
 		if not _share.has(id):
 			_share[id] = 0.0
 			_add_kind(id)
 	_find_zones()
-	set_process(not all_clear or not _zones.is_empty())
+	set_process(not all_clear or not _zones.is_empty() or _in_drum)
 	turn_to(plan[1], 0.0)
 
 
@@ -438,6 +446,10 @@ func _everywhere(id: String, node: GeometryInstance3D) -> void:
 
 
 func _process(delta: float) -> void:
+	if _in_drum:
+		var seen_from := get_viewport().get_camera_3d()
+		if seen_from:
+			_sun.basis = Liner.light_at(_ship.layout.up_at(seen_from.global_position))
 	var under_roof: bool = _ship.layout.piece_at(_ship.s).get("tunnel", false)
 	_amount = move_toward(_amount, 0.0 if under_roof else 1.0, delta * 4.0)
 	var changed := _follow_zone(delta)

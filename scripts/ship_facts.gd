@@ -139,7 +139,7 @@ static func about(stat: String, points: Dictionary) -> String:
 			gets = "%s energy, and a wall hit at 300 km/h costs %d of it" % [_thousands(mine.energy), roundi(mine.crash)]
 			plain_gets = "%s and %d" % [_thousands(plain.energy), roundi(plain.crash)]
 		_:
-			rule = "WEIGHT is half of Armor minus Acceleration. Each point costs %s%% of the push off the line and adds %s%% top speed." % [_number(absf(ShipTune.WEIGHT.thrust) * 100.0), _number(ShipTune.WEIGHT.balance_speed * 100.0)]
+			rule = "WEIGHT is half of Armor minus Acceleration, or what a ready-made ship looks like. Each point costs %s%% of the push off the line and adds %s%% top speed." % [_number(absf(ShipTune.WEIGHT.thrust) * 100.0), _number(ShipTune.WEIGHT.balance_speed * 100.0)]
 			gets = "%s%% %s push and %s%% %s top speed" % [_number(absf(n * ShipTune.WEIGHT.thrust) * 100.0), "less" if n > 0 else "more", _number(absf(n * ShipTune.WEIGHT.balance_speed) * 100.0), "more" if n > 0 else "less"]
 	if n == 0:
 		return "%s\nThis ship has 0, like the plain ship%s" % [rule, "." if stat == "weight" else ": %s." % gets]
@@ -181,6 +181,8 @@ static func _six(points: Dictionary) -> Dictionary:
 	var six := {}
 	for stat: String in ShipTune.STATS:
 		six[stat] = int(points.get(stat, 0))
+	if points.has("weight"):
+		six.weight = int(points.weight)
 	return six
 
 

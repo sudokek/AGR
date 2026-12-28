@@ -28,6 +28,11 @@ var _layout: TrackLayout
 var _scenery: Scenery
 
 
+## The row it is in at a race track, and one camera for so much road there (m).
+const IN_ROW := 6
+const VENUE_EACH := 620.0
+
+
 func _init(track: Track) -> void:
 	_layout = track.layout
 	_scenery = track.scenery()
@@ -42,6 +47,19 @@ func _init(track: Track) -> void:
 			if _layout.point(s, 0.0, 0.0).distance_squared_to(stand.origin) < _layout.point(nearest, 0.0, 0.0).distance_squared_to(stand.origin):
 				nearest = s
 		seats.append({"s": nearest, "eye": stand * IN_STAND})
+	var plan := _layout.venue()
+	if plan.is_empty():
+		return
+	var side := 1
+	var number := maxi(roundi(_layout.length / VENUE_EACH), 1)
+	for k in number:
+		var i := int((k + 0.5) * plan.count / number)
+		# From both sides in turn, and always from the end that ships come from.
+		side = -side
+		var here: Dictionary = plan.sides[side][i]
+		if not here.get("crowd", false):
+			continue
+		seats.append({"s": i * float(plan.long), "eye": Venue.seat(_layout, i, side, IN_ROW, 3.4)})
 
 
 ## How far past a seat a spot of the road is, the shorter way round the lap.

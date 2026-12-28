@@ -3,11 +3,11 @@ extends GarageShop
 ## The parts shop of the campaign, where parts cost money and are paid for once. A part can be
 ## bought right away, or tried on: then it stays on the ship while the player looks further, and
 ## everything that is tried on is paid for together. What isn't paid for goes off again when
-## they leave. A new ship is tried on as a whole, see build(). Some parts can be had used too,
-## see Career.USED.
+## they leave. A new ship is tried on as a whole, see build(). Some parts can be had used or
+## better than plain, and those the player has can be paid up: see Career.USED and GRADES.
 
-## The third button, as in Arcade's garage: E, or triangle or Y.
-const USED_KEY := KEY_E
+## The third button, as in Arcade's garage: E, or triangle or Y. It is for those.
+const THIRD_KEY := KEY_E
 
 ## The parts that are tried on, by slot.
 var tried := {}
@@ -42,7 +42,7 @@ func open(with: GarageLook, choice: Dictionary, first := "") -> void:
 func build(with: GarageLook, draft := {}) -> void:
 	building = true
 	ship.show_damage(0.0)
-	var fresh := GarageShop.new_ship().merged({"name": Career.now.racer if Career.now.racer else Career.UNNAMED, "pilot": Career.now.pilot, "used": Career.now.used}, true).merged(draft, true)
+	var fresh := GarageShop.new_ship().merged({"name": Career.now.racer if Career.now.racer else Career.UNNAMED, "pilot": Career.now.pilot, "used": Career.now.used, "grades": Career.now.grades}, true).merged(draft, true)
 	for slot: String in ShipTune.PARTS:
 		tried[slot] = fresh[slot]
 	open(with, fresh)
@@ -58,12 +58,12 @@ func end() -> void:
 	super()
 
 
-## GarageLook knows two buttons. This is the one for used parts.
+## GarageLook knows two buttons. This is the one for used and better parts.
 func _hear(event: InputEvent) -> void:
 	var pad := event as InputEventJoypadButton
 	var key := event as InputEventKey
-	if (pad and pad.pressed and pad.button_index == JOY_BUTTON_Y or key and key.pressed and not key.echo and key.physical_keycode == USED_KEY) and not look.is_busy():
-		asked("used")
+	if (pad and pad.pressed and pad.button_index == JOY_BUTTON_Y or key and key.pressed and not key.echo and key.physical_keycode == THIRD_KEY) and not look.is_busy():
+		asked("third")
 
 
 func _start_stop() -> void:
@@ -138,7 +138,7 @@ func _pay() -> void:
 	look.retell()
 
 
-# --- Used parts ---
+# --- Used and better parts ---
 
 ## What the part that is looked at costs used, or 0. A new ship is built from new ones.
 func _used_price() -> int:
@@ -150,11 +150,28 @@ func _is_worn() -> bool:
 	return _is_part() and not building and is_fitted() and ShipTune.is_used(trial, now_at())
 
 
-## Buys it used and puts it on.
+## The grade of the one on offer that is better than plain, or 0. Not for a new ship either.
+func _rare() -> int:
+	return Career.rare_grade(now_at(), trial[now_at()]) if _is_part() and not building else 0
+
+
+## What the next grade of the part that is looked at costs, or 0 if it isn't the player's.
+func _grade_price() -> int:
+	return Career.grade_price(now_at(), trial[now_at()]) if _is_part() and not building else 0
+
+
+## The third button: buys it used or better, and puts it on, or pays the player's own one up.
 func asked(what: String) -> void:
 	var at := now_at()
 	var on := is_fitted()
-	if what != "used" or _used_price() == 0 or not Career.buy_used(at, trial[at]):
+	if what != "third":
+		return
+	if _grade_price():
+		if Career.buy_grade(at, trial[at]):
+			took.emit(at, trial[at])
+			look.retell()
+		return
+	if not (Career.buy_rare(at, trial[at]) if _rare() else _used_price() > 0 and Career.buy_used(at, trial[at])):
 		return
 	tried.erase(at)
 	Career.fit(fitted.merged({at: trial[at]}, true))
@@ -174,23 +191,62 @@ func _renew() -> void:
 		look.retell()
 
 
-## The line under the price, for a part that can be had used or is.
-func _tell_used(note: Node) -> void:
+## The line under the price, for a part that can be had used or better, or is.
+func _tell_kind(note: Node) -> void:
+	if not _is_part():
+		return
 	var less := "1 less %s" % ShipTune.STATS.get(Career.used_loses(now_at(), trial[now_at()]), "")
-	if _used_price():
+	if _rare():
+		look.notes.text(note, "Rare find, %s: %s credits, %s" % [Career.GRADES[_rare()], Career.count(Career.rare_price(now_at(), trial[now_at()])), _words_at(_rare())], GarageNotes.SMALL, GarageNotes.GOOD)
+	elif _grade_price():
+		var next := ShipTune.grade_on(trial, now_at()) + 1
+		look.notes.text(note, "%s: %s" % [Career.GRADES[next], _words_at(next)], GarageNotes.SMALL, GarageNotes.YOU)
+	elif _used_price():
 		look.notes.text(note, "Used: %s credits, %s" % [Career.count(_used_price()), less], GarageNotes.SMALL, GarageNotes.YOU)
-	elif _is_part() and ShipTune.is_used(trial, now_at()):
+	elif ShipTune.is_used(trial, now_at()):
 		look.notes.text(note, "Used: %s" % less, GarageNotes.SMALL, GarageNotes.BAD)
 
 
-## The button to buy it used, beside the one for a new one.
-func _tell_act_used(line: Node) -> void:
-	if _used_price() == 0:
+## What the part that is looked at does at this grade, in words.
+func _words_at(grade: int) -> String:
+	return ShipTune.words(ShipTune.graded(now_at(), trial[now_at()], grade))
+
+
+## The part's name says its grade.
+func _title() -> String:
+	var grade := ShipTune.grade_on(trial, now_at()) if _is_part() and Career.owns(now_at(), trial[now_at()]) else 0
+	return super() + (", %s" % Career.GRADES[grade] if grade else "")
+
+
+func _price_tag(at: String, id: Variant) -> Dictionary:
+	var tag := super(at, id)
+	var rare := 0 if building else Career.rare_grade(at, id)
+	if rare:
+		var needs := Career.rare_price(at, id)
+		return {"less": "%s %s" % [Career.GRADES[rare], Career.count(needs)], "less_color": GarageNotes.GOOD if needs <= int(Career.now.money) else GarageNotes.BAD}
+	if Career.owns(at, id) and Career.grade_of(at, id):
+		tag.less = Career.GRADES[Career.grade_of(at, id)]
+	return tag
+
+
+## The third button, beside the one for a new part.
+func _tell_act_third(line: Node) -> void:
+	var needs := _grade_price()
+	var words := ""
+	if needs:
+		words = "Make it %s for %s" % [Career.GRADES[ShipTune.grade_on(trial, now_at()) + 1], Career.count(needs)]
+	elif _rare():
+		needs = Career.rare_price(now_at(), trial[now_at()])
+		words = "Buy the %s one" % Career.GRADES[_rare()]
+	elif _used_price():
+		needs = _used_price()
+		words = "Buy it used"
+	else:
 		return
-	var made := look.notes.act(line, "advanced", "Buy it used", "used", _used_price() <= int(Career.now.money))
+	var made := look.notes.act(line, "advanced", words, "third", needs <= int(Career.now.money))
 	if Prompts.style == "keys":
 		var picture := TextureRect.new()
-		picture.texture = Prompts.picture("k%d" % USED_KEY)
+		picture.texture = Prompts.picture("k%d" % THIRD_KEY)
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		picture.custom_minimum_size = Vector2.ONE * GarageNotes.ICON
@@ -209,17 +265,17 @@ func _tell_price(note: Node) -> void:
 		look.notes.text(note, "Yours", GarageNotes.MID, GarageNotes.GOOD)
 	else:
 		look.notes.text(note, "%s credits%s" % [Career.count(cost()), "" if building else ", tried on"], GarageNotes.MID, GarageNotes.YOU)
-	_tell_used(note)
+	_tell_kind(note)
 
 
 func _tell_acts(note: Node) -> void:
 	var notes := look.notes
 	# What several parts cost together takes the whole line.
-	var line: Node = notes.row(note, 26) if _used_price() and tried.size() < 2 else note
+	var line: Node = notes.row(note, 26) if (_used_price() or _rare()) and tried.size() < 2 else note
 	if tried and is_fitted():
 		var short: int = bill() - int(Career.now.money)
 		notes.act(line, "select", _what_paying_does() if short <= 0 else "%s for %s, %s short" % ["Build it" if building else "Buy", Career.count(bill()), Career.count(short)], "select", short <= 0)
-		_tell_act_used(line)
+		_tell_act_third(line)
 		if tried.has(now_at()) and not building:
 			notes.act(note, "stats", "Take it off", "extra")
 		return
@@ -228,7 +284,7 @@ func _tell_acts(note: Node) -> void:
 		notes.act(note, "select", "Buy a new one for %s" % Career.count(price), "select", price <= int(Career.now.money))
 		return
 	super(line)
-	_tell_act_used(line)
+	_tell_act_third(line)
 
 	if _is_part() and not is_fitted() and cost() > 0 and not building:
 		notes.act(note, "stats", "Try it on", "extra")

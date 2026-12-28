@@ -1,0 +1,93 @@
+{
+	"name": "The Liner",
+	"scenery": [
+		"station"
+	],
+	"difficulty": 4.0,
+	"no_hazards": true,
+	"crossings": "stack",
+	"drum": {
+		"radius": 258.0645,
+		"turns": 1.0
+	},
+	"segments": [
+		{
+			"type": "straight",
+			"length": 700.0
+		},
+		{
+			"type": "turn",
+			"turn": 36.0,
+			"length": 380.0,
+			"bank": 10.0
+		},
+		{
+			"type": "turn",
+			"turn": -36.0,
+			"length": 380.0,
+			"bank": 10.0
+		},
+		{
+			"type": "straight",
+			"length": 260.0
+		},
+		{
+			"type": "turn",
+			"turn": 90.0,
+			"length": 440.0,
+			"bank": 22.0
+		},
+		{
+			"type": "straight",
+			"length": 260.0,
+			"auto": true
+		},
+		{
+			"type": "turn",
+			"turn": 90.0,
+			"length": 440.0,
+			"bank": 22.0
+		},
+		{
+			"type": "straight",
+			"length": 560.0
+		},
+		{
+			"type": "turn",
+			"turn": 34.0,
+			"length": 300.0,
+			"bank": 10.0
+		},
+		{
+			"type": "turn",
+			"turn": -34.0,
+			"length": 300.0,
+			"bank": 10.0
+		},
+		{
+			"type": "straight",
+			"length": 500.0,
+			"auto": true
+		},
+		{
+			"type": "turn",
+			"turn": -90.0,
+			"length": 420.0,
+			"bank": 20.0
+		},
+		{
+			"type": "straight",
+			"length": 400.0
+		},
+		{
+			"type": "turn",
+			"turn": -90.0,
+			"length": 420.0,
+			"bank": 20.0
+		},
+		{
+			"type": "straight",
+			"length": 520.0
+		}
+	]
+}

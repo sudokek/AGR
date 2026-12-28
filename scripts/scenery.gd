@@ -322,6 +322,10 @@ var _needs_level := false
 var _whole := PackedFloat32Array([1.0])
 ## The big things that were there first, which the city's blocks keep clear of too.
 var _reserved: Array[Vector3] = []
+## The earth over the road where it runs under the ground: [the area, its rows].
+var _lids: Array[Array] = []
+## Where a race track's strip, wall and stands are.
+var _venue: Array[Vector3] = []
 ## Where locals stand beside the road, as (s, side). Nothing else goes there.
 var homes: Array[Dictionary] = []
 var camps: Array[Vector2] = []
@@ -350,6 +354,9 @@ var _plain_at := CITY_GROUND
 var _only_land := false
 var _sea_at := SEA
 var _lanes := PackedVector3Array()
+## The same by square, and how many of them are in there, see _headroom.
+var _lane_squares := {}
+var _lanes_sorted := 0
 ## Where flocks go round, picked before anything tall stands there: {id, who, at}. They
 ## pass well over any road and the land, and nothing reaches up into them.
 var flyways: Array[Dictionary] = []
@@ -452,6 +459,7 @@ func build(new_layout: TrackLayout) -> void:
 			var a := TAU * i / marks
 			_lanes.append(Vector3(road.middle.x + cos(a) * road.wide.x, road.up, road.middle.y + sin(a) * road.wide.y))
 	_find_stands()
+	_keep_venue_clear()
 	_find_homes()
 	if _cave:
 		_find_hall()
@@ -461,6 +469,7 @@ func build(new_layout: TrackLayout) -> void:
 		_add_land()
 	if _only_land:
 		return
+	_add_lids()
 	_add_ground_roads()
 	_add_sky()
 	_find_flyways()
@@ -1238,6 +1247,9 @@ func _find_stands() -> void:
 		if [-30.0, 30.0].any(func(more: float) -> bool: return layout.frame_at(fposmod(s + more, layout.length)).basis.z.dot(frame.basis.z) < 0.9999):
 			continue
 		for turn: float in [0.0, PI]:
+			# A race track has its own there.
+			if not Venue.at(layout, s, 1 if turn == 0.0 else -1).is_empty():
+				continue
 			var stand := frame * Transform3D(Basis(Vector3.UP, turn), Vector3((ROAD_EDGE + 6.0) * cos(turn), 0.0, 0.0))
 			var middle := stand * Vector3(14.0, 0.0, 0.0)
 			# Another road may come by here, at either end of it as well.
@@ -1248,13 +1260,43 @@ func _find_stands() -> void:
 				_reserved.append(_placed[-1])
 
 
+## Where a race track's strip, wall and audience are, nothing else stands: see Venue.
+func _keep_venue_clear() -> void:
+	var plan := layout.venue()
+	if plan.is_empty():
+		return
+	for side: int in [-1, 1]:
+		for i: int in plan.count:
+			var here: Dictionary = plan.sides[side][i]
+			if here.is_empty():
+				continue
+			var far: float = maxf(here.out0, here.out1) + (Venue.REACH if here.crowd else 4.0)
+			# In squares of the road's own width at most, one behind the other.
+			for part in ceili(far / 30.0):
+				var x := Venue.EDGE + minf(15.0 + part * 30.0, far - 5.0)
+				var at := layout.point((i + 0.5) * plan.long, side * x, 0.0)
+				_venue.append(Vector3(at.x, at.z, 24.0))
+				_placed.append(Vector3(at.x, at.z, 46.0))
+				_reserved.append(_placed[-1])
+
+
+## Whether a spot is in a race track's stands or beside its road.
+func in_venue(at: Vector2, around: float) -> bool:
+	return _venue.any(func(one: Vector3) -> bool: return absf(one.x - at.x) < one.z + around and absf(one.y - at.y) < one.z + around)
+
+
 ## How high something may be here: under the sky highways there is a limit.
 func _headroom(x: float, z: float, around: float) -> float:
+	while _lanes_sorted < _lanes.size():
+		var one := _lanes[_lanes_sorted]
+		_lane_squares.get_or_add(Vector2i(floori(one.x / SQUARE), floori(one.z / SQUARE)), []).append(one)
+		_lanes_sorted += 1
 	var room := INF
-	for lane in _lanes:
-		var reach := around + 55.0
-		if absf(lane.x - x) < reach and absf(lane.z - z) < reach:
-			room = minf(room, lane.y - Life.LANE)
+	var reach := around + 55.0
+	for square in _squares_at(Vector2(x, z), reach):
+		for lane: Vector3 in _lane_squares.get(square, []):
+			if absf(lane.x - x) < reach and absf(lane.z - z) < reach:
+				room = minf(room, lane.y - Life.LANE)
 	return room
 
 
@@ -1297,6 +1339,8 @@ func _find_flyways() -> void:
 	for stand in stands:
 		for z: float in [-24.0, 0.0, 24.0]:
 			tops.append(stand * Vector3(13.0, 12.0, z))
+	for one in _venue:
+		tops.append(Vector3(one.x, _road_height(one.x, one.y) + Venue.TOP - 14.0, one.y))
 	for id: String in kinds:
 		var animals: Dictionary = Creatures.KINDS.get(id, {})
 		for i in ceili(animals.get("flocks", 0) / float(kinds.size())):
@@ -1564,7 +1608,11 @@ static func _faces_of(mesh: PrimitiveMesh) -> PackedVector3Array:
 
 ## The height of the ground as drawn. Cities stand on a plain.
 func ground_at(x: float, z: float) -> float:
-	return _plain_at if _heights.is_empty() else _on_grid(_heights, x, z)
+	var ground := _plain_at if _heights.is_empty() else _on_grid(_heights, x, z)
+	for lid: Array in _lids:
+		if (lid[0] as Rect2).has_point(Vector2(x, z)):
+			ground = maxf(ground, Underground.over(lid[1], x, z))
+	return ground
 
 
 ## The height at a spot, from the heights of the corners of the ground's squares, which are
@@ -1579,6 +1627,23 @@ func _on_grid(from: PackedFloat32Array, x: float, z: float) -> float:
 	if u + v < 1.0:
 		return from[a] + (from[a + 1] - from[a]) * u + (from[b] - from[a]) * v
 	return from[b + 1] + (from[b] - from[b + 1]) * (1.0 - u) + (from[a + 1] - from[b + 1]) * (1.0 - v)
+
+
+## The earth over the road where it runs under the ground, see Underground.
+func _add_lids() -> void:
+	if kinds.any(func(id: String) -> bool: return KINDS[id].has("floats") or KINDS[id].has("cave")):
+		return
+	for part in Underground.parts(layout):
+		var lid := Underground.rows(layout, part)
+		var kind := _kind_at((part.x + part.y) * 0.5)
+		var node := MeshInstance3D.new()
+		node.mesh = Underground.mesh(layout, part, lid, func(height: float, up: float, patch: float) -> Color: return _color_of(kind, height, up, patch), look_of(layout.scenery).posts)
+		node.material_override = material
+		add_child(node)
+		var area := Rect2(lid[0].at.x, lid[0].at.z, 0.0, 0.0)
+		for row in lid:
+			area = area.expand(Vector2(row.at.x, row.at.z))
+		_lids.append([area.grow(Underground.LID[-1].x), lid])
 
 
 ## What hangs in the sky of this track: see LOOKS.
@@ -1757,7 +1822,7 @@ func _add_rows(id: String) -> void:
 					var spot := at + along * half * part
 					if homes.any(func(home: Dictionary) -> bool: return Vector2(home.at.x, home.at.z).distance_to(spot) < 62.0 + half * 0.35):
 						return false
-					return _look(spot.x, spot.y).away > clear and _headroom(spot.x, spot.y, half * 0.3) == INF
+					return not in_venue(spot, half * 0.3) and _look(spot.x, spot.y).away > clear and _headroom(spot.x, spot.y, half * 0.3) == INF
 				if [-1.0, -0.5, 0.0, 0.5, 1.0].all(fits):
 					next = key
 					break
@@ -1802,7 +1867,7 @@ func _across_road(s: float) -> Transform3D:
 func _beside(s: float, side: int) -> Transform3D:
 	var spot := _across_road(s)
 	# Where the road leans, the wall's top leans out over its foot.
-	var out := ROAD_EDGE + BEHIND_WALL + absf(layout.frame_at(s).basis.x.y) * 5.0
+	var out := ROAD_EDGE + BEHIND_WALL + absf(layout.frame_at(s).basis.x.y) * 5.0 + Venue.out_at(layout, s, side)
 	spot.origin = layout.point(s, side * out, 0.0)
 	return spot if side > 0 else spot * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
 
@@ -1888,6 +1953,12 @@ func _has_room(s: float, side: int, size: AABB, deep: float) -> bool:
 		for flat: Dictionary in layout.flats:
 			if minf(absf(at - float(flat.a)), absf(at - float(flat.b))) < float(flat.reach) + 40.0:
 				return false
+	# Nothing stands in the audience of a race track, nor in its wall. What spans the road has
+	# its feet on the strip.
+	for on: int in [side] if side else [-1, 1]:
+		var venue := Venue.at(layout, s, on)
+		if venue.get("crowd", false) and side or not venue.is_empty() and not side and maxf(-size.position.x, size.end.x) > Venue.EDGE + minf(venue.out0, venue.out1) - 1.0:
+			return false
 	if (camps + decks).any(func(camp: Vector2) -> bool: return (side == 0 or side == int(camp.y)) and absf(camp.x - s) < deep + 24.0):
 		return false
 	if screen >= 0.0 and absf(screen - s) < deep + 24.0 or side and flags.any(func(flag: Vector2) -> bool: return side == int(flag.y) and absf(flag.x - s) < deep + 5.0):
@@ -2139,15 +2210,21 @@ func _add_things(id: String) -> void:
 					at = _on_lot(at, around)
 				if groves and _bumps(at.x, at.y, GROVE) * family < 0.08:
 					continue
-				var here := _look(at.x, at.y)
+				var away := _away(at.x, at.y)
+				if away < KEEP_OUT + around:
+					continue
 				# How much wider and how much taller.
 				var grown := Vector2.ONE
 				if floats:
-					grown = Vector2.ONE * _growth(here.away, wider if massive else 1.0)
+					grown = Vector2.ONE * _growth(away, wider if massive else 1.0)
 				elif tall:
-					grown = Vector2(1.0, _growth(here.away, GIANT_TOWER)) if streets else Vector2.ONE * _growth(here.away, (wider if massive else 1.0) * (1.0 if steady or thing[0] in SMALL else 0.85 * GIANT if massive else GIANT))
+					grown = Vector2(1.0, _growth(away, GIANT_TOWER)) if streets else Vector2.ONE * _growth(away, (wider if massive else 1.0) * (1.0 if steady or thing[0] in SMALL else 0.85 * GIANT if massive else GIANT))
 				var wide := around * grown.x
-				if here.away < KEEP_OUT + wide or here.share[mine] < _rng.randf_range(0.3, 0.7) or _taken(at, wide, apart):
+				# How much of this kind there is here takes longest to find out, so that comes last.
+				if away < KEEP_OUT + wide:
+					continue
+				var least := _rng.randf_range(0.3, 0.7)
+				if _taken(at, wide, apart) or kinds.size() > 1 and _look(at.x, at.y).share[mine] < least:
 					continue
 				if floats:
 					# Anywhere beside the road, above it or below.
@@ -2161,7 +2238,7 @@ func _add_things(id: String) -> void:
 				var ground := ground_at(at.x, at.y)
 				if ground + top * size * grown.y > _headroom(at.x, at.y, wide):
 					continue
-				if _cave and (_inside(here, at.x, at.y) < wide * 0.7 or thing[0] not in KINDS[id].get("pillars", []) and ground + top * size * grown.y > _roof_at(at.x, at.y) - 6.0):
+				if _cave and (_inside({"away": away}, at.x, at.y) < wide * 0.7 or thing[0] not in KINDS[id].get("pillars", []) and ground + top * size * grown.y > _roof_at(at.x, at.y) - 6.0):
 					continue
 				if at_sea != (_has_sea and ground <= _sea_at + 0.5) and not KINDS[id].has("anywhere"):
 					continue
@@ -2381,6 +2458,8 @@ func may_stand(model: String, at: Transform3D) -> bool:
 
 ## Whether a corner of a thing, or its middle, is on a road at the road's own height.
 func _in_the_road(model: String, at: Transform3D) -> bool:
+	if not _venue.is_empty() and in_venue(Vector2(at.origin.x, at.origin.z), 0.0):
+		return true
 	var size := size_of(model)
 	var corners: Array[Vector3] = [at * Vector3(size.get_center().x, 0.0, size.get_center().z)]
 	for i: int in [0, 1, 4, 5]:

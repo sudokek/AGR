@@ -22,7 +22,7 @@ def poseidon():
     s.plate([(1.0, -.3, -2.2, 2.2, .16), (2.2, -.42, -1.6, 1.6, .12)], SHADE)
     s.plate([(2.6, -.4, -.6, 1.8, .1), (3.1, -.2, .8, 2.7, .05)], ACCENT)
     s.canopy(-1.9, 1.7, .6, .36, .62, .55)
-    s.engine(.66, -.2, 1.4, 3.9, .62, SHADE, kind="cluster")
+    s.engine(.66, -.28, 1.45, 3.95, .62, SHADE, kind="cluster")
     s.number("3", 0, 2.1, .7)
     s.emblem(1.05, .3, .28, 3, .35, ACCENT)
     s.emblem(-1.05, .3, .28, 3, .35, ACCENT)
@@ -40,30 +40,11 @@ def hades():
         s.plate([(x - .32, -.56, -4.9 - l * .15, -3.6, .07), (x, -.56, -4.9 - l, -3.4, .1), (x + .32, -.56, -4.9 - l * .15, -3.6, .07)], BODY, ACCENT)
     s.cab([(-1.9, .22, .62, .24, .1), (-.9, .30, .7, .56, .18), (.5, .30, .66, .62, .26), (1.9, .18, .4, .42, .3)], [GLASS, DARK, BODY])
     for m in (1, -1):
-        s.hull([(.4, .3, .5, .35, .2, -.2, -.8, .08), (2.2, .36, .58, .4, .4, -.2, -.9, .1), (3.8, .3, .5, .34, .3, -.2, -.8, .08)], paint((1,)), 1.9 * m)
+        s.hull([(.4, .3, .5, .35, .2, -.2, -.8, .08), (2.2, .36, .58, .4, .4, -.2, -.9, .1), (3.8, .3, .5, .34, .3, -.2, -.8, .08)], paint((1,)), 2.02 * m)
         s.panel([s.back], GLOW, .1)
-    s.plate([(1.9, .3, 1.4, 3.7, .1, UPRIGHT), (2.5, 1.2, 2.9, 4.3, .05, UPRIGHT)], BODY, ACCENT)
+    s.plate([(2.0, .3, 1.4, 3.7, .1, UPRIGHT), (2.55, 1.2, 2.9, 4.3, .05, UPRIGHT)], BODY, ACCENT)
     s.engine(0, -.3, 1.6, 3.7, .74, DARK, mirror=False, kind="slab")
     s.number("13", 0, -2.9, .95, ACCENT)
-    return s
-
-
-def athena():
-    """A shield, with a crest along its back."""
-    s = Ship("athena_01", palette("f0c24a", "a97b1f", "3a4fd0", glass="8fe0ff", glow="9fb4ff"))
-    h = s.hull([(-5.8, .10, .30, .12, -.44, -.52, -.60, .02), (-4.9, .7, 1.5, .8, -.2, -.48, -.8, .05), (-3.6, 1.1, 2.4, 1.3, .06, -.44, -.94, .07), (-1.6, 1.3, 2.95, 1.6, .32, -.4, -1.02, .09), (.8, 1.2, 2.8, 1.5, .44, -.36, -1.0, .1), (2.4, .9, 2.0, 1.1, .36, -.34, -.86, .1), (3.3, .55, 1.1, .7, .18, -.32, -.7, .08)], paint((0,), strip=ACCENT))
-    s.tail(DARK)
-    s.panel(h(2, 1), SHADE, .2)
-    s.panel(h(3, 1), ACCENT, .34)
-    s.panel(h(4, 1), SHADE, .24)
-    s.canopy(-3.1, .2, .58, .16, .62, .7, ACCENT)
-    s.plate([(0, .4, -.6, 3.1, .16, UPRIGHT), (0, .95, -.1, 3.5, .12, UPRIGHT), (0, 1.35, 1.0, 4.0, .04, UPRIGHT)], ACCENT, LIGHT, mirror=False)
-    s.engine(1.3, .1, 1.3, 3.9, .74, SHADE, kind="ring")
-    s.plate([(2.3, -.38, .6, 2.6, .1), (3.05, -.3, 1.7, 3.3, .05)], ACCENT, LIGHT)
-    s.emblem(.62, -4.0, .22, 8, .6, LIGHT)
-    s.emblem(-.62, -4.0, .22, 8, .6, LIGHT)
-    s.number("1", .8, 1.2, .7, DARK)
-    s.number("1", -.8, 1.2, .7, DARK)
     return s
 
 
@@ -80,11 +61,11 @@ def demeter():
     for i in (0, 1, 2, 6, 7, 8):  # cylinders, none underneath: it would scrape the road
         s.spoke(0, -.12, 20 + 40 * i, .9, 1.52, 1.15, 1.75, .2, METAL)
         s.spoke(0, -.12, 20 + 40 * i, 1.5, 1.68, 1.08, 1.82, .26, SHADE)
-    s.plate([(0, .8, .9, 2.9, .12, UPRIGHT), (0, 1.55, 2.2, 3.5, .06, UPRIGHT)], ACCENT, SHADE, mirror=False)
-    s.number("64", 1.75, .7, .75, DARK)
-    s.number("64", -1.75, .7, .75, DARK)
-    for z in (-3.0, -1.7, 2.1):
-        s.lathe(0, -.12, z, [(-.09, 1.02), (-.06, 1.44), (.06, 1.44), (.09, 1.02)], [SHADE, SHADE, SHADE], sides=14, squash=.8)
+    s.plate([(0, .8, .6, 2.55, .12, UPRIGHT), (0, 1.55, 1.9, 3.2, .06, UPRIGHT)], ACCENT, SHADE, mirror=False)
+    s.number("64", 2.02, .7, .56, DARK)
+    s.number("64", -2.02, .7, .56, DARK)
+    for z, rad in ((-3.5, 1.2), (.0, 1.46), (2.1, 1.44)):  # one ahead of the canopy, one behind it
+        s.lathe(0, -.12, z, [(-.09, .98), (-.06, rad), (.06, rad), (.09, .98)], [SHADE, SHADE, SHADE], sides=14, squash=.8)
     return s
 
 
@@ -98,7 +79,7 @@ def dionysus():
     s.canopy(-3.2, .6, .56, .14, .68, .6, x=-1.7)
     s.engine(1.55, .02, -3.4, 4.1, 1.12, BODY, sides=12, mirror=False)
     s.plate([(-1.0, -.3, -1.6, 1.6, .16), (.7, -.2, -1.2, 1.6, .16)], SHADE, mirror=False)
-    s.plate([(-1.0, -.45, -4.4, -3.6, .08), (.4, -.5, -4.2, -3.4, .08), (2.5, -.5, -4.6, -3.6, .06)], ACCENT, mirror=False)
+    s.plate([(-1.0, -.45, -4.6, -3.8, .08), (.4, -.62, -4.5, -3.7, .08), (2.5, -.74, -4.9, -3.9, .06)], ACCENT, mirror=False)
     s.plate([(-2.6, -.4, -.2, 2.4, .1), (-3.15, -.6, 1.4, 3.2, .05)], ACCENT, mirror=False)
     s.plate([(1.55, 1.05, .6, 3.0, .12, UPRIGHT), (1.9, 1.75, 2.2, 3.8, .06, UPRIGHT)], BODY, ACCENT, mirror=False)
     s.number("9", -1.7, 1.9, .8)
@@ -138,8 +119,8 @@ def selene():
     s.hull([(-2.2, .2, .36, .24, -.2, -.4, -.6, .04), (-1.0, .5, .8, .56, .16, -.36, -.8, .08), (1.0, .66, 1.05, .72, .4, -.32, -.94, .12), (2.6, .5, .84, .56, .22, -.32, -.78, .1)], paint((0,)))
     s.tail()
     s.canopy(-1.7, 1.5, .56, .2, .68, .6, SHADE)
-    s.engine(1.35, -.1, .8, 3.2, .62, SHADE, kind="ring")
-    s.plate([(2.1, -.1, -.6, 1.5, .1, UPRIGHT), (2.7, .95, .9, 2.4, .05, UPRIGHT)], BODY, ACCENT)
+    s.engine(1.35, .06, .9, 3.3, .62, SHADE, kind="ring")
+    s.plate([(2.02, -.26, -.6, 1.5, .1, UPRIGHT), (2.7, .95, .9, 2.4, .05, UPRIGHT)], BODY, ACCENT)
     s.emblem(1.75, .2, .3, 5, .45, ACCENT)
     s.emblem(-1.75, .2, .3, 5, .45, ACCENT)
     return s
@@ -164,12 +145,13 @@ def eos():
 def pan():
     """One colossal radial engine out in front, with a capsule bolted on behind."""
     s = Ship("pan_01", palette("a0673a", "6b3f1e", "3fe0c5", glass="ffd98a", glow="66ffe0"))
-    s.engine(0, .12, -6.4, -1.9, 1.25, BODY, mirror=False, kind="radial")
+    s.engine(0, .0, -6.4, -2.0, 1.25, BODY, mirror=False, kind="radial")
     s.fires.clear()  # this one feeds the hull and burns nothing outside
-    s.lathe(0, .12, -6.4, [(-.5, .06), (-.1, .3), (.2, .5)], [ACCENT, METAL], sides=8)
+    s.lathe(0, .0, -6.4, [(-.5, .06), (-.1, .3), (.2, .5)], [ACCENT, METAL], sides=8)
+    s.lathe(0, .0, -2.12, [(0, .9), (.14, .9)], [DARK], sides=10)  # a firewall over its end
     s.hull([(-2.6, .5, .8, .5, .1, -.3, -.7, .1), (-1.6, .72, 1.15, .78, .42, -.3, -.92, .13), (1.2, .78, 1.25, .84, .5, -.3, -.98, .15), (2.8, .5, .85, .56, .2, -.3, -.78, .11)], paint((0,)))
     s.tail()
-    s.cab([(-1.9, .34, .7, .44, .3), (-1.1, .46, .8, 1.04, .4), (.2, .46, .8, 1.12, .46), (1.5, .26, .55, .7, .46)], [GLASS, GLASS, BODY])
+    s.cab([(-1.7, .34, .7, .72, .55), (-.9, .46, .8, 1.29, .62), (.4, .46, .8, 1.37, .66), (1.7, .26, .55, .82, .58)], [GLASS, GLASS, BODY], sill=-.45)
     s.plate([(.9, -.4, -4.0, -.6, .1), (1.7, -.5, -2.4, .4, .1)], DARK)
     s.plate([(.9, -.3, -.6, 1.6, .16), (2.1, -.2, .2, 2.0, .12)], SHADE)
     s.engine(2.25, -.15, -.6, 3.6, .66, BODY, kind="cage")
@@ -183,18 +165,19 @@ def chronos():
     s = Ship("chronos_01", palette("7a1f2b", "4a1018", "e8c36a", glass="bfe3ff", glow="ffb347"))
     h = s.hull([(-6.6, .7, .95, .74, -.2, -.46, -.76, .05), (-6.1, .8, 1.08, .84, -.02, -.44, -.86, .08), (-1.0, .92, 1.25, .98, .2, -.38, -.98, .11), (.4, 1.0, 1.5, 1.1, .3, -.36, -1.0, .13), (3.0, .95, 1.4, 1.0, .26, -.34, -.9, .12)], paint((0,)))
     s.tail(METAL, .16)
-    for y in (.08, -.12, -.32, -.52):
+    for y in (-.3, -.45, -.6):
         s.box(0, y, -6.62, 1.3, .08, .14, DARK, mirror=False)
     s.box(0, .3, -3.3, .9, .5, 2.9, METAL, .9)
     for i in range(4):
         s.box(.62, .32, -4.4 + i * .72, .5, .26, .34, DARK)
         s.box(.98, .02, -4.3 + i * .72, .2, .5, .24, METAL)
-    s.box(0, .78, -3.7, .7, .5, 1.2, ACCENT, .75)
-    s.box(0, .82, -4.36, .54, .34, .12, DARK)
-    s.cab([(-.5, .4, .8, .36, .26), (.2, .52, .9, .92, .3), (1.3, .52, .9, .98, .3), (2.8, .3, .8, .36, .28)], [GLASS, GLASS, BODY])
+    s.box(0, .52, -3.7, .7, .5, 1.2, ACCENT, .75)
+    s.box(0, .56, -4.36, .54, .34, .12, DARK)
+    s.cab([(-.5, .4, .8, .44, .3), (.2, .52, .9, 1.02, .36), (1.3, .52, .9, 1.08, .36), (2.8, .3, .8, .44, .3)], [GLASS, GLASS, BODY])
     s.plate([(1.0, -.4, 1.0, 3.2, .4), (1.95, -.42, 1.0, 3.4, .38), (2.3, -.42, 1.3, 3.2, .24)], BODY, DARK)
     s.plate([(.9, -.5, -5.9, -4.3, .16), (1.9, -.55, -5.5, -4.3, .12), (2.5, -.58, -5.2, -4.4, .06)], ACCENT)
     s.engine(1.75, -.1, 1.2, 4.1, .7, DARK, kind="cage")
+    s.box(1.24, -.14, 3.05, .28, .26, 1.2, METAL)  # holds their back ends
     s.plate([(.7, .2, 2.4, 3.6, .07, UPRIGHT), (.8, 1.0, 3.1, 4.0, .05, UPRIGHT)], ACCENT, DARK)
     s.plate([(0, 1.0, 3.0, 4.0, .06), (1.9, .95, 3.2, 4.1, .05)], BODY, ACCENT)
     s.number("32", 0, -5.4, .85, DARK)
@@ -212,8 +195,9 @@ def atlas():
     s.panel(h(2, 2), ACCENT, .1)
     s.cab([(-4.5, .7, .98, .16, .06), (-3.7, .74, 1.02, 1.1, .3), (-2.4, .74, 1.0, 1.24, .6), (-1.5, .6, .9, .9, .66)], [GLASS, GLASS, BODY], sill=-.4)
     for z in (-3.6, 1.0):
-        s.plate([(1.2, -.35, z + .3, z + 1.7, .2), (2.2, -.5, z + .3, z + 1.7, .18)], DARK)
-        s.engine(2.4, -.5, z, z + 2.9, .66, BODY, kind="cluster" if z > 0 else "radial")
+        y = .22 if z > 0 else -.66  # so that the front ones blow past below those behind
+        s.plate([(1.2, y * .7, z + .3, z + 1.7, .2), (2.2, y, z + .3, z + 1.7, .18)], DARK)
+        s.engine(2.4, y, z, z + 2.9, .66, BODY, kind="cluster" if z > 0 else "radial")
     s.box(.62, .98, .9, .34, .5, 2.6, METAL, .8)
     s.box(.62, 1.3, 1.9, .24, .34, .4, DARK)
     s.box(0, .86, .9, .5, .2, 2.8, ACCENT, .8)
@@ -244,28 +228,9 @@ def nemesis():
     s.plate([(.95, .3, .5, 2.4, .08, UPRIGHT), (1.65, 1.15, 2.0, 3.2, .04, UPRIGHT)], BODY, ACCENT)
     s.engine(.6, -.3, .9, 3.4, .42, DARK, sides=6, squash=.6)
     s.plate([(.9, -.3, -3.6, -2.3, .06), (1.7, -.2, -2.3, -1.6, .03)], SHADE, ACCENT)
-    s.vents(0, .62, 1.0, .4, .8, 4, -.05)
+    s.vents(0, .52, 1.0, .4, .8, 4, -.53)
     s.emblem(1.45, .1, .3, 3, .3, ACCENT)
     s.emblem(-1.45, .1, .3, 3, .3, ACCENT)
-    return s
-
-
-def triton():
-    """A shark, gills and all."""
-    s = Ship("triton_01", palette("4aa3a8", "e8f4f2", "15505a", glass="10262e", glow="8ffcff"))
-    h = s.hull([(-6.8, .16, .34, .2, -.12, -.24, -.36, .02), (-5.6, .46, .84, .5, .12, -.24, -.62, .03), (-3.2, .7, 1.22, .78, .42, -.22, -.92, .03), (-.4, .74, 1.3, .84, .56, -.2, -1.0, .03), (2.0, .48, .86, .54, .4, -.16, -.74, .03), (3.6, .2, .36, .24, .2, -.1, -.4, .03)], paint(strip=SHADE))
-    s.canopy(-4.4, -1.6, .52, .28, .5, .72, BODY)
-    for i in range(4):
-        s.plate([(1.04 + .02 * i, .1, -2.4 + i * .42, -2.2 + i * .42, .03, UPRIGHT), (1.32, -.34, -2.5 + i * .42, -2.3 + i * .42, .03, UPRIGHT)], ACCENT, ACCENT)
-    s.box(.7, -.1, -5.6, .16, .16, .3, DARK)
-    s.plate([(0, .5, -1.3, 1.3, .16, UPRIGHT), (0, 1.1, -.1, 1.7, .1, UPRIGHT), (0, 1.6, 1.0, 2.0, .04, UPRIGHT)], BODY, ACCENT, mirror=False)
-    s.plate([(1.1, -.34, -2.0, .4, .16), (2.2, -.62, -.8, .9, .1), (3.1, -.9, .6, 1.5, .04)], BODY, ACCENT)
-    s.plate([(0, .1, 2.6, 3.7, .12, UPRIGHT), (0, 1.35, 3.6, 4.5, .05, UPRIGHT)], BODY, ACCENT, mirror=False)
-    s.plate([(0, -.1, 2.7, 3.7, .1, UPRIGHT), (0, -.9, 3.3, 4.1, .05, UPRIGHT)], BODY, ACCENT, mirror=False)
-    s.engine(.86, -.14, .8, 3.5, .42, ACCENT)
-    for i in range(5):
-        s.plate([(.12 + i * .13, -.5, -6.2 + i * .22, -6.0 + i * .22, .04, UPRIGHT), (.12 + i * .13, -.72, -6.1 + i * .22, -6.05 + i * .22, .01, UPRIGHT)], LIGHT, LIGHT)
-    s.number("11", 0, 2.4, .5)
     return s
 
 
@@ -275,7 +240,7 @@ def hecate():
     h = s.hull([(-6.4, .3, .5, .3, -.16, -.3, -.46, .04), (-5.4, .56, .9, .56, .06, -.26, -.6, .06), (-2.6, .72, 1.15, .74, .34, -.2, -.8, .1), (.8, .7, 1.1, .72, .46, -.16, -.84, .13), (3.0, .4, .66, .44, .28, -.14, -.6, .1)], paint((0,)))
     s.tail()
     s.panel(h(1, 1), DARK, .16)
-    s.cab([(-4.6, .34, .7, .2, .1), (-3.5, .44, .8, .78, .24), (-2.0, .44, .78, .9, .36), (-.4, .24, .5, .66, .44)], [GLASS, GLASS, BODY])
+    s.cab([(-4.6, .34, .7, .3, .2), (-3.5, .44, .8, .88, .34), (-2.0, .44, .78, 1.0, .46), (-.4, .24, .5, .74, .5)], [GLASS, GLASS, BODY], sill=-.35)
     s.plate([(0, .3, -.6, 2.2, .14, UPRIGHT), (0, 1.2, .8, 2.4, .1, UPRIGHT)], BODY, ACCENT, mirror=False)
     s.plate([(.7, -.2, -1.4, 1.8, .15), (1.7, -.3, -1.0, 1.6, .12), (2.5, -.62, -.2, 1.6, .1)], BODY, ACCENT)
     s.engine(0, 1.3, .2, 3.4, .5, SHADE, mirror=False, kind="rotor")
@@ -283,7 +248,7 @@ def hecate():
     s.plate([(.5, -.3, -6.1, -5.1, .07), (1.5, -.5, -5.4, -4.7, .04)], ACCENT)
     s.emblem(.88, .3, .22, 3, .35, ACCENT)
     s.emblem(-.88, .3, .22, 3, .35, ACCENT)
-    s.number("6", 0, 2.55, .45)
+    s.number("6", 0, -4.85, .5)
     return s
 
 
@@ -301,6 +266,8 @@ def aeolus():
                 pts = [(m * 2.05 + .24 * math.cos(a - .5), -.3, z + .24 * math.sin(a - .5)), (m * 2.05 + rad * .74 * math.cos(a - .12), -.26, z + rad * .74 * math.sin(a - .12)), (m * 2.05 + rad * .74 * math.cos(a + .28), -.36, z + rad * .74 * math.sin(a + .28)), (m * 2.05 + .24 * math.cos(a + .5), -.36, z + .24 * math.sin(a + .5))]
                 s.loft([pts, [(x, y - .04, zz) for x, y, zz in pts]], lambda i, j: METAL, (METAL, METAL))
     s.box(1.1, -.4, -.1, .6, .4, 4.2, SHADE, .8)
+    for z in (-1.7, 1.5):  # what holds the fans
+        s.box(1.0, -.16, z, .84, .26, 1.1, SHADE)
     s.canopy(-3.8, .0, .6, .1, .74, .66, BODY)
     s.plate([(.6, .3, 1.4, 3.2, .1, UPRIGHT), (1.0, 1.3, 2.6, 3.9, .05, UPRIGHT)], BODY, ACCENT)
     s.engine(.5, -.24, 2.0, 3.9, .4, DARK, sides=8, intake=False)
@@ -332,7 +299,8 @@ def medusa():
         s.fire(x, y, b - .08, rad * .7, rad * .7)
     for z in (-2.2, 1.6):
         s.plate([(0, -.25, z - .35, z + .35, .5), (1.4, -.4, z - .35, z + .35, .42), (2.7, -.5, z - .3, z + .3, .3)], DARK)
-    s.canopy(-3.4, .4, .62, .36, .62, .56)
+    s.hull([(-3.5, .16, .3, .2, .34, .2, .0, .05), (-2.9, .5, .7, .55, .46, .22, -.05, .06), (-.1, .5, .7, .55, .46, .22, -.05, .06), (.6, .16, .3, .2, .36, .2, .0, .05)], lambda i, j: DARK)
+    s.canopy(-3.4, .4, .62, .42, .62, .56)
     s.plate([(2.4, -.4, 1.0, 3.0, .08), (3.1, -.1, 2.4, 3.7, .04)], ACCENT)
     s.plate([(.46, .4, 1.7, 3.2, .08, UPRIGHT), (.8, 1.25, 2.8, 3.8, .04, UPRIGHT)], BODY, ACCENT)
     return s
@@ -344,18 +312,18 @@ def orion():
     h = s.hull([(-7.4, .16, .24, .18, -.5, -.6, -.7, .03), (-5.0, .3, .42, .34, -.18, -.5, -.82, .07), (-2.4, .44, .62, .5, .1, -.44, -.94, .1), (-.4, .6, .8, .7, .24, -.42, -.98, .12), (1.6, .5, .7, .6, .5, -.36, -.96, .12), (3.2, .26, .42, .32, .24, -.34, -.76, .09)], paint((0,)))
     s.tail()
     s.canopy(-2.2, .3, .4, .1, .54, .5)
-    s.box(0, .8, .75, .34, .5, .9, BODY, .7)
-    s.box(0, .84, .28, .22, .26, .1, DARK)
+    s.box(0, .64, .75, .34, .62, .9, BODY, .7)
+    s.box(0, .74, .28, .22, .26, .1, DARK)
     for m in (1, -1):
         s.hull([(-1.3, .36, .5, .4, -.3, -.56, -.9, .1), (.2, .46, .6, .5, -.04, -.5, -.96, .14), (2.4, .3, .42, .34, -.2, -.5, -.86, .1)], paint((0,)), 1.2 * m)
     s.plate([(0, -.66, -7.5, -6.7, .05), (2.7, -.7, -7.0, -6.2, .05)], ACCENT, BODY)
     s.plate([(2.7, -.86, -7.2, -6.0, .05, UPRIGHT), (2.75, -.4, -7.0, -5.9, .05, UPRIGHT)], BODY, ACCENT)
-    s.plate([(.9, .2, 2.7, 3.6, .05, UPRIGHT), (1.0, 1.2, 3.0, 4.0, .05, UPRIGHT)], DARK, ACCENT)
+    s.plate([(.26, .1, 2.2, 3.1, .08, UPRIGHT), (.95, 1.2, 3.0, 4.0, .05, UPRIGHT)], DARK, ACCENT)
     s.plate([(0, 1.2, 3.0, 4.0, .07), (2.2, 1.2, 3.0, 4.0, .07)], ACCENT, BODY)
-    for z, x in ((-4.9, 2.5), (1.7, 2.6)):
-        s.plate([(.3, -.4, z + .1, z + .4, .05), (x, -.6, z + .1, z + .4, .05)], METAL)
-        s.plate([(.3, -.5, z + .9, z + 1.2, .05), (x, -.65, z + .9, z + 1.2, .05)], METAL)
-        s.engine(x, -.62, z - .5, z + 1.9, .5, DARK, sides=10)
+    for z, x, y in ((-4.9, 2.5, -.82), (1.7, 2.6, -.4)):  # the front ones blow past below those behind
+        s.plate([(.3, -.4, z + .1, z + .4, .05), (x, y + .02, z + .1, z + .4, .05)], METAL)
+        s.plate([(.3, -.5, z + .9, z + 1.2, .05), (x, y - .03, z + .9, z + 1.2, .05)], METAL)
+        s.engine(x, y, z - .5, z + 1.9, .5, DARK, sides=10)
     s.number("44", 0, -3.6, .55, LIGHT)
     return s
 
@@ -367,9 +335,10 @@ def pegasus():
     s.cab([(-4.9, .28, .56, .08, .0), (-4.1, .4, .66, .56, .06), (-2.9, .42, .68, .66, .14), (-1.6, .28, .56, .42, .2)], [GLASS, GLASS, BODY])
     s.plate([(.5, .1, -1.6, .9, .14), (1.5, .78, -1.2, 1.0, .12), (2.4, .5, -.4, 1.3, .08), (3.1, -.2, .7, 1.8, .04)], BODY, ACCENT)
     s.engine(0, 1.0, -1.3, 1.7, .72, SHADE, mirror=False, kind="radial")
-    s.plate([(0, .2, -.6, 1.4, .14, UPRIGHT), (0, .55, -.6, 1.4, .14, UPRIGHT)], DARK, mirror=False)
-    s.plate([(0, .0, 2.6, 4.0, .09, UPRIGHT), (0, 1.35, 3.6, 4.6, .06, UPRIGHT)], BODY, ACCENT, mirror=False)
-    s.plate([(0, 1.35, 3.5, 4.5, .06), (1.4, 1.3, 4.0, 4.7, .03)], ACCENT, BODY)
+    s.plate([(0, .1, -.6, 1.3, .34, UPRIGHT), (0, .62, -.5, 1.2, .26, UPRIGHT)], BODY, DARK, mirror=False)
+    s.plate([(0, .0, 2.6, 4.0, .09, UPRIGHT), (0, 1.85, 3.7, 4.6, .06, UPRIGHT)], BODY, ACCENT, mirror=False)
+    s.plate([(0, .4, 2.78, 3.1, .12, UPRIGHT), (0, 1.55, 3.46, 3.76, .1, UPRIGHT)], METAL, DARK, mirror=False)  # against the heat
+    s.plate([(0, 1.85, 3.6, 4.5, .06), (1.4, 1.8, 4.0, 4.7, .03)], ACCENT, BODY)
     s.engine(1.5, -.5, -1.0, 2.6, .36, SHADE, sides=8)
     s.plate([(.6, -.45, -.4, 1.0, .1), (1.4, -.5, -.4, 1.0, .1)], SHADE)
     s.emblem(2.0, .1, .32, 5, .45, LIGHT)
@@ -377,4 +346,4 @@ def pegasus():
     return s
 
 
-SHIPS = {f.__name__: f for f in (poseidon, hades, athena, demeter, dionysus, helios, selene, eos, pan, chronos, atlas, nemesis, triton, hecate, aeolus, icarus, medusa, orion, pegasus)}
+SHIPS = {f.__name__: f for f in (poseidon, hades, demeter, dionysus, helios, selene, eos, pan, chronos, atlas, nemesis, hecate, aeolus, icarus, medusa, orion, pegasus)}

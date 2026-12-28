@@ -133,7 +133,7 @@ func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 	player = player_ship
 	lap = road
 	_line = RaceLine.new(road)
-	var ids: Array = Fleet.all().keys()
+	var ids: Array = Fleet.racers()
 	var own: String = Career.race.out if Career.racing() else ShipBuild.flying()
 	ids.erase(own if own in ids else ids.pick_random())
 	if Career.racing() and Career.race.kind == "duel":

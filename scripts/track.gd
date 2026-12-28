@@ -50,6 +50,7 @@ var _lap_surface: ShaderMaterial
 ## Where splits start and end on the lap.
 var _split_ends := PackedFloat32Array()
 var _scenery: Scenery
+var _venue: Venue
 var _frames: Array[Vector3] = []
 ## The modelled pieces once they are read, by their file. Maps are built on two threads.
 static var _read := {}
@@ -72,8 +73,11 @@ func build(new_layout: TrackLayout, with_scenery := true) -> void:
 	add_child(arch)
 	arch.transform = layout.frame_at(0.0) * Transform3D(Basis.from_scale(Vector3(WIDEN, 1, 1)), Vector3(0, 7.5, 0))
 	_scenery = null
+	_venue = null
 	if with_scenery:
 		add_scenery()
+	else:
+		_add_venue()
 
 
 func scenery() -> Scenery:
@@ -86,11 +90,32 @@ func surface() -> ShaderMaterial:
 
 
 func add_scenery() -> void:
+	if layout.drum:
+		# The inside of a ship. It has no land, no sky and no weather.
+		var liner := Liner.new()
+		add_child(liner)
+		liner.build(layout)
+		_add_venue()
+		return
 	var scenery := Scenery.new()
 	add_child(scenery)
 	scenery.build(layout)
 	_scenery = scenery
 	outside.append_array(scenery.paints())
+	_add_venue()
+
+
+## The strip, the wall and the audience of a race track. They reach down to the ground, so
+## they are made again once there is some.
+func _add_venue() -> void:
+	if _venue:
+		_venue.free()
+		_venue = null
+	if layout.venue().is_empty():
+		return
+	_venue = Venue.new()
+	add_child(_venue)
+	_venue.build(layout, _scenery)
 
 
 func _build_road() -> void:
@@ -247,7 +272,7 @@ func _build_dividers(shell: Material) -> void:
 
 ## The colors that go with the scenery. A split's paths don't know it themselves.
 func _look() -> Dictionary:
-	return Scenery.look_of(layout.lap().scenery)
+	return layout.lap().look()
 
 
 static func _light(color: Color, strength: float) -> StandardMaterial3D:

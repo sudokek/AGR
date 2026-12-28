@@ -379,7 +379,7 @@ func tell() -> void:
 	if at == "pilot":
 		notes.either(note, "stats", "M", "F", Portraits.picks_women, "extra")
 	var line := notes.row(note, 14)
-	notes.text(line, word(at, trial[at]), GarageNotes.BIG)
+	notes.text(line, _title(), GarageNotes.BIG)
 	if at in COLORS and trial[at] != ShipPaint.OWN:
 		notes.dab(line, ShipPaint.SLOTS[at][trial[at]][1])
 	_tell_price(note)
@@ -390,6 +390,11 @@ func tell() -> void:
 			more.call(note, fitted, trial)
 		notes.space(note, 8)
 	_tell_acts(note)
+
+
+## What is looked at, by its name.
+func _title() -> String:
+	return word(now_at(), trial[now_at()])
 
 
 ## What the buttons do with what is looked at.

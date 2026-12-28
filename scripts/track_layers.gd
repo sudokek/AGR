@@ -607,7 +607,7 @@ static func _hop_over(work: Array, jumper: Dictionary, under: Dictionary) -> boo
 	# Where the straight is too short, the one before or after it gives some up.
 	var gives := func(side: int, short: float) -> bool:
 		var next: Dictionary = row[index + side]
-		var same := ["open", "recharge"].all(func(key: String) -> bool: return next.get(key) == seg.get(key))
+		var same := ["open", "recharge", "strip", "strip_of", "barrier", "crowd"].all(func(key: String) -> bool: return next.get(key) == seg.get(key))
 		return next.get("type", "") == "straight" and TrackShaper.is_plain(next) and not next.has("bank") and _is_free(next) and same \
 				and next.length - short >= _kept(row, index + side, jumper.at.x >= 0)
 	var moves := {}

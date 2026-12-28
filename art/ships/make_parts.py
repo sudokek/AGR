@@ -3,12 +3,19 @@
 Where each part goes on the ship is in scripts/ship_build.gd.
 Engines are made 6 m long (z -3 to 3) with a radius of 1.6, and the game scales them to the mount.
 """
-import bpy, os, sys
+import bpy, itertools, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
+from mathutils.geometry import intersect_point_tri_2d
 from make_ships import Ship, palette, BODY, SHADE, DARK, ACCENT, GLASS, METAL, LIGHT
 
 UP = (1, 0)
+# How long one unit of the models is in the game, in meters.
+M = .6
+# Where a body has its full width again behind the joint with the nose, and how far apart surfaces
+# have to be not to flicker.
+FLARE_END = -2.25
+SAFE = .013
 out = sys.argv[sys.argv.index("--") + 1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -71,35 +78,43 @@ def bullet(s):
     s.hull([(-5.1, .1, .16, .12, -.24, -.36, -.48, .04), (-4.95, .3, .46, .34, -.08, -.36, -.62, .07), (-4.5, .46, .72, .5, .05, -.36, -.76, .08), (-3.9, .53, .84, .58, .1, -.36, -.82, .09), (-3.7, .54, .86, .6, .11, -.365, -.825, .09), SEAM], skin((3,)))
 
 
+def intakes(s, h):
+    """Where a body widens right behind the joint, the slope is an air intake."""
+    s.panel(h(0, 1), DARK, .08, -.1)
+
+
 def slim(s):
     s.hull([SEAM, (-1.0, .66, 1.05, .72, .32, -.34, -.92, .11), (1.8, .62, 1.0, .68, .36, -.32, -.92, .12), (3.2, .44, .72, .48, .16, -.32, -.76, .1)], skin())
     s.tail()
-    s.vents(0, .4, .7, .6, .9, 5)
+    s.vents(0, .31, .7, .6, .9, 5)
 
 
 def barrel(s):
-    s.hull([SEAM, (-2.0, .78, 1.24, .84, .3, -.32, -1.06, .15), (-.6, .86, 1.4, .92, .36, -.3, -1.16, .18), (-.3, .86, 1.4, .92, .36, -.3, -1.16, .18), (1.3, .84, 1.36, .9, .36, -.3, -1.14, .18), (1.6, .82, 1.32, .88, .35, -.3, -1.12, .18), (3.2, .5, .82, .55, .16, -.32, -.82, .12)], skin((2, 4)))
+    h = s.hull([SEAM, (-2.0, .78, 1.24, .84, .3, -.32, -1.06, .15), (-.6, .86, 1.4, .92, .36, -.3, -1.16, .18), (-.3, .86, 1.4, .92, .36, -.3, -1.16, .18), (1.2, .84, 1.36, .9, .36, -.3, -1.14, .18), (1.45, .82, 1.32, .88, .35, -.3, -1.12, .18), (3.2, .5, .82, .55, .16, -.32, -.82, .12)], skin((2, 4)))
+    intakes(s, h)
     s.tail()
-    s.vents(0, .4, .2, .7, .8, 4)
+    s.vents(0, .32, .2, .7, .8, 4)
 
 
 def wide_deck(s):
-    h = s.hull([SEAM, (-2.1, .96, 1.36, 1.0, .18, -.4, -.86, .08), (.6, 1.16, 1.65, 1.2, .26, -.38, -.9, .1), (2.6, 1.08, 1.5, 1.12, .24, -.38, -.86, .1), (3.2, .9, 1.24, .94, .12, -.38, -.72, .08)], skin())
+    h = s.hull([SEAM, (-2.1, .96, 1.36, 1.0, .18, -.4, -.86, .08), (.6, 1.16, 1.65, 1.2, .26, -.38, -.9, .1), (2.3, 1.08, 1.5, 1.12, .24, -.38, -.86, .1), (3.2, .9, 1.24, .94, .12, -.38, -.72, .08)], skin())
     s.panel(h(1, 1), ACCENT, .2)
+    intakes(s, h)
     s.tail()
-    s.vents(.72, .28, 1.0, .5, 1.1, 5)
+    s.vents(.72, .21, 1.0, .5, 1.1, 5)
 
 
 def wasp_waist(s):
     h = s.hull([SEAM, (-2.0, .82, 1.3, .88, .24, -.36, -.98, .12), (-1.2, .8, 1.26, .86, .3, -.36, -.98, .13), (.3, .5, .84, .56, .3, -.34, -.82, .1), (1.8, .8, 1.24, .86, .34, -.34, -.96, .13), (3.2, .52, .84, .56, .16, -.34, -.78, .1)], skin())
     s.panel(h(2, 1), DARK, .12)
     s.panel(h(1, 1), ACCENT, .12)
+    intakes(s, h)
     s.tail()
-    s.vents(0, .37, 1.4, .8, .8, 4)
+    s.vents(0, .28, 1.4, .8, .8, 4)
 
 
 def hunchback(s):
-    h = s.hull([SEAM, (-1.2, .6, 1.02, .72, .26, -.34, -.92, .11), (-.1, .46, 1.06, .74, .5, -.32, -.94, .12), (.7, .44, 1.06, .74, .92, -.32, -.94, .12), (2.2, .4, 1.0, .7, .92, -.32, -.92, .12), (3.3, .26, .7, .48, .4, -.34, -.76, .1)], skin())
+    h = s.hull([SEAM, (-1.2, .6, 1.02, .72, .26, -.34, -.92, .11), (-.1, .46, 1.06, .74, .5, -.32, -.94, .12), (.7, .44, 1.06, .74, .92, -.32, -.94, .12), (1.6, .4, 1.0, .7, .92, -.32, -.92, .12), (3.3, .26, .7, .48, .4, -.34, -.76, .1)], skin())
     s.panel(h(2, 0), DARK, .1, -.12)
     s.panel(h(3, 1), ACCENT, .18)
     s.tail()
@@ -135,7 +150,7 @@ def stripped_frame(s):
 
 # Cockpits stand on the body's seat, their own middle.
 def bubble(s):
-    s.canopy(-1.8, 1.8, .54, 0, .66, .64, BODY, closed=True)
+    s.canopy(-1.8, 1.8, .54, 0, .66, .64, BODY)
 
 
 def visor(s):
@@ -153,20 +168,32 @@ def dome(s):
 
 
 def tandem(s):
-    s.canopy(-1.9, .2, .44, -.04, .5, .62, SHADE, closed=True)
-    s.canopy(-.35, 1.7, .48, .1, .54, .55, BODY, closed=True)
+    # one bubble for one pilot, and a closed fairing behind it
+    s.canopy(-1.9, .35, .48, 0, .58, .7, SHADE)
+    s.canopy(-.5, 1.7, .44, 0, .46, 0, BODY)
 
 
 def twin_bubbles(s):
-    for x in (.4, -.4):
-        s.canopy(-1.6, 1.4, .36, .0, .52, .6, SHADE, x, closed=True)
+    # one cabin for one pilot, with a groove down the middle of its roof
+    rings, n = [], 9
+    for i in range(n):
+        t = i / (n - 1)
+        a = .62 * max(math.sin(math.pi * min(t * .85 + .06, 1.0)) ** .7, .12)
+        b = .62 * max(math.sin(math.pi * (t * .8 + .05)) ** .8, .1)
+        groove = 1 - .34 * math.sin(math.pi * t) ** .7
+        half = [(.07 * a, b * groove), (.3 * a, b), (.62 * a, .95 * b), (.9 * a, .56 * b), (a, 0), (.7 * a, -.25)]
+        ring = [(0, b * groove)] + half + [(0, -.25)] + [(-p, q) for p, q in reversed(half)]
+        if i == 0:
+            ring = [(p * .4, -.25 + (q + .25) * .25) for p, q in ring]
+        rings.append([(p, q, -1.7 + 3.2 * t) for p, q in ring])
+    s.loft(rings, lambda i, j: GLASS if i == 0 else DARK if min(j, 13 - j) >= 5 or min(j, 13 - j) == 0 or i == 5 else GLASS if i < 5 else SHADE, (GLASS, DARK))
 
 
 def armoured(s):
     s.cab([(-1.6, .42, .74, .04, -.08), (-1.0, .54, .8, .46, .02), (.7, .54, .78, .5, .04), (1.6, .34, .54, .18, .02)], [BODY, SHADE, BODY], -.3)
     s.box(0, .3, -1.26, .84, .1, .24, GLASS, mirror=False)
-    s.box(.7, .3, -.5, .14, .1, .5, GLASS)
-    s.box(.7, .3, .2, .14, .1, .4, GLASS)
+    s.box(.6, .3, -.5, .14, .1, .5, GLASS)
+    s.box(.6, .3, .08, .14, .1, .4, GLASS)
     s.lathe(0, .44, .1, [(0, .2), (.12, .2), (.16, .12)], [ACCENT, METAL], axis="y", sides=8, mirror=False)
 
 
@@ -174,10 +201,100 @@ def wedge(s):
     s.cab([(-1.9, .05, .3, -.04, -.1), (-.3, .4, .7, .6, .02), (.3, .44, .72, .6, .04), (1.7, .16, .36, .12, .02)], [GLASS, ACCENT, BODY], -.3)
 
 
+def snug(s):
+    """Brings a cockpit to the size one pilot needs, about 1.40 to 1.80 m long, 0.60 to 0.80 m
+    wide and 0.38 to 0.50 m above its rim. It shrinks toward its seat."""
+    glass = [abs(v.co.x) for f in s.bm.faces if f[s.tone] == GLASS for v in f.verts]
+    wide, clear = (2 * M * max(xs) for xs in ([abs(v.co.x) for v in s.bm.verts], glass))
+    high = M * max(v.co.z for v in s.bm.verts)
+    # Fins and frames are part of the width, and the glass between them has to leave room for a head.
+    x = max((.6 + .4 * (wide - .58)) / wide, min(.44 / clear, 1.0))
+    z = (.38 + .35 * (high - .32)) / high
+    for v in s.bm.verts:
+        v.co.x *= min(x, 1.0)
+        v.co.y *= .81
+        if v.co.z > 0:
+            v.co.z *= z
+
+
+def flared(s):
+    """Lets a body widen from the joint with the nose. Side pieces that begin right behind it, further
+    out than any nose reaches, would show a flat front there."""
+    a, b, c, top, middle, low, strip = SEAM[1:]
+    ring = [(a, top), (b, middle + strip), (b, middle - strip), (c, low)]
+    y0 = -.36
+
+    def reach(x, y):
+        """how far the joint reaches in this direction from its middle"""
+        for (x0, h0), (x1, h1) in zip(ring, ring[1:]):
+            h0, h1 = h0 - y0, h1 - y0
+            det = x * (h1 - h0) - y * (x1 - x0)
+            if abs(det) < 1e-9:
+                continue
+            t = (x0 * (h1 - h0) - h0 * (x1 - x0)) / det
+            u = (x0 * y - h0 * x) / det
+            if t > 0 and -1e-6 <= u <= 1 + 1e-6:
+                return t * math.hypot(x, y)
+        return None
+    for v in s.bm.verts:
+        x, y, z = abs(v.co.x), v.co.z - y0, -v.co.y
+        far = math.hypot(x, y)
+        most = reach(x, y) if far > 1e-6 and z < FLARE_END else None
+        if most is None or far <= most:
+            continue
+        t = max(0.0, min((z - SEAM[0]) / (FLARE_END - SEAM[0]), 1.0))
+        k = (most + (far - most) * t * t * (3 - 2 * t)) / far
+        v.co.x *= k
+        v.co.z = y0 + y * k
+
+
+def apart(s):
+    """Moves surfaces that lie on top of each other so far apart that they never flicker."""
+    s.bm.normal_update()
+    s.bm.faces.ensure_lookup_table()
+    groups = {}
+    for f in s.bm.faces:
+        if f.calc_area() > .0004:
+            groups.setdefault(tuple(round(q * 3) for q in f.normal), []).append(f)
+    moves = {}
+    for key, faces in groups.items():
+        near = [f for q in itertools.product((-1, 0, 1), repeat=3) for f in groups.get(tuple(a + b for a, b in zip(key, q)), ())]
+        for f in faces:
+            n = f.normal
+            side = n.orthogonal().normalized()
+            up = n.cross(side)
+            flat = lambda p: (p.dot(side), p.dot(up))
+            middle = f.calc_center_median()
+            spots = [middle] + [middle.lerp(v.co, k) for v in f.verts for k in (.5, .93)]
+            for g in near:
+                if g is f or g[s.tone] == f[s.tone] or g.normal.dot(n) < .9985:
+                    continue
+                gap = [(p - g.verts[0].co).dot(n) for p in spots]
+                if min(map(abs, gap)) >= SAFE:
+                    continue
+                corners = [flat(v.co) for v in g.verts]
+                over = [d for p, d in zip(spots, gap) if abs(d) < SAFE and any(intersect_point_tri_2d(flat(p), corners[0], corners[i], corners[i + 1]) for i in range(1, len(corners) - 1))]
+                if not over:
+                    continue
+                d = min(over, key=abs)
+                if abs(d) < .0005 and f.calc_area() > g.calc_area():
+                    continue
+                push = SAFE + .002 - abs(d)
+                move = n * (push if d >= -.0005 else -push)
+                for v in f.verts:
+                    if v not in moves or moves[v].length < move.length:
+                        moves[v] = move
+    for v, move in moves.items():
+        v.co += move
+    return len(moves)
+
+
 def make(folder_name, budget, *makers):
     for maker in makers:
         s = new(f"{folder_name}_{maker.__name__}")
         maker(s)
+        if folder_name == "cockpit":
+            snug(s)
         s.finish(out, budget, False)
 
 
@@ -185,22 +302,35 @@ make("nose", 260, dart, needle, hammerhead, shovel, fork, open_intake, beak, bul
 make("body", 520, slim, barrel, wide_deck, wasp_waist, hunchback, side_pods, twin_hull, stripped_frame)
 make("cockpit", 180, bubble, visor, greenhouse, dome, tandem, twin_bubbles, armoured, wedge)
 
-for kind in ("barrel", "spike", "cluster", "ring", "rotor", "radial", "slab", "cage", "fan", "scoop", "claws", "coil", "hot_rod", "disc"):
+for kind in ("turbine", "barrel", "spike", "cluster", "ring", "rotor", "radial", "slab", "cage", "fan", "scoop", "claws", "coil", "hot_rod", "disc"):
     s = new("engine_" + kind)
     s.engine(0, 0, -3.0, 3.0, 1.6, ACCENT, mirror=False, kind=kind, band=SHADE)
     s.finish(out, 560, False)
 
+# The engines of the ready-made ships, all in engines.py.
+import engines
+for ship, (draw, *_) in engines.ENGINES.items():
+    s = new("engine_" + ship)
+    draw(s)
+    s.finish(out, 480, False)
+
+
 # What holds the engines on. Side by side, stacked and one big one sit against the body and need nothing.
 MOUNTS = {
     "straight_arms": [([(.6, -.3, .5, 1.5, .13), (2.3, -.3, .5, 1.5, .11)], True)],
-    "swept_arms": [([(.5, -.3, 1.2, 2.6, .14), (2.3, -.3, 2.8, 3.9, .11)], True)],
-    "on_its_back": [([(0, .25, .5, 2.4, .16, UP), (0, .9, .5, 2.4, .16, UP)], False)],
-    "out_front": [([(.4, -.35, -3.6, -2.6, .11), (2.1, -.35, -4.6, -3.5, .11)], True)],
+    "swept_arms": [([(.5, -.3, 1.2, 2.6, .14), (2.3, -.3, 2.3, 3.4, .11)], True)],
+    "on_its_back": [],
+    "out_front": [([(.4, -.35, -3.8, -2.7, .11), (2.1, -.35, -5.6, -4.5, .11)], True)],
 }
+Ship.foot = .9
 for name, plates in MOUNTS.items():
     s = new("mount_" + name)
     for sections, both in plates:
         s.plate(sections, SHADE, DARK, both)
+    if name == "on_its_back":
+        # A saddle that rises out of the body all along and closes round the engine from below.
+        s.loft([[(-b, 0, z), (-t, .9, z + d), (t, .9, z + d), (b, 0, z)] for z, d, b, t in ((.2, .75, .1, .05), (.85, .35, .5, .2), (2.5, -.15, .5, .2), (3.2, -.45, .12, .05))],
+               lambda i, j: DARK if j == 3 else SHADE, (DARK, DARK))
     s.finish(out, 150, False)
 
 WINGS = {
@@ -213,8 +343,29 @@ WINGS = {
     "stub_fins": [[(.7, -.3, -2.6, -1.4, .1), (1.8, -.4, -1.9, -1.2, .05)], [(.7, -.3, 1.2, 2.8, .12), (2.0, -.4, 2.0, 3.0, .05)]],
     "tall_tails": [[(.45, .15, .6, 3.0, .12, UP), (1.4, 1.9, 2.6, 3.9, .05, UP)]],
 }
+Ship.foot = 1.4
 for name, plates in WINGS.items():
     s = new("wings_" + name)
     for sections in plates:
         s.plate(sections, ACCENT, SHADE, sections[0][0] > 0 or sections[0][1] == 1.3)
     s.finish(out, 300, False)
+
+# The noses, bodies, cockpits and wings of the ready-made ships, one file for each ship.
+CUTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cuts")
+sys.path.insert(0, CUTS)
+for file in sorted(os.listdir(CUTS)):
+    ship = file.removesuffix(".py")
+    if file == ship or ship == "kit":
+        continue
+    cut = __import__(ship)
+    for kind, budget in {"nose": 260, "body": 520, "cockpit": 180, "wings": 300}.items():
+        s = new(f"{kind}_{ship}")
+        getattr(cut, kind)(s)
+        if kind == "cockpit":
+            snug(s)
+        if kind == "body":
+            flared(s)
+        moved = apart(s)
+        if moved:
+            print(f"APART {kind}_{ship}: {moved}")
+        s.finish(out, budget, False)

@@ -75,7 +75,7 @@ static func _with(said: Array[String], track: String) -> Array:
 ## The same with one more about whoever is on a run: the winner, the player or a big name.
 static func with_trend(lines: Array, race: Dictionary, order: Array) -> Array:
 	var some := order.slice(0, 1) + [Career.YOU]
-	some.append_array(Fleet.all().keys().filter(func(id: String) -> bool: return Announcers.fame_of(id) >= Announcers.FAMOUS))
+	some.append_array(Fleet.racers().filter(func(id: String) -> bool: return Announcers.fame_of(id) >= Announcers.FAMOUS))
 	for id: String in some:
 		var trend := Announcers.trend_of(id)
 		if trend and id != Career.race.get("out", "") and (id != Career.YOU or Announcers.fame_of(id) >= Announcers.NOTICED or trend[0] != "cold"):

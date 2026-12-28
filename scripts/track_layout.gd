@@ -39,6 +39,7 @@ extends RefCounted
 ##   tunnel    true to roof it over
 ##   big       true, with `tunnel`, for one as large as a ship's hull, which it may be: see
 ##             BigTunnel. Where another road is too close it is a usual one
+##   under     true, with `tunnel` and `big`, for one under the ground: see Underground
 ##   pipe      true for a tube that ships can ride all the way round. Pieces next to each
 ##             other that have it are one long pipe, which opens up into road at its ends
 ##   glass     true for a pipe that can be seen through
@@ -50,6 +51,8 @@ extends RefCounted
 ##             goes on until another piece names one. Without any, the kinds take turns
 ##   recharge  "left" or "right" for an energy strip on that side
 ##   open      true to leave the walls off, so ships can fall over the edge
+##   strip, strip_of, barrier, crowd   what makes a race track of it: a run-off strip, a wall
+##             and an audience, each on the "left", the "right" or on "both" sides. See Venue
 ##   paths     for a split: two or more lists of segments to choose from. They all
 ##             start and end at the same place, and the first is the one the lap's
 ##             distance goes by. The first and last piece of each stay level, as
@@ -58,7 +61,7 @@ extends RefCounted
 ## Beside the segments, a map can have `roof_strips`: energy strips along the roof of its
 ## pipes, each as [which pipe of the lap, 1 being the first, and from where to where in
 ## metres from the pipe's start]. They aren't part of the segments, as best times, ghosts
-## and what the racers have learned all go by those.
+## and what the racers have learned all go by those. A map with `no_hazards` never has any.
 
 const STEP := 3.0
 ## What a track that somebody sends may have at most: pieces, and metres in one of them and
@@ -153,6 +156,14 @@ const MOST_PROPS := 2500
 const LONGEST_PROP := 90
 ## Energy strips on the roofs of pipes, as the file has them: see at the top.
 var roof_strips: Array = []
+## True for a track that never has hazards, such as a speedway.
+var no_hazards := false
+## The lap runs round the inside of a ship that is a drum, as wide across as twice `radius` (in
+## the file's metres), and goes round it `turns` times: 1 or 0. Up is towards the middle of the
+## drum everywhere. The pieces are laid on flat ground as ever and that is then rolled up, so
+## with 1 the last piece has to end where the first one starts and one time round to the right.
+## Empty for every other track.
+var drum := {}
 const MOST_ROOF_STRIPS := 50
 ## One of CROSSINGS.
 var crossings := "stack"
@@ -202,6 +213,9 @@ var _grounds: Array[Vector2] = []
 ## Where there are big tunnels, once somebody has asked.
 var _bigs: Array[Vector2] = []
 var _bigs_known := false
+## What stands beside the road like at a race track, once somebody has asked, see Venue.
+var _venue := {}
+var _venue_known := false
 ## By piece: how far its lean reaches into the one before it and the one after it.
 var _leans := PackedVector2Array()
 ## By piece: how many metres the middle of the road goes up as it leans over, and as it
@@ -232,6 +246,8 @@ static func is_track(data: Variant) -> bool:
 		for prop: Variant in data.props:
 			if not prop is String or prop.length() > LONGEST_PROP:
 				return false
+	if data.has("drum") and not _is_drum(data.drum):
+		return false
 	var roof_ones: Variant = data.get("roof_strips", [])
 	if not roof_ones is Array or roof_ones.size() > MOST_ROOF_STRIPS or not roof_ones.all(_is_roof_strip):
 		return false
@@ -264,6 +280,10 @@ static func is_track(data: Variant) -> bool:
 	return far <= FARTHEST
 
 
+static func _is_drum(what: Variant) -> bool:
+	return what is Dictionary and what.get("radius") is float and what.radius >= 150.0 and what.radius <= 1000.0 and what.get("turns") is float and what.turns in [0.0, 1.0]
+
+
 static func _is_roof_strip(strip: Variant) -> bool:
 	return strip is Array and strip.size() == 3 and strip.all(func(number: Variant) -> bool: return (number is float or number is int) and absf(number) <= FARTHEST)
 
@@ -289,6 +309,9 @@ static func load_file(path: String, as_drawn := false) -> TrackLayout:
 			layout.props = data.props
 		if data.get("roof_strips") is Array:
 			layout.roof_strips = data.roof_strips.filter(_is_roof_strip)
+		layout.no_hazards = data.get("no_hazards") is bool and data.no_hazards
+		if _is_drum(data.get("drum")):
+			layout.drum = data.drum
 		layout.crossings = data.get("crossings", "stack") if data.get("crossings", "stack") in CROSSINGS else "stack"
 		layout.segments = data.get("segments", [])
 	else:
@@ -303,6 +326,7 @@ func as_drawn() -> TrackLayout:
 	drawn.scenery = scenery
 	drawn.crossings = crossings
 	drawn.roof_strips = roof_strips
+	drawn.drum = drum
 	drawn.segments = segments.duplicate(true)
 	drawn.rebuild()
 	return drawn
@@ -317,6 +341,10 @@ func save_file(path: String) -> Error:
 		data["props"] = props
 	if not roof_strips.is_empty():
 		data["roof_strips"] = roof_strips
+	if no_hazards:
+		data["no_hazards"] = true
+	if drum:
+		data["drum"] = drum
 	if difficulty > 0.0:
 		data["difficulty"] = difficulty
 	file.store_string(JSON.stringify(data, "\t", false))
@@ -325,7 +353,7 @@ func save_file(path: String) -> Error:
 
 ## Tells apart the versions of a map: another number for every change to its road.
 func shape() -> String:
-	return str((JSON.stringify(segments) + ("" if big == 1.0 else str(big))).hash())
+	return str((JSON.stringify(segments) + ("" if big == 1.0 else str(big)) + (JSON.stringify(drum) if drum else "")).hash())
 
 
 func total_turn() -> float:
@@ -339,6 +367,7 @@ func rebuild() -> void:
 	errors.clear()
 	_bigs.clear()
 	_bigs_known = false
+	_venue_known = false
 	seg_length.clear()
 	if segments.is_empty():
 		segments = [{"type": "straight", "length": 200.0}]
@@ -350,7 +379,7 @@ func rebuild() -> void:
 	_solve_auto_lengths(autos)
 
 	_lay_out()
-	var end := _integrate()
+	var end := _integrate() - _once_round()
 	end_miss = end
 	var miss := Vector2(end.x, end.z).length()
 	if errors.is_empty() and miss > JOIN_GAP:
@@ -358,10 +387,15 @@ func rebuild() -> void:
 	loose = not errors.is_empty()
 	if errors.is_empty():
 		_close_gap(end)
+	if drum:
+		if segments.any(func(seg: Dictionary) -> bool: return seg.has("paths")):
+			errors.append("Splits don't work inside a drum.")
+			loose = true
+		_roll_up()
 	_build_frames()
 	splits.clear()
 	for i in segments.size():
-		if segments[i].has("paths"):
+		if segments[i].has("paths") and not drum:
 			_build_split(i)
 	if big != 1.0:
 		_grow()
@@ -653,7 +687,7 @@ func _add_piece(piece: Dictionary, size: float) -> void:
 ## A piece as it can be where paths meet: with nothing that lifts or tilts it.
 static func level(seg: Dictionary) -> Dictionary:
 	seg = seg.duplicate()
-	for key in ["hill", "humps", "rise", "climb", "bank", "tunnel", "big", "pipe", "ground", "hop", "dip"]:
+	for key in ["hill", "humps", "rise", "climb", "bank", "tunnel", "big", "under", "pipe", "ground", "hop", "dip"]:
 		seg.erase(key)
 	return seg
 
@@ -783,7 +817,7 @@ func _solve_auto_lengths(autos: Array[int]) -> void:
 	for i in autos:
 		seg_length[i] = 100.0
 	_lay_out()
-	var gap := _integrate()
+	var gap := _integrate() - _once_round()
 	var a := _heading_at(autos[0])
 	var b := _heading_at(autos[1])
 	var det := a.x * b.y - a.y * b.x
@@ -1026,6 +1060,45 @@ func _close_gap(end: Vector3) -> void:
 		_pos[k] -= end * (float(k) / _pos.size())
 
 
+## From the start of the flat lap to its end.
+func _once_round() -> Vector3:
+	return Vector3(TAU * float(drum.radius) * float(drum.turns), 0.0, 0.0) if drum else Vector3.ZERO
+
+
+## Rolls the flat lap up into the drum: what lay to the right now lies further round.
+func _roll_up() -> void:
+	var wide: float = drum.radius
+	for k in _pos.size():
+		var at := _pos[k]
+		var round := at.x / wide
+		_pos[k] = Vector3(sin(round) * (wide - at.y), wide - cos(round) * (wide - at.y), at.z)
+		_basis[k] = Basis(Vector3.BACK, round) * _basis[k]
+
+
+## How far the middle line of the drum is from its floor, in the size it is raced in.
+func drum_radius() -> float:
+	return float(drum.radius) * big if drum else 0.0
+
+
+## Which way is up at a place: towards the middle, inside a drum.
+func up_at(place: Vector3) -> Vector3:
+	if not drum:
+		return Vector3.UP
+	var to := Vector2(-place.x, drum_radius() - place.y)
+	return Vector3(to.x, to.y, 0.0).normalized() if to.length() > 1.0 else Vector3.UP
+
+
+## How far the road leans over at a spot: how much its right side is up, from -1 to 1.
+func lean_at(s: float, x: float) -> float:
+	var road := on_road(s, x)
+	return road.basis.x.dot(up_at(road.origin))
+
+
+## The colors of its sky, air and light, see Scenery.LOOKS.
+func look() -> Dictionary:
+	return Liner.LOOK if drum else Scenery.look_of(scenery)
+
+
 ## Squares the frames up with the final line and measures its curves.
 func _build_frames() -> void:
 	var n := _pos.size()
@@ -1157,6 +1230,14 @@ func bigs() -> Array[Vector2]:
 				_bigs.append(Vector2(from, s))
 			from = -1.0
 	return _bigs
+
+
+## What a piece's strip, wall and audience come to on this lap, see Venue.plan_of.
+func venue() -> Dictionary:
+	if not _venue_known:
+		_venue = Venue.plan_of(self)
+		_venue_known = true
+	return _venue
 
 
 func big_at(s: float) -> bool:
@@ -1309,7 +1390,7 @@ func jump_speed(s: float) -> float:
 ## The gravity of the planet the track is on, 1 being normal. That is where its first
 ## scenery is from. Only jumps go by it.
 func gravity() -> float:
-	return Scenery.gravity_of(lap().scenery)
+	return 1.0 if lap().drum else Scenery.gravity_of(lap().scenery)
 
 
 ## m/s. How fast the slowest ship there could be gets to a jump on the first lap: from a
@@ -1338,7 +1419,9 @@ func run_up(index: int) -> float:
 ## How much quicker a ship at full throttle gets at a spot, in m/s², as Ship has it: the
 ## engine and the air, the slope, a road that leans over, ground, and what turning costs.
 func _pulls(stats: ShipStats, s: float, v: float) -> float:
-	var road := frame_at(s).basis
+	var frame := frame_at(s)
+	var road := frame.basis
+	var up := lap().up_at(frame.origin)
 	var kept := 1.0
 	if ground_at(s) > 0.0:
 		var feel := Scenery.feel_of(Scenery.kind_on(lap(), s))
@@ -1348,8 +1431,8 @@ func _pulls(stats: ShipStats, s: float, v: float) -> float:
 	var pace := free / stats.fast_speed
 	var full_power := stats.air_drag * pow(stats.balance_speed, 3.0) / maxf(free, 1.0)
 	var push := lerpf(stats.thrust * (1.0 - pace), full_power, smoothstep(stats.punch_until, stats.punch_until + 0.05, pace))
-	push -= stats.air_drag * free * free - stats.gravity * road.z.y
-	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.y)) * smoothstep(0.0, 0.002, pitch_curve(s) * big)
+	push -= stats.air_drag * free * free - stats.gravity * road.z.dot(up)
+	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.dot(up))) * smoothstep(0.0, 0.002, pitch_curve(s) * big)
 	return push - v * stats.turn_drag * minf(absf(turn_curve(s)) * big * v / stats.steer_rate, 1.0)
 
 
@@ -1368,7 +1451,8 @@ func gap_at(s: float) -> Vector2:
 
 ## How steeply the road climbs, in radians. In a gap it is the line of flight.
 func climb_at(s: float) -> float:
-	return asin(clampf(-frame_at(s).basis.z.y, -1.0, 1.0))
+	var frame := frame_at(s)
+	return asin(clampf(-frame.basis.z.dot(lap().up_at(frame.origin)), -1.0, 1.0))
 
 
 ## Whether a spot has no walls. Tunnels always have them.

@@ -67,7 +67,7 @@ func _begin() -> void:
 	_weather = Weather.new()
 	_weather.silent = true
 	add_child(_weather)
-	_weather.start(Weather.plan_of(layout), _world, _sun, _camera, _where, _map.outside, Scenery.look_of(layout.scenery))
+	_weather.start(Weather.plan_of(layout), _world, _sun, _camera, _where, _map.outside, layout.look())
 	var air := _world.environment
 	# What a small picture can do without.
 	for key: String in ["volumetric_fog_enabled", "ssao_enabled", "ssil_enabled", "ssr_enabled"]:

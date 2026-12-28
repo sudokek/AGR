@@ -11,7 +11,7 @@ var build := Callable()
 
 static func at_place(place: GaragePlace) -> CareerShips:
 	var made := CareerShips.new(place.ship)
-	made.ids = [NEW] + Fleet.all().keys().filter(func(id: String) -> bool: return not Career.has_racer_ship(id))
+	made.ids = [NEW] + Fleet.racers().filter(func(id: String) -> bool: return not Career.has_racer_ship(id))
 	return made
 
 

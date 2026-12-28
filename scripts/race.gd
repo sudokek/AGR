@@ -128,7 +128,7 @@ func _ready() -> void:
 		track.build(layout)
 	ship.layout = layout
 	add_child(weather)
-	weather.start(Weather.plan_of(layout), $WorldEnvironment, $Sun, camera, ship, track.outside, Scenery.look_of(layout.scenery))
+	weather.start(Weather.plan_of(layout), $WorldEnvironment, $Sun, camera, ship, track.outside, layout.look())
 	camera.ship = ship
 	ship.lap_line_crossed.connect(_on_lap_line_crossed)
 	ship.hit_wall.connect(_on_hit)
@@ -248,7 +248,7 @@ func _add_racers(layout: TrackLayout) -> void:
 	wakes.racers = racers
 	add_child(wakes)
 	# Not while somebody still learns to drive, and online only if the host wants them.
-	if not (Career.racing() and Career.race.teaches) and not (Net.racing and not Net.race.get("hazards", true)):
+	if not (Career.racing() and Career.race.teaches) and not (Net.racing and not Net.race.get("hazards", true)) and not track.layout.lap().no_hazards:
 		racers.hazards = Hazards.new()
 		add_child(racers.hazards)
 		racers.hazards.set_up(racers, track)
@@ -256,6 +256,10 @@ func _add_racers(layout: TrackLayout) -> void:
 		if Net.racing:
 			racers.share_hazards()
 		ship.died.connect(func(_speed: Vector3) -> void: racers.hazards.leave_wreck(ship))
+	if RaceRecorder.is_wanted():
+		var recorder := RaceRecorder.new()
+		recorder.race = self
+		add_child(recorder)
 	if Net.racing:
 		Net.race_is_up()
 	if Net.watching:

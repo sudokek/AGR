@@ -839,7 +839,7 @@ The other habits belong to one or two racers each, such as `hates_passing` (Solo
 
 **Garage** on the main menu, and in the multiplayer lobby. What you make here is for Arcade and Multiplayer. It is a bay in the big hall, with no pages: everything is done on the thing itself (`scripts/garage.gd` and the `garage_...` scripts next to it).
 
-**Picking a ship:** the ship on the stand is the one you race. Left and right, or the mouse wheel, bring the next one: the 32 ready-made ones, the ones you made, and an empty stand for a new one. It opens on the ship you flew last. Its driver, name and stats stand next to it. Nobody has to build a ship.
+**Picking a ship:** the ship on the stand is the one you race. Left and right, or the mouse wheel, bring the next one: the 44 ready-made ones, the ones you made, and an empty stand for a new one. It opens on the ship you flew last. Its driver, name and stats stand next to it. Nobody has to build a ship.
 
 **Changing a ship you made:** go to it and press the first button, or go up to the parts wall. Left and right go along the ship, from its engines to its nose, then its paint, pilot, name and **Save**. Up and down go through what fits there. A part hangs from the crane over its place, with the stats before and after, until you put it on. The parts hang on the wall too, and can be clicked there. Leaving with changes asks whether to save them. A ready-made ship only has its colors to change. The page for **Save** has **Delete** too (triangle, Y or the Delete key), once the ship has been saved. It asks first.
 
@@ -883,7 +883,7 @@ A point below 0 costs less than one above gives, so a ship with a weakness can s
 
 A ram hurts every ship the same, and nobody deals more damage for having armor. Past +5 each point adds 60 to the bar, below -5 each takes 30 (`PAST`).
 
-**Weight** is the seventh bar. It isn't picked and doesn't count for the sum of 0: it is half of Armor minus Acceleration, rounded (`weight_of`), so a ship you build gets it from its parts. The ready-made ships go from -5 to 5. Each point heavier, on top of the stats above:
+**Weight** is the seventh bar. It isn't picked and doesn't count for the sum of 0: it is half of Armor minus Acceleration, rounded (`weight_of`), so a ship you build gets it from its parts. Seven ready-made ships look heavier or lighter than that says and weigh what they look like (`LOOKS_WEIGH`): Dagon, Solomon and Bacchus +2, Samaritan +1, Apollo 02 -1, Medusa -2, Chronos -3. The ready-made ships go from -5 to 5. Each point heavier, on top of the stats above:
 
 | What | One point heavier |
 |---|---|
@@ -896,7 +896,7 @@ A point lighter is the other way round. Weight has no part in hits: how far ship
 
 Over a 3-lap race 5 points of top speed, acceleration, boost or handling are worth about 6 to 9 seconds each, and 5 below 0 cost about 2 to 6. Strafe and armor help you stay alive more than they save time. Even the slowest ship gets fast enough for the jumps on the built-in tracks. The numbers are in `scripts/ship_tune.gd`. The guide ships in the track editor all drive like the plain ship.
 
-**The 32 ships:**
+**The 44 ships.** The last 12 can be flown, but no racer comes to the start in them yet:
 
 | Ship | Top speed | Acceleration | Boost | Handling | Strafe | Armor | Weight |
 |---|---|---|---|---|---|---|---|
@@ -932,6 +932,18 @@ Over a 3-lap race 5 points of top speed, acceleration, boost or handling are wor
 | Poseidon | +4 | -5 | +2 | -4 | +1 | +2 | +4 |
 | Lilith | +2 | -5 | +1 | +3 | +3 | -4 | +1 |
 | Dagon | +5 | -3 | -2 | +1 | -5 | +4 | +4 |
+| Asterion | +1 | +3 | 0 | -4 | -5 | +5 | +1 |
+| Azathoth | -5 | -4 | +2 | +2 | +1 | +4 | +4 |
+| Bayard | 0 | +3 | -3 | +4 | -3 | -1 | -2 |
+| Fenrir | +1 | +5 | -3 | -2 | -4 | +3 | -1 |
+| Gungnir | +5 | -1 | +3 | +1 | -5 | -3 | -1 |
+| Kanthaka | +3 | +1 | +1 | +2 | -4 | -3 | -2 |
+| Mjolnir | +3 | -5 | +5 | -4 | -3 | +4 | +5 |
+| Roc | +2 | -3 | +5 | -1 | +1 | -4 | -1 |
+| Seraph | +4 | +3 | +3 | -4 | -1 | -5 | -4 |
+| Shoggoth | +3 | -4 | +1 | -5 | 0 | +5 | +5 |
+| Sleipnir | +5 | +1 | -3 | +2 | -1 | -4 | -3 |
+| Yaksha | -2 | -5 | -1 | +2 | +1 | +5 | +5 |
 
 **The parts:**
 
@@ -992,7 +1004,232 @@ Over a 3-lap race 5 points of top speed, acceleration, boost or handling are wor
 | Wings | Stub fins | +1 Top speed, +1 Acceleration, -2 Handling |
 | Wings | Tall tails | +1 Strafe, +1 Boost, -1 Acceleration, -1 Armor |
 
-What there is to pick from in each slot:
+**Parts of the ready-made ships.** Every ship gives its body, nose, cockpit, engine and wings, and they fit on everything else. They are called after their shape, not after the ship:
+
+| Slot | Part | From | What it does |
+|---|---|---|---|
+| Body | Flank fans | Shambhala | +2 Strafe, +1 Acceleration, -1 Boost, -2 Armor |
+| Body | Louvers | Apollo 01 | +1 Top speed, -1 Strafe |
+| Body | Black scoops | Apollo 02 | +2 Top speed, -2 Strafe |
+| Body | Muscle car | Tyr | +2 Handling, -2 Acceleration |
+| Body | Catamaran | Valkyrie | +2 Top speed, -2 Armor |
+| Body | Heartbeat deck | Samaritan | +1 Strafe, +1 Armor, -2 Boost |
+| Body | Shield | Athena | +2 Boost, -1 Top speed, -1 Acceleration |
+| Body | Cargo deck | Atlas | +2 Boost, +1 Armor, -1 Strafe, -2 Handling |
+| Body | Stingray | Skadi | +2 Handling, -2 Boost |
+| Body | Exhausts | Chronos | +2 Acceleration, +1 Handling, -1 Armor, -2 Strafe |
+| Body | Keg | Sif | +2 Boost, -2 Strafe |
+| Body | Side drum | Bacchus | +2 Boost, +1 Top speed, -1 Strafe, -2 Acceleration |
+| Body | Spindle | Eos | +2 Acceleration, -2 Armor |
+| Body | Spiked armor | Abaddon | +2 Armor, -2 Acceleration |
+| Body | Torpedo bay | Hecate | +1 Strafe, +1 Boost, -2 Armor |
+| Body | Halo | Jericho | +1 Top speed, +1 Strafe, -2 Handling |
+| Body | Iron hearth | Wayland | +2 Armor, +1 Boost, -1 Top speed, -2 Acceleration |
+| Body | Twin wedges | Hermes | +2 Strafe, -2 Boost |
+| Body | Shuttle | Mammon | +2 Boost, -2 Acceleration |
+| Body | Plumage | Icarus | +2 Boost, +1 Handling, -1 Strafe, -2 Armor |
+| Body | Rainbow back | Iris | +2 Handling, +1 Strafe, -1 Boost, -2 Armor |
+| Body | Tube bundle | Medusa | +2 Boost, +1 Top speed, -1 Handling, -2 Strafe |
+| Body | Stealth hull | Nemesis | +2 Top speed, -2 Armor |
+| Body | Vented deck | Grani | +2 Acceleration, +1 Handling, -1 Top speed, -2 Boost |
+| Body | Racing tub | Orion | +2 Top speed, +1 Handling, -1 Armor, -2 Strafe |
+| Body | Engine block | Grendel | +2 Armor, -1 Top speed, -1 Strafe |
+| Body | Tail boom | Pegasus | +2 Boost, -2 Armor |
+| Body | Trident deck | Poseidon | +2 Boost, +1 Armor, -1 Handling, -2 Acceleration |
+| Body | Crescent | Lilith | +2 Strafe, +1 Boost, -1 Armor, -2 Acceleration |
+| Body | Gills | Dagon | +2 Top speed, +1 Armor, -1 Boost, -2 Strafe |
+| Body | Pillar hall | Solomon | +2 Top speed, -2 Acceleration |
+| Body | Twin beams | Raiju | +2 Top speed, +1 Armor, -1 Acceleration, -2 Strafe |
+| Body | Wolf pelt | Fenrir | +2 Armor, +1 Acceleration, -1 Strafe, -2 Handling |
+| Body | Clawed stern | Roc | +2 Boost, +1 Top speed, -1 Armor, -2 Acceleration |
+| Body | Strongbox | Yaksha | +2 Armor, +1 Boost, -1 Acceleration, -2 Top speed |
+| Body | Fire spine | Seraph | +2 Boost, +1 Top speed, -1 Handling, -2 Armor |
+| Body | Many eyes | Azathoth | +2 Armor, +1 Boost, -1 Strafe, -2 Acceleration |
+| Body | Fletched tail | Sleipnir | +2 Top speed, +1 Handling, -1 Acceleration, -2 Boost |
+| Body | Bull hump | Asterion | +2 Top speed, +1 Acceleration, -1 Handling, -2 Strafe |
+| Body | Saddle back | Bayard | +2 Armor, +1 Handling, -1 Strafe, -2 Boost |
+| Body | Bubble back | Shoggoth | +1 Top speed, +1 Boost, +1 Armor, -1 Strafe, -2 Handling |
+| Body | Saddle scoops | Kanthaka | +2 Boost, +1 Acceleration, -1 Armor, -2 Strafe |
+| Body | Leather grip | Mjolnir | +2 Boost, +1 Top speed, -1 Acceleration, -2 Strafe |
+| Body | Spear shaft | Gungnir | +2 Top speed, +1 Boost, -1 Handling, -2 Strafe |
+| Nose | Bow fan | Shambhala | +1 Strafe, +1 Handling, -2 Armor |
+| Nose | Nose wing | Apollo 01 | Nothing |
+| Nose | Show hood | Apollo 02 | +1 Top speed, +1 Boost, -2 Handling |
+| Nose | Ram | Tyr | +2 Armor, -2 Top speed |
+| Nose | Twin prows | Valkyrie | +1 Strafe, -1 Armor |
+| Nose | Padded arms | Samaritan | +2 Handling, -2 Boost |
+| Nose | Shield cap | Athena | +1 Boost, +1 Strafe, -2 Top speed |
+| Nose | Truck face | Atlas | +1 Boost, +1 Armor, -1 Handling, -1 Acceleration |
+| Nose | Manta horns | Skadi | +2 Handling, -2 Boost |
+| Nose | Hot rod | Chronos | +2 Acceleration, -2 Strafe |
+| Nose | Spiked dome | Sif | +1 Boost, +1 Armor, -2 Top speed |
+| Nose | Crooked fin | Bacchus | +2 Handling, -2 Acceleration |
+| Nose | Stiletto | Eos | +2 Acceleration, -2 Armor |
+| Nose | Spikes | Abaddon | +2 Top speed, -2 Acceleration |
+| Nose | Duckbill | Hecate | +2 Handling, -2 Armor |
+| Nose | Ringed spike | Jericho | +2 Top speed, -2 Handling |
+| Nose | Anvil | Wayland | +2 Armor, -2 Strafe |
+| Nose | Long prongs | Hermes | +2 Strafe, -1 Boost, -1 Armor |
+| Nose | Window nose | Mammon | +2 Boost, -2 Acceleration |
+| Nose | Quill | Icarus | +2 Top speed, -2 Armor |
+| Nose | Petal snout | Iris | +2 Acceleration, -2 Armor |
+| Nose | Rocket stairs | Medusa | +2 Boost, -2 Armor |
+| Nose | Arrowhead | Nemesis | +2 Top speed, -2 Armor |
+| Nose | Canard nose | Grani | +2 Acceleration, -2 Armor |
+| Nose | Front wing | Orion | +2 Handling, +1 Acceleration, -1 Boost, -2 Strafe |
+| Nose | Radial drill | Grendel | +2 Boost, -2 Top speed |
+| Nose | Blunt lance | Pegasus | +1 Boost, +1 Handling, -2 Top speed |
+| Nose | Spearhead | Poseidon | +2 Top speed, -2 Acceleration |
+| Nose | Moon horns | Lilith | +2 Handling, -1 Acceleration, -1 Armor |
+| Nose | Shark jaw | Dagon | +2 Top speed, -1 Acceleration, -1 Boost |
+| Nose | King's stairs | Solomon | +2 Top speed, -1 Acceleration, -1 Handling |
+| Nose | Railgun | Raiju | +2 Top speed, -2 Strafe |
+| Nose | Wolf jaw | Fenrir | +2 Acceleration, -2 Handling |
+| Nose | Hooked beak | Roc | +2 Top speed, +1 Armor, -1 Strafe, -2 Handling |
+| Nose | Vault prow | Yaksha | +2 Armor, -2 Boost |
+| Nose | Flame canards | Seraph | +2 Top speed, +1 Acceleration, -1 Strafe, -2 Armor |
+| Nose | Lamprey mouth | Azathoth | +1 Acceleration, +1 Boost, -2 Top speed |
+| Nose | Barbed needle | Sleipnir | +1 Top speed, +1 Handling, -2 Armor |
+| Nose | Bull horns | Asterion | +2 Acceleration, +1 Armor, -1 Strafe, -2 Handling |
+| Nose | Horse head | Bayard | +2 Handling, +1 Acceleration, -1 Strafe, -2 Top speed |
+| Nose | Bubble face | Shoggoth | +2 Armor, -2 Acceleration |
+| Nose | Boomerang | Kanthaka | +2 Boost, +1 Handling, -1 Acceleration, -2 Armor |
+| Nose | War hammer | Mjolnir | +2 Boost, +1 Armor, -1 Handling, -2 Acceleration |
+| Nose | Leaf blade | Gungnir | +2 Boost, +1 Top speed, -1 Strafe, -2 Armor |
+| Cockpit | Fan canopy | Shambhala | +2 Handling, -1 Top speed, -1 Boost |
+| Cockpit | Black hood | Apollo 01 | Nothing |
+| Cockpit | Sun visor | Apollo 02 | +2 Acceleration, -2 Handling |
+| Cockpit | Truck cab | Tyr | +1 Armor, +1 Boost, -1 Top speed, -1 Strafe |
+| Cockpit | Slung pod | Valkyrie | +1 Boost, -1 Armor |
+| Cockpit | Light bar | Samaritan | +1 Armor, -1 Top speed |
+| Cockpit | Crest canopy | Athena | +2 Armor, -2 Handling |
+| Cockpit | Windscreen | Atlas | +1 Armor, +1 Top speed, -2 Strafe |
+| Cockpit | Low canopy | Skadi | +2 Top speed, -2 Acceleration |
+| Cockpit | Chopped top | Chronos | +1 Acceleration, +1 Top speed, -1 Strafe, -1 Armor |
+| Cockpit | Hooped glass | Sif | +2 Handling, -2 Strafe |
+| Cockpit | Sidecar | Bacchus | +2 Boost, -2 Armor |
+| Cockpit | Halo canopy | Eos | +2 Top speed, -1 Armor, -1 Boost |
+| Cockpit | Bunker | Abaddon | +1 Boost, -1 Strafe |
+| Cockpit | Eight panes | Hecate | +1 Handling, -1 Top speed |
+| Cockpit | Sun canopy | Jericho | +2 Boost, -2 Armor |
+| Cockpit | Smith's cab | Wayland | +2 Handling, -1 Strafe, -1 Top speed |
+| Cockpit | Keyhole | Hermes | +1 Acceleration, -1 Handling |
+| Cockpit | Flight deck | Mammon | +1 Boost, +1 Top speed, -1 Acceleration, -1 Strafe |
+| Cockpit | Winged canopy | Icarus | +1 Top speed, +1 Handling, -1 Armor, -1 Acceleration |
+| Cockpit | Dewdrop | Iris | +2 Handling, -1 Armor, -1 Boost |
+| Cockpit | Strapped in | Medusa | +1 Boost, +1 Acceleration, -2 Armor |
+| Cockpit | Stealth cabin | Nemesis | +1 Top speed, +1 Handling, -2 Acceleration |
+| Cockpit | Finned canopy | Grani | +1 Acceleration, +1 Handling, -2 Armor |
+| Cockpit | Airbox | Orion | +1 Top speed, +1 Acceleration, -2 Armor |
+| Cockpit | Stub cabin | Grendel | +1 Armor, -1 Top speed |
+| Cockpit | Long canopy | Pegasus | +1 Acceleration, -1 Top speed |
+| Cockpit | Trident glass | Poseidon | +2 Top speed, -1 Acceleration, -1 Handling |
+| Cockpit | Teardrop | Lilith | +2 Top speed, -2 Armor |
+| Cockpit | Gill canopy | Dagon | +1 Top speed, +1 Armor, -2 Strafe |
+| Cockpit | Throne | Solomon | +2 Armor, -2 Boost |
+| Cockpit | Thunder ears | Raiju | +1 Boost, +1 Armor, -1 Strafe, -1 Handling |
+| Cockpit | Wolf ears | Fenrir | +2 Handling, +1 Armor, -1 Boost, -2 Strafe |
+| Cockpit | Plumed canopy | Roc | +2 Strafe, +1 Boost, -1 Acceleration, -2 Armor |
+| Cockpit | Wheel hatch | Yaksha | +2 Armor, +1 Handling, -1 Strafe, -2 Acceleration |
+| Cockpit | Flame collar | Seraph | +2 Top speed, +1 Boost, -1 Armor, -2 Handling |
+| Cockpit | Tentacle hood | Azathoth | +2 Armor, +1 Strafe, -1 Top speed, -2 Acceleration |
+| Cockpit | Arrow cabin | Sleipnir | +2 Top speed, -2 Strafe |
+| Cockpit | Horned cab | Asterion | +2 Armor, -2 Strafe |
+| Cockpit | Mane canopy | Bayard | +2 Acceleration, -1 Strafe, -1 Armor |
+| Cockpit | Blister canopy | Shoggoth | +2 Strafe, +1 Top speed, -1 Handling, -2 Acceleration |
+| Cockpit | Draped canopy | Kanthaka | +2 Acceleration, +1 Top speed, -1 Boost, -2 Strafe |
+| Cockpit | Wound canopy | Mjolnir | +2 Top speed, +1 Armor, -1 Strafe, -2 Handling |
+| Cockpit | Blade canopy | Gungnir | +2 Top speed, +1 Handling, -1 Armor, -2 Boost |
+| Engine | Wolf pack | Fenrir | +1 Acceleration, +1 Boost, -1 Handling, -1 Strafe |
+| Engine | Talon egg | Roc | +2 Boost, -1 Handling, -1 Strafe |
+| Engine | Vault door | Yaksha | +2 Armor, -1 Top speed, -1 Boost |
+| Engine | Burning heart | Seraph | +2 Boost, -1 Handling, -1 Armor |
+| Engine | Hungry throat | Azathoth | +1 Boost, +1 Armor, -2 Handling |
+| Engine | Feathered bolt | Sleipnir | +1 Top speed, +1 Handling, -2 Armor |
+| Engine | Bull's lungs | Asterion | +1 Acceleration, +1 Armor, -1 Top speed, -1 Strafe |
+| Engine | Mill wheel | Bayard | +1 Acceleration, +1 Strafe, -2 Top speed |
+| Engine | Bubble heap | Shoggoth | +2 Armor, -2 Top speed |
+| Engine | Saddled spike | Kanthaka | +2 Top speed, -1 Acceleration, -1 Boost |
+| Engine | Hammerhead | Mjolnir | +1 Boost, +1 Armor, -1 Handling, -1 Strafe |
+| Engine | Spear thrower | Gungnir | +2 Top speed, -1 Acceleration, -1 Strafe |
+| Engine | Twin winds | Shambhala | +2 Strafe, -1 Top speed, -1 Armor |
+| Engine | Quad pipes | Apollo 01 | +1 Top speed, +1 Handling, -1 Acceleration, -1 Boost |
+| Engine | Sunburst | Apollo 02 | +1 Top speed, +1 Boost, -1 Handling, -1 Armor |
+| Engine | War drum | Tyr | +1 Acceleration, +1 Armor, -2 Handling |
+| Engine | Bow and arrow | Valkyrie | +1 Top speed, +1 Strafe, -2 Armor |
+| Engine | Air bottles | Samaritan | +1 Strafe, +1 Armor, -1 Top speed, -1 Boost |
+| Engine | Shield jet | Athena | +2 Armor, -1 Handling, -1 Strafe |
+| Engine | Hauler engines | Atlas | +1 Acceleration, +1 Armor, -2 Top speed |
+| Engine | Ice crystal | Skadi | +1 Top speed, +1 Handling, -2 Boost |
+| Engine | Clockwork | Chronos | +1 Acceleration, +1 Handling, -1 Top speed, -1 Boost |
+| Engine | Big bell | Sif | +2 Boost, -2 Acceleration |
+| Engine | Wine jar | Bacchus | +2 Boost, -2 Strafe |
+| Engine | Diamond needle | Eos | +2 Top speed, -2 Armor |
+| Engine | Furnace | Abaddon | +1 Boost, +1 Armor, -1 Acceleration, -1 Strafe |
+| Engine | Three rotors | Hecate | +1 Handling, +1 Strafe, -1 Top speed, -1 Boost |
+| Engine | Trumpets | Jericho | +2 Boost, -1 Top speed, -1 Armor |
+| Engine | Forge | Wayland | +2 Armor, -2 Acceleration |
+| Engine | Winged heel | Hermes | +1 Acceleration, +1 Handling, -2 Armor |
+| Engine | Money cage | Mammon | +1 Boost, +1 Armor, -2 Acceleration |
+| Engine | Feather coat | Icarus | +2 Handling, -2 Armor |
+| Engine | Prism | Iris | +1 Handling, +1 Strafe, -2 Boost |
+| Engine | Snake pit | Medusa | +1 Acceleration, +1 Boost, -2 Armor |
+| Engine | Saw slot | Nemesis | +1 Top speed, +1 Strafe, -1 Acceleration, -1 Boost |
+| Engine | Double jet | Grani | +1 Top speed, +1 Acceleration, -1 Strafe, -1 Armor |
+| Engine | Racing slick | Orion | +2 Handling, -1 Strafe, -1 Armor |
+| Engine | Drill radial | Grendel | +2 Acceleration, -1 Boost, -1 Handling |
+| Engine | Prop star | Pegasus | +1 Acceleration, +1 Handling, -2 Boost |
+| Engine | Trident | Poseidon | +1 Top speed, +1 Boost, -1 Handling, -1 Strafe |
+| Engine | Crescent jet | Lilith | +2 Strafe, -2 Armor |
+| Engine | Shark mouth | Dagon | +1 Top speed, +1 Acceleration, -1 Handling, -1 Armor |
+| Engine | Temple | Solomon | +1 Handling, +1 Armor, -1 Top speed, -1 Acceleration |
+| Engine | Caught bolt | Raiju | +1 Acceleration, +1 Boost, -1 Top speed, -1 Armor |
+| Wings | Lift fans | Shambhala | +2 Strafe, -2 Top speed |
+| Wings | Side skirts | Apollo 01 | +1 Top speed, -1 Armor |
+| Wings | Sun rays | Apollo 02 | +1 Acceleration, +1 Boost, -1 Strafe, -1 Armor |
+| Wings | Big spoiler | Tyr | +2 Handling, -1 Acceleration, -1 Strafe |
+| Wings | Outriggers | Valkyrie | +1 Top speed, +1 Strafe, -1 Armor, -1 Acceleration |
+| Wings | Side fans | Samaritan | +2 Strafe, -1 Top speed, -1 Acceleration |
+| Wings | Shield wings | Athena | +1 Armor, +1 Strafe, -1 Handling, -1 Acceleration |
+| Wings | Corner pods | Atlas | +2 Boost, +1 Armor, -1 Acceleration, -2 Handling |
+| Wings | Manta wings | Skadi | +2 Strafe, -1 Acceleration, -1 Armor |
+| Wings | Drag wing | Chronos | +2 Top speed, -2 Boost |
+| Wings | Four stubs | Sif | +1 Armor, +1 Acceleration, -2 Top speed |
+| Wings | Odd wings | Bacchus | +1 Handling, +1 Top speed, -2 Armor |
+| Wings | Diamond ring | Eos | +2 Handling, -2 Boost |
+| Wings | Spiked pods | Abaddon | +1 Armor, +1 Boost, -2 Strafe |
+| Wings | Finned pods | Hecate | +2 Strafe, -1 Armor, -1 Top speed |
+| Wings | Sun ring | Jericho | +1 Boost, +1 Strafe, -2 Armor |
+| Wings | Bolted stubs | Wayland | +1 Armor, +1 Handling, +1 Boost, -1 Strafe, -2 Acceleration |
+| Wings | Side prongs | Hermes | +2 Top speed, -2 Armor |
+| Wings | Short delta | Mammon | +2 Top speed, -2 Handling |
+| Wings | Feather wings | Icarus | +1 Boost, +1 Handling, -2 Strafe |
+| Wings | Rainbow wings | Iris | +1 Acceleration, +1 Strafe, -2 Boost |
+| Wings | Rocket rack | Medusa | +2 Top speed, -2 Strafe |
+| Wings | Sawtooth | Nemesis | +2 Handling, -1 Boost, -1 Strafe |
+| Wings | Sickle wings | Grani | +2 Handling, -1 Boost, -1 Strafe |
+| Wings | Open wheels | Orion | +2 Handling, +1 Acceleration, -1 Strafe, -2 Armor |
+| Wings | Caged pods | Grendel | +1 Boost, +1 Handling, -2 Acceleration |
+| Wings | Gull wings | Pegasus | +2 Handling, -2 Armor |
+| Wings | Spear booms | Poseidon | +1 Armor, +1 Strafe, -2 Handling |
+| Wings | Moon wings | Lilith | +1 Handling, +1 Strafe, -2 Acceleration |
+| Wings | Shark fins | Dagon | +2 Armor, +1 Handling, -1 Strafe, -2 Acceleration |
+| Wings | Talons | Solomon | +1 Armor, +1 Strafe, -1 Boost, -1 Handling |
+| Wings | Haunches | Raiju | +2 Boost, -2 Handling |
+| Wings | Wolf tail | Fenrir | +2 Acceleration, +1 Top speed, -1 Strafe, -2 Boost |
+| Wings | Eagle wings | Roc | +2 Boost, +1 Handling, -1 Top speed, -2 Armor |
+| Wings | Arch tail | Yaksha | +2 Strafe, +1 Handling, -1 Armor, -2 Acceleration |
+| Wings | Flame wings | Seraph | +2 Acceleration, -1 Top speed, -1 Handling |
+| Wings | Tentacles | Azathoth | +2 Handling, +1 Strafe, -1 Acceleration, -2 Top speed |
+| Wings | Eight legs | Sleipnir | +2 Acceleration, +1 Strafe, -1 Boost, -2 Armor |
+| Wings | Longhorns | Asterion | +2 Armor, -1 Top speed, -1 Handling |
+| Wings | Swallow wings | Bayard | +2 Top speed, +1 Handling, -1 Boost, -2 Armor |
+| Wings | Eyeball pods | Shoggoth | +2 Armor, +1 Top speed, -1 Strafe, -2 Handling |
+| Wings | W wings | Kanthaka | +2 Top speed, +1 Handling, -1 Acceleration, -2 Boost |
+| Wings | Hammer pods | Mjolnir | +2 Armor, +1 Boost, -1 Handling, -2 Acceleration |
+| Wings | Blade fins | Gungnir | +2 Boost, +1 Handling, -1 Acceleration, -2 Strafe |
+
+The other parts, by slot:
 
 | Body | Nose | Cockpit | Engine | Engine position | Wings |
 |---|---|---|---|---|---|
@@ -1074,6 +1311,8 @@ How big your place is follows how far you have come: a corner of the hall in the
 | Repairs | They grow with the race: 10% of the bar lost to hits, scraping, landings and embers costs 8% of what winning that race pays (`REPAIR` 0.8 for a whole bar). Boost is not damage |
 | Repairing a wreck | As much as winning that race pays (`WRECK` 1.0) |
 | Used parts | Half the price of a new one, with 1 point less in what the part is worst at (`USED`). One for each slot is on offer, and two of the six change after every race |
+| Making a part of yours better | Tuned 2,250, then Race 4,500 more, then Master 9,000 more (`GRADE_PRICES`) |
+| A rare find | The part's price and 3,750 for a Race one, or 9,000 for a Master one (`RARE`) |
 | Fastest lap, clean race, beating your rival | 60, 40, 50 |
 | Each racer your own hit finishes off | 80 |
 
@@ -1124,7 +1363,18 @@ All thirty steps take about 20 seconds off a lap of 2:00. Measured with the same
 
 **Hangar:** up to four ships (`MOST_SHIPS`). Another one of your own costs 10,000 (`SHIP_PRICE`), which is the price of its GravCore, and starts as a copy of the one you fly. Parts are bought once and fit all of them. Upgrades and damage stay with each ship. The ships of the 32 racers are sold there too, for 25,000 (`RACER_SHIP_PRICE`), and only there. Whoever's ship you fly can't race meanwhile.
 
-**Used parts** are built but switched off, until there is a yes to the numbers: `USED` in `scripts/career.gd` is empty, and the proposed table stands above it. With it, the parts shop of the hall has one part for each slot used as well, for part of the price and with a point less in one stat, and some of them change after every race. The third button (E, or triangle or Y) buys it used. A used part counts as yours, looks dusty in the hall, and a new one can be bought in its place for the full price. The first shed, new ships and the racers' ships have none.
+**Better parts** (`GRADES`, `ShipTune.graded`): in the parts shop of the hall, the third button (E, or triangle or Y) makes a part you have better, one grade at a time, and it is better on all your ships. A better part has more points in all than a plain one: 1 more when Tuned, 2 when it is Race and 4 when it is Master. What it is worst at gets better first, then what it is best at, and then both again; without a weakness left all of it goes to what it is best at.
+
+| Needle nose | Top speed | Handling | Armor |
+|---|---|---|---|
+| Plain | +2 | -1 | -1 |
+| Tuned | +2 | -1 | 0 |
+| Race | +3 | -1 | 0 |
+| Master | +4 | 0 | 0 |
+
+Now and then the part on offer in a slot is a **rare find** instead of a used one, and is Race or Master already: about 1 in 8 is Race from the Neon Cup on, and about 1 in 25 is Master from the Titan Cup on. A used part can't be made better, only replaced by a new one. All this is only in the career: in arcade and online every part is a plain one, and the racers have their ships as they are.
+
+**Used parts** (`USED` in `scripts/career.gd`): the parts shop of the hall has one part for each slot used as well, for part of the price and with a point less in one stat, and some of them change after every race. The third button (E, or triangle or Y) buys it used. A used part counts as yours, looks dusty in the hall, and a new one can be bought in its place for the full price. The first shed, new ships and the racers' ships have none.
 
 **What drivers say:** `data/driver_lines.json` has lines of their own for all 32: at the start, passing, being passed, being hit, knocking somebody out, winning, losing, duels and the end of a cup (`cup_won` if they won it, `cup_lost` if you did). In a race they come over the radio (`scripts/radio.gd`): one line at a time with a face, 3.5 seconds long, then at least 7 seconds of quiet. Your rival always has something to say, others about one time in three. The last three messages are in the garage.
 
@@ -1274,7 +1524,7 @@ Double-click `Export AGR.bat` to make a build for a friend. It goes in `Builds`,
 
 **Saves** are in `%APPDATA%\Godot\app_userdata\SCRAMJET`: career, ships, settings, best times, ghosts and own tracks. Up to 0.25 that folder was called `AGR`. The first start of a newer version moves everything over, once, and what is in the new folder already stays as it is. A version from before that no longer finds them. The first start on each day also copies all of that into `backups/<date>` in there, and the last 7 days are kept. If the career's file can't be read, the game goes on from the newest copy, and keeps the broken one as `career.json.broken` (`scripts/saves.gd`).
 
-Every build also has `Start with Direct3D 12.bat` next to `AGR.exe`. On a PC where the game stops with a graphics error, it starts the same game on Direct3D 12 instead of Vulkan. With a Radeon RX 7000 the game does that by itself, about a second after it starts: AMD's Vulkan driver can lose those cards (`scripts/graphics_driver.gd`). `Saves and replays` opens the folder with the ships, settings, best times and ghosts of whoever is logged in, on any PC. The folder is there once the game has been started.
+Every build also has `Start with Direct3D 12.bat` next to `SCRAMJET.exe`. On a PC where the game stops with a graphics error, it starts the same game on Direct3D 12 instead of Vulkan. With a Radeon RX 7000 the game does that by itself, about a second after it starts: AMD's Vulkan driver can lose those cards (`scripts/graphics_driver.gd`). `Saves and replays` opens the folder with the ships, settings, best times and ghosts of whoever is logged in, on any PC. The folder is there once the game has been started.
 
 **The data folder** (handling numbers, how the drivers drive, where the server is, which version it is) is one file in a build, `data.pak`. Everything else stays as loose files.
 

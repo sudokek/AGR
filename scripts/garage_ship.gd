@@ -301,7 +301,7 @@ static func _wings(ship: Dictionary) -> Mesh:
 
 ## What holds the engines, or null where nothing does.
 static func _arms(ship: Dictionary) -> Mesh:
-	if ship.mount in ShipBuild.BESIDE:
+	if ship.mount in ShipBuild.BESIDE or ship.mount == "wingtips":
 		return _keep("arms " + _fit_name(ship), func() -> ArrayMesh:
 			var struts := ShipFit.struts(ship)
 			return _mesh_of(struts) if struts else null)

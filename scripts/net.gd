@@ -548,7 +548,7 @@ static func _clean_print(text: Variant) -> String:
 
 ## Everything that decides how ships drive. It has to be the same for everybody.
 static func fingerprint() -> String:
-	var rules := "%d %s %s %s %s %s %s" % [VERSION, ShipTune.POINT, ShipTune.LESS, ShipTune.FLEET, ShipTune.PARTS, ShipTune.WEIGHT, ShipTune.ARMOR]
+	var rules := "%d %s %s %s %s %s %s %s" % [VERSION, ShipTune.POINT, ShipTune.LESS, ShipTune.FLEET, ShipTune.PARTS, ShipTune.WEIGHT, ShipTune.ARMOR, ShipTune.LOOKS_WEIGH]
 	for number in ShipTune.BASE.get_property_list():
 		if number.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			rules += " %s=%s" % [number.name, ShipTune.BASE.get(number.name)]
@@ -734,7 +734,7 @@ func start_race() -> void:
 	var people := players.keys().filter(func(id: int) -> bool: return players[id].has == settings.print)
 	people.shuffle()
 	var grid := []
-	var ids: Array = Fleet.all().keys()
+	var ids: Array = Fleet.racers()
 	for player: Dictionary in players.values():
 		ids.erase(player.look.ship)
 	ids.shuffle()
