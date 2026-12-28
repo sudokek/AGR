@@ -74,6 +74,9 @@ const MAST_EACH := 7
 ## Ground further below than this is reached by pillars, and not by the wall itself.
 const DEEP := 62.0
 const HANGS := 12.0
+## A strip that ends is closed off by a wall across it, over this many sections. It leads
+## whoever is out there back onto the road, and is all the way in one section before the end.
+const LEADS := 10
 ## Sections drawn in one go, and how near the real people are (m).
 const TOGETHER := 8
 const NEAR := 190.0
@@ -165,6 +168,12 @@ static func plan_of(layout: TrackLayout) -> Dictionary:
 			elif not all[i].is_empty():
 				all[i]["out1"] = after.get("out0", 0.0)
 				all[i]["lift1"] = after.get("lift0", 0.0)
+		# How many sections it still goes on for after each one, as far as that matters.
+		for i in range(count * 2 - 1, -1, -1):
+			var now := all[i % count]
+			if now.get("strip", false):
+				var next := all[(i + 1) % count]
+				now["left"] = mini(int(next.get("left", LEADS + 1 if i >= count else 0)) + 1, LEADS + 1) if next.get("strip", false) else 0
 		sides[side] = all
 	return {"count": count, "long": long, "sides": sides, "squeeze": squeeze}
 
@@ -255,6 +264,34 @@ static func out_at(layout: TrackLayout, s: float, side: int) -> float:
 	var plan := layout.venue()
 	var share := fposmod(s / plan.long, 1.0)
 	return lerpf(here.out0, here.out1, share) + (THICK + 0.6 if here.barrier else 0.0)
+
+
+## The strip as a ship finds it on one side of a spot: how far from the middle of the road the
+## way is open there, how steeply it rises against the road past EDGE, whether there is a wall at
+## the end of it (1) or a drop (0), and whether it is being closed off (1). All 0 without one.
+static func run_off(layout: TrackLayout, s: float, side: int) -> Vector4:
+	var here := at(layout, s, side)
+	if not here.get("strip", false):
+		return Vector4.ZERO
+	var plan := layout.venue()
+	var share := fposmod(s / plan.long, 1.0)
+	var open := (int(here.left) - share) / LEADS
+	if open <= 0.0:
+		return Vector4.ZERO
+	var road := layout.frame_at(s).basis
+	var way := Vector3(road.x.x, 0.0, road.x.z).normalized() * side * lerpf(here.out0, here.out1, share) + Vector3.UP * lerpf(here.lift0, here.lift1, share)
+	var wide := way.dot(road.x) * side
+	var far := EDGE + wide
+	var closes := open < 1.0
+	return Vector4(lerpf(Track.ROAD_HALF_WIDTH, far, minf(open, 1.0)), way.dot(road.y) / maxf(wide, 0.1), 1.0 if here.barrier or closes else 0.0, float(closes))
+
+
+## How far the strip lies above the road `x` metres to the side of its middle, and how much it
+## leans against it there (radians). `rises` is what run_off has.
+static func rise_at(rises: float, x: float) -> Vector2:
+	var out := absf(x)
+	var down := -LOWER * clampf(inverse_lerp(Track.ROAD_HALF_WIDTH, EDGE, out), 0.0, 1.0)
+	return Vector2(down + maxf(out - EDGE, 0.0) * rises, atan(rises) * smoothstep(EDGE - 3.0, EDGE + 4.0, out) * signf(x))
 
 
 ## The road's edge at the beginning of a section, standing upright with X pointing away from

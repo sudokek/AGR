@@ -141,6 +141,7 @@ func _ready() -> void:
 	ship.landed.connect(_on_landed)
 	ship.dropped.connect(_on_dropped)
 	ship.went_over_edge.connect(Prompts.rumble.bind(0.8, 0.6, 0.3))
+	ship.went_onto_strip.connect(Prompts.rumble.bind(0.5, 0.3, 0.3))
 	ship.comes_short.connect(_warn_of_fall)
 	ship.started_falling.connect(_on_started_falling)
 	ship.ground = track.ground_at

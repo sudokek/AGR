@@ -10,7 +10,9 @@ extends Node3D
 const SHADER := preload("res://shaders/liner.gdshader")
 ## Its light and air, as in Scenery.LOOKS. `drum` tells the weather to light it from the middle.
 const LOOK := {"clear": [Color("b9cfe0"), Color("cfdbe2"), Color("c3d6e4"), Color("fff1da")], "cloudy": [Color("b9cfe0"), Color("cfdbe2"), Color("c3d6e4"), Color("fff1da")],
-	"bright": 1.45, "low": Vector2(-66, 0), "posts": Color(0.25, 0.85, 1.0), "bars": Color(1.0, 0.45, 0.25), "thick": 0.000045, "fill": Color("9fb0c4"), "open": [1, 1], "drum": true}
+	"bright": 0.56, "low": Vector2(-66, 0), "posts": Color(0.25, 0.85, 1.0), "bars": Color(1.0, 0.45, 0.25), "thick": 0.000045, "fill": Color("9fb0c4"), "open": [1, 1], "drum": true}
+## How fast it turns (radians a second), as the stars outside show.
+const TURNING := 0.08
 ## How far the floor is below the road.
 const FLOOR := 6.0
 ## The outside of the road's own wall, from its middle, and how near anything may stand.
@@ -20,14 +22,27 @@ const CLEAR := 52.0
 const CELL := 20.0
 ## How far the drum goes on past the ends of the lap.
 const MARGIN := 700.0
+## And at the bow, where the road runs along the window.
+const BOW := 130.0
 ## The town is laid out in squares this wide (m).
 const LOT := 132.0
 const GARDENS := 0.0
 const HOUSES := 0.09
+## Nothing in town is taller, so where the road is higher the town goes on under it (m).
+const TALLEST := 150.0
+## From this height above the floor the road stands on pillars, and how far those are apart.
+const BRIDGE := 9.0
+const APART := 180.0
+## How far below the road its girder goes, and where what holds it passes its edge.
+const GIRDER := 8.0
+const PAST_EDGE := 45.0
 const NEAR_ENOUGH := {"person": 900.0, "kid": 900.0, "swing": 900.0, "chair": 700.0, "umbrella": 1500.0, "rail": 900.0}
 const HULL: Array[Color] = [Color("f3efe6"), Color("ece4d4"), Color("e3ebf0"), Color("f6e3d2"), Color("dfe7df")]
+## From where to where the main street goes, along the drum.
+const STREET := Vector2(-2080.0, 760.0)
 const GAY: Array[Color] = [Color("e8604c"), Color("f2b63c"), Color("2aa6a0"), Color("3f7fd0"), Color("e07ab0"), Color("f7f3ea")]
 const CLOTHES: Array[Color] = [Color("e8604c"), Color("f2c14e"), Color("4d9de0"), Color("e7ebf0"), Color("5fbf7f"), Color("b06ad8"), Color("2f3a56")]
+const BRASS := Color("d8a648")
 const WOOD := Color("c2925f")
 const LAWN: Array[Color] = [Color("5a9f4a"), Color("6bb055"), Color("4f9150")]
 const PATH := Color("d8c7a4")
@@ -76,21 +91,62 @@ func build(new_layout: TrackLayout) -> void:
 	_noise.seed = 4
 	_noise.frequency = 1.0 / 900.0
 	_find_road()
+	var halls := LinerHalls.new(self)
+	var openings := halls.openings()
+	var wide := PackedFloat32Array()
+	wide.resize(openings.size())
+	wide.fill(LinerHalls.OPENING)
+	# A row of windows in the floor. The road runs over some of them.
+	var windows := halls.floor_windows()
+	for one in windows:
+		if one.road:
+			continue
+		openings.append(Vector4((one.from + one.to) * 0.5, one.z, (one.to - one.from) * 0.5, 0.0))
+		wide.append(one.half)
+	for one in halls.glass_openings():
+		openings.append(one)
+		wide.append(LinerHalls.SHAFT + 2.5)
+	_paint.set_shader_parameter("opening_count", mini(openings.size(), 24))
+	openings.resize(24)
+	wide.resize(24)
+	_paint.set_shader_parameter("openings", openings)
+	_paint.set_shader_parameter("opening_wide", wide)
 	_add_shell()
 	_add_banks()
 	_add_street()
 	_add_park()
-	_add_ballpark(round_it * 0.29, -1750.0, 1.0)
-	_add_ballpark(round_it * 0.76, -3900.0, 0.8)
+	var last := layout.piece_start[layout.pieces.size() - 1]
+	halls.add_below()
+	halls.add_bow_deck(to_z)
+	halls.add_floor_windows(windows)
+	halls.add_glass_road()
+	halls.add_grand_hall(last + 150.0, layout.length - STREET.y - 60.0)
+	for i in layout.pieces.size():
+		# The pool deck is where the road first runs across the drum.
+		if absf(layout.pieces[i].get("turn", 0.0)) == 90.0:
+			halls.add_pool_deck(layout.piece_start[i] + 200.0, layout.piece_start[i + 2] + layout.piece_length[i + 2] - 200.0)
+			var diamond := _beside(layout.piece_start[i + 2] + layout.piece_length[i + 2] * 0.5, -380.0)
+			var free := _room_near(Vector2(diamond.x, diamond.z), 185.0)
+			_add_ballpark(free.x, free.y, 1.0)
+			break
+	var park := _room_near(Vector2(round_it * 0.29, -1750.0), 190.0)
+	_add_ballpark(park.x, park.y, 1.0)
+	park = _room_near(Vector2(round_it * 0.76, -3900.0), 160.0)
+	_add_ballpark(park.x, park.y, 0.8)
 	# More of the same all the way round, for whoever looks up.
-	_add_theater(Vector3(round_it * 0.40, 0.0, -1500.0))
-	_add_playground(Vector3(round_it * 0.86, 0.0, -1200.0))
-	_add_pools(Vector3(round_it * 0.17, 0.0, -900.0))
-	_add_theater(Vector3(round_it * 0.72, 0.0, 300.0))
+	_add_theater(_at_room(round_it * 0.40, -1500.0))
+	_add_playground(_at_room(round_it * 0.86, -1200.0))
+	_add_pools(_at_room(round_it * 0.17, -900.0))
+	_add_theater(_at_room(round_it * 0.72, 300.0))
 	_add_lots()
 	_add_lamps()
+	_hold_road()
+	halls.add_bow(to_z)
 	_add_ends()
 	_send(_paint)
+	var outside := LinerOutside.new()
+	add_child(outside)
+	outside.build(self, windows)
 	_plant()
 
 
@@ -124,7 +180,7 @@ func _find_road() -> void:
 		from_z = minf(from_z, spot.z)
 		to_z = maxf(to_z, spot.z)
 	from_z -= MARGIN
-	to_z += MARGIN
+	to_z += BOW
 	_across = int(round_it / CELL)
 	_along = ceili((to_z - from_z) / CELL)
 	_away.resize(_across * _along)
@@ -132,6 +188,9 @@ func _find_road() -> void:
 	_taken.resize(_across * _along)
 	var wide := 6
 	for spot in _road:
+		# Nor is anything in its way where it runs below deck.
+		if spot.y > TALLEST or spot.y < -LinerHalls.DEEP:
+			continue
 		var column := int(spot.x / round_it * _across)
 		var row := int((spot.z - from_z) / CELL)
 		for i in range(-wide, wide + 1):
@@ -146,6 +205,21 @@ func _find_road() -> void:
 ## Whether a rectangle on the floor is free, and far enough from the road.
 func _is_free(x: float, z: float, half: Vector2, from_road := CLEAR) -> bool:
 	return _squares(x, z, half).all(func(index: int) -> bool: return index >= 0 and _taken[index] == 0 and _away[index] > from_road + 6.0)
+
+
+## The nearest spot to this one with so much room all round it.
+func _room_near(spot: Vector2, far: float) -> Vector2:
+	for out in 40:
+		for i in maxi(out * 6, 1):
+			var there := spot + Vector2.from_angle(TAU * i / maxf(out * 6.0, 1.0)) * out * 40.0
+			if _is_free(there.x, there.y, Vector2(far, far)):
+				return there
+	return spot
+
+
+func _at_room(x: float, z: float) -> Vector3:
+	var there := _room_near(Vector2(x, z), 130.0)
+	return Vector3(there.x, 0.0, there.y)
 
 
 func _take(x: float, z: float, half: Vector2) -> void:
@@ -282,6 +356,9 @@ func _plant() -> void:
 	for what: String in _many:
 		var mesh: Mesh = trees[what] if trees.has(what) else _model(what)
 		var paint := _paint
+		if what in ["wheel", "wheel back", "piston"]:
+			paint = _paint.duplicate()
+			paint.set_shader_parameter("pumps" if what == "piston" else "spins", {"wheel": 0.9, "wheel back": -0.9, "piston": 8.0}[what])
 		if what in ["person", "kid", "swing"]:
 			paint = _paint.duplicate()
 			paint.set_shader_parameter("swing" if what == "swing" else "hops", {"swing": 0.75, "kid": 0.9, "person": 0.25}[what])
@@ -302,6 +379,8 @@ static func _model(what: String) -> ArrayMesh:
 	match what:
 		"block":
 			return Life._model([[Vector3(0, 0.5, 0), one, one, 1.0, 0.9]])
+		"bar":
+			return Life._model([[Vector3(0, 0.5, 0), one, one, 1.0]])
 		"glow":
 			return Life._model([[Vector3(0, 0.5, 0), one, one, 1.0, 0.0]])
 		"person":
@@ -319,6 +398,22 @@ static func _model(what: String) -> ArrayMesh:
 		"boat":
 			return Life._model([[Vector3(0, 0, 0), Vector2(3.4, 2.6), Vector2(1.2, 1.6), 5.0], [Vector3(0, 0, 4.9), Vector2(1.2, 1.6), Vector2(3.4, 2.6), 5.0], [Vector3(0, 1.4, 2.4), Vector2(2.6, 1.0), Vector2(2.6, 1.0), 6.0, 1.0, Color.WHITE],
 					[Vector3(0, 2.6, 0), Vector2(0.2, 3.0), Vector2(0.2, 3.0), 0.2, 1.0, Color(0.6, 0.6, 0.6)], [Vector3(0, 2.6, 4.9), Vector2(0.2, 3.0), Vector2(0.2, 3.0), 0.2, 1.0, Color(0.6, 0.6, 0.6)]])
+		"pipe":
+			var to := SurfaceTool.new()
+			to.begin(Mesh.PRIMITIVE_TRIANGLES)
+			_cone(to, 0.0, Vector2(0.5, 0.5), 1.0, 12)
+			_cone(to, 0.999, Vector2(0.5, 0.0), 0.001, 12)
+			return to.commit()
+		"piston":
+			return Life._model([[Vector3(0, 0.5, 0), one, one, 1.0], [Vector3(0, 1.03, 0), one * Vector2(1.5, 0.12), one * Vector2(1.5, 0.12), 1.5, 1.0, BRASS]])
+		"wheel", "wheel back":
+			return _wheel()
+		"container":
+			var parts := [[Vector3(0, 0.5, 0), Vector2(0.94, 0.97), Vector2(0.94, 0.97), 0.98]]
+			for i in 4:
+				parts.append([Vector3(0, 0.5, i * 0.31 - 0.465), one, one, 0.05])
+			parts.append([Vector3(0, 0.5, 0.49), Vector2(0.86, 0.86), Vector2(0.86, 0.86), 0.02, 1.0, Color(0.72, 0.72, 0.72)])
+			return Life._model(parts)
 		"funnel":
 			var to := SurfaceTool.new()
 			to.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -346,6 +441,39 @@ static func _model(what: String) -> ArrayMesh:
 				_leaf(to, a, b, way * Vector3(0.9, 0, 0), 1.0, 0.1, leaf)
 			return to.commit()
 	return Life._model([[Vector3(0, 0.5, 0), one, one, 1.0]])
+
+
+## A flywheel that stands on its edge, its axle along X: a rim, six spokes and a hub.
+static func _wheel() -> ArrayMesh:
+	var to := SurfaceTool.new()
+	to.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var quad := func(p: Array[Vector3], out: Vector3, color: Color) -> void:
+		for i: int in [0, 1, 2, 0, 2, 3] if (p[1] - p[0]).cross(p[2] - p[0]).dot(out) < 0.0 else [0, 2, 1, 0, 3, 2]:
+			to.set_normal(out)
+			to.set_color(color.srgb_to_linear())
+			to.set_uv(Vector2(1, 0))
+			to.set_uv2(Vector2.ZERO)
+			to.add_vertex(p[i])
+	var sides := 28
+	for part: Array in [[0.8, 1.0, 0.5, Color.WHITE], [0.0, 0.2, 0.62, BRASS]]:
+		for i in sides:
+			var a := Vector3(0.0, cos(TAU * i / sides), sin(TAU * i / sides))
+			var b := Vector3(0.0, cos(TAU * (i + 1) / sides), sin(TAU * (i + 1) / sides))
+			var wide := Vector3(part[2], 0.0, 0.0)
+			# Every fourth one is darker, so that the turning can be seen.
+			var tone: Color = part[3] if i % 4 else (part[3] as Color).darkened(0.35)
+			quad.call([a * part[1] - wide, b * part[1] - wide, b * part[1] + wide, a * part[1] + wide] as Array[Vector3], (a + b).normalized(), tone)
+			if part[0] > 0.0:
+				quad.call([a * part[0] - wide, b * part[0] - wide, b * part[0] + wide, a * part[0] + wide] as Array[Vector3], -(a + b).normalized(), tone)
+			for end: float in [-1.0, 1.0]:
+				quad.call([a * part[0] + wide * end, a * part[1] + wide * end, b * part[1] + wide * end, b * part[0] + wide * end] as Array[Vector3], Vector3(end, 0.0, 0.0), tone)
+	for i in 6:
+		var way := Basis(Vector3.RIGHT, TAU * i / 6.0)
+		for side: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+			var across := Vector3(0.0, 0.0, 0.06) if side.x else Vector3(0.24, 0.0, 0.0)
+			var out := side * (0.24 if side.x else 0.06)
+			quad.call([way * (out - across + Vector3(0, 0.18, 0)), way * (out + across + Vector3(0, 0.18, 0)), way * (out + across + Vector3(0, 0.82, 0)), way * (out - across + Vector3(0, 0.82, 0))] as Array[Vector3], way * side, Color(0.86, 0.86, 0.86))
+	return to.commit()
 
 
 static func _leaf(to: SurfaceTool, from: Vector3, end: Vector3, side: Vector3, wide: float, narrow: float, color: Color) -> void:
@@ -389,7 +517,7 @@ func _add_shell() -> void:
 			var end := lerpf(from_z, to_z, float(k + 1) / rows)
 			var lot := Vector2((floorf(i / 4.0) + 0.5) * round_it * 4.0 / parts, from_z + (floorf(k / 2.0) + 0.5) * LOT)
 			var tone := tones[0] if _town(lot.x, lot.y) > GARDENS else tones[1 + int(_noise.get_noise_2d(lot.x * 3.0, lot.y * 3.0) > 0.0)]
-			_face([_spot(a, -FLOOR, z), _spot(b, -FLOOR, z), _spot(b, -FLOOR, end), _spot(a, -FLOOR, end)], up, tone, 1.0, [Vector2(a, z), Vector2(b, z), Vector2(b, end), Vector2(a, end)])
+			_face([_spot(a, -FLOOR, z), _spot(b, -FLOOR, z), _spot(b, -FLOOR, end), _spot(a, -FLOOR, end)], up, tone, 0.97, [Vector2(a, z), Vector2(b, z), Vector2(b, end), Vector2(a, end)])
 
 
 ## Which part of town a spot is in: gardens below GARDENS, pools up to HOUSES, then houses.
@@ -407,23 +535,45 @@ func _add_banks() -> void:
 	var strip := Color("2f4a66").srgb_to_linear()
 	for side: float in [-1.0, 1.0]:
 		var before: Array[Vector3] = []
+		var wall_before: Array[Vector3] = []
 		for i in _road.size() + 1:
 			var s := i * _step
 			var frame := layout.on_road(s, side * EDGE)
 			var top := frame * Vector3(0.0, -0.3, 0.0)
 			var under := flat(frame * Vector3(side * 5.0, 0.0, 0.0))
-			var now: Array[Vector3] = [top, top.lerp(_spot(under.x, -FLOOR, under.z), 0.3), _spot(under.x, -FLOOR, under.z)]
-			if before:
-				for k in 2:
-					var normal := (now[k + 1] - before[k]).cross(now[k] - before[k + 1]).normalized()
-					_face([before[k], now[k], now[k + 1], before[k + 1]], normal * signf(normal.dot(frame.basis.x * side)), strip if k == 0 else tone, 1.0, [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+			var foot := _spot(under.x, minf(under.y, 0.0) - FLOOR, under.z)
+			var wall: Array[Vector3] = [top, top.lerp(foot, 0.3), foot]
+			var now := wall
+			# Glass road has the ship's own walls under it all the way down, see LinerHalls.
+			var glass := layout.glass_at(s) or layout.glass_at(s + _step) or layout.glass_at(s - _step)
+			var high := under.y > BRIDGE and not glass
+			if high:
+				# Up here it is a girder, with a flat underside.
+				now = [top, frame * Vector3(0.0, -3.0, 0.0), layout.on_road(s, 0.0) * Vector3(side * 12.0, -GIRDER, 0.0), layout.on_road(s, 0.0) * Vector3(0.0, -GIRDER, 0.0)]
+			var ends := before and before.size() != now.size()
+			# The bridge ends on the walls under glass road, or else on a block of its own.
+			var on_walls := ends and (glass or layout.glass_at(s - _step * 2.0))
+			if ends and not on_walls:
+				_put("block", _sized(at(flat(layout.point(s, 0.0, 0.0)).x, -FLOOR, frame.origin.z), Vector3(26.0, FLOOR + BRIDGE - 4.0, 26.0)), HULL[2])
+			elif before:
+				var from := wall_before if on_walls else before
+				var to := wall if on_walls else now
+				var beam := high and not on_walls
+				if beam:
+					for k in [1, 2]:
+						var below := (now[k + 1] - before[k]).cross(now[k] - before[k + 1]).normalized()
+						_face([before[k], now[k], now[k + 1], before[k + 1]], below * -signf(below.dot(frame.basis.y)), tone, 1.0, [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+				for k in (1 if beam else 2):
+					var normal := (to[k + 1] - from[k]).cross(to[k] - from[k + 1]).normalized()
+					_face([from[k], to[k], to[k + 1], from[k + 1]], normal * signf(normal.dot(frame.basis.x * side)), strip if k == 0 else tone, 0.9 if (glass or on_walls) and k == 1 and under.y > BRIDGE else 1.0, [Vector2(s - _step, 0.0), Vector2(s, 0.0), Vector2(s, to[1].distance_to(to[2])), Vector2(s - _step, from[1].distance_to(from[2]))] as Array[Vector2])
 			before = now
+			wall_before = wall
 
 
 ## A wooden promenade on both sides of the start straight, high enough to be seen over the
 ## road's walls, and behind it houses that step back like the decks of a ship.
 func _add_street() -> void:
-	var z := Vector2(-2080.0, 1480.0)
+	var z := STREET
 	var up := 3.2
 	for side: float in [-1.0, 1.0]:
 		var edges := [side * 39.0, side * 64.0]
@@ -486,15 +636,15 @@ func _add_street() -> void:
 
 ## The spot this far along the lap (a share of it) and to the side of the road, on the flat floor.
 func _beside(along: float, side: float) -> Vector3:
-	return flat(layout.on_road(layout.length * along, 0.0) * Vector3(side, 0.0, 0.0))
+	return flat(layout.on_road(along, 0.0) * Vector3(side, 0.0, 0.0))
 
 
 func _add_park() -> void:
-	_add_theater(_beside(0.150, 175.0))
-	_add_playground(_beside(0.128, -150.0))
-	_add_pond(_beside(0.098, 190.0))
-	_add_pond(_beside(0.178, -190.0))
-	_add_pools(_beside(0.236, -230.0))
+	_add_theater(_beside(3117.0, 175.0))
+	_add_playground(_beside(2660.0, -150.0))
+	_add_pond(_beside(2036.0, 190.0))
+	_add_pond(_beside(3699.0, -190.0))
+	_add_pools(_beside(4904.0, -230.0))
 
 
 ## The open-air movie theater: a screen, and rows of people in front of it.
@@ -763,25 +913,98 @@ func _add_lamps() -> void:
 				var way := Basis(Vector3.BACK, TAU * i / 6.0)
 				_put("box", _sized(place * Transform3D(way, way * Vector3(0, -22.0, 0) + Vector3(0, 0, end)), Vector3(26.0, 8.0, 7.0)), Color("f3efe6"))
 		z += 200.0
+	# The beams that the road goes round are where it needs them. Two more stand with each.
+	var beams := layout.beams()
+	for beam in beams:
+		for i in 3:
+			_beam(beam.x * radius + round_it * i / 3.0, beam.y, i > 0)
 	for wheel in 5:
 		var here := lerpf(from_z, to_z, (wheel + 0.5) / 5.0)
+		if beams.any(func(beam: Vector3) -> bool: return absf(beam.y - here) < 1100.0):
+			continue
 		for i in 3:
-			# Its foot stands where there is room for it, near where it should.
-			for try in 24:
-				var x := round_it * (i + 0.17 * wheel) / 3.0 + (try / 2) * 24.0 * (1.0 if try % 2 == 0 else -1.0)
-				if _away[_squares(x, here, Vector2.ZERO)[0]] < 88.0:
-					continue
-				_put("block", _sized(at(x, -FLOOR, here), Vector3(18.0, radius + FLOOR - 20.0, 26.0)), HULL[2])
-				for edge: float in [-10.5, 10.5]:
-					_put("box", _sized(at(x, -FLOOR, here) * Transform3D(Basis(), Vector3(edge, 0, 0)), Vector3(4.0, radius + FLOOR - 16.0, 30.0)), Color("f7f3ea"))
-				_house(x, here, -FLOOR, Vector3(56.0, 20.0, 60.0), HULL[2])
-				break
+			_beam(round_it * (i + 0.17 * wheel) / 3.0, here, true)
 
 
-## Both ends of the drum: decks all round, and a great window to the stars in the middle.
+## One of the beams that hold the lamps, from the floor to the middle. Its foot stands where there
+## is room for it, near where it should, unless it has to be just there.
+func _beam(x: float, z: float, may_move: bool) -> void:
+	for try in 24:
+		var there := x + (try / 2) * 24.0 * (1.0 if try % 2 == 0 else -1.0)
+		if may_move and (_away[_squares(there, z, Vector2.ZERO)[0]] < 88.0 or _in_the_way(_spot(there, 0.0, z), _spot(there, radius, z), 85.0)):
+			continue
+		_put("block", _sized(at(there, -FLOOR, z), Vector3(18.0, radius + FLOOR - 20.0, 26.0)), HULL[2])
+		for edge: float in [-10.5, 10.5]:
+			_put("box", _sized(at(there, -FLOOR, z) * Transform3D(Basis(), Vector3(edge, 0, 0)), Vector3(4.0, radius + FLOOR - 16.0, 30.0)), Color("f7f3ea"))
+		_house(there, z, -FLOOR, Vector3(56.0, 20.0, 60.0), HULL[2])
+		_take(there, z, Vector2(36.0, 38.0))
+		return
+
+
+## Whether the road comes nearer than this to a straight line. `but` is a stretch of road (as
+## numbers in _road) that doesn't count.
+func _in_the_way(from: Vector3, to: Vector3, near: float, but := Vector2i(-1, -1)) -> bool:
+	for i in _road.size():
+		if i >= but.x and i <= but.y:
+			continue
+		var place := _spot(_road[i].x, _road[i].y, _road[i].z)
+		if Geometry3D.get_closest_point_to_segment(place, from, to).distance_squared_to(place) < near * near:
+			return true
+	return false
+
+
+## A straight bar from one place to another.
+func _bar(from: Vector3, to: Vector3, wide: float, deep: float, color: Color) -> void:
+	var y := (to - from).normalized()
+	var x := y.cross(Vector3.BACK if absf(y.z) < 0.9 else Vector3.UP).normalized()
+	_put("bar", Transform3D(Basis(x * wide, to - from, x.cross(y) * deep), from), color)
+
+
+## Holds the road where it leaves the floor: pillars on the way up and down, and arms from the
+## beam or the lamps where it goes round those.
+func _hold_road() -> void:
+	var beams := layout.beams()
+	var number := 0
+	for i in layout.pieces.size():
+		if not layout.pieces[i].get("true_lean", false) and not layout.pieces[i].get("rise", 0.0):
+			number += 1 if absf(layout.pieces[i].get("turn", 0.0)) > 300.0 else 0
+			continue
+		var goes_round := absf(layout.pieces[i].get("turn", 0.0)) > 300.0
+		# The road only rolls over right after the climb and before the way down: pillars reach that.
+		var held: bool = goes_round or layout.pieces[i].get("true_lean", false) and flat(layout.point(layout.piece_start[i] + layout.piece_length[i] * 0.5, 0.0, 0.0)).y > radius * 0.5
+		var count := maxi(roundi(layout.piece_length[i] / APART), 1)
+		for k in count:
+			var s := layout.piece_start[i] + layout.piece_length[i] * (k + 0.5) / count
+			var road := layout.frame_at(s)
+			var spot := flat(road.origin)
+			var own := Vector2i(roundi(s / _step) - 14, roundi(s / _step) + 14)
+			if not held:
+				if spot.y > BRIDGE + 4.0 and not _in_the_way(road * Vector3(0.0, -80.0, 0.0), _spot(spot.x, -FLOOR, spot.z), 60.0, own):
+					for side: float in [-1.0, 1.0]:
+						_bar(_spot(spot.x + side * 15.0, -FLOOR, spot.z), road * Vector3(side * 11.0, -GIRDER + 0.5, 0.0), 7.0, 10.0, HULL[0])
+					_put("block", _sized(at(spot.x, -FLOOR, spot.z), Vector3(48.0, 5.0, 24.0)), HULL[2])
+				continue
+			# From the beam at the road's height, or from the row of lamps.
+			var to := Vector3(0.0, radius, spot.z)
+			if goes_round:
+				to = _spot(beams[number].x * radius, spot.y, beams[number].y)
+			elif road.basis.y.dot((to - road.origin).normalized()) < 0.6:
+				continue
+			for side: float in [-1.0, 1.0]:
+				var top := road * Vector3(side * PAST_EDGE, 6.0, 0.0)
+				var low := road * Vector3(side * PAST_EDGE, -GIRDER - 2.0, 0.0)
+				if not _in_the_way(to, top, 50.0, own):
+					_bar(to, top, 3.0, 4.0, HULL[0])
+				_bar(top, low, 4.0, 6.0, HULL[0])
+				_bar(low, road * Vector3(0.0, -GIRDER - 1.0, 0.0), 4.0, 6.0, HULL[0])
+		number += 1 if goes_round else 0
+
+
+## The far end of the drum: decks all round, and a great window to the stars in the middle. The
+## other end is the bow, see LinerHalls.
 func _add_ends() -> void:
-	for end: float in [-1.0, 1.0]:
-		var z := from_z if end < 0.0 else to_z
+	for end: float in [-1.0]:
+		var z := from_z
 		var steps := [radius + FLOOR, radius * 0.84, radius * 0.7, radius * 0.56, radius * 0.45]
 		var tones := [HULL[0], HULL[1], HULL[2], HULL[0]]
 		for i in 4:

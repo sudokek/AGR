@@ -317,6 +317,10 @@ func _make_chunk(parts: Array, ship: Transform3D) -> Dictionary:
 	body.collision_mask = ROAD_LAYER | Scenery.LAYER
 	body.continuous_cd = true
 	body.gravity_scale = GRAVITY_SCALE
+	if _layout and _layout.lap().drum:
+		# Inside a drum, down is away from its middle.
+		body.gravity_scale = 0.0
+		body.constant_force = _layout.lap().up_at(ship.origin) * -9.8 * GRAVITY_SCALE * body.mass
 	body.linear_damp = 0.35
 	body.angular_damp = 0.5
 	body.physics_material_override = PhysicsMaterial.new()
@@ -392,6 +396,11 @@ func _build_road(layout: TrackLayout, s: float, watched: bool) -> void:
 				# from this edge, where a wall would be.
 				inner = Vector2((i - 1.0) * Track.ROAD_HALF_WIDTH, 0.0)
 				outer = Vector2((i - 1.0) * (Track.ROAD_HALF_WIDTH + 60.0), 0.0)
+			var strip := layout.strip_at(from, i - 1.0) if i != 1 else Vector4.ZERO
+			if strip.x > 0.0:
+				# The strip carries on from this edge. The wall round it is solid by itself.
+				inner = Vector2((i - 1.0) * Track.ROAD_HALF_WIDTH, 0.0)
+				outer = Vector2((i - 1.0) * strip.x, Venue.rise_at(strip.y, strip.x).x)
 			var a := layout.point(from, inner.x, inner.y)
 			var b := layout.point(from, outer.x, outer.y)
 			var c := layout.point(to, inner.x, inner.y)
@@ -441,9 +450,11 @@ func _fireball(at: Vector3, drift: Vector3, size: float) -> void:
 	add_child(light)
 	light.global_position = at
 	light.create_tween().tween_property(light, "light_energy", 0.0, 0.7)
+	var up := _layout.lap().up_at(at) if _layout else Vector3.UP
 	for burst in [_particles(Color(1.0, 0.75, 0.3), int(140 * size), 1.1, 0.28, 25.0, 75.0, true), Smoke.make("blast", size)]:
 		add_child(burst)
 		burst.global_position = at
+		burst.gravity = up * burst.gravity.y
 
 
 static func _glow(color: Color) -> StandardMaterial3D:

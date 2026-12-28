@@ -18,6 +18,8 @@ signal landed(lost: float)
 signal dropped
 ## Past the edge of a road without walls, with a moment left to get back.
 signal went_over_edge
+## It left the road for the strip beside it.
+signal went_onto_strip
 ## Past saving, and falling from here on.
 signal started_falling(clear: bool)
 ## It is now going by another path of a split. Says how far its place across the
@@ -186,6 +188,8 @@ var _feel_of := ""
 var _bogged := 0.0
 var _ground_speed := 1.0
 var _traction := 1.0
+## How much of it is on the strip beside the road, 0 to 1.
+var _on_strip := 0.0
 ## The share of its speed that ground and dust leave the ship.
 var _kept := 1.0
 ## In another ship's wake: how much of a tow that gives, 0 to 1, and which ship it is.
@@ -396,6 +400,7 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	_bogged = 0.0
 	_ground_speed = 1.0
 	_traction = 1.0
+	_on_strip = 0.0
 	_kept = 1.0
 	_boosted = 0.0
 	boost_ready = boost_at_once
@@ -565,6 +570,10 @@ func _touch_ground(delta: float) -> void:
 				_ground_speed = stats.get(feel + "_speed")
 	_traction = lerpf(1.0, stats.get(feel + "_traction"), share) if feel and share > 0.0 else 1.0
 	_bogged = move_toward(_bogged, share if feel else 0.0, delta / stats.ground_time)
+	var was := _on_strip
+	_on_strip = smoothstep(Track.ROAD_HALF_WIDTH - 2.0, Track.ROAD_HALF_WIDTH + 4.0, absf(x)) if not airborne and absf(x) > Track.ROAD_HALF_WIDTH - 2.0 and layout.strip_at(s, x).x > 0.0 else 0.0
+	if _on_strip >= 0.5 and was < 0.5:
+		went_onto_strip.emit()
 
 
 ## How much a ship ahead helps, 0 to 1. On sand there is only its dust.
@@ -652,7 +661,7 @@ func _climb_ahead() -> float:
 
 ## Where the walls stop the ship. Turned right across the road it is longer.
 func _wall_limit() -> float:
-	return layout.half_width(s) - half_wide + WING_GRACE - maxf(long * 0.5 - half_wide, 0.0) * smoothstep(0.6, 1.0, absf(sin(heading)))
+	return layout.edge_at(s, x) - half_wide + WING_GRACE - maxf(long * 0.5 - half_wide, 0.0) * smoothstep(0.6, 1.0, absf(sin(heading)))
 
 
 ## One airbrake moves the ship straight sideways without turning it.
@@ -738,6 +747,7 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 		_boosted -= faded
 	own.x -= own.x * (absf(turn_input) * (stats.turn_drag + _drift * stats.drift_drag) + one * stats.airbrake_drag) * delta
 	own.x -= own.x * sliding() * stats.slide_drag * delta
+	own.x -= maxf(own.x - stats.balance_speed * stats.strip_speed, 0.0) * stats.strip_drag * _on_strip * delta
 	own.x = maxf(own.x - brake * stats.brake_force * delta, 0.0)
 	own.x += _after_braking(own.x, brake > 0.1, throttle, delta)
 	_boosted = clampf(_boosted, 0.0, maxf(own.x - stats.fast_speed * stats.punch_until, 0.0))
@@ -789,9 +799,21 @@ func _move(delta: float) -> void:
 				_stray()
 			_wall = clampf(absf(x), limit, Track.ROAD_HALF_WIDTH + LANDING_SLACK)
 			return
-	if over_walls or layout.open_at(s) or seam < Track.ROAD_HALF_WIDTH:
-		_wall = clampf(absf(x), limit, Track.ROAD_HALF_WIDTH + LANDING_SLACK)
+	var strip := layout.strip_at(s, x)
+	var drops := strip.x > 0.0 and strip.z == 0.0
+	if over_walls or layout.open_at(s) or seam < Track.ROAD_HALF_WIDTH or drops:
+		_wall = clampf(absf(x), limit, layout.edge_at(s, x) + LANDING_SLACK)
 		return
+	if strip.x > 0.0:
+		# The wall is out past the strip.
+		_wall = limit
+		was = minf(was, _wall)
+		if strip.w > 0.0 and absf(x) > _wall:
+			# Where the strip ends, the wall across it only leads the ship back onto the road.
+			x = signf(x) * _wall
+			velocity.y = signf(x) * minf(velocity.y * signf(x), 0.0)
+			velocity.x -= velocity.x * stats.scrape_drag * delta
+			return
 	_wall = move_toward(_wall, limit, 40.0 * delta)
 	# From further out it is already on the wrong side of the wall.
 	if absf(x) > _wall and was < _wall + 0.5:
@@ -874,7 +896,7 @@ func follow(there: Dictionary, age: float) -> void:
 	_strafe = there.strafe * stats.strafe_speed
 	_unheard = 0.0
 	_glide(age)
-	var now := layout.on_road(s, x) * Transform3D(Basis(Vector3.UP, -heading), Vector3(0.0, h, 0.0))
+	var now := layout.under(s, x) * Transform3D(Basis(Vector3.UP, -heading), Vector3(0.0, h, 0.0))
 	_apart = seen.origin - now.origin
 	_turned = clampf((-seen.basis.z).signed_angle_to(-now.basis.z, now.basis.y), -1.0, 1.0)
 	if _apart.length() > 80.0:
@@ -906,7 +928,7 @@ func _glide(seconds: float) -> void:
 	if layout.in_pipe(s):
 		x = layout.across(s, 0.0, x) if layout.goes_round(s) else clampf(x, -layout.half_width(s), layout.half_width(s))
 	elif not layout.open_at(s) and not airborne:
-		var wall := maxf(was, WALL_X + HALF_WIDTH - half_wide)
+		var wall := maxf(was, layout.edge_at(s, x) - half_wide + WING_GRACE)
 		x = clampf(x, -wall, wall)
 	_advance(step)
 	_raced += step
@@ -1083,7 +1105,7 @@ func _fly(tilt: float, throttle: float, delta: float) -> void:
 	elif lift < -EDGE and not finished:
 		# Right into the edge of the landing, or past the end of it.
 		_fall()
-		if absf(x) <= Track.ROAD_HALF_WIDTH + LANDING_SLACK:
+		if absf(x) <= layout.edge_at(s, x) + LANDING_SLACK:
 			_fall_left = 0.0
 			_explode()
 	elif lift <= 0.0:
@@ -1192,7 +1214,7 @@ func _land() -> void:
 	airborne = false
 	h = maxf(h + lift, minf(h, 0.7))
 	lift = 0.0
-	if absf(x) > Track.ROAD_HALF_WIDTH + LANDING_SLACK:
+	if absf(x) > layout.edge_at(s, x) + LANDING_SLACK:
 		# Missed the road altogether.
 		_off_edge = stats.edge_grace
 		return
@@ -1253,20 +1275,23 @@ func _lost(delta: float) -> bool:
 		return false
 	if finished:
 		# Its race is over, and nothing takes it off the road any more.
-		if absf(x) > WALL_X:
-			x = clampf(x, -WALL_X, WALL_X)
+		var wall := layout.edge_at(s, x) - HALF_WIDTH + WING_GRACE
+		if absf(x) > wall:
+			x = clampf(x, -wall, wall)
 			velocity.y = 0.0
 		_off_edge = 0.0
 		return false
 	if airborne:
 		return absf(x) > TOO_FAR_OUT
-	if absf(x) <= Track.ROAD_HALF_WIDTH:
+	if absf(x) <= layout.edge_at(s, x):
 		_off_edge = 0.0
 		return false
 	if _off_edge == 0.0:
 		went_over_edge.emit()
 	_off_edge += delta
-	return _off_edge > stats.edge_grace or not layout.open_at(s) and absf(x) > _wall
+	var strip := layout.strip_at(s, x)
+	var drops := strip.x > 0.0 and strip.z == 0.0
+	return _off_edge > stats.edge_grace or not layout.open_at(s) and not drops and absf(x) > _wall
 
 
 ## Not `clear` if nobody could tell yet that it would.
@@ -1291,7 +1316,7 @@ func _fall(clear := true) -> void:
 ## Out of track space and into the world, where there is gravity after all.
 func _fall_on(delta: float) -> void:
 	_fall_left -= delta
-	fall_velocity.y -= stats.fall_gravity * _falls_like * delta
+	fall_velocity -= layout.lap().up_at(position) * stats.fall_gravity * _falls_like * delta
 	position += fall_velocity * delta
 	if _falls_like >= 1.0:
 		rotate(fall_velocity.normalized(), signf(x * cos(heading)) * 1.6 * delta)
@@ -1465,14 +1490,15 @@ func _follow_wreck(delta: float) -> void:
 ## Sand, snow or water flies up behind it where the road is ground. It keeps most of the
 ## ship's speed, or none of it would be seen from behind.
 func _kick_up() -> void:
-	var on := layout.ground_at(s) > 0.35 and not airborne and velocity.x > 50.0
+	var beside := _on_strip > 0.5
+	var on := (layout.ground_at(s) > 0.35 or beside) and not airborne and velocity.x > 50.0
 	if on:
-		var kind := Scenery.kind_on(layout.lap(), s)
+		var kind := Venue.at(layout, s, -1 if x < 0.0 else 1).ground as String if beside else Scenery.kind_on(layout.lap(), s)
 		if kind != _sprays:
 			_sprays = kind
 			if _spray:
 				_spray.queue_free()
-			var made := Scenery.ground_road(kind)
+			var made := {"color": Venue.GROUNDS[kind][1], "liquid": false} if beside else Scenery.ground_road(kind)
 			# Water is lighter in the air, and mud stays mud.
 			_spray = Smoke.spray((made.color as Color).lerp(Color.WHITE, 0.05 + 0.6 * (made.color as Color).v if made.liquid else 0.12), made.liquid)
 			_spray.position = Vector3(0.0, -0.9, LENGTH * 0.3)
@@ -1480,7 +1506,7 @@ func _kick_up() -> void:
 			if _dust:
 				_dust.queue_free()
 				_dust = null
-			if Scenery.feel_of(kind) == "sand":
+			if not beside and Scenery.feel_of(kind) == "sand":
 				_dust_tint = (made.color as Color).lerp(Color.WHITE, 0.25)
 				_dust = Smoke.dust(_dust_tint)
 				_dust.position = Vector3(0.0, -0.5, LENGTH * 0.6)
@@ -1566,7 +1592,7 @@ func _hover(delta: float) -> void:
 
 
 func _place(delta: float) -> void:
-	transform = layout.on_road(s, x) * Transform3D(Basis(Vector3.UP, -heading), Vector3(0.0, h + lift, 0.0))
+	transform = layout.under(s, x) * Transform3D(Basis(Vector3.UP, -heading), Vector3(0.0, h + lift, 0.0))
 	_lean = lerpf(_lean, turn_input, 1.0 - exp(-16.0 * delta))
 	_model.rotation = Vector3(clampf(_climb * 0.015, -0.15, 0.15) + nose_tilt + _trim * deg_to_rad(stats.trim_angle), -_lean * (0.12 + _drift * 0.3), -_lean * (0.5 + _drift * 0.15) - _strafe / stats.strafe_speed * 0.35
 			- signf(x * cos(heading)) * 0.6 * minf(_off_edge / stats.edge_grace, 1.0))

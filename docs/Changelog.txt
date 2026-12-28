@@ -1,3 +1,21 @@
+SCRAMJET 0.27
+
+NEW
+- The Liner is finished: a longer lap through the whole ship, from the main street down to the engine room and up again, and a stretch of glass road with open space and traffic below you.
+- Grass on Viridian Speedway. Run wide and you slow down on the grass. Only the outer wall is a crash.
+- The minimap shows in green where you can refill your energy.
+- 13 full songs on the main menu, and more weight on the newer music.
+
+BETTER
+- Maps are sorted by planet in every menu: Arcade, the lobby, ghosts and leaderboards.
+- In Arcade and Time Trial every ship stays within +5 and -5, like online. The garage shows it that way too.
+- The first minute of a race is without sound barrier booms.
+- The game looks for updates while you play and tells you when there is one.
+- The leaderboard page opens much faster.
+
+The Liner starts with a fresh leaderboard, as its lap is new. To play online, everybody needs 0.27. The game updates by itself.
+
+
 SCRAMJET 0.26.2
 
 NEW

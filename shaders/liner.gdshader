@@ -3,13 +3,22 @@ render_mode cull_disabled;
 // Everything inside the cruise liner (Liner). It stands on the inside of a drum, so every spot
 // has an up of its own, and its light comes from the lamps along the drum's middle.
 // UV.x says what a face is: 1 painted, 0.9 decks with balconies, 0.8 a film, 0.7 a crowd seen
-// from afar, 0.75 water, 0.5 wooden deck, 0.35 a window to the stars, 0.25 glows softly, 0 glows.
+// from afar, 0.75 water, 0.5 wooden deck, 0.35 a window to the stars,
+// 0.25 glows softly, 0 glows. 0.97 is the drum's own floor, which has openings in it.
 // UV2 is where on it, in metres. Boxes of any size leave it out (UV.y 0) and count from their middle.
 
 uniform float radius = 800.0;
 // People jump this high (m), and what hangs from a pivot swings this far (radians).
 uniform float hops = 0.0;
 uniform float swing = 0.0;
+// Wheels turn (radians a second), and pistons go up and down this far (m).
+uniform float spins = 0.0;
+uniform float pumps = 0.0;
+// The openings in the floor: the middle of each, and half its length as the way it runs.
+uniform int opening_count = 0;
+uniform vec4 openings[24];
+// Half as wide as each of them is.
+uniform float opening_wide[24];
 varying vec3 lamp;
 varying vec3 metres;
 varying vec3 face;
@@ -31,6 +40,14 @@ void vertex() {
 	if (swing > 0.0) {
 		float a = swing * sin(TIME * 2.1 + mine * 40.0);
 		VERTEX.yz = vec2(VERTEX.y * cos(a) - VERTEX.z * sin(a), VERTEX.y * sin(a) + VERTEX.z * cos(a));
+	}
+	if (spins != 0.0) {
+		float a = spins * TIME + mine;
+		VERTEX.yz = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * VERTEX.yz;
+		NORMAL.yz = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * NORMAL.yz;
+	}
+	if (pumps > 0.0) {
+		VERTEX.y += pumps * sin(TIME * 5.0 + mine * 40.0) / size.y;
 	}
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 up = normalize(vec3(-world.x, radius - world.y, 0.0) + vec3(0.0, 0.0001, 0.0));
@@ -54,6 +71,20 @@ vec3 film(vec2 at) {
 	return look * step(abs(at.y - 0.5), 0.45);
 }
 
+bool is_open(vec2 at) {
+	for (int i = 0; i < opening_count; i++) {
+		vec2 off = at - openings[i].xy;
+		float once = 6.2831853 * radius;
+		off.x -= once * round(off.x / once);
+		float half_long = length(openings[i].zw);
+		vec2 way = openings[i].zw / half_long;
+		if (abs(dot(off, way)) < half_long && abs(dot(off, vec2(-way.y, way.x))) < opening_wide[i]) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void fragment() {
 	vec3 base = COLOR.rgb;
 	float kind = UV.x;
@@ -61,6 +92,9 @@ void fragment() {
 	SPECULAR = 0.3;
 	vec2 at = UV.y > 0.5 ? UV2 : vec2(abs(face.x) > 0.5 ? metres.z : metres.x, metres.y);
 	if (kind > 0.95) {
+		if (kind < 0.985 && is_open(UV2)) {
+			discard;
+		}
 	} else if (kind > 0.85) {
 		if (UV.y > 0.5 || abs(face.y) < 0.5) {
 			// A deck every few metres: a pale rail and floor, then dark glass between thin walls.

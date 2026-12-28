@@ -8,7 +8,7 @@
 	"crossings": "stack",
 	"drum": {
 		"radius": 258.0645,
-		"turns": 1.0
+		"turns": 2.0
 	},
 	"segments": [
 		{
@@ -50,44 +50,102 @@
 		},
 		{
 			"type": "straight",
-			"length": 560.0
+			"length": 60.0
+		},
+		{
+			"type": "straight",
+			"length": 360.0,
+			"rise": 80.0
+		},
+		{
+			"type": "corkscrew",
+			"rolls": -0.25,
+			"length": 100.0,
+			"still": true,
+			"true_lean": true
 		},
 		{
 			"type": "turn",
-			"turn": 34.0,
-			"length": 300.0,
-			"bank": 10.0
+			"turn": -405.0,
+			"length": 720.0,
+			"bank": 0.0,
+			"rise": 60.0,
+			"true_lean": true
+		},
+		{
+			"type": "corkscrew",
+			"rolls": 0.25,
+			"length": 100.0,
+			"still": true,
+			"true_lean": true
+		},
+		{
+			"type": "straight",
+			"length": 440.0,
+			"rise": 50.0,
+			"true_lean": true
+		},
+		{
+			"type": "corkscrew",
+			"rolls": 0.25,
+			"length": 100.0,
+			"still": true,
+			"true_lean": true
 		},
 		{
 			"type": "turn",
-			"turn": -34.0,
-			"length": 300.0,
-			"bank": 10.0
+			"turn": 405.0,
+			"length": 720.0,
+			"bank": 0.0,
+			"rise": -60.0,
+			"true_lean": true
+		},
+		{
+			"type": "corkscrew",
+			"rolls": -0.25,
+			"length": 100.0,
+			"still": true,
+			"true_lean": true
 		},
 		{
 			"type": "straight",
 			"length": 500.0,
+			"rise": -156.0
+		},
+		{
+			"type": "straight",
+			"length": 200.0,
 			"auto": true
 		},
 		{
-			"type": "turn",
-			"turn": -90.0,
-			"length": 420.0,
-			"bank": 20.0
-		},
-		{
 			"type": "straight",
-			"length": 400.0
+			"length": 180.0,
+			"rise": 26.0
 		},
 		{
 			"type": "turn",
 			"turn": -90.0,
 			"length": 420.0,
-			"bank": 20.0
+			"bank": 20.0,
+			"glass": true,
+			"glass_in": 64.0
 		},
 		{
 			"type": "straight",
-			"length": 520.0
+			"length": 200.0,
+			"glass": true
+		},
+		{
+			"type": "turn",
+			"turn": -90.0,
+			"length": 420.0,
+			"bank": 20.0,
+			"glass": true,
+			"glass_out": 64.0
+		},
+		{
+			"type": "straight",
+			"length": 720.0
 		}
 	]
 }

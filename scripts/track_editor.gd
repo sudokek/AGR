@@ -58,17 +58,19 @@ const STEEPEST := 1.875
 ## Setting: [label, lowest, highest, step].
 const NUMBERS := {
 	"length": ["Length (m)", 40, 3000, 1],
-	"turn": ["Turn (°, right +)", -270, 270, 1],
+	"turn": ["Turn (°, right +)", -450, 450, 1],
 	"hill": ["Hill (m)", -120, 120, 1],
 	"humps": ["Humps", 1, 12, 1],
 	"rise": ["Rise (m)", -150, 150, 1],
 	"drift": ["Sideways drift (m)", -150, 150, 1],
-	"rolls": ["Rolls (right +)", -3, 3, 0.5],
+	"rolls": ["Rolls (right +)", -3, 3, 0.25],
 	"fall": ["Falls (m, up -)", -400, 400, 1],
 	"steep": ["Steepest (°)", 20, 90, 1],
 	"steps": ["Steps", 1, 12, 1],
 	"launch": ["Launch angle (°)", 3, 45, 1],
 	"land": ["Landing angle (°)", 3, 45, 1],
+	"glass_in": ["Road before the glass (%)", 0, 95, 1],
+	"glass_out": ["Road after the glass (%)", 0, 95, 1],
 }
 ## What a track can do where its road crosses itself, as the menu says it. In the
 ## order of TrackLayout.CROSSINGS.
@@ -76,7 +78,7 @@ const CROSSING_NAMES := ["One goes over", "Jump over", "Flat crossing"]
 ## Settings that only one type of piece has.
 const ONLY := {"humps": ["hill"], "drift": ["loop"], "rolls": ["corkscrew"], "launch": ["jump"], "land": ["jump"], "fall": ["drop", "stairs"], "steep": ["drop"], "steps": ["stairs"]}
 ## What the road of a piece can be, as the menu says it and as it is written down.
-const ROADS := [["Road", []], ["Tunnel", ["tunnel"]], ["Pipe", ["pipe"]], ["Glass pipe", ["pipe", "glass"]], ["Open ground", ["ground"]], ["Big tunnel", ["tunnel", "big"]], ["Under the ground", ["tunnel", "big", "under"]]]
+const ROADS := [["Road", []], ["Tunnel", ["tunnel"]], ["Pipe", ["pipe"]], ["Glass pipe", ["pipe", "glass"]], ["Open ground", ["ground"]], ["Big tunnel", ["tunnel", "big"]], ["Under the ground", ["tunnel", "big", "under"]], ["Glass road", ["glass"]]]
 const RECHARGE := ["", "left", "right"]
 ## A quick ship's usual speed in metres a second, for guessing times.
 const USUAL_SPEED := 200.0
@@ -127,6 +129,8 @@ var _bare := CheckBox.new()
 var _beside := {}
 var _strip_of := OptionButton.new()
 var _no_hazards := CheckBox.new()
+var _true_lean := CheckBox.new()
+var _still := CheckBox.new()
 var _status := Label.new()
 var _fix_button: Button
 var _other_button: Button
@@ -443,6 +447,14 @@ func _build_panel() -> void:
 	_layer_auto.toggled.connect(func(on: bool) -> void: _set_layers(-1 if on else int(_layer.value)))
 	row.add_child(_layer_auto)
 	_roll_button = _button(box, "Roll the other way", func() -> void: _on_number_changed(-_piece().get("rolls", 1), "rolls"))
+	row = _row(box)
+	for entry: Array in [[_true_lean, "true_lean", "Leans by itself", "The road leans over just as far as its bends push, so that any ship gets round without steering.\nFor road high up: the lower edge can go down by half the road's width."],
+			[_still, "still", "Rolls on the spot", "It rolls over round its own middle, and doesn't wind up or down.\nA quarter roll before a turn makes the road a wall that goes round."]]:
+		var tick: CheckBox = entry[0]
+		tick.text = entry[2]
+		tick.tooltip_text = entry[3]
+		tick.toggled.connect(func(on: bool) -> void: _set_value(entry[1], on, false))
+		row.add_child(tick)
 	row = _row(box)
 	for entry: Array in ROADS:
 		_made_of.add_item(entry[0])
@@ -1362,7 +1374,7 @@ func _on_road_picked(index: int) -> void:
 	if _loading:
 		return
 	_remember(layout.segments)
-	for key: String in ["tunnel", "big", "under", "pipe", "glass", "ground"]:
+	for key: String in ["tunnel", "big", "under", "pipe", "glass", "ground", "glass_in", "glass_out"]:
 		_piece().erase(key)
 	for key: String in ROADS[index][1]:
 		_piece()[key] = true
@@ -1375,7 +1387,7 @@ func _build_beside(box: Control) -> void:
 	var row := _row(box)
 	for entry: Array in [["People", "crowd", "Rows of people all along this piece, above a wall.\nWhere another road is too close or a corner too sharp, they are left out."],
 			["Wall", "barrier", "A solid wall along this piece. People always have one under them."],
-			["Strip", "strip", "Level ground between the road and the wall."]]:
+			["Strip", "strip", "Ground between the road and the wall. The road has no wall of its own there:\nships can go out onto it, and it slows them down. Without a wall round it they can fall off."]]:
 		if entry[1] == "strip":
 			row = _row(box)
 		row.add_child(_text(entry[0]))
@@ -2614,7 +2626,7 @@ func _describe(seg: Dictionary, seg_length: float) -> String:
 
 ## Which of ROADS a piece is.
 static func _road_of(seg: Dictionary) -> int:
-	return 6 if seg.get("tunnel", false) and seg.get("big", false) and seg.get("under", false) else 5 if seg.get("tunnel", false) and seg.get("big", false) else 4 if seg.get("ground", false) else 3 if seg.get("pipe", false) and seg.get("glass", false) else 2 if seg.get("pipe", false) else int(seg.get("tunnel", false))
+	return 6 if seg.get("tunnel", false) and seg.get("big", false) and seg.get("under", false) else 5 if seg.get("tunnel", false) and seg.get("big", false) else 4 if seg.get("ground", false) else 3 if seg.get("pipe", false) and seg.get("glass", false) else 2 if seg.get("pipe", false) else 7 if seg.get("glass", false) and not seg.get("tunnel", false) else int(seg.get("tunnel", false))
 
 
 static func _lean_text(seg: Dictionary) -> String:
@@ -2632,11 +2644,17 @@ func _show_segment() -> void:
 		# Jumps are shaped by their angles alone, splits by their paths, and the
 		# ends of a path stay level.
 		_numbers[key].get_parent().visible = type in ONLY.get(key, [type]) and (type not in ["jump", "split", "drop"] or ONLY.has(key)) and not (at_end and key in ["hill", "rise"]) and not (type in ["corkscrew", "flip", "stairs"] and not ONLY.has(key) and key != "length")
+		if key in ["glass_in", "glass_out"]:
+			_numbers[key].get_parent().visible = _road_of(seg) == 7
 	_lean.value = seg.get("bank", 0.0) * _side_of(seg)
 	_slope.value = roundf(rad_to_deg(asin(clampf(seg.get("rise", 0.0) * STEEPEST / _road().seg_length[selected], -1.0, 1.0))))
 	_lean.get_parent().visible = not TrackLayout.keeps_shape(seg) and not at_end
 	_show_layer()
 	_roll_button.visible = type in ["corkscrew", "flip"]
+	_true_lean.visible = type not in ["jump", "split", "drop", "stairs"] and not at_end
+	_true_lean.button_pressed = seg.get("true_lean", false)
+	_still.visible = type == "corkscrew"
+	_still.button_pressed = seg.get("still", false)
 	_title.text = _describe(seg, _road().seg_length[selected])
 	_made_of.get_parent().visible = type not in ["jump", "split", "stairs"] and not at_end
 	_made_of.set_item_disabled(4, TrackLayout.keeps_shape(seg) or inside >= 0)

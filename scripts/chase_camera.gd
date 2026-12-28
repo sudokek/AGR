@@ -171,7 +171,7 @@ func _physics_process(delta: float) -> void:
 	_was_high = ship.global_position.y
 	_late = lerpf(_late, sinks * 0.05, 1.0 - exp(-9.0 * delta))
 	_shake = maxf(_shake - delta * 2.0, 0.0)
-	var free := ship.airborne or ship.layout.in_pipe(ship.s) or ship.layout.open_at(ship.s) or ship.layout.seam_at(ship.s, _x) < TrackLayout.NEAR
+	var free := ship.airborne or ship.layout.in_pipe(ship.s) or ship.layout.open_at(ship.s) or ship.layout.seam_at(ship.s, _x) < TrackLayout.NEAR or ship.layout.strip_at(ship.s, _x).x > 0.0
 	_room = lerpf(_room, absf(_x) + 40.0, 1.0 - exp(-6.0 * delta)) if free else lerpf(minf(_room, 40.0), WALLED, 1.0 - exp(-10.0 * delta))
 	var stick := Input.get_vector("look_left", "look_right", "look_down", "look_up")
 	stick *= Vector2(-1.0 if Settings.of("look_flip_x") else 1.0, -1.0 if Settings.of("look_flip_y") else 1.0)

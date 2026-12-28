@@ -5,6 +5,8 @@ extends Node3D
 const TRACK_PIECE := preload("res://assets/track/track.glb")
 const TUNNEL_PIECE := preload("res://assets/track/tunnel_trackpiece.glb")
 const ARCH := preload("res://assets/track/starting_line.glb")
+const GLASS_SHADER := preload("res://shaders/glass_road.gdshader")
+const STRIP_SHADER := preload("res://shaders/venue_edge.gdshader")
 const SURFACE_SHADER := preload("res://shaders/track_surface.gdshader")
 
 const ROAD_HALF_WIDTH := 30.0
@@ -25,6 +27,11 @@ const PIECES_PER_CHUNK := 16
 ## How wide a strip of flat road can be, and how close to a split's start it is cut.
 const STRIP := 8.0
 const CUT := 0.002
+## Half as wide as a floor of glass is, how long one of its windows is about, and into how many
+## panes that is split along the road.
+const GLASS_WIDE := 26.0
+const GLASS_LONG := 124.0
+const GLASS_PANES := 5
 const POST_SPACING := 20.0
 const GANTRY_SPACING := 220.0
 ## Metres between the rings of light in a pipe, and how thick its shell is.
@@ -126,14 +133,15 @@ func _build_road() -> void:
 	_build_pieces()
 	var shell := _shell_material()
 	_build_ribbon(PackedVector2Array([Vector2(_across(-19.83), 4.3), Vector2(_across(-21.0), -1.5), Vector2(_across(21.0), -1.5), Vector2(_across(19.83), 4.3)]), shell,
-			func(s: float, part: int) -> bool: return _wall(s, part - 1) == Wall.FULL and layout.seam_at(s, part - 1) > TrackLayout.NEAR if part != 1 else not _is_slab(s))
+			func(s: float, part: int) -> bool: return _wall(s, part - 1) == Wall.FULL and layout.seam_at(s, part - 1) > TrackLayout.NEAR if part != 1 else not _is_slab(s) and not _see_through(s))
 	_build_ribbon(PackedVector2Array([Vector2(-ROAD_HALF_WIDTH, 0.0), Vector2(-ROAD_HALF_WIDTH + 2.0, -2.0), Vector2(ROAD_HALF_WIDTH - 2.0, -2.0), Vector2(ROAD_HALF_WIDTH, 0.0)]), shell,
-			func(s: float, _part: int) -> bool: return _is_slab(s))
+			func(s: float, _part: int) -> bool: return _is_slab(s) and not _see_through(s))
 	_build_surface()
 	_build_pipes(shell)
 	_build_roof_strips()
 	_build_big_tunnels()
 	_build_dividers(shell)
+	_build_strips(shell)
 	_build_posts()
 	_build_gantries()
 	_build_tunnel_lights()
@@ -215,7 +223,7 @@ func _wall(s: float, side: int) -> Wall:
 			seam = TrackLayout.FAR
 	if layout.ground_at(s) > 0.5:
 		return Wall.BANK
-	if layout.open_at(s) or seam < ROAD_HALF_WIDTH:
+	if layout.open_at(s) or seam < ROAD_HALF_WIDTH or layout.strip_at(s, side).x > 0.0:
 		return Wall.NONE
 	# Another stretch of the lap crosses here on the same ground.
 	for at: float in [s - piece / 2.0, s, s + piece / 2.0] if not layout.flats.is_empty() else []:
@@ -268,6 +276,71 @@ func _build_dividers(shell: Material) -> void:
 		var box := BoxMesh.new()
 		box.material = _light(Color(1.0, 0.5, 0.08), 2.5)
 		Scenery.scatter(self, box, points)
+
+
+## Where there is a strip beside the road, see Venue: the first metres of it, up to where the
+## rest begins, and the walls across it that lead back onto the road where it ends.
+func _build_strips(shell: Material) -> void:
+	var plan := layout.venue()
+	if plan.is_empty():
+		return
+	for side: int in [-1, 1]:
+		var here := func(s: float, _part: int) -> bool: return _has_strip(s, side)
+		var kinds := {}
+		for section: Dictionary in plan.sides[side]:
+			if section.get("strip", false):
+				kinds[section.ground] = true
+		var from := side * ROAD_HALF_WIDTH
+		var profile := PackedVector2Array([Vector2(from, 0.0), Vector2(side * Venue.EDGE, -Venue.LOWER)])
+		if side < 0:
+			profile.reverse()
+		for kind: String in kinds:
+			var paint := ShaderMaterial.new()
+			paint.shader = STRIP_SHADER
+			paint.set_shader_parameter("ground_a", Venue.GROUNDS[kind][1])
+			paint.set_shader_parameter("ground_b", Venue.GROUNDS[kind][2])
+			paint.set_shader_parameter("section", plan.long)
+			_build_ribbon(profile, paint, func(s: float, part: int) -> bool: return here.call(s, part) and Venue.at(layout, _middle_of(s), side).ground == kind)
+		for i: int in plan.count:
+			# A short strip is being closed off from where it begins.
+			var left: int = plan.sides[side][i].get("left", 0)
+			if left == Venue.LEADS or left > 0 and left < Venue.LEADS and not plan.sides[side][posmod(i - 1, plan.count)].get("strip", false):
+				_build_lead(i * float(plan.long), left, side, plan.long, shell)
+
+
+## One of those walls, from the section on that begins at `from`, over so many of them.
+func _build_lead(from: float, sections: int, side: int, section: float, shell: Material) -> void:
+	var light := _light(Color(1.0, 0.5, 0.08), 2.5)
+	light.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var faces := [[Vector2(0.0, -1.0), Vector2(0.0, 4.3), shell], [Vector2(-0.35, 4.32), Vector2(0.35, 4.32), light]]
+	for face: Array in faces:
+		var verts := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var indices := PackedInt32Array()
+		var steps := sections * 3
+		for k in steps + 1:
+			var s := fposmod(from + minf(k * section / 3.0, sections * section - 0.5), layout.length)
+			var strip := layout.strip_at(s, side)
+			var road := layout.frame_at(s)
+			var up := Venue.rise_at(strip.y, strip.x).x
+			for corner: Vector2 in [face[0], face[1]]:
+				verts.append(road * Vector3(side * (strip.x + corner.x), up + corner.y, 0.0))
+				normals.append(road.basis.x * -side if face[2] == shell else road.basis.y)
+			if k:
+				var v := k * 2
+				indices.append_array([v - 2, v, v - 1, v - 1, v, v + 1])
+		_add_mesh(verts, normals, PackedVector2Array(), PackedColorArray(), indices, face[2])
+
+
+## Whether the road has no wall at a spot because there is a strip to go out onto.
+func _has_strip(s: float, side: int) -> bool:
+	return layout.strip_at(_middle_of(s), side).x > 0.0
+
+
+## The middle of the track piece a spot is on.
+func _middle_of(s: float) -> float:
+	var piece := layout.length / _piece_count()
+	return (clampf(floorf(s / piece), 0.0, _piece_count() - 1.0) + 0.5) * piece
 
 
 ## The colors that go with the scenery. A split's paths don't know it themselves.
@@ -474,8 +547,11 @@ func _build_ribbon(profile: PackedVector2Array, material: Material, wanted := Ca
 	var stops := PackedFloat32Array()
 	for i in steps + 1:
 		stops.append(layout.length * i / steps)
-	# The road is cut off at once where a split starts, so there is a stop either side.
-	for edge in _split_ends:
+	# The road is cut off at once where a split or its glass starts, so there is a stop either side.
+	var edges := _split_ends.duplicate()
+	for part in layout.glass_stretches():
+		edges.append_array([part.x, part.y])
+	for edge in edges:
 		for stop: float in [edge - CUT, edge + CUT]:
 			if stop > 0.0 and stop < layout.length:
 				stops.append(stop)
@@ -662,7 +738,73 @@ func _build_surface() -> void:
 	material.set_shader_parameter("apart", layout.big)
 	material.set_shader_parameter("lines", _look().posts)
 	material.set_shader_parameter("energy", ENERGY / WIDEN)
-	_build_ribbon(PackedVector2Array([Vector2(-ROAD_HALF_WIDTH, 0.06), Vector2(ROAD_HALF_WIDTH, 0.06)]), material)
+	if layout.glass_stretches().is_empty():
+		_build_ribbon(PackedVector2Array([Vector2(-ROAD_HALF_WIDTH, 0.06), Vector2(ROAD_HALF_WIDTH, 0.06)]), material)
+		return
+	# With parts of it left out where there is glass instead.
+	var profile := PackedVector2Array()
+	for x: float in [-ROAD_HALF_WIDTH, -GLASS_WIDE, -ENERGY.x, ENERGY.x, GLASS_WIDE, ROAD_HALF_WIDTH]:
+		profile.append(Vector2(x, 0.06))
+	_build_ribbon(profile, material, func(s: float, part: int) -> bool: return not _is_glass(s, part))
+	for part in layout.glass_stretches():
+		_build_glass(profile, part.x, part.y)
+
+
+## A row of floor windows as wide as the road, with frames like a large window in a wall.
+func _build_glass(profile: PackedVector2Array, from: float, to: float) -> void:
+	var glass := glass_paint()
+	var windows := glass_windows(to - from)
+	var pane := (to - from) / windows / GLASS_PANES
+	glass.set_shader_parameter("start", from)
+	glass.set_shader_parameter("pane", pane)
+	glass.set_shader_parameter("middle", ENERGY.x)
+	glass.set_shader_parameter("wide", GLASS_WIDE)
+	_build_ribbon(profile, glass, func(s: float, part: int) -> bool: return s > from and s < to and _is_glass(s, part))
+	var bars: Array[Transform3D] = []
+	for i in windows * GLASS_PANES + 1:
+		var thick := i % GLASS_PANES == 0
+		# The first and the last one lie on the glass with all of their width.
+		var half := 1.8 if thick else 0.4
+		var s := clampf(from + i * pane, from + half, to - half)
+		if _is_glass(s, 2):
+			var left := -GLASS_WIDE if _is_glass(s, 1) else -ENERGY.x
+			var right := GLASS_WIDE if _is_glass(s, 3) else ENERGY.x
+			bars.append(layout.frame_at(s) * Transform3D(Basis.from_scale(Vector3(right - left, 0.12, half * 2.0)), Vector3((left + right) * 0.5, 0.04, 0.0)))
+	for i in int((to - from) / 8.0):
+		var s := from + (i + 0.5) * 8.0
+		for x: float in [-GLASS_WIDE, -ENERGY.x, ENERGY.x, GLASS_WIDE]:
+			if _is_glass(s, 1 if x < 0.0 else 3) or (absf(x) < GLASS_WIDE and _is_glass(s, 2)):
+				bars.append(layout.frame_at(s) * Transform3D(Basis.from_scale(Vector3(0.9, 0.12, 8.3)), Vector3(x, 0.045, 0.0)))
+	var box := BoxMesh.new()
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color("b4bec9")
+	paint.roughness = 0.5
+	box.material = paint
+	Scenery.scatter(self, box, bars)
+
+
+## How many windows there are in a stretch of glass.
+static func glass_windows(long: float) -> int:
+	return maxi(roundi(long / GLASS_LONG), 1)
+
+
+static func glass_paint() -> ShaderMaterial:
+	var glass := ShaderMaterial.new()
+	glass.shader = GLASS_SHADER
+	return glass
+
+
+## Whether a part of the road's surface is glass, counted from the left as in _build_surface.
+## An energy strip stays on the road's own surface.
+func _is_glass(s: float, part: int) -> bool:
+	if part < 1 or part > 3 or not layout.glass_at(s) or _missing(s):
+		return false
+	return part == 2 or layout.recharge_side(s) != part - 2
+
+
+## Whether there is nothing under a floor of glass.
+func _see_through(s: float) -> bool:
+	return layout.glass_at(s)
 
 
 func _shell_material() -> StandardMaterial3D:
@@ -688,6 +830,11 @@ func _build_posts() -> void:
 		for side in [-1, 1]:
 			if _wall(s, side) == Wall.FULL:
 				spots.append(layout.frame_at(s) * Transform3D(Basis(), Vector3(side * _across(19.0), 7.0, 0.0)))
+			elif _has_strip(s, side):
+				# On the wall round the strip.
+				var strip := layout.strip_at(s, side)
+				if strip.z > 0.0 and strip.w == 0.0:
+					spots.append(layout.frame_at(s) * Transform3D(Basis(), Vector3(side * (strip.x + 1.0), Venue.rise_at(strip.y, strip.x).x + Venue.HIGH + 2.5, 0.0)))
 	Scenery.scatter(self, box, spots)
 
 
@@ -713,13 +860,22 @@ func _build_gantries() -> void:
 	var count := int(layout.length / GANTRY_SPACING)
 	for i in count:
 		var s := (i + 0.5) * layout.length / count
-		if layout.piece_at(s).get("tunnel", false) or layout.piece_at(s).get("type", "") == "jump" or _is_slab(s):
+		if layout.piece_at(s).get("tunnel", false) or layout.piece_at(s).get("type", "") == "jump":
+			continue
+		if not [-1, 1].all(func(side: int) -> bool: return _wall(s, side) == Wall.FULL or _has_strip(s, side) and layout.strip_at(s, side).z > 0.0):
 			continue
 		var frame := layout.frame_at(s)
 		_frames.append(Vector3(s, 0.0, 1.0))
-		bars.append(frame * Transform3D(Basis.from_scale(Vector3(_across(20.5) * 2.0, 0.9, 1.4)), Vector3(0.0, 17.0, 0.0)))
-		for x in [_across(-20.2), _across(20.2)]:
-			bars.append(frame * Transform3D(Basis.from_scale(Vector3(0.9, 14.0, 1.4)), Vector3(x, 10.0, 0.0)))
+		var ends := {-1: _across(20.5), 1: _across(20.5)}
+		for side: int in ends:
+			var foot := 3.0
+			if _has_strip(s, side):
+				# It stands on the wall round the strip.
+				var strip := layout.strip_at(s, side)
+				foot = Venue.rise_at(strip.y, strip.x).x + (Venue.HIGH if strip.w == 0.0 else 4.0) - 0.5
+				ends[side] = strip.x + 1.2
+			bars.append(frame * Transform3D(Basis.from_scale(Vector3(0.9, 17.0 - foot, 1.4)), Vector3(side * (ends[side] - _across(0.3)), (17.0 + foot) * 0.5, 0.0)))
+		bars.append(frame * Transform3D(Basis.from_scale(Vector3(ends[-1] + ends[1], 0.9, 1.4)), Vector3((ends[1] - ends[-1]) * 0.5, 17.0, 0.0)))
 	var box := BoxMesh.new()
 	box.material = _light(_look().bars, 1.8)
 	Scenery.scatter(self, box, bars)

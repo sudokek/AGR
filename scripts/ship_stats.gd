@@ -179,6 +179,10 @@ extends Resource
 @export var snow_traction := 0.85
 ## s. How long the ground takes to slow a ship, and the road to give the speed back.
 @export var ground_time := 0.8
+## Next to the road, on the strip of a race track: the share of its speed that a ship loses
+## there in a second, of what it has above `strip_speed` of its top speed.
+@export var strip_drag := 0.3
+@export var strip_speed := 0.5
 ## Share of its speed a ship loses right behind another one on sand, in its dust.
 @export var dust_loss := 0.0225
 

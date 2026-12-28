@@ -120,6 +120,7 @@ func start(road: TrackLayout, ground: Callable, count := CREW) -> void:
 		ship.pilot.tries = _try.bind(ship)
 		add_child(ship)
 		ship.hit_wall.connect(func(_strength: float) -> void: _went_wrong(ship))
+		ship.went_onto_strip.connect(func() -> void: _went_wrong(ship))
 		ship.started_falling.connect(func(_clear: bool) -> void: _went_wrong(ship))
 		_send_off(ship, i * 0.8)
 

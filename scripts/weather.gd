@@ -91,6 +91,10 @@ var haze := 1.0
 var _sun: DirectionalLight3D
 ## Inside a drum the light comes from the lamps along its middle.
 var _in_drum := false
+## How light it is there, and how much darker by now because the camera is below deck.
+var _bright := 1.0
+var _ambient := 1.0
+var _below := 0.0
 var _sky: Environment
 var _outside: Array[ShaderMaterial] = []
 ## How the sky, the air, the sun and the road look: with nothing falling, now, and
@@ -192,8 +196,10 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 	if _in_drum:
 		_sun.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		_sky.fog_sun_scatter = 0.0
-		# Mist would glow white all round the lamps and hide what lies beyond them.
-		_sun.light_volumetric_fog_energy = 0.1
+		# Mist would glow white all round the lamps, and make it darker for whoever has it on.
+		_sky.volumetric_fog_density = 0.0
+		_sky.ambient_light_energy *= 0.5
+		_ambient = _sky.ambient_light_energy
 	_sky.fog_enabled = true
 	for id: String in plan.values():
 		if not _share.has(id):
@@ -366,6 +372,7 @@ func _show_look() -> void:
 	_sky.ssr_enabled = maxf(goal.wet, _from.wet if _fade < 1.0 else 0.0) > 0.5 and Settings.of("reflections")
 	_sun.light_color = seen.sun
 	_sun.light_energy = seen.bright
+	_bright = seen.bright
 	_sun.light_specular = seen.shine
 	_sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY if seen.disc > 0.0 else DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	for state in ["wet", "snow", "heat"]:
@@ -449,7 +456,12 @@ func _process(delta: float) -> void:
 	if _in_drum:
 		var seen_from := get_viewport().get_camera_3d()
 		if seen_from:
-			_sun.basis = Liner.light_at(_ship.layout.up_at(seen_from.global_position))
+			var place := seen_from.global_position
+			_sun.basis = Liner.light_at(_ship.layout.up_at(place))
+			var deep := Vector2(place.x, _ship.layout.lap().drum_radius() - place.y).length() - _ship.layout.lap().drum_radius()
+			_below = lerpf(_below, smoothstep(6.0, 26.0, deep), 1.0 - exp(-9.0 * delta))
+			_sun.light_energy = _bright * lerpf(1.0, 0.42, _below)
+			_sky.ambient_light_energy = _ambient * lerpf(1.0, 0.7, _below)
 	var under_roof: bool = _ship.layout.piece_at(_ship.s).get("tunnel", false)
 	_amount = move_toward(_amount, 0.0 if under_roof else 1.0, delta * 4.0)
 	var changed := _follow_zone(delta)
