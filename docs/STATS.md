@@ -73,6 +73,8 @@ So a ship's own 150 m/s are 546 m/s over the ground (`Ship.real_speed()`). The H
 | `mud_traction`, `snow_traction` | 0.85 | share | The same on mud and snow |
 | `water_traction` | 0.9 | share | The same on water |
 | `ground_time` | 0.8 | s | How long the ground takes to slow a ship, and the road to give the speed back |
+| `strip_drag` | 0.3 | share/s | Beside a race track, on grass, sand, snow or gravel: how much of its speed above `strip_speed` a ship loses there in a second. One second on the grass at full speed costs about 900 km/h, and no energy |
+| `strip_speed` | 0.5 | share | Of its top speed, below which the grass takes nothing more, so nobody gets stuck |
 | `dust_loss` | 0.0225 | share | Speed lost on sand right behind another ship, in its dust |
 | `short_fall` | 0.45 | share | How much of the gap is behind a ship that was too slow when the screen flashes red |
 | `edge_grace` | 0.55 | s | How long you have to steer back after going over an open edge |
@@ -220,7 +222,9 @@ The screen says "PERFECT LANDING", "GOOD LANDING", or "ROUGH LANDING" from about
 
 1. A crash that empties the bar leaves the ship critical, with a flashing bar, pulsing red screen edges, smoke and a fast alarm.
 2. Another crash while critical kills it. Using a green strip clears critical.
-3. The fatal hit sends the ship into a burning spin for about half a second, then it explodes into its parts in one of eight ways. Every one is seen before any repeats. After that the run is over, as in F-Zero, and a menu offers Restart or Leave.
+3. The fatal hit sends the ship into a burning spin for about half a second, then it explodes into its parts in one of eight ways. Every one is seen before any repeats. What comes then depends on the lives.
+
+**Lives:** in Arcade races and online everybody has three, the AI racers too (`LIVES` in `scripts/racers.gd`). While one is left, the ship is back on the road after 2.5 s (`BACK_IN`) with a full bar, and nothing can harm it for another 2.5 s (`BACK_SAFE` in `scripts/ship.gd`). Falling off costs one as well. With the last one gone the race is over, and the place goes by how far the ship got. The career has one life, and so has a time trial. A lap with a wreck in it counts neither as a best lap nor as a ghost.
 
 The eight explosions, each a function in `scripts/ship_wreck.gd`:
 
@@ -284,7 +288,7 @@ From 1,235 to 6,175 km/h over the ground (`FROM` and `TO` in `scripts/speed_feel
 
 In a boost the view gets wider, which would shrink the ship to half its size. So the camera is knocked back 2.5 m for 0.3 s and then comes in from 8 m to about 5.7 m, and the ship stays as large as it was (`keep_size`, `kick_back` and `kick_time` on the `ChaseCamera`). The flames fade right in front of the camera.
 
-At every Mach there is a boom and a skirt of vapor round the ship: at 1,235, 2,470, 3,705, 4,940 and 6,175 km/h, each a bit bigger than the one before. Nothing else gets quieter (`scripts/sound_barrier.gd`). Whoever goes through more than one in quick succession hears a single bigger boom, and going up and down round the same Mach gives only one: the ship has to fall half a Mach below it, and 5 s have to pass, before it comes again. From the stands every ship has its own. From the first Mach on the front of every hull starts to glow, at its brightest from Mach 5. None of this changes how a ship drives.
+At every Mach there is a boom and a skirt of vapor round the ship: at 1,235, 2,470, 3,705, 4,940 and 6,175 km/h, each a bit bigger than the one before. Nothing else gets quieter (`scripts/sound_barrier.gd`). Whoever goes through more than one in quick succession hears a single bigger boom, and going up and down round the same Mach gives only one: the ship has to fall half a Mach below it, and 5 s have to pass, before it comes again. From the stands every ship has its own. In the first 60 s of a race there is none of it, as all 32 go through every Mach at once then (`NO_BOOMS` in `scripts/race_sounds.gd`). From the first Mach on the front of every hull starts to glow, at its brightest from Mach 5. None of this changes how a ship drives.
 
 ### Engine and wind
 
@@ -363,7 +367,7 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | Landing angle | degrees | Jumps only: how steep the landing is, 3 to 45. It doesn't have to match the launch |
 | Road | - | Road, Tunnel (a roof), Pipe, Glass pipe or Open ground |
 | No walls | on/off | Leaves the walls off, so ships can fall over the edge. Red lights mark it. Tunnels always have walls |
-| Energy strip | none/left/right | Green recharge strip on that side of the road, from 5.1 to 25.6 m off the middle (`ENERGY` in `scripts/track.gd`). It charges while any of the ship is over it |
+| Energy strip | none/left/right | Green recharge strip on that side of the road, green on the minimap too, from 5.1 to 25.6 m off the middle (`ENERGY` in `scripts/track.gd`). It charges while any of the ship is over it |
 | Strip on a pipe's roof | not in the editor | A strip like that along the ceiling of a pipe, as wide and as quick to charge. In the map file it stands beside the segments and not in them, as `roof_strips`: a list of [which pipe of the lap, from, to], in metres from where that pipe starts. So best times, ghosts, leaderboards and what the racers have learned stay as they are. It is only there where the pipe is closed all the way round. A map that is saved in the editor keeps it |
 
 **How tight is a turn?** Length ÷ turn is the guide. About 4 m per degree is comfortable at 4,330 km/h; around 2.5 is past what steering alone can hold, so expect to drift or slow down.
@@ -450,7 +454,7 @@ The laps are as long as in the map files; they are raced on 3.1 times that.
 | Motherlode | 8.7 km | Inside an asteroid. Large tunnels nearly all the way, a 110 m drop, two 180s one after the other, a medium jump |
 | Open Cut | 10.1 km | A pit mine open to space. Two wide 180s down its steps, two tight ones, a massive jump |
 
-**How hard a map is** stands in its file as `"difficulty"`, from 1 to 10. Every map gets one. The lists of maps, in Arcade, in a lobby and on the ghost page, go by it: from easy to hard, or from A to Z or by planet, whichever is picked at the top of the Arcade page. Five bars show it there. The planet of a map follows from its first scenery. A moon or a space station counts as part of the planet it circles. See `PLANETS` at the top of `scripts/map_list.gd`.
+**How hard a map is** stands in its file as `"difficulty"`, from 1 to 10. Every map gets one. The lists of maps, in Arcade, in a lobby and on the ghost page, are sorted by planet, with the planet of the easiest map first and each planet's maps from easy to hard. Arcade has a heading for each, the lobby, the ghosts and the leaderboard have a row to go from planet to planet. At the top of the Arcade page the order can be changed to easy to hard or A to Z. Five bars show it there. The planet of a map follows from its first scenery. A moon or a space station counts as part of the planet it circles. See `PLANETS` at the top of `scripts/map_list.gd`.
 
 | Planet | Maps |
 |---|---|
@@ -856,7 +860,7 @@ The other habits belong to one or two racers each, such as `hates_passing` (Solo
 
 **Ships and parts change how it drives.** There are six stats, shown as bars under the ship's name. A ship's points always add up to 0: what it is better at, it pays for somewhere else. The plain ship has 0 in everything, and all numbers under Ship above are its. The 32 ready-made ships stay between -5 and 5 in every stat. A ship you build can go past that, as far as its parts add up to (about 9 either way), and every point past 5 counts the same as the ones before it. Each part says what it does while you look at it.
 
-**Past +5 and -5 online:** a lobby only takes such ships as they are when its host sets **Ships past +5 and -5** to Allowed. It starts on Not allowed. Then every point past the limit moves to the ship's weakest stat (and the other way round for points below -5), so the sum stays 0 and the ship is never worse off for it (`ShipTune.in_bounds`, `Net.keeps_in_bounds`). The garage says under the stats what such a ship races with. Racing alone it always drives as built, and its time-trial times count on the leaderboard like any other ship's.
+**Past +5 and -5 online:** a lobby only takes such ships as they are when its host sets **Ships past +5 and -5** to Allowed. It starts on Not allowed. Then every point past the limit moves to the ship's weakest stat (and the other way round for points below -5), so the sum stays 0 and the ship is never worse off for it (`ShipTune.in_bounds`, `Net.keeps_in_bounds`). In Arcade and Time Trial it is the same as in a lobby that doesn't allow it, and the garage on the main menu shows a ship's points like that, with bars that end at 5. In the career a ship drives as built.
 
 **The [?] marks:** each stat and Weight has a [?] in front of it. With the mouse on it, or the highlight (Square on a controller or Tab jumps to the stats and back), a box under the stats says in a few words what the stat does and what this ship gets from it.
 
@@ -1412,7 +1416,7 @@ Career races leave no ghosts, best times or leaderboard entries, as upgrades wou
 
 **Which version:** the main menu writes it, as V0.21, over the start of the small print at the bottom. It is read from the build's `data/build.json`, so the project itself, which has none, shows nothing there.
 
-**A newer version:** the main menu looks for one once each time the game is started, and going online looks again. If there is one, the game gets it by itself while you do something else, and a line above the small print says how far that is. It goes in when you close the game, so the next start is the new version, or at once with **[Restart now]**. Nothing changes while you race. **[Not now]** stops that and keeps the version you have, until there is an even newer one. All that is left then is **[Update to play online]**, as only the newest version can go online, small updates included. Playing alone works with any version. The game gets it from GitHub and checks it, and from 0.26.1 on only the files that changed, from whichever older version (see **Small updates** under Builds). Ships, settings and times stay. If the game is ended before the new version could go in, that happens at the next start. If it can't be done, the line says **[Update]**, which leads to the page to download it from. If a file was changed, going online offers to put it back the same way. If one was added, it says which, and taking it out is up to you. Versions up to 0.26 ask before they get anything. A version from Steam shouldn't do any of this: see Builds.
+**A newer version:** the game looks for one as soon as everything is loaded, then every 15 minutes, and again when you go online (`scripts/update_watch.gd`). If it finds one, a small notice at the top of the screen says so, also in a race. There it waits with getting it until the race is over. If there is one, the game gets it by itself while you do something else, and a line above the small print says how far that is. It goes in when you close the game, so the next start is the new version, or at once with **[Restart now]**. Nothing changes while you race. **[Not now]** stops that and keeps the version you have, until there is an even newer one. All that is left then is **[Update to play online]**, as only the newest version can go online, small updates included. Playing alone works with any version. The game gets it from GitHub and checks it, and from 0.26.1 on only the files that changed, from whichever older version (see **Small updates** under Builds). Ships, settings and times stay. If the game is ended before the new version could go in, that happens at the next start. If it can't be done, the line says **[Update]**, which leads to the page to download it from. If a file was changed, going online offers to put it back the same way. If one was added, it says which, and taking it out is up to you. Versions up to 0.26 ask before they get anything. A version from Steam shouldn't do any of this: see Builds.
 
 **Custom tracks:** the host can pick any track in their game, their own ones too. Whoever doesn't have exactly the same one gets it from the host by itself. It is kept in `tracks_from_others` next to their saves, only for playing online, and never replaces a track of theirs. **Custom tracks from hosts**, a small button in the lower right corner of the lobby, turns that off and on. It is on at first. With it off, the lobby shows **no custom tracks** next to the player, and they sit out races on tracks they don't have. A track can have up to 1,000 pieces and 100 km of road, and has to fit in 150,000 letters once it is packed. The game's own ones take about 1,000.
 
@@ -1484,18 +1488,27 @@ If a key or button is already used, the two actions swap, so nothing is left wit
 
 ## Music
 
-Thirteen songs for races, eight calm ones for everything else, and the six old race songs, which only the main menu and the track editor play too, in `assets/music`.
+Thirteen songs for races, which the main menu plays in full too, eight calm ones for everything else, and the six old race songs, which only the main menu and the track editor play, in `assets/music`.
 
-| By | Races | Radio | Menus |
+| By | Races | Old race songs | Menus |
 |---|---|---|---|
 | Mettlesmith | Brighter: Azure, Carmine, Cerulean, Indigo, Ochre, Periwinkle, Ultramarine. Darker: Cinnabar, Obsidian, Sable, Umber, Vermillion, Viridian | | Celadon, Lavender, Onyx, Turquoise |
 | Of Far Different Nature | | Another Step Back | Jellyfish, Control, Temples, Evolution |
 | Red Antennae | | Cloud Ride, Tree, Adrenaline Hillbilly | |
 | Rephix | | Klock Theory, OverKlocked | |
 
-The garage, the career between races and the multiplayer lobby play the calm songs, and a song goes on from the menu into the garage. In the lobby everybody hears the host's. Four of them (Celadon, Lavender, Onyx, Turquoise) are 5 times as likely to come up first. In any garage **L1 / R1** or **M** changes the song. The six old ones on the main menu were made to loop, so each fades out over its last 6 seconds.
+The garage, the career between races and the multiplayer lobby play the calm songs, and a song goes on from the menu into the garage. In the lobby everybody hears the host's. How often each kind comes up (`SHARES` in `scripts/music.gd`):
 
-Each race gets one song, mixed live. Its intro builds up during the countdown, part A comes in at GO and loops, part B takes over in the final lap, on the very next beat (online for everybody as soon as the first player is in it, there on the next pair of bars), and after the finish line the song's own ending plays on the next bar. Then the radio comes on for the results, and goes on in the career or the lobby. Best lap has no final lap, so there part A goes on. Whoever leaves a race or starts it over hears that ending too, on the next beat: then the menu music or the radio comes on, or the song starts again from its intro.
+| Songs | Main menu | Garages, career, lobby |
+|---|---|---|
+| The four new calm ones: Celadon, Lavender, Onyx, Turquoise | 45% | 59% |
+| The four old calm ones: Jellyfish, Control, Temples, Evolution | 28% | 41% |
+| The thirteen race songs in full | 20% | |
+| The six old race songs | 7% | |
+
+Changing it by hand goes through all of them. In any garage **L1 / R1** or **M** changes the song. The six old ones on the main menu were made to loop, so each fades out over its last 6 seconds.
+
+Each race gets one song, mixed live. Its intro builds up during the countdown, part A comes in at GO and loops, part B takes over in the final lap, on the very next beat (online for everybody as soon as the first player is in it, there on the next pair of bars), and after the finish line the song's own ending plays on the next bar. Then the calm songs come on for the results, and go on in the career or the lobby. Best lap has no final lap, so there part A goes on. Whoever leaves a race or starts it over hears that ending too, on the next beat: then the menu music or a calm song comes on, or the song starts again from its intro.
 
 The easier half of the game's maps (difficulty below 6.35, `DARK_FROM`) gets the seven brighter songs, the harder half the six darker ones, and a map without a difficulty any of them. Each half plays all its songs before one comes round again.
 

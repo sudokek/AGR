@@ -1,8 +1,8 @@
 Mettlesmith, bought on 2026-12-26. Paid, so the files stay out of the public repository:
-  race_tracks/*: "Race Tracks", https://mettlesmith.itch.io/race-tracks. Turned from .wav into .ogg. Of each race song there is the intro with part A, and part B in a file of its own (_b). The four for the menus go round twice and fade out.
+  race_tracks/*: "Race Tracks", https://mettlesmith.itch.io/race-tracks. Turned from .wav into .ogg. Of each race song there is the intro with part A, and part B in a file of its own (_b). The four for the menus go round twice and fade out. The full mix of each race song (_full) is for the main menu.
 Of Far Different Nature (https://fardifferent.bandcamp.com/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), not changed, CREDIT REQUIRED:
   jellyfish, control, temples, evolution: "Escape", https://fardifferent.itch.io/escape
-Of Far Different Nature, too, for the radio:
+Of Far Different Nature, too, for the main menu:
   another_step_back: "Another Step Back [v2]" from Loop Box #4, https://fardifferent.itch.io/loops
 Rephix, CC BY 4.0, turned from .wav into .ogg, CREDIT REQUIRED:
   klock_theory, overklocked: https://rephix.itch.io/indie-game-style-music
