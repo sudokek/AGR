@@ -922,9 +922,9 @@ async def take_crash(message, reader):
 # --- The newest version of the game ---
 
 def fits(player, known):
-    """Whether these files are the newest version's, or those of another one that only the
-    third number sets apart, as in 0.25 and 0.25.1. No race depends on what changes there."""
-    return player.files in (known["sum"], *known["also"])
+    """Whether these files are the newest version's. No other one gets in, not even one that
+    only the third number sets apart, as in 0.26.1 and 0.26.2."""
+    return player.files == known["sum"]
 
 
 def newest():
@@ -936,8 +936,7 @@ def newest():
         if newest_known.get("at") != at:
             with open(path, "rb") as file:
                 what = dictionary(json.load(file))
-            newest_known.update(at=at, version=clean(what.get("version"), 10), sum=clean(what.get("sum"), 64),
-                                also=[clean(one, 64) for one in dictionary(what.get("also")).values()])
+            newest_known.update(at=at, version=clean(what.get("version"), 10), sum=clean(what.get("sum"), 64))
     except (OSError, ValueError):
         newest_known.clear()
     return newest_known if kept_in and newest_known.get("sum") else {}

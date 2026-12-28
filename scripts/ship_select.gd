@@ -20,6 +20,8 @@ const SHARE := 0.6
 const FEWEST := 2
 const MOST := 6
 const BAR := 16.0
+## How high the game's name is.
+const NAME := 60.0
 const SHADE := Color(0.02, 0.028, 0.05, 0.9)
 const GOLD := Color(1.0, 0.78, 0.3)
 const SOFT := Color(1, 1, 1, 0.6)
@@ -39,6 +41,8 @@ const BY_MOUSE := 0.008
 var at := ""
 ## Room (px) under the large ship, for what lies over that corner.
 var under := 0.0
+## Whether the game's name stands over the heading, as on every page of the main menu.
+var named := false
 ## What the first button does, in words.
 var pick_words := "Select"
 var _ids: Array[String] = []
@@ -115,7 +119,11 @@ func _about() -> Control:
 	var side := VBoxContainer.new()
 	side.size_flags_horizontal = SIZE_EXPAND_FILL
 	side.add_theme_constant_override("separation", 10)
-	var title := Hud._label(40, HORIZONTAL_ALIGNMENT_LEFT)
+	if named:
+		var name_over := GameName.new(true)
+		name_over.make(NAME)
+		side.add_child(name_over)
+	var title := Hud._label(28 if named else 40, HORIZONTAL_ALIGNMENT_LEFT)
 	title.text = TITLE
 	side.add_child(title)
 	_head.add_theme_constant_override("separation", 14)

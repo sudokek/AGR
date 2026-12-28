@@ -14,6 +14,8 @@ const GAP := 10
 ## How wide the list is at least, how much of the screen it may take up, how far it stays off
 ## the edges, and what it leaves free under it for the button in the corner.
 const WIDE := 440.0
+## How high the game's name is over it, so that it is no wider.
+const NAME := 62.0
 const MOST_WIDE := 0.56
 const EDGE := 28.0
 const CORNER := 40.0
@@ -452,6 +454,8 @@ func _clear(title: String) -> void:
 			old.queue_free()
 	$Center/List/Title.text = title
 	$Center/List/Title.visible = title != ""
+	if title:
+		GameName.over($Center/List/Title, NAME)
 	_list.custom_minimum_size.x = WIDE
 	_list.add_theme_constant_override("separation", GAP)
 

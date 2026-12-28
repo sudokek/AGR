@@ -458,6 +458,7 @@ The laps are as long as in the map files; they are raced on 3.1 times that.
 | Cinder | Caldera, Fire and Ice |
 | Hoar | Whiteout, Avalanche, Deep Freeze |
 | Lode | Motherlode, Open Cut |
+| Liner | The Liner. It is a ship and no planet, so the lists show a picture of the ship |
 | Metra | Rush Hour, Downpour, Redline |
 | Miasma | Caustic |
 | Mire | Backwater, Night Bloom |

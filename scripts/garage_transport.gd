@@ -105,7 +105,7 @@ func clear_air(share: float) -> void:
 ## The name of the planet of the next race.
 func planet() -> String:
 	var said: String = _what.get("planet", "")
-	return said if said else str(MapList.PLANETS.get(world, ""))
+	return said if GarageFlagshipSpace.PLANETS.has(said) else str(MapList.PLANETS.get(world, ""))
 
 
 # --- The hold ---

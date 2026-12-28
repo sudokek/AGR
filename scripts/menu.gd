@@ -8,6 +8,8 @@ const SETTINGS_SCENE := "res://scenes/settings.tscn"
 const SMALL_PRINT := "All trademarks and music belong to their respective owners"
 ## How big the version over the small print is written.
 const VERSION_FONT := 12
+## What a page leaves free over and under it together.
+const SPARE := 24.0
 
 ## The button last used, so coming back lands on it.
 static var _last := "Arcade"
@@ -27,6 +29,8 @@ var _song: PickRow
 ## Where the back button goes, if anywhere.
 var _back := Callable()
 var _ships: ShipSelect
+## The game's name over a page's title, or null on the main page, which has a larger one.
+var _over: GameName
 var _bottom := VBoxContainer.new()
 @onready var _list: VBoxContainer = $Center/List
 
@@ -204,6 +208,7 @@ func show_ships(then := "") -> void:
 	_picks_ship = true
 	_then = then
 	_ships = ShipSelect.new(_ship_at)
+	_ships.named = true
 	if then:
 		_ships.pick_words = "Race"
 	_ships.picked.connect(func(id: String) -> void:
@@ -263,13 +268,22 @@ func _clear(title: String) -> void:
 			old.queue_free()
 	$Center/List/Title.text = title
 	$Center/List/Title.visible = title != ""
+	_over = GameName.over($Center/List/Title) if title else null
 
 
 func _finish(hints: Array) -> void:
 	var line := ButtonHints.new()
 	line.hints = hints
 	_list.add_child(line)
+	if _over:
+		# What a page needs is only known once everything in it is there.
+		_make_room.call_deferred(_over)
 	_first.grab_focus()
+
+
+func _make_room(over: GameName) -> void:
+	if is_instance_valid(over) and over == _over:
+		over.give($Center.get_combined_minimum_size().y - size.y + SPARE, $Center/List/Title)
 
 
 func _ask_exit() -> void:

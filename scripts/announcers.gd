@@ -196,7 +196,7 @@ static func _fill(text: String, words: Dictionary) -> String:
 
 ## What they talk about while the whole field comes past: the map, who wins it, or the season.
 static func opening(map: String, planet: String) -> Array:
-	var words := {"map": map, "planet": planet if planet else map}
+	var words := {"map": map, "planet": planet if planet and planet != MapList.LINER else map}
 	var dice := randf()
 	if Career.race.get("kind") == "duel" or dice < 0.3:
 		return talk("map", words)

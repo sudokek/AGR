@@ -12,6 +12,8 @@ const TIMES_PATH := "user://best_laps.cfg"
 
 var page := "Display"
 var in_race := false
+## The game's name over the title. A paused race has none.
+var _name: GameName
 var _tabs := {}
 var _list := VBoxContainer.new()
 var _scroll := ScrollContainer.new()
@@ -32,6 +34,8 @@ func _ready() -> void:
 	var title := Hud._label(48, HORIZONTAL_ALIGNMENT_CENTER)
 	title.text = "SETTINGS"
 	all.add_child(title)
+	if not in_race:
+		_name = GameName.over(title)
 	var tabs := HBoxContainer.new()
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	all.add_child(tabs)
@@ -58,7 +62,8 @@ func _ready() -> void:
 
 ## Leaves room for the title and tabs, however big the menus are set.
 func _fit() -> void:
-	_scroll.custom_minimum_size = Vector2(840, clampf(get_viewport_rect().size.y - 250.0, 200.0, 800.0))
+	var over := _name.get_combined_minimum_size().y if _name else 0.0
+	_scroll.custom_minimum_size = Vector2(840, clampf(get_viewport_rect().size.y - 250.0 - over, 200.0, 800.0))
 
 
 func open(name: String) -> void:

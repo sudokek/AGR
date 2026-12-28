@@ -21,11 +21,13 @@ const PLANETS := {
 	"rigs": "Tempest", "rigs_ice": "Tempest",
 	"asteroid": "Lode", "asteroid_pit": "Lode",
 }
+## Where a map is that lies inside a drum, which is a ship and no planet.
+const LINER := "Liner"
 ## How many marks show how hard a map is, and their size.
 const MARKS := 5
 const MARK := Vector2(9, 5)
 const HARD := Color(1.0, 0.78, 0.3)
-## A picture of each planet. tools/planet_pictures.gd takes them.
+## A picture of each planet, and of the liner. tools/planet_pictures.gd takes them.
 const PICTURES := "res://assets/planets/%s.webp"
 ## How large the planet is on a map's button, which it just fits in, and how far its middle is
 ## from the right edge: between the names and the marks.
@@ -61,7 +63,7 @@ static func one(id: String) -> Dictionary:
 	if not data is Dictionary:
 		return {}
 	return {"id": id, "name": str(data.get("name", id)), "path": path,
-		"planet": planet_of(data.get("scenery", [])), "hard": _number(data.get("difficulty"))}
+		"planet": LINER if data.has("drum") else planet_of(data.get("scenery", [])), "hard": _number(data.get("difficulty"))}
 
 
 static func _number(found: Variant) -> float:
