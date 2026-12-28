@@ -75,8 +75,16 @@ func _find_pads(road: TrackLayout) -> void:
 			from = -1.0
 
 
-static func _flat(place: Vector3) -> Vector2:
-	return Vector2(place.x, place.z)
+## A ring world is seen from its side when the lap goes round it: what lies to the right is nearer
+## the middle. A lap that stays on one part of it is laid out flat.
+func _flat(place: Vector3) -> Vector2:
+	if not _lap.on_ring():
+		return Vector2(place.x, place.z)
+	var wide := _lap.drum_radius()
+	var round := atan2(-place.z, wide - place.y)
+	if _lap.drum.turns == 0.0:
+		return Vector2(place.x, -round * wide)
+	return Vector2(-sin(round), cos(round)) * (wide - place.x)
 
 
 func _process(_delta: float) -> void:
@@ -147,7 +155,7 @@ func _draw_map() -> void:
 		_dot(_on_map(_flat(other.position)), _color(other))
 	if ghost and ghost.visible:
 		_dot(_on_map(_flat(ghost.position)), GHOST)
-	var nose := _flat(-ship.basis.z).normalized()
+	var nose := (_flat(ship.position - ship.basis.z * 20.0) - _flat(ship.position)).normalized()
 	var at := _on_map(_flat(ship.position))
 	var side := nose.orthogonal()
 	draw_colored_polygon([at + nose * 14.0, at - nose * 9.0 + side * 10.0, at - nose * 9.0 - side * 10.0], Color(0, 0, 0, 0.85))

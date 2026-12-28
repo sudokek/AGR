@@ -93,6 +93,8 @@ func _wear() -> void:
 	var who := _who.merged({"covered": covered})
 	if figure == null:
 		figure = PilotFigure.make(who)
+		# The ship is turned faster than anybody could walk round it, so it takes them along.
+		figure.ground = self
 		add_child(figure)
 	elif figure.look != who:
 		figure.wear(who)
@@ -270,6 +272,8 @@ func _goes_along(on: bool) -> void:
 		var was := figure.global_transform
 		rotation.y = turn
 		figure.global_transform = was
+		# Their feet are put down anew, as the ground has turned under them.
+		figure._was = PilotFigure.FAR_AWAY
 	rotation.y = turn
 
 

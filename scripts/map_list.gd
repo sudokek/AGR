@@ -23,6 +23,8 @@ const PLANETS := {
 }
 ## Where a map is that lies inside a drum, which is a ship and no planet.
 const LINER := "Liner"
+## The planet that a ring world goes round.
+const RING_PLANET := "Vesper"
 ## How many marks show how hard a map is, and their size.
 const MARKS := 5
 const MARK := Vector2(9, 5)
@@ -106,10 +108,15 @@ static func one(id: String) -> Dictionary:
 	if not data is Dictionary:
 		return {}
 	var map := {"id": id, "name": str(data.get("name", id)), "path": path,
-		"planet": LINER if data.has("drum") else planet_of(data.get("scenery", [])), "hard": _number(data.get("difficulty"))}
+		"planet": _drum_world(data.drum) if data.get("drum") is Dictionary else planet_of(data.get("scenery", [])), "hard": _number(data.get("difficulty"))}
 	map.make_read_only()
 	_known[id] = map
 	return map
+
+
+## A ring world goes round a planet of its own, any other drum is the ship.
+static func _drum_world(drum: Dictionary) -> String:
+	return RING_PLANET if drum.get("along") == true else LINER
 
 
 static func _number(found: Variant) -> float:

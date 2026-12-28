@@ -72,6 +72,8 @@ const NUMBERS := {
 	"glass_in": ["Road before the glass (%)", 0, 95, 1],
 	"glass_out": ["Road after the glass (%)", 0, 95, 1],
 }
+## The ring world, as in a track's file. A lap made here comes back to where it started.
+const RING := {"radius": 1300.0, "turns": 0.0, "along": true}
 ## What a track can do where its road crosses itself, as the menu says it. In the
 ## order of TrackLayout.CROSSINGS.
 const CROSSING_NAMES := ["One goes over", "Jump over", "Flat crossing"]
@@ -110,6 +112,7 @@ var _weather := OptionButton.new()
 var _later := {2: OptionButton.new(), 3: OptionButton.new()}
 var _scenery := MenuButton.new()
 var _crossings := OptionButton.new()
+var _place := OptionButton.new()
 var _list := ItemList.new()
 var _numbers := {}
 ## How far the road leans and how steeply it climbs, in degrees.
@@ -367,6 +370,14 @@ func _build_panel() -> void:
 		kinds.add_check_item(Scenery.KINDS[id].name)
 	kinds.index_pressed.connect(_on_scenery_picked)
 	row.add_child(_scenery)
+	row = _row(box)
+	row.add_child(_text("Where"))
+	for text: String in ["On a planet", "On a ring world"]:
+		_place.add_item(text)
+	_place.size_flags_horizontal = SIZE_EXPAND_FILL
+	_place.tooltip_text = "On a ring world: the track lies on the inside of a giant ring in space, with land, sea and towns of its own.\nThe land goes along with your road. Where the road dips more than 6 m below the ground, it goes through the ring.\nIt is always clear there, with no hazards, and splits don't work.\nHere the track is drawn flat. Press \"DRIVE IT\" to see the ring."
+	_place.item_selected.connect(_on_place_picked)
+	row.add_child(_place)
 	row = _row(box)
 	row.add_child(_text("Crossings"))
 	for text: String in CROSSING_NAMES:
@@ -818,7 +829,7 @@ func _show_tip() -> void:
 	elif _message:
 		_tip.text = _message
 	elif _point != TrackView.NO_POINT:
-		_tip.text = "This point is picked. Drag it to bend just the road next to it, or press Delete to take it out."
+		_tip.text = "The gold road from this point to the next one is its own: what you set on the left is only for that.\nDrag the point to bend just the road next to it, or press Delete to take it out."
 	elif _selecting:
 		_tip.text = "Click pieces to tick them, or drag a box round them. Then use the buttons on the left.\nThe right button moves the map, the wheel zooms."
 	elif _loose and _ending.is_empty():
@@ -1196,6 +1207,9 @@ func _do(change: Callable, now_selected: int, has_to_fit := false) -> void:
 
 ## Takes over new pieces for the whole track.
 func _put_in(pieces: Array, now_selected: Vector3i) -> void:
+	if layout.drum_later and _has_splits(pieces):
+		_say("Splits don't work on a ring world.")
+		return
 	var count := _road().segments.size()
 	var same_road := now_selected.x == inside and now_selected.y == way
 	_remember(layout.segments)
@@ -1280,7 +1294,35 @@ func _on_scenery_picked(index: int) -> void:
 		_rebuild()
 
 
+## On flat ground, or on the inside of a ring world. See TrackLayout.drum.
+func _on_place_picked(index: int) -> void:
+	if index == 1 and _has_splits(layout.segments):
+		_place.select(0)
+		_say("Splits don't work on a ring world. Take them off first.")
+		return
+	layout.drum_later = RING.duplicate() if index == 1 else {}
+	if index == 1:
+		layout.no_hazards = true
+	_touch()
+	_show_scenery()
+	_show_segment()
+	_say("This track is on a ring world now. Press \"DRIVE IT\" to see it." if index == 1 else "This track is on a planet again.")
+
+
+static func _has_splits(pieces: Array) -> bool:
+	return pieces.any(func(seg: Dictionary) -> bool: return seg.has("paths"))
+
+
 func _show_scenery() -> void:
+	var on_ring := not layout.drum_later.is_empty()
+	_place.select(int(on_ring))
+	# The ring has its own land and weather.
+	_scenery.disabled = on_ring
+	_weather.disabled = on_ring
+	for lap: int in _later:
+		_later[lap].disabled = on_ring
+	_no_hazards.disabled = on_ring
+	_hand_button.disabled = on_ring
 	_scenery.text = " + ".join(layout.scenery.map(func(id): return Scenery.KINDS[id].name))
 	for i in Scenery.KINDS.size():
 		_scenery.get_popup().set_item_checked(i, Scenery.KINDS.keys()[i] in layout.scenery)
@@ -1853,6 +1895,10 @@ func _on_pull_ended() -> void:
 		if layout.errors.is_empty():
 			layout.segments = _settle(_good)
 		_touch()
+	if _kind == "joint" and _held_joint < _list_in(layout.segments).size():
+		# As after a click on it.
+		selected = _held_joint
+		_point = Vector3i(inside, way, _held_joint)
 	_rebuild()
 	if _loose:
 		view.keep_in_view()
@@ -2195,7 +2241,7 @@ func _on_point_wanted(piece: Vector3i, along: float) -> void:
 	_pick(piece)
 	var index := piece.z
 	var on_hill: bool = _road().segments[index].get("hill", 0.0) != 0.0
-	_do(func(shaper: TrackShaper) -> bool: return shaper.add_point(index, along), index)
+	_do(func(shaper: TrackShaper) -> bool: return shaper.add_point(index, along), index + 1)
 	if _message == NO_ROOM:
 		_say("A point can't go there. It needs %d m of road on both sides, and loops, jumps and splits keep their shape." % roundi(TrackShaper.MIN_LENGTH))
 		return
@@ -2212,14 +2258,14 @@ func _on_point_wanted(piece: Vector3i, along: float) -> void:
 	_show_tip()
 
 
-## A point was clicked. The arrow at the end of a half-built road isn't one.
+## A point was clicked. The arrow at the end of a half-built road isn't one. The road from
+## there to the next point is its own: it turns gold, and what is set now is for that.
 func _on_point_picked(joint: Vector3i) -> void:
 	if _loose and joint.x < 0 and joint.z >= layout.segments.size():
 		return
-	if joint.x != inside or joint.y != way:
-		_pick(Vector3i(joint.x, joint.y, mini(joint.z, layout.road(joint.x, joint.y).segments.size() - 1)))
+	_pick(Vector3i(joint.x, joint.y, mini(joint.z, layout.road(joint.x, joint.y).segments.size() - 1)))
+	_reveal_rows()
 	_point = joint
-	_message = ""
 	_show_picked()
 	_show_tip()
 

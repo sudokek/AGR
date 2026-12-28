@@ -93,6 +93,7 @@ static var _lock := Mutex.new()
 
 var _layout: TrackLayout
 var _scenery: Scenery
+var _ring: RingWorld
 var _plan: Dictionary
 var _squeeze := Vector2.ONE
 ## By kind of model and group of sections: its places and numbers, see _put.
@@ -179,7 +180,7 @@ static func plan_of(layout: TrackLayout) -> Dictionary:
 
 
 static func _climb(layout: TrackLayout, s: float, side: int) -> float:
-	var leans := asin(clampf(layout.frame_at(fposmod(s, layout.length)).basis.x.y * side, 0.0, 0.9))
+	var leans := asin(clampf(layout.lean_at(fposmod(s, layout.length), 0.0) * side, 0.0, 0.9))
 	return minf(tan(leans + atan(CLIMB)), STEEPEST)
 
 
@@ -203,7 +204,8 @@ static func _section(layout: TrackLayout, s: float, long: float, side: int, othe
 		var here := layout.piece_at(at)
 		if here.get("tunnel", false) or TrackLayout.keeps_shape(here) or layout.in_pipe(at) or layout.gap_at(at) != Vector2.ZERO or layout.ground_at(at) > 0.0 or layout.open_at(at) or layout.own_way(fposmod(at, layout.length)) != null:
 			return {}
-		if frame.basis.y.y < 0.6 or absf(frame.basis.z.y) > 0.45:
+		var up := layout.up_at(frame.origin)
+		if frame.basis.y.dot(up) < 0.6 or absf(frame.basis.z.dot(up)) > 0.45:
 			return {}
 		for flat: Dictionary in layout.flats:
 			if minf(absf(at - float(flat.a)), absf(at - float(flat.b))) < float(flat.reach) + 50.0:
@@ -227,13 +229,16 @@ static func _fits(layout: TrackLayout, s: float, side: int, far: float, others: 
 	var here := layout.point(s, 0.0, 0.0)
 	var there := layout.point(s, side * far, 0.0)
 	var room := EDGE + 6.0
+	var up := layout.up_at(here)
 	for other in others:
-		if absf(other.y - here.y) > 75.0:
+		var way := Vector3(other.x, other.y, other.z) - there
+		var higher := way.dot(up)
+		if absf(higher) > 75.0 and not layout.drum or absf(higher) > 200.0:
 			continue
 		var apart := absf(other.w - s)
 		if other.w >= 0.0 and minf(apart, layout.length - apart) < far * 2.5:
 			continue
-		var off := Vector2(other.x - there.x, other.z - there.z).length_squared()
+		var off := (way - up * higher).length_squared()
 		if off < room * room:
 			return false
 		# The other road may have as much beside it.
@@ -279,7 +284,8 @@ static func run_off(layout: TrackLayout, s: float, side: int) -> Vector4:
 	if open <= 0.0:
 		return Vector4.ZERO
 	var road := layout.frame_at(s).basis
-	var way := Vector3(road.x.x, 0.0, road.x.z).normalized() * side * lerpf(here.out0, here.out1, share) + Vector3.UP * lerpf(here.lift0, here.lift1, share)
+	var up := layout.up_at(layout.frame_at(s).origin)
+	var way := (road.x - up * road.x.dot(up)).normalized() * side * lerpf(here.out0, here.out1, share) + up * lerpf(here.lift0, here.lift1, share)
 	var wide := way.dot(road.x) * side
 	var far := EDGE + wide
 	var closes := open < 1.0
@@ -300,15 +306,17 @@ static func edge_of(layout: TrackLayout, index: int, side: int) -> Transform3D:
 	var plan := layout.venue()
 	var s := fposmod(index * float(plan.long), layout.length)
 	var frame := layout.frame_at(s)
-	var out := Vector3(frame.basis.x.x, 0.0, frame.basis.x.z).normalized() * side
-	return Transform3D(Basis(out, Vector3.UP, out.cross(Vector3.UP)), layout.point(s, side * EDGE, -LOWER))
+	var up := layout.up_at(frame.origin)
+	var out := (frame.basis.x - up * frame.basis.x.dot(up)).normalized() * side
+	return Transform3D(Basis(out, up, out.cross(up)), layout.point(s, side * EDGE, -LOWER))
 
 
 # --- Building it ---
 
 ## `scenery` tells how deep the ground is, and takes note of what is solid. Without it, as in
-## the editor's plain map, it all hangs in the air a little way.
-func build(layout: TrackLayout, scenery: Scenery) -> void:
+## the editor's plain map, it all hangs in the air a little way. A ring world has land of its own.
+func build(layout: TrackLayout, scenery: Scenery, ring: RingWorld = null) -> void:
+	_ring = ring
 	_layout = layout
 	_scenery = scenery
 	_plan = layout.venue()
@@ -386,6 +394,8 @@ func _add_section(all: Array[Dictionary], i: int, side: int, solid: Dictionary) 
 		_put("pillar", group, "", first * box, Color(), Color())
 	if here.crowd and i % MAST_EACH == 3 and _squeeze == Vector2.ONE and not here.sealed:
 		_add_mast(first, out0, lift0, deep0, group)
+	if here.crowd:
+		_note_people(first, end, Color(lift0, lift1, posmod(i * 2 + maxi(side, 0), SETS), 0.0))
 	if _scenery == null:
 		return
 	# Straight boxes for whoever flies into it.
@@ -411,12 +421,17 @@ func _add_section(all: Array[Dictionary], i: int, side: int, solid: Dictionary) 
 			solid.stand.append(spot * Transform3D(Basis.from_scale(Vector3(ROWS * NEXT.x * 0.5 + 1.0, top + 14.0, long + 0.5)), Vector3(out + from + ROWS * NEXT.x * 0.25, (top - 14.0) * 0.5, 0.0)))
 		if here.roof:
 			solid.stand.append(spot * Transform3D(Basis(Vector3.BACK, atan2(ROOF_BACK.y - ROOF_FRONT.y, ROOF_BACK.x - ROOF_FRONT.x)).scaled_local(Vector3(ROOF_BACK.x - ROOF_FRONT.x, 1.2, long + 0.5)), Vector3(out + (ROOF_FRONT.x + ROOF_BACK.x) * 0.5, (ROOF_FRONT.y + ROOF_BACK.y) * 0.5, 0.0)))
-		_note_people(first, end, Color(lift0, lift1, posmod(i * 2 + maxi(side, 0), SETS), 0.0))
 
 
 ## How far down the walls go at the beginning of a section, and how deep the ground lies where
 ## only pillars reach it, or 0.
 func _depth(edge: Transform3D, far: float) -> Vector2:
+	if _ring:
+		var most := 0.0
+		for x: float in [0.0, far * 0.5, far]:
+			var under := _ring.flat(edge * Vector3(x, 0.0, 0.0))
+			most = maxf(most, under.y - _ring.land.ground(under.x, under.z))
+		return Vector2(maxf(most, 6.0) + 3.0, 0.0) if most < DEEP else Vector2(HANGS, most + 3.0)
 	if _scenery == null:
 		return Vector2(HANGS * _squeeze.y, 0.0)
 	if _scenery.floats():

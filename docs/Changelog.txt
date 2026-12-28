@@ -1,3 +1,13 @@
+SCRAMJET 0.27.1
+
+NEW
+- Full Circle: a race once around the inside of a giant ring world. Towns, a mountain pass at night, the underside of the ring and a long jump over the sea.
+
+BETTER
+- Click a point in the track editor and the road from there to the next point is selected. What you set then is for that stretch only.
+- In the career shed your pilot stays by the ship when you turn it, instead of hanging in the air.
+
+
 SCRAMJET 0.27
 
 NEW

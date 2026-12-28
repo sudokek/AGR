@@ -46,7 +46,12 @@ func _run() -> void:
 	camera.position = camera.basis.z * FAR
 	view.add_child(camera)
 	var wanted: Array = Array(OS.get_cmdline_user_args())
-	for id: String in wanted if wanted else space.PLANETS.keys() + ["Liner"]:
+	if wanted.is_empty():
+		wanted = space.PLANETS.keys() + ["Liner", load("res://scripts/map_list.gd").RING_PLANET]
+	for id: String in wanted:
+		if id == load("res://scripts/map_list.gd").RING_PLANET:
+			(await _from_ring(view, camera)).save_webp(FOLDER.path_join(id.to_lower() + ".webp"), true, 0.92)
+			continue
 		var globe: Node3D = _liner() if id == "Liner" else space.globe(id)
 		view.add_child(globe)
 		camera.fov = rad_to_deg(2.0 * atan(_reach(globe, camera.basis) * ROOM / FAR))
@@ -55,6 +60,45 @@ func _run() -> void:
 		_cut_out(on_black, on_white).save_webp(FOLDER.path_join(id.to_lower() + ".webp"), true, 0.92)
 		globe.free()
 	quit()
+
+
+## The planet of the ring world is part of that one's sky. It is cut out of it in a circle.
+func _from_ring(view: SubViewport, camera: Camera3D) -> Image:
+	var ring: GDScript = load("res://scripts/ring_world.gd")
+	var ball := MeshInstance3D.new()
+	ball.mesh = SphereMesh.new()
+	ball.custom_aabb = AABB(Vector3.ONE * -FAR * 2.0, Vector3.ONE * FAR * 4.0)
+	var paint := ShaderMaterial.new()
+	paint.shader = ring.SKY_SHADER
+	paint.set_shader_parameter("star", ring.STAR)
+	paint.set_shader_parameter("planet", ring.PLANET)
+	ball.material_override = paint
+	view.add_child(ball)
+	var was := camera.transform
+	camera.transform = Transform3D(Basis.looking_at(ring.PLANET), Vector3.ZERO)
+	# As wide as ring_sky.gdshader has it.
+	camera.fov = rad_to_deg(2.0 * atan(tan(0.52) * ROOM))
+	for i in 4:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var taken := view.get_texture().get_image()
+	taken.convert(Image.FORMAT_RGBAF)
+	var middle := taken.get_width() * 0.5
+	for y in taken.get_height():
+		for x in taken.get_width():
+			if Vector2(x + 0.5 - middle, y + 0.5 - middle).length() > middle / ROOM - 3.0:
+				taken.set_pixel(x, y, Color(0, 0, 0, 0))
+	taken.premultiply_alpha()
+	taken.resize(SIZE, SIZE, Image.INTERPOLATE_TRILINEAR)
+	for y in SIZE:
+		for x in SIZE:
+			var c := taken.get_pixel(x, y)
+			if c.a > 0.0:
+				taken.set_pixel(x, y, Color(c.r / c.a, c.g / c.a, c.b / c.a, c.a))
+	taken.convert(Image.FORMAT_RGBA8)
+	ball.free()
+	camera.transform = was
+	return taken
 
 
 ## How far the planet reaches from its middle, rings and all, as the camera sees it.

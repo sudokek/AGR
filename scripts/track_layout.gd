@@ -177,8 +177,12 @@ var no_hazards := false
 ## the file's metres), and goes round it `turns` times: 1 or 0. Up is towards the middle of the
 ## drum everywhere. The pieces are laid on flat ground as ever and that is then rolled up, so
 ## with 1 the last piece has to end where the first one starts and one time round to the right.
+## With `along` it is a ring world (RingWorld) and the lap runs the other way: the start straight
+## goes round the ring, so with 1 the last piece ends one time round straight ahead.
 ## Empty for every other track.
 var drum := {}
+## The same while the track is in the editor, where the lap is drawn on flat ground.
+var drum_later := {}
 const MOST_ROOF_STRIPS := 50
 ## One of CROSSINGS.
 var crossings := "stack"
@@ -296,7 +300,7 @@ static func is_track(data: Variant) -> bool:
 
 
 static func _is_drum(what: Variant) -> bool:
-	return what is Dictionary and what.get("radius") is float and what.radius >= 150.0 and what.radius <= 1000.0 and what.get("turns") is float and what.turns in [0.0, 1.0, 2.0, 3.0]
+	return what is Dictionary and what.get("radius") is float and what.radius >= 150.0 and what.radius <= 2000.0 and what.get("turns") is float and what.turns in [0.0, 1.0, 2.0, 3.0] and what.get("along", false) is bool
 
 
 static func _is_roof_strip(strip: Variant) -> bool:
@@ -326,7 +330,11 @@ static func load_file(path: String, as_drawn := false) -> TrackLayout:
 			layout.roof_strips = data.roof_strips.filter(_is_roof_strip)
 		layout.no_hazards = data.get("no_hazards") is bool and data.no_hazards
 		if _is_drum(data.get("drum")):
-			layout.drum = data.drum
+			if as_drawn and data.drum.turns == 0.0:
+				layout.drum_later = data.drum
+			else:
+				layout.drum = data.drum
+			layout.no_hazards = true
 		layout.crossings = data.get("crossings", "stack") if data.get("crossings", "stack") in CROSSINGS else "stack"
 		layout.segments = data.get("segments", [])
 	else:
@@ -358,8 +366,8 @@ func save_file(path: String) -> Error:
 		data["roof_strips"] = roof_strips
 	if no_hazards:
 		data["no_hazards"] = true
-	if drum:
-		data["drum"] = drum
+	if drum or drum_later:
+		data["drum"] = drum if drum else drum_later
 	if difficulty > 0.0:
 		data["difficulty"] = difficulty
 	file.store_string(JSON.stringify(data, "\t", false))
@@ -1079,14 +1087,25 @@ func _close_gap(end: Vector3) -> void:
 
 ## From the start of the flat lap to its end.
 func _once_round() -> Vector3:
-	return Vector3(TAU * float(drum.radius) * float(drum.turns), 0.0, 0.0) if drum else Vector3.ZERO
+	if not drum:
+		return Vector3.ZERO
+	return (Vector3.FORWARD if on_ring() else Vector3.RIGHT) * TAU * float(drum.radius) * float(drum.turns)
+
+
+## Whether it is on the inside of a ring world, see `drum`.
+func on_ring() -> bool:
+	return drum.get("along", false)
 
 
 ## A step of road as it is on the drum's floor laid out flat: high up, nearer the middle, the
 ## same step takes it further round.
 func _on_floor(step: Vector3, high: float) -> Vector3:
-	if drum:
-		step.x *= float(drum.radius) / maxf(float(drum.radius) - high, 1.0)
+	if drum and drum.turns > 0.0:
+		var more := float(drum.radius) / maxf(float(drum.radius) - high, 1.0)
+		if on_ring():
+			step.z *= more
+		else:
+			step.x *= more
 	return step
 
 
@@ -1095,6 +1114,11 @@ func _roll_up() -> void:
 	var wide: float = drum.radius
 	for k in _pos.size():
 		var at := _pos[k]
+		if on_ring():
+			var turned := -at.z / wide
+			_pos[k] = Vector3(at.x, wide - cos(turned) * (wide - at.y), -sin(turned) * (wide - at.y))
+			_basis[k] = Basis(Vector3.RIGHT, turned) * _basis[k]
+			continue
 		var round := at.x / wide
 		_pos[k] = Vector3(sin(round) * (wide - at.y), wide - cos(round) * (wide - at.y), at.z)
 		_basis[k] = Basis(Vector3.BACK, round) * _basis[k]
@@ -1109,8 +1133,8 @@ func drum_radius() -> float:
 func up_at(place: Vector3) -> Vector3:
 	if not drum:
 		return Vector3.UP
-	var to := Vector2(-place.x, drum_radius() - place.y)
-	return Vector3(to.x, to.y, 0.0).normalized() if to.length() > 1.0 else Vector3.UP
+	var to := Vector3(0.0 if on_ring() else -place.x, drum_radius() - place.y, -place.z if on_ring() else 0.0)
+	return to.normalized() if to.length() > 1.0 else Vector3.UP
 
 
 ## How far the road leans over at a spot: how much its right side is up, from -1 to 1.
@@ -1121,7 +1145,7 @@ func lean_at(s: float, x: float) -> float:
 
 ## The colors of its sky, air and light, see Scenery.LOOKS.
 func look() -> Dictionary:
-	return Liner.LOOK if drum else Scenery.look_of(scenery)
+	return RingWorld.AIR if on_ring() else Liner.LOOK if drum else Scenery.look_of(scenery)
 
 
 ## Squares the frames up with the final line and measures its curves.
@@ -1183,7 +1207,7 @@ func _lean_true(tangents: PackedVector3Array) -> void:
 ## how far round the drum (radians), where along it, and how near the middle of the road gets (m).
 func beams() -> Array[Vector3]:
 	var found: Array[Vector3] = []
-	if not drum:
+	if not drum or on_ring():
 		return found
 	var middle := Vector2(0.0, drum_radius())
 	for i in pieces.size():

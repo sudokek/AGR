@@ -55,6 +55,8 @@ var _gaps: Array[Vector2] = []
 var _surface: ShaderMaterial
 var _lap_surface: ShaderMaterial
 ## Where splits start and end on the lap.
+## The land of a ring world, if the track is on one.
+var _ring: RingWorld
 var _split_ends := PackedFloat32Array()
 var _scenery: Scenery
 var _venue: Venue
@@ -99,9 +101,10 @@ func surface() -> ShaderMaterial:
 func add_scenery() -> void:
 	if layout.drum:
 		# The inside of a ship. It has no land, no sky and no weather.
-		var liner := Liner.new()
+		var liner := RingWorld.new() if layout.on_ring() else Liner.new()
 		add_child(liner)
 		liner.build(layout)
+		_ring = liner as RingWorld
 		_add_venue()
 		return
 	var scenery := Scenery.new()
@@ -122,7 +125,7 @@ func _add_venue() -> void:
 		return
 	_venue = Venue.new()
 	add_child(_venue)
-	_venue.build(layout, _scenery)
+	_venue.build(layout, _scenery, _ring)
 
 
 func _build_road() -> void:

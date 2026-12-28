@@ -338,7 +338,7 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | Add or remove a path | The buttons that show up while a split is selected. Three paths fit in the standard split |
 | Make the paths of a split equally long | Select the split, type a length next to **Same length** and press it. Every path gets that long, or as close as it can |
 | A second road beside a stretch | **Pick several**, tick the stretch, **Road alongside**: it becomes a split with a road running next to the old one |
-| Bend the road at any spot | Double-click the road. A point shows up there that you can drag. Click a point and press Delete, or **Delete point**, to take it out. With **Pull whole road** ticked the whole lap gives way a little, instead of only the road next to the point |
+| Bend the road at any spot | Double-click the road. A point shows up there that you can drag. Click a point and the road from there to the next one turns gold: what you set then is for that stretch only. Press Delete, or **Delete point**, to take the point out. With **Pull whole road** ticked the whole lap gives way a little, instead of only the road next to the point |
 | Change several pieces at once | **Pick several**, then tick pieces on the map or drag a box round them. Every piece shows how long it is. **Lift** raises or lowers them by the height you type, **Same length** makes each as long as you type, **Mirror** turns them left to right, **Copy mirrored** adds their mirror image right after them. With nothing ticked the buttons work on the gold piece |
 | Move or repeat a stretch | **Snip** takes the ticked stretch out and remembers it, **Copy** only remembers it, **Paste** puts it in after the gold piece |
 | Pull the road about freely | **Cut the lap here** opens the lap after the gold piece. **Finish the lap** joins it up again |
@@ -463,6 +463,7 @@ The laps are as long as in the map files; they are raced on 3.1 times that.
 | Hoar | Whiteout, Avalanche, Deep Freeze |
 | Lode | Motherlode, Open Cut |
 | Liner | The Liner. It is a ship and no planet, so the lists show a picture of the ship |
+| Vesper | Full Circle. The planet the ring turns by. Always clear, no hazards, and every lap goes from day through night to dawn |
 | Metra | Rush Hour, Downpour, Redline |
 | Miasma | Caustic |
 | Mire | Backwater, Night Bloom |

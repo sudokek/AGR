@@ -1,0 +1,228 @@
+{
+	"name": "Full Circle",
+	"scenery": [
+		"forest"
+	],
+	"difficulty": 8.2,
+	"no_hazards": true,
+	"crossings": "stack",
+	"drum": {
+		"radius": 1300.0,
+		"turns": 1.0,
+		"along": true
+	},
+	"segments": [
+		{
+			"type": "straight",
+			"length": 560.0,
+			"crowd": "right",
+			"barrier": "right"
+		},
+		{
+			"type": "turn",
+			"turn": 45.0,
+			"length": 190.0,
+			"bank": 12.0
+		},
+		{
+			"type": "turn",
+			"turn": -85.0,
+			"length": 300.0,
+			"bank": 12.0
+		},
+		{
+			"type": "turn",
+			"turn": 40.0,
+			"length": 190.0,
+			"bank": 12.0
+		},
+		{
+			"type": "turn",
+			"turn": -75.0,
+			"length": 240.0,
+			"bank": 12.0,
+			"rise": 6
+		},
+		{
+			"type": "straight",
+			"length": 153.0,
+			"rise": 33.0
+		},
+		{
+			"type": "turn",
+			"turn": 75.0,
+			"length": 240.0,
+			"bank": 12.0
+		},
+		{
+			"type": "straight",
+			"length": 520.0
+		},
+		{
+			"type": "turn",
+			"turn": 68.0,
+			"length": 220.0,
+			"bank": 12.0
+		},
+		{
+			"type": "straight",
+			"length": 110.0,
+			"rise": -33.0
+		},
+		{
+			"type": "turn",
+			"turn": -68.0,
+			"length": 220.0,
+			"bank": 12.0,
+			"rise": -6
+		},
+		{
+			"type": "turn",
+			"turn": 62.0,
+			"length": 220.0,
+			"bank": 12.0
+		},
+		{
+			"type": "turn",
+			"turn": -108.0,
+			"length": 340.0,
+			"bank": 12.0
+		},
+		{
+			"type": "turn",
+			"turn": 96.0,
+			"length": 310.0,
+			"bank": 12.0
+		},
+		{
+			"type": "turn",
+			"turn": -75.0,
+			"length": 260.0,
+			"bank": 12.0
+		},
+		{
+			"type": "turn",
+			"turn": 25.0,
+			"length": 150.0,
+			"bank": 12.0
+		},
+		{
+			"type": "straight",
+			"length": 60.0
+		},
+		{
+			"type": "straight",
+			"length": 400.0,
+			"rise": -48.0
+		},
+		{
+			"type": "straight",
+			"length": 400.0
+		},
+		{
+			"type": "straight",
+			"length": 400.0,
+			"rise": 48.0
+		},
+		{
+			"type": "straight",
+			"length": 60.0
+		},
+		{
+			"type": "turn",
+			"turn": 50.0,
+			"length": 190.0,
+			"bank": 12.0
+		},
+		{
+			"type": "turn",
+			"turn": -100.0,
+			"length": 310.0,
+			"bank": 12.0
+		},
+		{
+			"type": "turn",
+			"turn": 50.0,
+			"length": 190.0,
+			"bank": 12.0
+		},
+		{
+			"type": "straight",
+			"length": 186.8414174861839,
+			"auto": true
+		},
+		{
+			"type": "jump",
+			"launch": 20.0,
+			"land": 14.0,
+			"length": 866.0,
+			"open": true,
+			"size": "large"
+		},
+		{
+			"type": "straight",
+			"length": 200.0
+		},
+		{
+			"type": "turn",
+			"turn": -52.0,
+			"length": 210.0,
+			"bank": 12.0
+		},
+		{
+			"type": "turn",
+			"turn": 104.0,
+			"length": 350.0,
+			"bank": 12.0
+		},
+		{
+			"type": "straight",
+			"length": 215.0
+		},
+		{
+			"type": "turn",
+			"turn": -52.0,
+			"length": 210.0,
+			"bank": 12.0
+		},
+		{
+			"type": "straight",
+			"length": 80.0,
+			"strip": "both",
+			"strip_of": "grass",
+			"barrier": "both"
+		},
+		{
+			"type": "turn",
+			"turn": -65.0,
+			"length": 220.0,
+			"bank": 12.0,
+			"strip": "both",
+			"strip_of": "grass",
+			"barrier": "both"
+		},
+		{
+			"type": "straight",
+			"length": 63.0068970405767,
+			"auto": true,
+			"strip": "both",
+			"strip_of": "grass",
+			"barrier": "both"
+		},
+		{
+			"type": "turn",
+			"turn": 65.0,
+			"length": 220.0,
+			"bank": 12.0,
+			"strip": "both",
+			"strip_of": "grass",
+			"barrier": "both"
+		},
+		{
+			"type": "straight",
+			"length": 260.0,
+			"crowd": "right",
+			"barrier": "right"
+		}
+	]
+}

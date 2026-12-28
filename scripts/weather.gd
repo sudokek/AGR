@@ -91,6 +91,8 @@ var haze := 1.0
 var _sun: DirectionalLight3D
 ## Inside a drum the light comes from the lamps along its middle.
 var _in_drum := false
+## On a ring world it comes from its star, and half of the ring is in the night.
+var _on_ring := false
 ## How light it is there, and how much darker by now because the camera is below deck.
 var _bright := 1.0
 var _ambient := 1.0
@@ -135,6 +137,8 @@ var _thunder: AudioStreamPlayer
 ## The weather a track is raced in, from each lap on. The player can turn it off.
 static func plan_of(layout: TrackLayout) -> Dictionary:
 	var laps := {1: "clear"}
+	if layout.on_ring():
+		return laps
 	if Settings.of("weather"):
 		for lap: int in layout.weather_on_lap:
 			if KINDS.has(layout.weather_on_lap[lap]):
@@ -193,6 +197,14 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 	_clear = _read_look()
 	_sun.rotation_degrees = Vector3(air.low.x, air.low.y, 0.0)
 	_in_drum = air.has("drum")
+	_on_ring = air.has("ring")
+	if _on_ring:
+		_sun.basis = Basis.looking_at(-RingWorld.STAR)
+		# The other side of the ring is eight kilometres up.
+		camera.far = maxf(camera.far, 12000.0)
+		_sky.fog_sun_scatter = 0.0
+		_sky.volumetric_fog_density = 0.0
+		_ambient = _sky.ambient_light_energy
 	if _in_drum:
 		_sun.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		_sky.fog_sun_scatter = 0.0
@@ -206,7 +218,7 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 			_share[id] = 0.0
 			_add_kind(id)
 	_find_zones()
-	set_process(not all_clear or not _zones.is_empty() or _in_drum)
+	set_process(not all_clear or not _zones.is_empty() or _in_drum or _on_ring)
 	turn_to(plan[1], 0.0)
 
 
@@ -453,6 +465,12 @@ func _everywhere(id: String, node: GeometryInstance3D) -> void:
 
 
 func _process(delta: float) -> void:
+	if _on_ring:
+		var watched := get_viewport().get_camera_3d()
+		if watched:
+			var day := RingWorld.day_at(watched.global_position, _ship.layout.lap().drum_radius())
+			_sun.light_energy = maxf(_bright * day, 0.01)
+			_sky.ambient_light_energy = _ambient * lerpf(RingWorld.NIGHT, 1.0, day)
 	if _in_drum:
 		var seen_from := get_viewport().get_camera_3d()
 		if seen_from:

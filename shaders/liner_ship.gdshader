@@ -9,6 +9,8 @@ uniform float radius = 800.0;
 // How long the lanes are (m), and which way a ship's nose is on its model.
 uniform float lane = 6000.0;
 uniform vec3 nose = vec3(0.0, 0.0, -1.0);
+// 1 on the ring world, which lies the other way: round X instead of Z.
+uniform float ring = 0.0;
 varying vec3 outward;
 
 void vertex() {
@@ -18,8 +20,13 @@ void vertex() {
 	world += ahead * (fract(INSTANCE_CUSTOM.x + TIME * INSTANCE_CUSTOM.y / lane) - 0.5) * lane * step(0.001, abs(INSTANCE_CUSTOM.y));
 	float a = INSTANCE_CUSTOM.z * 6.2831853 + TIME * INSTANCE_CUSTOM.w;
 	mat2 turned = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
-	world.xy = turned * (world.xy - vec2(0.0, radius)) + vec2(0.0, radius);
-	out_now.xy = turned * out_now.xy;
+	if (ring > 0.5) {
+		world.yz = turned * (world.yz - vec2(radius, 0.0)) + vec2(radius, 0.0);
+		out_now.yz = turned * out_now.yz;
+	} else {
+		world.xy = turned * (world.xy - vec2(0.0, radius)) + vec2(0.0, radius);
+		out_now.xy = turned * out_now.xy;
+	}
 	outward = out_now;
 	VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
 	NORMAL = (VIEW_MATRIX * vec4(out_now, 0.0)).xyz;

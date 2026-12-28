@@ -36,7 +36,7 @@ const APART := 180.0
 ## How far below the road its girder goes, and where what holds it passes its edge.
 const GIRDER := 8.0
 const PAST_EDGE := 45.0
-const NEAR_ENOUGH := {"person": 900.0, "kid": 900.0, "swing": 900.0, "chair": 700.0, "umbrella": 1500.0, "rail": 900.0}
+const NEAR_ENOUGH := {"sailboat": 3500.0, "sails": 6000.0, "mast": 6000.0, "person": 900.0, "kid": 900.0, "swing": 900.0, "chair": 700.0, "umbrella": 1500.0, "rail": 900.0}
 const HULL: Array[Color] = [Color("f3efe6"), Color("ece4d4"), Color("e3ebf0"), Color("f6e3d2"), Color("dfe7df")]
 ## From where to where the main street goes, along the drum.
 const STREET := Vector2(-2080.0, 760.0)
@@ -55,6 +55,8 @@ var radius := 0.0
 var round_it := 0.0
 var from_z := 0.0
 var to_z := 0.0
+## In how many parts round it the things in many copies are drawn.
+var slices := 8.0
 
 var _rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
@@ -265,7 +267,7 @@ func _patch(x: Vector2, z: Vector2, y: float, color: Color, kind := 1.0, sides :
 		_face([_spot(a, y, z.x), _spot(b, y, z.x), _spot(b, y, z.y), _spot(a, y, z.y)], up, tone, kind, [Vector2(a, z.x), Vector2(b, z.x), Vector2(b, z.y), Vector2(a, z.y)])
 		if sides > 0.0:
 			for end: float in [z.x, z.y]:
-				_face([_spot(a, y, end), _spot(b, y, end), _spot(b, y - sides, end), _spot(a, y - sides, end)], Vector3(0.0, 0.0, 1.0 if end == z.y else -1.0), tone, 1.0, [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+				_face([_spot(a, y, end), _spot(b, y, end), _spot(b, y - sides, end), _spot(a, y - sides, end)], at(0.0, 0.0, 0.0).basis.z * (1.0 if end == z.y else -1.0), tone, 1.0, [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 	if sides > 0.0:
 		for end: float in [x.x, x.y]:
 			_face([_spot(end, y, z.x), _spot(end, y, z.y), _spot(end, y - sides, z.y), _spot(end, y - sides, z.x)], at(end, 0.0, 0.0).basis.x * (1.0 if end == x.y else -1.0), tone, 1.0, [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
@@ -334,7 +336,7 @@ func _send(paint: Material) -> void:
 
 func _put(what: String, place: Transform3D, color := Color.WHITE) -> void:
 	var on := flat(place.origin)
-	var chunk := int((on.z - from_z) / 900.0) * 16 + int(on.x / round_it * 8.0)
+	var chunk := int((on.z - from_z) / 900.0) * 64 + int(on.x / round_it * slices)
 	var list: Array = (_many.get_or_add(what, {}) as Dictionary).get_or_add(chunk, [[], [], []])
 	list[0].append(place)
 	list[1].append(color.srgb_to_linear())
@@ -359,6 +361,9 @@ func _plant() -> void:
 		if what in ["wheel", "wheel back", "piston"]:
 			paint = _paint.duplicate()
 			paint.set_shader_parameter("pumps" if what == "piston" else "spins", {"wheel": 0.9, "wheel back": -0.9, "piston": 8.0}[what])
+		if what == "sails":
+			paint = _paint.duplicate()
+			paint.set_shader_parameter("spins", 1.3)
 		if what in ["person", "kid", "swing"]:
 			paint = _paint.duplicate()
 			paint.set_shader_parameter("swing" if what == "swing" else "hops", {"swing": 0.75, "kid": 0.9, "person": 0.25}[what])
@@ -404,6 +409,8 @@ static func _model(what: String) -> ArrayMesh:
 			_cone(to, 0.0, Vector2(0.5, 0.5), 1.0, 12)
 			_cone(to, 0.999, Vector2(0.5, 0.0), 0.001, 12)
 			return to.commit()
+		"mast", "sails", "sailboat", "puff":
+			return _ring_model(what)
 		"piston":
 			return Life._model([[Vector3(0, 0.5, 0), one, one, 1.0], [Vector3(0, 1.03, 0), one * Vector2(1.5, 0.12), one * Vector2(1.5, 0.12), 1.5, 1.0, BRASS]])
 		"wheel", "wheel back":
@@ -441,6 +448,59 @@ static func _model(what: String) -> ArrayMesh:
 				_leaf(to, a, b, way * Vector3(0.9, 0, 0), 1.0, 0.1, leaf)
 			return to.commit()
 	return Life._model([[Vector3(0, 0.5, 0), one, one, 1.0]])
+
+
+## What only stands on the ring world, see RingPlaces.
+static func _ring_model(what: String) -> ArrayMesh:
+	var to := SurfaceTool.new()
+	to.begin(Mesh.PRIMITIVE_TRIANGLES)
+	match what:
+		"mast":
+			_cone(to, 0.0, Vector2(3.4, 1.7), 88.0, 10)
+			Life._box(to, Vector3(0, 88.0, 0.6), Vector2(3.6, 3.6), Vector2(3.6, 3.6), 9.0, 1.0, Color.WHITE)
+		"sails":
+			# They turn round the axis along Z, in front of the mast.
+			for i in 3:
+				var way := Basis(Vector3.BACK, TAU * i / 3.0)
+				for turned: float in [0.0, 1.0]:
+					var p: Array[Vector3] = [Vector3(-1.9, 2.0, -5.4), Vector3(1.9, 2.0, -5.8), Vector3(0.5, 42.0, -5.6), Vector3(-0.5, 42.0, -5.6)]
+					for k: int in [0, 1, 2, 0, 2, 3] if turned == 0.0 else [0, 2, 1, 0, 3, 2]:
+						to.set_normal(Vector3(0.0, 0.0, 1.0 if turned == 0.0 else -1.0))
+						to.set_color(Color.WHITE)
+						to.set_uv(Vector2(1, 0))
+						to.set_uv2(Vector2.ZERO)
+						to.add_vertex(way * p[k])
+			Life._box(to, Vector3(0, 0, -5.4), Vector2(4.4, 4.4), Vector2(3.0, 3.0), 2.6, 1.0, Color(0.8, 0.35, 0.25))
+		"sailboat":
+			# 14 m long, its sail set.
+			Life._box(to, Vector3(0, 0.6, 1.0), Vector2(3.6, 2.4), Vector2(3.8, 2.4), 9.0, 1.0, Color.WHITE)
+			Life._box(to, Vector3(0, 0.7, -5.2), Vector2(0.4, 1.6), Vector2(3.6, 2.4), 3.6, 1.0, Color.WHITE)
+			Life._box(to, Vector3(0, 8.6, 0.2), Vector2(0.3, 15.0), Vector2(0.3, 15.0), 0.3, 1.0, Color(0.5, 0.4, 0.3))
+			for turned in 2:
+				var p: Array[Vector3] = [Vector3(0, 3.0, 0.5), Vector3(0, 3.0, 6.0), Vector3(0, 15.6, 0.5)]
+				for k: int in [0, 1, 2] if turned else [0, 2, 1]:
+					to.set_normal(Vector3(1.0 if turned else -1.0, 0, 0))
+					to.set_color(Color(1.0, 0.97, 0.9))
+					to.set_uv(Vector2(1, 0))
+					to.set_uv2(Vector2.ZERO)
+					to.add_vertex(p[k])
+		"puff":
+			# A lump with few faces, 1 m to each side.
+			for ring in 4:
+				for i in 8:
+					var p: Array[Vector3] = []
+					for corner: Vector2 in [Vector2(i, ring), Vector2(i + 1, ring), Vector2(i + 1, ring + 1), Vector2(i, ring + 1)]:
+						var a := TAU * corner.x / 8.0
+						var b := PI * corner.y / 4.0
+						p.append(Vector3(cos(a) * sin(b), cos(b) * (1.0 if b < PI * 0.5 else 0.45), sin(a) * sin(b)))
+					var middle := (p[0] + p[1] + p[2] + p[3]) * 0.25
+					for k: int in [0, 1, 2, 0, 2, 3]:
+						to.set_normal(middle.normalized())
+						to.set_color(Color.WHITE)
+						to.set_uv(Vector2(0.99, 0))
+						to.set_uv2(Vector2.ZERO)
+						to.add_vertex(p[k])
+	return to.commit()
 
 
 ## A flywheel that stands on its edge, its axle along X: a rim, six spokes and a hub.
