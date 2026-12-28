@@ -1,7 +1,6 @@
 @echo off
 rem Tells the server that the newest build in the Builds folder is the version to have. From
-rem then on nobody gets on it with another one, or with files that were changed. Only those
-rem that differ in the third number (0.25 and 0.25.1) can still race each other. Whoever is
+rem then on nobody gets on it with another one, or with files that were changed. Whoever is
 rem racing at that moment finishes the race first. Run it once the .zip is on GitHub, as
 rem that is where the game gets its updates.
 rem
@@ -24,8 +23,6 @@ if not exist "Builds\SCRAMJET %NUMBER%\data.pak" (
     echo There is no build in Builds\SCRAMJET %NUMBER%.
     exit /b 1
 )
-rem What it wants so far: 0.25 may stay on when it gets 0.25.1.
-ssh -o BatchMode=yes -o ConnectTimeout=10 vps "sudo cat /var/lib/agr-server/newest.json" > "%TEMP%\agr_newest.json"
 "%GODOT%" --headless --path . --script tools/build_sum.gd -- "Builds/SCRAMJET %NUMBER%" "%TEMP%\agr_newest.json"
 if errorlevel 1 exit /b 1
 type "%TEMP%\agr_newest.json" | ssh -o BatchMode=yes -o ConnectTimeout=10 vps "sudo sh -c 'cd /var/lib/agr-server/ && cat > newest.new && chown --reference=. newest.new && mv newest.new newest.json'"

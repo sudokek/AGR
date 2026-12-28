@@ -3,12 +3,15 @@ rem Builds the game in the Builds folder: a folder to play from and a .zip of it
 rem send. Each build gets the next number (0.1, 0.2, 0.3 ...), so older ones are
 rem never overwritten.
 rem
-rem A small one, with nothing in it that a race depends on, gets a third number (0.25.1), and
-rem can race those with 0.25:
+rem A small one, with nothing in it that a race depends on, gets a third number (0.25.1):
 rem     "Export AGR.bat" small
 rem
-rem A build looks for a newer one, and gets that if the player says so. For Steam, or anywhere else that keeps the game up to date, run it as
+rem A build looks for a newer one, and gets that by itself. For Steam, or anywhere else that keeps the game up to date, run it as
 rem     "Export AGR.bat" noupdates
+rem To have it look somewhere else than on GitHub, set UPDATES_FROM to that address first.
+rem
+rem Next to the .zip goes a .json with every file in it. Both have to be online: with the list,
+rem a game that has an older version only gets the files that changed.
 rem
 rem The three "Release" files next to this do everything: build, upload and tell the server.
 rem By hand: when a build is out, run "tools\Set version on the server.bat". From then on nobody gets
@@ -48,7 +51,9 @@ if exist "Builds\%NAME%" (
 mkdir "Builds\%NAME%"
 set "UPDATES=true"
 for %%A in (%*) do if /i "%%~A"=="noupdates" set "UPDATES=false"
-> data\build.json echo {"version": "%NUMBER%", "updates": %UPDATES%}
+set "FROM="
+if defined UPDATES_FROM set FROM=, "from": "%UPDATES_FROM%"
+> data\build.json echo {"version": "%NUMBER%", "updates": %UPDATES%%FROM%}
 echo Building %NAME% ...
 rem Every ship's shape is written down first, so the game doesn't have to work it out while it starts.
 "%GODOT%" --headless --path . --import > Builds\last_export.log 2>&1
@@ -99,6 +104,12 @@ if errorlevel 1 (
 powershell -NoProfile -Command "Compress-Archive -Path 'Builds\%NAME%' -DestinationPath 'Builds\%NUMBER%.zip'"
 if not exist "Builds\%NUMBER%.zip" (
     echo The game is in Builds\%NAME%, but making the .zip didn't work.
+    if not "%1"=="quiet" pause
+    exit /b 1
+)
+python tools\list_files.py "Builds\%NUMBER%.zip"
+if errorlevel 1 (
+    echo The .zip is there, but not the list of its files, Builds\%NUMBER%.json.
     if not "%1"=="quiet" pause
     exit /b 1
 )

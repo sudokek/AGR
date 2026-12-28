@@ -2,6 +2,10 @@
 # uploads it to GitHub and tells the server. The three "Release" files in the project's
 # folder start it. Nothing goes online before everything up to then was fine.
 #
+# Two files go up: the .zip, and a .json that lists what is in it. With that, a game that has
+# an older version gets only the files that changed. A new version is a draft on GitHub, which
+# nobody else sees, until both have arrived whole.
+#
 #   -Kind same    replaces the newest version, under the same number
 #   -Kind small   the next third number: 0.25 becomes 0.25.1. Nothing a race depends on
 #   -Kind big     the next number: 0.25 becomes 0.26
@@ -30,6 +34,10 @@ function Get-Rank([string]$number) {
 	$small = 0
 	if ($parts.Count -gt 2) { $small = [int]$parts[2] }
 	return [int]$parts[1] * 1000 + $small
+}
+# What GitHub says a file of a version adds up to, also while that is a draft. Nothing if it isn't there.
+function Get-SumOnline([string]$number, [string]$name) {
+	return gh api "repos/$Repo/releases" --jq ".[] | select(.tag_name == \`"v$number\`") | .assets[] | select(.name == \`"$name\`") | .digest"
 }
 # To the Recycle Bin, unless there is something in it that isn't part of the game.
 function Remove-OldBuild([string]$folder, [string]$new) {
@@ -62,6 +70,7 @@ try {
 	}
 	$folder = "Builds\SCRAMJET $number"
 	$zip = "Builds\$number.zip"
+	$list = "Builds\$number.json"
 
 	# --- Whether it can go out ---
 	if ((git branch --show-current) -ne 'main') { Stop-Release "The project isn't on its main branch." }
@@ -80,7 +89,7 @@ try {
 	$changed = @(git status --short @paths)
 	Write-Host ''
 	if ($Kind -eq 'same') { Write-Host "This replaces version $number." } else { Write-Host "The newest version is $last. This makes $number." }
-	if ($Kind -eq 'small') { Write-Host "Only for small things: $number races against 0.$first online." }
+	if ($Kind -eq 'small') { Write-Host "Only for small things that no race depends on." }
 	if ($changed.Count) {
 		Write-Host 'Changed since the last commit, and part of it:'
 		$changed | ForEach-Object { Write-Host "    $_" }
@@ -111,7 +120,7 @@ try {
 	Assert-Ok 'Something private would go public. See the lines above.'
 
 	# --- Build ---
-	foreach ($old in $folder, $zip) {
+	foreach ($old in $folder, $zip, $list) {
 		if (Test-Path -LiteralPath $old) {
 			$to = Join-Path 'Builds' ('old ' + (Split-Path -Leaf $old))
 			if (Test-Path -LiteralPath $to) { Stop-Release "$to is in the way. Look at it, then remove it." }
@@ -133,7 +142,12 @@ try {
 	if (-not ($names -like '*race_tracks*')) { Stop-Release 'The race music is missing in the .zip.' }
 	$wrong = @($names | Where-Object { $_ -match '\.key$|RELEASE\.md|CAMPAIGN|design_chat|medals/' })
 	if ($wrong.Count) { Stop-Release "This doesn't belong in the .zip: $($wrong[0])" }
+	if (-not (Test-Path -LiteralPath $list)) { Stop-Release 'The list of the files is missing.' }
 	Write-Host "The build is fine: $($names.Count) files."
+	# What somebody with the version before gets of it.
+	$before = $aside | ForEach-Object { $_[0] } | Where-Object { $_ -like '*.json' } | Select-Object -First 1
+	if (-not $before) { $before = "Builds\$last.json" }
+	if (Test-Path -LiteralPath $before) { python tools/list_files.py --changes $before $list }
 	if ($Try) { Write-Host 'Only a try, so everything is put back.'; return }
 
 	# --- Online ---
@@ -143,24 +157,32 @@ try {
 	git tag -f "v$number" | Out-Null
 	git push -q -f origin "refs/tags/v$number"
 	Assert-Ok "The version's tag couldn't be pushed."
-	$sum = 'sha256:' + (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
 	Write-Host 'Uploading ...'
-	if ($Kind -ne 'same') {
+	if ($Kind -eq 'same') {
+		# The old list doesn't fit the new .zip. Without one, games get the whole .zip.
+		if (Get-SumOnline $number "$number.json") {
+			gh release delete-asset "v$number" "$number.json" --yes --repo $Repo
+			Assert-Ok "The old list couldn't be taken off GitHub."
+		}
+	} else {
 		$notes = "**New in $number**`n`n"
 		if ($What) { $notes += "- $What`n`n" }
-		if ($Kind -eq 'small') { $notes += "You can race online with everybody who has 0.$first.`n" }
-		else { $notes += "To play online, everybody needs $number. The game offers the update by itself.`n" }
+		$notes += "To play online, everybody needs $number. The game gets it by itself.`n"
 		[IO.File]::WriteAllText("$env:TEMP\scramjet_notes.txt", $notes)
-		gh release create "v$number" $zip --repo $Repo --prerelease --verify-tag --title $number --notes-file "$env:TEMP\scramjet_notes.txt"
+		gh release create "v$number" --repo $Repo --draft --prerelease --verify-tag --title $number --notes-file "$env:TEMP\scramjet_notes.txt"
+		Assert-Ok "The version couldn't be started on GitHub."
 	}
-	# Again if it didn't arrive whole.
-	for ($i = 0; $i -lt 3; $i++) {
-		$there = gh api "repos/$Repo/releases/tags/v$number" --jq ".assets[] | select(.name == \`"$number.zip\`") | .digest"
-		if ($there -eq $sum) { break }
-		gh release upload "v$number" $zip --clobber --repo $Repo
+	foreach ($file in $zip, $list) {
+		$name = Split-Path -Leaf $file
+		$sum = 'sha256:' + (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower()
+		# Again if it didn't arrive whole.
+		for ($i = 0; $i -lt 3 -and (Get-SumOnline $number $name) -ne $sum; $i++) { gh release upload "v$number" $file --clobber --repo $Repo }
+		if ((Get-SumOnline $number $name) -ne $sum) { Stop-Release "$name didn't arrive whole. Run this again as a replacement." }
 	}
-	$there = gh api "repos/$Repo/releases/tags/v$number" --jq ".assets[] | select(.name == \`"$number.zip\`") | .digest"
-	if ($there -ne $sum) { Stop-Release "The upload didn't arrive whole. Run this again as a replacement." }
+	if ($Kind -ne 'same') {
+		gh release edit "v$number" --draft=false --prerelease --repo $Repo
+		Assert-Ok "$number is on GitHub, but still as a draft. Publish it there, then run `"tools\Set version on the server.bat`"."
+	}
 	& '.\tools\Set version on the server.bat'
 	Assert-Ok "$number is on GitHub, but the server still wants the version before. Run `"tools\Set version on the server.bat`"."
 
@@ -172,10 +194,15 @@ try {
 	}
 	$aside = @()
 	# Older numbers go as well, except one that is being played.
+	$running = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$here\") } | ForEach-Object { $_.Path })
 	Get-ChildItem 'Builds' -Directory -Filter 'SCRAMJET 0.*' | Where-Object { $_.Name -ne "SCRAMJET $number" } | ForEach-Object {
 		$old = $_.FullName
 		if ($running | Where-Object { $_.StartsWith("$old\") }) { Write-Host "Kept $($_.Name), as it is being played." }
 		else { try { Remove-OldBuild $old $folder } catch { Write-Host "Kept $($_.Name): $($_.Exception.Message)" } }
+	}
+	Get-ChildItem 'Builds' -File | Where-Object { $_.Name -match '^0\.\d+(\.\d+)?\.(zip|json)$' -and $_.BaseName -ne $number } | ForEach-Object {
+		Add-Type -AssemblyName Microsoft.VisualBasic
+		[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($_.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin')
 	}
 	Write-Host ''
 	Write-Host "$number is online: https://github.com/$Repo/releases/tag/v$number"
@@ -188,7 +215,7 @@ try {
 	Remove-Item Env:\RELEASE_NUMBER -ErrorAction SilentlyContinue
 	# Back to how it was, if nothing went online.
 	if (-not $online) {
-		if ($made) { foreach ($new in $folder, $zip) { if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force } } }
+		if ($made) { foreach ($new in $folder, $zip, $list) { if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force } } }
 		foreach ($pair in $aside) { Move-Item -LiteralPath $pair[0] $pair[1] }
 	}
 }

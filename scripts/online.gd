@@ -69,8 +69,11 @@ func _ready() -> void:
 		_show_lobby()
 	elif Updater.go_now:
 		Updater.go_now = false
-		_updater = Updater.new()
-		add_child(_updater)
+		if Updater.quiet:
+			_updater = Updater.quiet
+		else:
+			_updater = Updater.new()
+			add_child(_updater)
 		_get_update()
 	else:
 		_show_door()
@@ -168,7 +171,7 @@ func _look(was_refused: bool) -> void:
 	_note.text = "Looking for a newer version..."
 	_updater = Updater.new()
 	_updater.looked.connect(func(newer: String) -> void:
-		if Updater.is_needed() or was_refused and (newer or Updater.is_changed()):
+		if newer or was_refused and Updater.is_changed():
 			_show_update()
 			return
 		_drop_updater()
@@ -185,16 +188,28 @@ func _connect_now() -> void:
 	Net.play()
 
 
+## The one that gets it by itself goes on doing that.
 func _drop_updater() -> void:
-	if _updater:
+	if not _updater:
+		return
+	if _updater == Updater.quiet:
+		_updater.waits = true
+		for own: Signal in [_updater.moved, _updater.failed]:
+			for mine: Dictionary in own.get_connections():
+				if mine.callable.get_object() == self:
+					own.disconnect(mine.callable)
+	else:
 		_updater.queue_free()
-		_updater = null
+	_updater = null
 
 
 # --- A newer version ---
 
 ## Asks first. Without it there is no going online, as only the same version can race.
 func _show_update(problem := "") -> void:
+	if Updater.quiet and _updater != Updater.quiet:
+		_drop_updater()
+		_updater = Updater.quiet
 	var odd := PackedStringArray() if Updater.newer() else Updater.strangers(Updater.home())
 	if odd:
 		# Those might be something the player wants to keep, so that is up to them.
@@ -241,7 +256,11 @@ func _get_update() -> void:
 		_note.text = doing
 		bar.value = share)
 	_updater.failed.connect(func(why: String) -> void: _show_update(why))
-	_updater.fetch()
+	_updater.waits = false
+	if _updater.is_ready:
+		_updater.put_in()
+	elif _updater != Updater.quiet or _updater.has_failed:
+		_updater.fetch()
 	_finish()
 
 
@@ -561,6 +580,7 @@ func _back() -> void:
 		Net.leave()
 		_show_door()
 	else:
+		_drop_updater()
 		Loader.go(MENU_SCENE)
 
 

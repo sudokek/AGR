@@ -53,6 +53,11 @@ func _ready() -> void:
 			set_process(false)
 			get_tree().quit()
 			return
+	if Updater.finish():
+		left.map(_report)
+		set_process(false)
+		get_tree().quit()
+		return
 	# How the log of this run is found if it comes to that.
 	print("SCRAMJET %s, run %s" % [Updater.version(), _id])
 	_note = FileAccess.open(NOTES.path_join(_id + ".note"), FileAccess.WRITE)
