@@ -87,6 +87,8 @@ rem For a PC where the game stops with a graphics error: the same game on Direct
 rem Opens the folder with the ships, settings, best times and ghosts of whoever is logged in.
 copy /y "tools\Saves and replays.lnk" "Builds\%NAME%\" >nul
 copy /y "docs\Credits.txt" "Builds\%NAME%\" >nul
+rem What is new, for the players. Write it down for each version, the newest one on top.
+copy /y "docs\Changelog.txt" "Builds\%NAME%\" >nul
 rem Where players put their own songs.
 mkdir "Builds\%NAME%\music\menu" "Builds\%NAME%\music\race"
 > "Builds\%NAME%\music\menu\Songs for the menus go here.txt" echo Put .mp3, .ogg or .wav files in this folder. They play along with the game's own songs.

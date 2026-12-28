@@ -1,0 +1,20 @@
+SCRAMJET 0.26.2
+
+NEW
+- Three lives in Arcade races and online. Wreck your ship and you're back on the road a moment later. Lose all three and you're out. The AI racers play by the same rule.
+- Paint your cockpit. It has its own color now, on your own ships and on all 44 racers' ships.
+- Click a color to pick it, no more keyboard needed.
+- Zoom in and out in the garage. Parts you try on now hang further away from the ship, so it's clear they aren't fitted yet.
+
+BETTER
+- If you're wrecked, your place goes by how far you got.
+- Smoother cockpits and noses, with no more flat walls facing the wind.
+- The Liner has its own picture in the map list, because it's a ship and not a planet.
+- The game's name is on every page of the main menu.
+
+FIXED
+- Starting a new career could leave you with a black screen.
+- Crossing the finish line online now always counts, even if your connection drops right after.
+- One of the short freezes after the very first start is gone. The others are next.
+
+To play online, everybody needs 0.26.2. The game updates by itself.
