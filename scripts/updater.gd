@@ -530,7 +530,9 @@ func _compare_map(left: Array, files: Dictionary, others: Array, then: Callable)
 		if file:
 			file.store_buffer(data)
 			file.close()
-		if FileAccess.get_sha256(path) == about[0] and TrackLayout.load_file(path).shape() != TrackLayout.load_file(track).shape():
+		# Not by its name: that would need the whole game, and builds are packed with this script alone.
+		var layouts: GDScript = load("res://scripts/track_layout.gd")
+		if FileAccess.get_sha256(path) == about[0] and layouts.call("load_file", path).call("shape") != layouts.call("load_file", track).call("shape"):
 			others.append(track)
 		DirAccess.remove_absolute(path)
 		_compare_map(left, files, others, then), most)
