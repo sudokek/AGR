@@ -177,11 +177,11 @@ static func _arm(f: PilotFigure, side: int, where: Vector3, point: Vector3, thum
 	f._goal[ELBOW_L + side] = chest.basis * elbow
 
 
-## Three exercises, one after the other.
+## Three exercises, one after the other, and then they just stand there for as long as that took.
 static func _stretch(f: PilotFigure, t: float, s: float) -> void:
 	var g := f._goal
-	var part := fposmod(t / 7.0, 3.0)
-	var on := smoothstep(0.0, 0.18, fposmod(part, 1.0)) * (1.0 - smoothstep(0.86, 1.0, fposmod(part, 1.0)))
+	var part := fposmod(t / 9.0, 6.0)
+	var on := smoothstep(0.0, 0.2, fposmod(part, 1.0)) * (1.0 - smoothstep(0.8, 1.0, fposmod(part, 1.0)))
 	match int(part):
 		0:
 			var side := sin(t * 1.1) * on
@@ -189,15 +189,18 @@ static func _stretch(f: PilotFigure, t: float, s: float) -> void:
 			g[HIPS] += Vector3(side * 0.05, 0.0, 0.0)
 			for k in 2:
 				var out := -1.0 if k == 0 else 1.0
-				_arm(f, k, Vector3(out * 0.2, -0.15, -0.05).lerp(Vector3(out * 0.05, 0.86, 0.0), on), Vector3(-out * 0.3, 1.0 if on > 0.5 else -1.0, 0.0), Vector3(0.0, 0.0, -1.0), Vector3(out, 0.0, 0.3))
+				_arm(f, k, Vector3(out * 0.2, -0.15, -0.05).lerp(Vector3(out * 0.05, 0.86, 0.0), on), Vector3(-out * 0.3, 1.0 if on > 0.5 else -1.0, 0.0), Vector3(-out * 0.4, 0.0, 1.0 if on > 0.5 else -1.0), Vector3(out, 0.0, 0.3))
 		1:
-			g[HIPS] += Vector3(0.0, -0.03 * on, 0.17 * on)
-			g[HIPS_TURN] = Vector3(-0.75 * on, 0.0, 0.0)
-			g[CHEST_TURN] = Vector3((-1.75 + sin(t * 2.0) * 0.06) * on, 0.0, 0.0)
+			# Hands down to the toes. The head hangs along with the back, see PilotFigure._look_there().
+			g[HIPS] += Vector3(0.0, -0.02 * on, 0.2 * on)
+			g[HIPS_TURN] = Vector3(-0.95 * on, 0.0, 0.0)
+			g[CHEST_TURN] = Vector3((-2.05 + sin(t * 1.2) * 0.04) * on, 0.0, 0.0)
 			for k in 2:
 				var out := -1.0 if k == 0 else 1.0
-				g[HAND_L + k] = g[HAND_L + k].lerp(Vector3(out * 0.12, 0.16, -0.24), on)
-				g[ELBOW_L + k] = Vector3(out, 0.2, 0.2)
+				g[HAND_L + k] = g[HAND_L + k].lerp(Vector3(out * 0.13, 0.2 * s, -0.17), on)
+				g[POINT_L + k] = g[POINT_L + k].lerp(Vector3(0.0, -1.0, -0.25), on)
+				g[THUMB_L + k] = g[THUMB_L + k].lerp(Vector3(-out, 0.0, -0.3), on)
+				g[ELBOW_L + k] = g[ELBOW_L + k].lerp(Vector3(out, 0.3, 0.2), on)
 		2:
 			# Down on one knee, as in PilotFigure._kneel().
 			g[HIPS] = g[HIPS].lerp(Vector3(0.0, 0.5 * s, 0.08), on)

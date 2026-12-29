@@ -117,6 +117,11 @@ static func pick(racer: String, rng: RandomNumberGenerator) -> Dictionary:
 	return of_row(rows[0])
 
 
+## Whether they ever work on their own ship.
+static func works(racer: String) -> bool:
+	return (OF.get(racer, []) as Array).any(func(row: Array) -> bool: return row[1] == "work")
+
+
 static func of_row(row: Array) -> Dictionary:
 	var made := {"body": row[1], "hands": "", "prop": "", "seat": ""}
 	for i in range(2, row.size()):

@@ -1,6 +1,17 @@
+SCRAMJET 0.28.2
+
+BETTER
+- Your pilot does one thing for as long as you're in the shed or the race hall, like writing, sitting down or fixing the ship.
+- Racers who smoke sometimes get to work on their ship.
+
+FIXED
+- Your pilot no longer lunges through the shed, snaps their neck or jumps from one pose to the next.
+
+
 SCRAMJET 0.28.1
 
 NEW
+- The game opens with the end of a grand final, live from the champion's cockpit. You can skip it once the game has loaded.
 - The other racers are in the race hall now, each at their own ship. Some work on it, some talk to their crew, and a few let others do the work. What they do depends on who they are, and it's different on every visit.
 - Your own pilot has a life of their own too. In the race hall they rest after a win, look at the damage after a crash, read the bill, talk to the crew and get ready for the next race. In the shed they have a coffee and take breaks.
 - Now and then a racer leaves the hall, or comes back in after a race.

@@ -33,6 +33,13 @@ const LEAVES := 0.3
 const COMES_IN := 0.35
 const UNTIL := Vector2(30.0, 150.0)
 const AWAY := Vector2(35.0, 90.0)
+## How many visits somebody who smokes gets to work on their ship on, how long it takes until then
+## (s), and how often they take the smoke along. Everybody else does one thing for the whole visit.
+const GETS_TO_WORK := 0.4
+const SMOKES := Vector2(40.0, 120.0)
+const TAKES_ALONG := 0.5
+## Beside the stairs up to a ship, and at their top: how far from the stand's middle (m).
+const STAIRS := Vector2(5.5, 3.65)
 
 var _place: GaragePlace
 var _spots: Array[Dictionary] = []
@@ -43,6 +50,9 @@ var _rng := RandomNumberGenerator.new()
 var _free: Array[Dictionary] = []
 var _walker := {}
 var _wait := INF
+## Who gets to work later on, and when.
+var _worker := {}
+var _smokes := INF
 ## Who talks with whom, and when one of them moves next.
 var _talks: Array[Dictionary] = []
 var _pacers: Array[Dictionary] = []
@@ -100,7 +110,7 @@ func _busy_with(habit: Dictionary, team: Dictionary, side: float, near: float) -
 	var at: Vector3 = team.at
 	var stand := at + Vector3(side * BESIDE.x, BESIDE.y, BESIDE.z * near)
 	var out := Vector3(side, 0, 0).rotated(Vector3.UP, _rng.randf_range(-1.1, 1.1))
-	var one := {"racer": team.racer, "stand": stand, "act": habit.body, "hands": habit.hands, "prop": habit.prop, "seat": habit.seat, "at": PilotFigure.FAR_AWAY, "out": out, "side": side, "middle": at}
+	var one := {"racer": team.racer, "stand": stand, "act": habit.body, "hands": habit.hands, "prop": habit.prop, "seat": habit.seat, "at": PilotFigure.FAR_AWAY, "out": out, "side": side, "middle": at, "own": team.ship}
 	match habit.body:
 		"work":
 			one.act = "think"
@@ -260,21 +270,26 @@ func _process(delta: float) -> void:
 	for talk in _talks:
 		talk.left -= delta
 		if talk.left <= 0.0:
-			talk.left = _rng.randf_range(4.0, 11.0)
+			talk.left = _rng.randf_range(15.0, 35.0)
 			var speaker: PilotFigure = talk.who[_rng.randi() % 2]
 			if (_walker.is_empty() or _walker.figure != talk.who[0]) and speaker._does == "":
 				speaker.act("think" if speaker._act == "stand" else "stand", speaker._at)
 	for one in _pacers:
 		one.left -= delta
 		if one.left <= 0.0 and one != _walker:
-			one.left = _rng.randf_range(3.0, 9.0)
+			one.left = _rng.randf_range(12.0, 30.0)
 			one.turn = 1 - int(one.turn)
 			one.figure.walk_to(one.pace[one.turn])
+	_smokes -= delta
+	if _smokes <= 0.0:
+		_smokes = INF
+		_get_to_work(_worker)
 	_wait -= delta
 	if _wait <= 0.0:
 		_wait = INF
 		if _walker.is_empty():
-			_leave(_free[_rng.randi() % _free.size()])
+			if not _free.is_empty():
+				_leave(_free[_rng.randi() % _free.size()])
 		else:
 			_come_in(0)
 
@@ -285,6 +300,11 @@ func _plan() -> void:
 	var races := int(Career.now.get("races", 0))
 	var back := _races >= 0 and races > _races
 	_races = races
+	var smokers := _spots.filter(func(one: Dictionary) -> bool: return one.hands in ["smoke", "pipe"] and not one.has("helper") and GarageHabits.works(one.racer))
+	if not smokers.is_empty() and _rng.randf() < GETS_TO_WORK:
+		_worker = smokers[_rng.randi() % smokers.size()]
+		_smokes = _rng.randf_range(SMOKES.x, SMOKES.y)
+		_free.erase(_worker)
 	if _free.is_empty():
 		return
 	if back and _rng.randf() < COMES_IN:
@@ -355,6 +375,25 @@ func _put(who: Dictionary, stand: Vector3, what: String, at: Vector3) -> PilotFi
 	for part: MeshInstance3D in figure.find_children("*", "MeshInstance3D", true, false):
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return figure
+
+
+## Up the stairs to their ship, with the smoke between their lips or without it. They stay there.
+func _get_to_work(one: Dictionary) -> void:
+	var job := one.duplicate()
+	job.ship = one.own
+	job.on_top = false
+	if not _find_work(job):
+		return
+	var figure: PilotFigure = one.figure
+	var middle: Vector3 = one.middle
+	var stand: Vector3 = one.stand
+	figure.act("stand")
+	figure.hold("")
+	if _rng.randf() < TAKES_ALONG:
+		figure.light_up(PilotProps.mesh(one.prop))
+	var foot := middle.x + float(one.side) * STAIRS.x
+	var way: Array[Vector3] = [Vector3(foot, stand.y, stand.z), Vector3(foot, stand.y, middle.z), Vector3(middle.x + float(one.side) * STAIRS.y, middle.y + TOP, middle.z), job.stand]
+	_go(figure, way, figure.act.bind(job.act, job.at))
 
 
 func _leave(one: Dictionary) -> void:

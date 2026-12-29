@@ -15,12 +15,20 @@ const ACTS: Array[String] = ["stand", "think", "weld", "kneel", "wrench", "lift"
 	"easy", "lean", "guard", "lounge", "nap", "floor", "crouch", "stretch", "touch", "rest"]
 ## How long one act takes to go over into the next, and how long the helmet takes (s).
 const BLEND := 0.25
+## The longest it takes from one thing to the next, as from the floor to their feet.
+const BLEND_MOST := 1.3
 const COVER := 0.85
 const WALK := 1.35
 const SPEED_UP := 3.2
 const TURNING := 5.0
 ## The share of a double step that a foot is in the air.
 const SWING := 0.4
+## How far ahead of them and behind them a foot gets at most (m, with legs of the usual length), so
+## that nobody sinks into a step. Whoever is faster than that has both feet off the ground at times.
+const STEP := 0.36
+## How fast the head turns at most (radians per second), and how far it goes back from the chest.
+const HEAD_SPEED := 2.8
+const NECK_BACK := 0.75
 const FAR_AWAY := Vector3.INF
 
 ## What a pose is made of, all in the space of the body. Turns are pitch, yaw and roll, and a
@@ -97,11 +105,18 @@ var _salt := 0.0
 var _time := 0.0
 var _since := 9.0
 var _blend := BLEND
+## Whether it is still open how long the change takes, and whether they were on a seat before it.
+var _measures := false
+## Frames left in which it isn't known yet whether anybody sees them, see _mind_screen().
+var _unsure := 0
+var _sat := false
 ## The pose they are in, the one it comes from, and the one the act wants.
 var _pose := PackedVector3Array()
 var _from := PackedVector3Array()
 var _goal := PackedVector3Array()
 var _step_pose := PackedVector3Array()
+## How they looked in the last frame.
+var _shown := PackedVector3Array()
 var _gaze := Vector2.ZERO
 var _glance := Vector2.ZERO
 var _glance_left := 2.0
@@ -225,6 +240,8 @@ func _init() -> void:
 ## Finds out from now on whether anybody sees them. One that has been in the tree before never
 ## tells again, so there is a new one whenever they are put under another node.
 func _mind_screen() -> void:
+	if _unsure:
+		_unsure = 4
 	if _seen:
 		_seen.queue_free()
 	_seen = VisibleOnScreenNotifier3D.new()
@@ -256,6 +273,9 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and is_node_ready():
 		_wake()
+	elif what == NOTIFICATION_EXIT_TREE and is_processing():
+		# Under another node in a moment, and they go on with what they do until then.
+		_unsure = 4
 	elif what == NOTIFICATION_ENTER_TREE and is_node_ready():
 		_mind_screen.call_deferred()
 
@@ -263,7 +283,7 @@ func _notification(what: int) -> void:
 ## Nobody moves whom nobody sees, unless they are on their way somewhere or have the helmet
 ## in their hands.
 func _wake() -> void:
-	var busy := _end != FAR_AWAY or _act == "cover" and _since < COVER
+	var busy := _end != FAR_AWAY or _act == "cover" and _since < COVER or _unsure > 0
 	set_process(busy or _seen.is_on_screen() and is_visible_in_tree())
 	if not is_processing() and (_since < _blend or _walk > 0.0 or _goal_yaw != INF and absf(angle_difference(rotation.y, _goal_yaw)) > 0.05):
 		_settle.call_deferred()
@@ -311,7 +331,7 @@ func wear(who: Dictionary) -> void:
 	_show_head()
 	_show_fists()
 	if is_inside_tree():
-		_since = maxf(_since, BLEND)
+		_since = maxf(_since, _blend)
 		_process(0.0)
 
 
@@ -352,6 +372,8 @@ func act(what: String, at := FAR_AWAY) -> void:
 	_at = at
 	if not same:
 		_go_over(BLEND)
+		_sat = _act in ["sit", "rest", "lounge"]
+		_measures = is_node_ready() and what != "cover"
 		if not is_node_ready():
 			_since = BLEND
 		_act = what
@@ -389,6 +411,7 @@ func act(what: String, at := FAR_AWAY) -> void:
 func hold(what: String, thing: Mesh = null) -> void:
 	if what != _does or thing != _held:
 		_go_over(BLEND if is_node_ready() else 0.001)
+		_measures = is_node_ready()
 	_does = what
 	_held = thing
 	if what == "pour" and _second == null:
@@ -444,8 +467,41 @@ func walk_to(at: Vector3, then := Callable()) -> void:
 
 func _go_over(time: float) -> void:
 	_from = _pose.duplicate()
+	if _walk > 0.0 and _shown.size() == POSE:
+		# On from how they look in the middle of a step. The feet see to themselves.
+		for i in POSE:
+			if not i in [FOOT_L, FOOT_R, FOOT_TURN_L, FOOT_TURN_R]:
+				_from[i] = _shown[i]
 	_since = 0.0
 	_blend = time
+
+
+## How long it takes from what they did to what they do now, by how far the body has to go.
+func _time_over() -> float:
+	var hips := absf(_from[HIPS].y - _goal[HIPS].y)
+	var hands := maxf(_from[HAND_L].distance_to(_goal[HAND_L]), _from[HAND_R].distance_to(_goal[HAND_R]))
+	return clampf(0.3 + hips * 1.5 + hands * 0.5, BLEND, BLEND_MOST)
+
+
+## How fast somebody can go yet who was told to walk (0 to 1). From the floor they get up first,
+## and off a seat they come forward while they rise.
+func readiness() -> float:
+	if not is_processing() or _since >= _blend or _from[HIPS].y > _bones.hip * 0.88:
+		return 1.0
+	var up := smoothstep(0.6, 1.0, _since / _blend)
+	return maxf(up, 0.45) if _sat else up
+
+
+## A pose on the way from one to another. Hands turn over instead of going through themselves.
+static func _between(from: PackedVector3Array, to: PackedVector3Array, share: float) -> PackedVector3Array:
+	var made := from.duplicate()
+	for i in POSE:
+		made[i] = from[i].lerp(to[i], share)
+	for side in 2:
+		var turn := _hand_basis(from[POINT_L + side], from[THUMB_L + side]).slerp(_hand_basis(to[POINT_L + side], to[THUMB_L + side]), share)
+		made[POINT_L + side] = -turn.y
+		made[THUMB_L + side] = -turn.z
+	return made
 
 
 func _face_to(at: Vector3) -> void:
@@ -472,6 +528,10 @@ func _show_tool() -> void:
 # --- Every frame ---
 
 func _process(delta: float) -> void:
+	if _unsure > 0:
+		_unsure -= 1
+		if _unsure == 0:
+			_wake()
 	_time += delta
 	_since += delta
 	_travel(delta)
@@ -479,9 +539,12 @@ func _process(delta: float) -> void:
 	_spot = _body.transform.affine_inverse() * (transform.affine_inverse() * _at) if _at != FAR_AWAY else FAR_AWAY
 	_choose(delta)
 	_wish(delta)
+	if _measures:
+		_measures = false
+		if is_processing():
+			_blend = _time_over()
 	var share := smoothstep(0.0, 1.0, minf(_since / _blend, 1.0))
-	for i in POSE:
-		_pose[i] = _goal[i] if share >= 1.0 else _from[i].lerp(_goal[i], share)
+	_pose = _goal.duplicate() if share >= 1.0 else _between(_from, _goal, share)
 	if share < 1.0:
 		# Hands go round the body and not through it.
 		for side in 2:
@@ -490,12 +553,10 @@ func _process(delta: float) -> void:
 	var shown := _pose
 	if _walk > 0.0:
 		_stride()
-		shown = _pose.duplicate()
-		var going := smoothstep(0.0, 1.0, _walk)
-		for i in POSE:
-			shown[i] = shown[i].lerp(_step_pose[i], going)
+		shown = _between(_pose, _step_pose, smoothstep(0.0, 1.0, _walk))
 	_put_feet(delta, shown)
 	_pose_body(shown)
+	_shown = shown
 	_work(delta)
 
 
@@ -508,7 +569,7 @@ func _travel(delta: float) -> void:
 			_goal_yaw = atan2(-left.x, -left.z)
 			var off := absf(angle_difference(rotation.y, _goal_yaw))
 			var most := minf(WALK, sqrt(2.0 * SPEED_UP * far) + 0.05) * clampf(1.3 - off, 0.1, 1.0)
-			_pace = move_toward(_pace, most, SPEED_UP * delta)
+			_pace = move_toward(_pace, most * readiness(), SPEED_UP * delta)
 			position += left * minf(_pace * delta / far, 1.0)
 		else:
 			position = _end
@@ -528,6 +589,30 @@ func _travel(delta: float) -> void:
 		if absf(off) < 0.002 and _end == FAR_AWAY:
 			rotation.y = _goal_yaw
 			_goal_yaw = INF
+
+
+## Stands on this from now on, with their feet where they are.
+func stand_on(what: Node3D) -> void:
+	if what == ground:
+		return
+	var before := ground.global_transform if is_instance_valid(ground) else Transform3D.IDENTITY
+	ground = what
+	keep_feet(before)
+
+
+## Their feet stay where they are although the ground has moved under them, which was there `before`.
+func keep_feet(before: Transform3D) -> void:
+	if _was == FAR_AWAY or not is_inside_tree():
+		return
+	var turned := (ground.global_transform.affine_inverse() if is_instance_valid(ground) else Transform3D.IDENTITY) * before
+	var yaw := turned.basis.get_euler().y
+	_was = turned * _was
+	_flow = turned.basis * _flow
+	for side in 2:
+		_feet[side] = turned * _feet[side]
+		_foot_from[side] = turned * _foot_from[side]
+		_foot_yaw[side] += yaw
+		_yaw_from[side] += yaw
 
 
 func _to_ground() -> Transform3D:
@@ -554,7 +639,7 @@ func _feel(delta: float) -> void:
 	_flow = _flow.lerp(flow, 1.0 - exp(-14.0 * delta))
 	var fast := _flow.length()
 	var walks := fast > (0.3 if _walk > 0.0 else 0.4)
-	_walk = move_toward(_walk, 1.0 if walks else 0.0, delta / 0.3)
+	_walk = move_toward(_walk, 1.0 if walks else 0.0, delta / 0.4)
 	if _walk > 0.0 and _walk < 0.6:
 		_show_fists()
 	var veer := 0.0
@@ -569,10 +654,10 @@ func _feel(delta: float) -> void:
 func _choose(delta: float) -> void:
 	_way_left -= delta
 	if _way_left <= 0.0:
-		_way_left = randf_range(7.0, 13.0)
+		_way_left = randf_range(25.0, 50.0)
 		if _act in ["stand", "sit"] and _walk <= 0.0 and _since > 1.0:
 			_way = (_way + randi_range(1, 2)) % 3
-			_go_over(0.7)
+			_go_over(0.9)
 			_weight = -_weight
 		elif _act == "think" and _since > 1.0:
 			_go_over(0.7)
@@ -1058,13 +1143,18 @@ func _look_there(delta: float) -> void:
 	if to != FAR_AWAY:
 		var way := to - eyes
 		want = Vector2(atan2(way.y, Vector2(way.x, way.z).length()), atan2(-way.x, -way.z))
+		# What is behind them they don't look at, or the head would go from one shoulder to the other.
+		want *= 1.0 - smoothstep(1.3, 1.9, absf(want.y))
 	elif _act == "sit" and _way == 1:
 		want.x = -0.35
 	want += glance
+	if _act == "stretch":
+		# Eyes on the shins while they reach for their toes, and ahead before and after.
+		want = want.lerp(Vector2(_goal[CHEST_TURN].x - 0.1, 0.0), smoothstep(0.1, 0.7, -_goal[CHEST_TURN].x))
 	# The chest does its part of looking down.
-	want.x = clampf(want.x, maxf(_goal[CHEST_TURN].x, -0.5) - 0.6, 0.5)
+	want.x = clampf(want.x, _goal[CHEST_TURN].x - 0.6 if _act == "stretch" else maxf(_goal[CHEST_TURN].x, -0.5) - 0.6, minf(_goal[CHEST_TURN].x + NECK_BACK, 0.5))
 	want.y = clampf(want.y, -1.15, 1.15)
-	_gaze = _gaze.lerp(want, 1.0 - exp(-8.0 * delta)) if delta > 0.0 else want
+	_gaze = _gaze + ((want - _gaze) * (1.0 - exp(-6.0 * delta))).limit_length(HEAD_SPEED * delta) if delta > 0.0 else want
 	var roll := _drift(0.4, 14.0) * 0.03 + (0.09 if _act == "think" else 0.0) - (_goal[HIPS_TURN].z * 0.4 if _bones.woman else 0.0)
 	_goal[HEAD_TURN] = Vector3(_gaze.x, _gaze.y, roll)
 	if _act == "nap":
@@ -1079,14 +1169,22 @@ func _cycle(fast: float) -> float:
 	return clampf(0.6 + 0.52 * fast, 0.75, 2.8) * _bones.hip / 0.92
 
 
+## The share of a round that a foot is in the air: more than half of it is a run.
+func _swing(cycle: float) -> float:
+	return maxf(SWING, 1.0 - 2.0 * STEP * _bones.hip / 0.92 / cycle)
+
+
 ## The pose while walking. The feet are put down by _put_feet().
 func _stride() -> void:
 	var her := _bones.woman
 	var fast := _flow.length()
-	var run := smoothstep(2.2, 3.8, fast)
+	var run := smoothstep(1.8, 3.6, fast)
 	var part := clampf(_ahead[1] - _ahead[0], -0.9, 0.9)
-	var over := cos(_phase * TAU + PI * SWING)
-	_step_pose[HIPS] = Vector3(over * (0.022 if her else 0.014), _bones.hip - 0.01 - 0.05 * run, -0.02 * fast * 0.3)
+	var swings := _swing(_cycle(fast))
+	var over := cos(_phase * TAU + PI * swings)
+	# Highest in the middle of a leap, with both feet off the ground.
+	var leap := cos(2.0 * TAU * (_phase - (0.5 + swings) * 0.5)) * 0.022 * run
+	_step_pose[HIPS] = Vector3(over * (0.022 if her else 0.014), _bones.hip - 0.01 - 0.03 * run + leap, -0.02 * fast * 0.3)
 	_step_pose[HIPS_TURN] = Vector3(-0.03 - 0.06 * run, part * 0.2, over * (0.06 if her else 0.025))
 	_step_pose[CHEST_TURN] = Vector3(-0.045 - 0.16 * run, -part * 0.18, -over * (0.03 if her else 0.015))
 	_step_pose[HEAD_TURN] = Vector3(-0.04, _gaze.y * 0.25, 0.0)
@@ -1108,7 +1206,7 @@ func _stride() -> void:
 		if _does and _held and (_held_by < 0 or _held_by == side):
 			# Whatever they have in their hands comes along.
 			for row: int in [HAND_L, POINT_L, THUMB_L, ELBOW_L]:
-				_step_pose[row + side] = _goal[row + side]
+				_step_pose[row + side] = _pose[row + side]
 
 
 func _set_down(now: Transform3D) -> void:
@@ -1128,6 +1226,8 @@ func _put_feet(delta: float, pose: PackedVector3Array) -> void:
 	var walks := _walk > 0.0 and fast > 0.25
 	var low := (_act in ["kneel", "sit", "fly"] or _act in PilotPoses.LOW) and _walk < 0.5
 	var cycle := _cycle(fast)
+	var swings := _swing(cycle)
+	var half := cycle * (1.0 - swings) * 0.5
 	var way := _flow / fast if fast > 0.05 else Vector3.ZERO
 	var starts: Array[bool] = [false, false]
 	if walks:
@@ -1145,31 +1245,35 @@ func _put_feet(delta: float, pose: PackedVector3Array) -> void:
 		var up := pose[FOOT_L + side].y
 		var pitch := pose[FOOT_TURN_L + side].x
 		if low:
-			_feet[side] = home
-			_foot_yaw[side] = turn
+			# Down to it from wherever they stood.
+			var near := 1.0 if _since >= _blend or delta <= 0.0 else 1.0 - exp(-9.0 * delta)
+			_feet[side] = _feet[side].lerp(home, near)
+			_foot_yaw[side] = lerp_angle(_foot_yaw[side], turn, near)
 			_lifted[side] = 1.0
 		else:
 			if not walks and _lifted[0] >= 1.0 and _lifted[1] >= 1.0:
 				starts[side] = _feet[side].distance_to(home) > 0.055 or absf(angle_difference(_foot_yaw[side], turn)) > 0.4
 			elif walks and _lifted[1 - side] >= 1.0:
-				starts[side] = starts[side] or (home - _feet[side]).dot(way) > cycle * 0.5
+				starts[side] = starts[side] or (home - _feet[side]).dot(way) > half * 1.25
 			if starts[side] and _lifted[side] >= 1.0:
 				_lifted[side] = 0.0
 				_foot_from[side] = _feet[side]
 				_yaw_from[side] = _foot_yaw[side]
 			if _lifted[side] < 1.0:
-				var rate := maxf(fast / (cycle * SWING), 3.1)
+				var rate := maxf(fast / (cycle * swings), 3.1)
 				_lifted[side] = minf(_lifted[side] + delta * rate, 1.0)
 				var t := _lifted[side]
-				var land := home + _flow * (1.0 - t) / rate + way * cycle * (1.0 - SWING) * 0.5 * smoothstep(0.2, 0.7, fast)
+				var land := home + _flow * (1.0 - t) / rate + way * half * smoothstep(0.2, 0.7, fast)
 				_feet[side] = _foot_from[side].lerp(land, smoothstep(0.0, 1.0, t) if fast < 0.2 else t * t * (2.2 - 1.2 * t))
 				_foot_yaw[side] = lerp_angle(_yaw_from[side], turn, smoothstep(0.1, 0.8, t))
 				up += sin(PI * t) * lerpf(0.05, 0.085, smoothstep(0.2, 1.5, fast))
+			if walks:
+				# Comes along rather than holding them back, as when they turn round a corner.
+				_feet[side] = home + (_feet[side] - home).limit_length(maxf(half * 1.3, 0.3))
 		var spot := back * _feet[side]
 		_ahead[side] = -spot.z if _walk > 0.0 else 0.0
 		if _walk > 0.0:
 			# The heel comes up behind, and the toes ahead.
-			var half := cycle * (1.0 - SWING) * 0.5
 			var roll := -0.85 * smoothstep(0.25, 1.15, -_ahead[side] / half) + 0.3 * smoothstep(0.45, 1.0, _ahead[side] / half)
 			if _lifted[side] < 1.0:
 				var t := _lifted[side]
@@ -1278,7 +1382,7 @@ func _pose_arm(pose: PackedVector3Array, side: int, chest: Transform3D) -> void:
 # --- Tools, fire and the mask ---
 
 func _work(delta: float) -> void:
-	var still := _walk <= 0.0 and _since > BLEND
+	var still := _walk <= 0.0 and _since > _blend
 	if _wears_mask:
 		var down := _act == "weld" and still
 		_mask_up = move_toward(_mask_up, 0.0 if down else 1.0, delta * 3.6)

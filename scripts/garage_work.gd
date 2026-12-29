@@ -109,11 +109,8 @@ var _aside: Array = []
 var _bumps: Array[Node] = []
 ## Which way the ship was turned when the camera was told last.
 var _bumps_turn := 0.0
-## What the player's own pilot is up to (see PlayerHabits), how many things they have done here
-## so far, the seconds left of this one, and who of the crew they talk to.
+## What the player's own pilot is up to (see PlayerHabits), and who of the crew they talk to.
 var _habit := {}
-var _habits_done := 0
-var _habit_left := 0.0
 var _talks_to := -1
 
 
@@ -696,38 +693,30 @@ func _all_to_work(at_once := false, back_level := false) -> void:
 	_stop_talking()
 	if watch:
 		if not back_level:
-			_next_habit(at_once)
-	else:
-		_habit = {}
-		_habit_left = randf_range(PlayerHabits.WORKS.x, PlayerHabits.WORKS.y)
-		if at_once and _step == 0 and not Career.now.wrecked and randf() < PlayerHabits.RESTS:
-			_next_habit(true)
+			_take_up_habit(at_once)
+	elif at_once and _step == 0 and not Career.now.wrecked and randf() < PlayerHabits.RESTS:
+		_take_up_habit(true)
 	_tell_bumps()
 
 
 # --- The player between two races ---
 
-## They go on to the next thing they do. Nobody goes near a ship that is `tilted`.
-func _next_habit(at_once := false, tilted := false) -> void:
+## They get to what they do this time, and stay at it. They go back to it if the player only had
+## a part in hand, and find something else if the ship has been repaired since, or if it is
+## `tilted`, as nobody goes near it then.
+func _take_up_habit(at_once := false, tilted := false) -> void:
 	_stop_talking()
 	var alone := _step == 0
-	if alone and _habit and not tilted:
-		# The break is over.
-		_habit = {}
-		_habit_left = randf_range(PlayerHabits.WORKS.x, PlayerHabits.WORKS.y)
-		_send(0, _jobs[0], at_once)
-		return
 	var job := {}
-	for k in 6:
-		_habit = PlayerHabits.next(_habit.get("name", ""), _habits_done, alone or tilted)
+	if not tilted and _habit.get("mood", "") == PlayerHabits.mood():
 		job = _job_of(_habit)
+	for k in 6:
 		if job:
 			break
+		_habit = PlayerHabits.pick(_habit.get("name", ""), alone or tilted)
+		job = _job_of(_habit)
 	if job.is_empty():
 		job = _watch(0) if _here.watch else _beside(_here.idle[0], "stand")
-	_habits_done += 1
-	var long := PlayerHabits.BREAK if alone else PlayerHabits.LASTS
-	_habit_left = randf_range(long.x, long.y)
 	_send(0, job, at_once)
 
 
@@ -741,22 +730,6 @@ func _job_of(habit: Dictionary) -> Dictionary:
 			if job.get("flat", 0) == 0:
 				return {}
 			job.act = "wipe" if job.get("flat", 0) == 2 and Career.repair_price() == 0 else "wrench"
-		"touch":
-			job = _spot_near("body", false, APART, 1)
-			if job.get("flat", 0) == 0:
-				return {}
-			job.act = "touch"
-		"crouch":
-			job = _spot_near("", true, APART, 1)
-			if job.get("flat", 0) == 0:
-				return {}
-			job.act = "crouch"
-			if job.has("stand"):
-				# Their head is further ahead than that of somebody on one knee.
-				var out := ((job.stand as Vector3) - (job.at as Vector3)) * Vector3(1, 0, 1)
-				var back: Vector3 = job.stand + out.normalized() * CROUCH
-				if back.length() < _here.rides:
-					job.stand = back
 		"talk":
 			_talks_to = _who_listens()
 			if _talks_to < 0:
@@ -794,15 +767,6 @@ func _stop_talking() -> void:
 	_talks_to = -1
 
 
-func _take_turns(delta: float, tilted: bool) -> void:
-	if (_people[0].way as Array).size():
-		return
-	_habit_left -= delta
-	if _habit_left <= 0.0:
-		_next_habit(false, tilted)
-		_tell_bumps()
-
-
 # --- Getting there ---
 
 func _mode_now() -> Mode:
@@ -835,8 +799,6 @@ func _process(delta: float) -> void:
 					_send(i, _beside(_here.back[i], ["stand", "tablet", "think"][i % 3]), false)
 			Mode.LEAVING:
 				_set_off()
-	if mode in [Mode.WORK, Mode.TILTED]:
-		_take_turns(delta, mode == Mode.TILTED)
 	ship.waits = _people.any(func(one: Dictionary) -> bool: return not (one.way as Array).is_empty())
 	for i in _people.size():
 		_move(_people[i], delta)
@@ -876,7 +838,7 @@ func _arrive(one: Dictionary) -> void:
 	var job: Dictionary = one.job
 	node.position = job.stand
 	one.pace = 0.0
-	node.ground = ship.table if job.rides else null
+	node.stand_on(ship.table if job.rides else null)
 	node.surface = _surface_at(job)
 	node.act(job.act, job.at)
 	if is_same(one, _people[0]):
@@ -1050,7 +1012,7 @@ func _move(one: Dictionary, delta: float) -> void:
 	var far := left.length()
 	var last := way.size() == 1
 	var most: float = minf(one.speed, sqrt(8.0 * far) + 0.1) if last else one.speed
-	one.pace = move_toward(one.pace, most, (4.0 if one.speed <= WALK else 14.0) * delta)
+	one.pace = move_toward(one.pace, most * node.readiness(), (4.0 if one.speed <= WALK else 14.0) * delta)
 	var step: float = one.pace * delta
 	if far <= maxf(step, 0.01 if last else 0.3):
 		way.remove_at(0)
@@ -1074,7 +1036,7 @@ func _step_back() -> void:
 		_send(i, job, false, 2.4)
 	# The player last, who goes past where the others are by then.
 	if _people[0].job.rides or _step == 0:
-		_next_habit(false, true)
+		_take_up_habit(false, true)
 
 
 ## Everybody runs out of the way of the ship, and looks after it. The player gets in.

@@ -11,40 +11,36 @@ extends Node3D
 
 ## What they do to each slot's part once it is on.
 const FIXES := {"body": "weld", "engine": "wrench", "mount": "weld", "wings": "weld", "cockpit": "wrench", "nose": "weld"}
-## Meters each second on the way to the next place, at least and at most, the seconds that should
-## take, and how fast they are where nobody sees it.
-const SLOWEST := 1.5
-const FASTEST := 3.2
-const ON_THE_WAY := 1.3
+## Meters each second on the way to the next place, and to a part that hangs there for them, how
+## fast they get there, and how fast they are where nobody sees it.
+const STROLLS := 1.35
+const HURRIES := 1.7
+const SPEED_UP := 3.2
 const UNSEEN := 14.0
 ## Nearer than this they stay where they are (m).
 const STAYS := 0.4
 ## How far from the shoulders the hands get, and how high at most. A strap makes up for the rest.
 const REACH := 0.62
 const HIGHEST := 1.98
-## Seconds of wiping, before they stand back for something else.
-const WIPES := 9.0
-## Seconds of coffee, of anything else beside the ship, and of fixing a part before a break.
-const COFFEE := 13.0
-const PAUSE := 9.0
-const FIXING := 16.0
-## What else they do at a bare frame and at a whole ship, by turns: [act, hands, what they hold].
-## "coffee" is over by the stool, where it stands. At a whole ship it goes by the last race, see
-## PlayerHabits.mood().
-const AT_FRAME: Array[Array] = [["think"], ["easy", "write", "sketch"], ["coffee"], ["crouch", "hold", "light"], ["think"], ["stretch"]]
+## What they do beside a bare frame and beside a whole ship: [act, hands, what they hold]. It is one
+## of these for as long as the player is there, as they live here and it is no show. "coffee" is
+## over by the stool, where it stands, "sit" is on it, and "fix" is some work at the ship. At a
+## whole ship it goes by the last race, see PlayerHabits.mood().
+const AT_FRAME: Array[Array] = [["sit"], ["easy", "write", "sketch"], ["easy", "write", "sketch"], ["coffee"], ["think"], ["stand"], ["tablet"]]
 const AT_SHIP := {
-	"ready": [["stand"], ["coffee"], ["crouch", "hold", "light"], ["easy", "wrist"], ["stretch"]],
-	"won": [["coffee"], ["easy"], ["stretch"], ["stand"]],
-	"hurt": [["crouch", "hold", "light"], ["think"], ["coffee"], ["easy", "read", "bill"], ["stretch"]],
-	"broke": [["easy", "read", "bill"], ["think"], ["coffee"], ["easy", "read", "bill"], ["crouch", "hold", "light"]],
+	"ready": [["sit"], ["easy", "write", "sketch"], ["coffee"], ["stand"], ["tablet"], ["fix"]],
+	"won": [["sit"], ["sit"], ["coffee"], ["coffee"], ["stand"], ["tablet"]],
+	"hurt": [["fix"], ["fix"], ["fix"], ["easy", "read", "bill"], ["think"], ["coffee"]],
+	"broke": [["easy", "read", "bill"], ["easy", "read", "bill"], ["think"], ["sit"], ["fix"]],
 }
-const BREAKS: Array[Array] = [["coffee"], ["stretch"], ["easy", "wrist"]]
 ## Where they can stand with the coffee.
 const AT_CUP: Array[Vector3] = [Vector3(2.75, 0, -1.3), Vector3(2.3, 0, -1.8), Vector3(3.0, 0, -0.3)]
 ## From here on the ship is tilted so far that they let go of it (radians).
 const TILTED := 0.1
 ## Seconds before the ship lifts off: the helmet or mask goes on, and then they get in.
 const DRESSES := 0.9
+## The longest that may take if they aren't by the ship and have to run there.
+const RUNS := 2.2
 const JUMPS := 0.34
 
 var ship: CareerShedShip
@@ -70,15 +66,15 @@ var _goal := {}
 ## Which way is out from the ship where they stand.
 var _way := Vector3.LEFT
 var _route: Array[Vector3] = []
-var _pace := SLOWEST
+var _pace := STROLLS
+## How fast they are by now.
+var _fast := 0.0
 ## They will be somewhere else as soon as nobody can see it.
 var _jumps := false
 var _ready_ship := false
-var _wipes := false
-var _change := 0.0
-## How many other things they have done here so far.
-var _turns := 0
-var _pauses := false
+## What it is this time, from one of the lists above, and which list that was.
+var _doing: Array = []
+var _list := ""
 var _let_go := false
 var _jump_from := Vector3.INF
 var _asked := 0
@@ -165,46 +161,55 @@ func sit() -> void:
 	_be_there()
 
 
-## At the ship as a whole: they think about what isn't there yet, or clean what is.
+## At the ship as a whole, with whatever they do this time. Whoever sits on the stool stays there.
 func at_frame(whole: bool, at_once := false) -> void:
 	var from := _about
 	_ready_ship = whole
-	_wipes = _mood() != "won"
-	_turns = 0
-	_change = WIPES
+	_choose(from in ["", "sit", "mirror"])
+	if _doing[0] == "sit":
+		if from != "sit":
+			sit()
+		return
 	_leave_for("frame", at_once)
 	if from == "mirror" or at_once:
 		_wear()
 	_go_to_frame()
 
 
+## Picks one thing for as long as the player is here. Nobody walks over to the stool just to sit
+## down: they sit there already when the player comes in, or get up from it for good.
+func _choose(may_sit: bool) -> void:
+	var list := _mood() if _ready_ship else "frame"
+	if _about == "sit" and _list != "":
+		_doing = ["sit"]
+	elif _list != list or _doing[0] == "sit" and not may_sit:
+		var all := (AT_SHIP[list] if _ready_ship else AT_FRAME) as Array
+		_doing = all.filter(func(what: Array) -> bool: return may_sit or what[0] != "sit").pick_random()
+	_list = list
+
+
 func _go_to_frame() -> void:
 	_spots.read(ship)
-	if _ready_ship and _wipes:
-		var place := _spots.beside()
-		_head_for(place, "wrench" if _mood() in ["hurt", "broke"] else "wipe", place.fix, place.at)
-	elif _ready_ship:
-		var list: Array = AT_SHIP[_mood()]
-		_do(list[_turns % list.size()], [-0.6, -2.7], 1.0)
-	else:
-		_do(AT_FRAME[_turns % AT_FRAME.size()], [0.1, -2.7], 1.1)
+	_do(_doing)
 
 
 static func _mood() -> String:
 	return PlayerHabits.mood() if Career.now else "ready"
 
 
-## One of the things in the lists above, near these spots along the ship.
-func _do(what: Array, along: Array[float], far: float) -> void:
-	var place := _spots.away(along, far)
+## One of the things in the lists above. They stand so far from the ship that it can be tilted.
+func _do(what: Array) -> void:
+	if what[0] == "fix":
+		var part := _spots.beside()
+		_head_for(part, "wrench" if _mood() in ["hurt", "broke"] else "wipe", part.fix, part.at)
+		return
+	var place := _spots.away([-0.6, -2.7], 1.7)
 	if what[0] == "coffee":
 		var there := _at_cup()
 		if there:
 			_head_for(there, "easy", there.fix, there.at, "sip", "mug")
-			_change = COFFEE
 			return
-		what = ["stretch"]
-	_change = PAUSE
+		what = ["stand"]
 	_head_for(place, what[0], place.fix, place.at, what[1] if what.size() > 1 else "", what[2] if what.size() > 2 else "")
 
 
@@ -225,8 +230,6 @@ func work(slot: String, hangs: bool) -> void:
 	if from == "mirror":
 		_wear()
 	_slot = slot
-	_pauses = false
-	_change = FIXING
 	_spots.read(ship, slot if hangs else "")
 	var place := _spots.work(slot)
 	# They don't take a few steps for every other part that is hung up.
@@ -284,12 +287,8 @@ func _head_for(place: Dictionary, act: String, spot: Vector3, at: Vector3, hands
 	_route = _spots.route(figure.position, _way, at, place.way)
 	if figure._act == "sit":
 		_route.push_front(figure.position + _way * 0.5)
-	var long := 0.0
-	var last := figure.position
-	for corner in _route:
-		long += last.distance_to(corner)
-		last = corner
-	_pace = clampf(long / ON_THE_WAY, SLOWEST, FASTEST)
+	# There is no hurry, unless a part hangs there for them.
+	_pace = HURRIES if act == "lift" else STROLLS
 	if far > 0.5:
 		figure.act("stand", spot)
 		_take("", "")
@@ -334,10 +333,10 @@ func _goes_along(on: bool) -> void:
 	var turn := ship.table.rotation.y if on else 0.0
 	if figure and not is_equal_approx(turn, rotation.y):
 		var was := figure.global_transform
+		var before := global_transform
 		rotation.y = turn
 		figure.global_transform = was
-		# Their feet are put down anew, as the ground has turned under them.
-		figure._was = PilotFigure.FAR_AWAY
+		figure.keep_feet(before)
 	rotation.y = turn
 
 
@@ -349,12 +348,14 @@ func _process(delta: float) -> void:
 	if _about in ["frame", "work"]:
 		rotation.y = ship.table.rotation.y
 		_mind_tilt()
-		_take_turns(delta)
 	var seen := figure._seen.is_on_screen()
 	if _jumps and (not seen or look.arrived() or look._t > 0.5):
 		_be_there()
 	if _route:
-		_walk(delta * (UNSEEN if not seen else _pace))
+		_fast = move_toward(_fast, _pace * figure.readiness(), SPEED_UP * delta)
+		_walk(delta * (UNSEEN if not seen else _fast))
+	else:
+		_fast = 0.0
 	_show_strap()
 
 
@@ -385,37 +386,13 @@ func _mind_tilt() -> void:
 	if tilted == _let_go or _jumps:
 		return
 	if tilted:
-		# They leave it alone and have a break.
-		_turns += 1
-		_do(BREAKS[_turns % BREAKS.size()], [-0.6, -2.7], 1.7)
+		# They leave it alone.
+		_do(["stand"] if _about == "work" or _doing[0] == "fix" else _doing)
 		_let_go = true
 	elif _about == "work":
 		work(_slot, ship.held_slot != "")
 	else:
 		_go_to_frame()
-
-
-## At a whole ship some wiping, then something else, and again. A part gets a break in between.
-func _take_turns(delta: float) -> void:
-	if _route or _let_go or _about == "work" and ship.held_slot != "":
-		return
-	_change -= delta
-	if _change > 0.0:
-		return
-	if _about == "work":
-		# A break, and then back to it.
-		if _pauses:
-			work(_slot, false)
-		else:
-			_pauses = true
-			_turns += 1
-			_do(BREAKS[_turns % BREAKS.size()], [-0.6, -2.7], 1.0)
-		return
-	_wipes = not _wipes
-	if not _ready_ship or _wipes:
-		_turns += 1
-	_change = WIPES
-	_go_to_frame()
 
 
 ## The strap from their hands to a part that hangs too high.
@@ -444,12 +421,19 @@ func leave() -> float:
 	_goes_along(true)
 	if _jumps:
 		figure.position = place.at
+	_route = _spots.route(figure.position, _way, place.at, place.way)
 	_way = place.way
-	_route = [place.at]
-	_pace = maxf(figure.position.distance_to(place.at) / (DRESSES * 0.75), SLOWEST)
+	var long := 0.0
+	var last := figure.position
+	for corner in _route:
+		long += last.distance_to(corner)
+		last = corner
+	var time := DRESSES if _who.pilot not in Portraits.OWN_HEAD else DRESSES * 0.6
+	time = clampf(long / 3.4, time, RUNS)
+	_pace = maxf(long / (time * 0.85), STROLLS)
 	figure.act("cover")
 	_take("", "")
-	return DRESSES if _who.pilot not in Portraits.OWN_HEAD else DRESSES * 0.6
+	return time
 
 
 ## What they do while the trip begins: `time` is 0 when the ship's lamps come on.
@@ -478,6 +462,14 @@ func board(time: float, delta: float) -> void:
 
 
 func _walk_on(far: float) -> void:
-	figure.position = figure.position.move_toward(_route[0], far)
-	if figure.position.distance_to(_route[0]) < 0.01:
-		_route.clear()
+	while _route and far > 0.0:
+		var left := figure.position.distance_to(_route[0])
+		if left > far:
+			var way := _route[0] - figure.position
+			if left > 0.3:
+				figure._goal_yaw = atan2(-way.x, -way.z)
+			figure.position = figure.position.move_toward(_route[0], far)
+			return
+		figure.position = _route[0]
+		far -= left
+		_route.remove_at(0)
