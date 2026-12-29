@@ -102,11 +102,16 @@ func start(player: Ship, track: String, shape: String, kind: Variant, alone := t
 		medal = MedalGhost.new()
 		add_sibling(medal)
 		medal.chase(self, Medals.of(track, shape, kind), best)
-	if not alone or path and race(path) or best <= 0.0:
+	if not alone or path and race(path) or best <= 0.0 or is_off(kind):
 		return
 	for run in runs_of(track, shape, kind):
 		if run.time > best - 0.002 and _take_on(run.path):
 			return
+
+
+## Whether the player wants none of that kind.
+static func is_off(kind: Variant) -> bool:
+	return Settings.of(KINDS[kind][1]) == Settings.OFF
 
 
 ## Races this one until the player leaves. Says whether that works.
@@ -266,7 +271,7 @@ static func all_of(track: String, three: bool) -> Array[Dictionary]:
 			var head := head_of(path) if file.ends_with(".ghost") else {}
 			if head:
 				var code: String = file.get_slice(" ", 0).trim_prefix(TOP) if folder.begins_with(givers) else codes.get_value("codes", path, "")
-				found.append(head.merged({"path": path, "code": code, "time": float(head.get("time", 0.0))}, true))
+				found.append(head.merged({"path": path, "bytes": FileAccess.get_size(path), "code": code, "time": float(head.get("time", 0.0))}, true))
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
 	return found
 
@@ -426,6 +431,8 @@ func next_lap(time: float) -> void:
 
 
 func _keep(time: float) -> void:
+	if is_off(_kind):
+		return
 	var look := ShipBuild.load_choice()
 	var on := Time.get_datetime_string_from_system(false, true)
 	var who := Net.my_name()

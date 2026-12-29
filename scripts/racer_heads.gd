@@ -38,6 +38,8 @@ static func person(kit: HeadKit, who: Dictionary, woman: bool) -> void:
 				kit.knob(side * spot.x, spot.y, 0.0018, 0.0030, 0.0, skin.lerp(who.hair, 0.55), HeadKit.MATTE, 5)
 	_beard(kit, who)
 	_mouth(kit, who, woman)
+	if who.has("mask"):
+		RacerMore.mask(kit, bald)
 	kit.shell = bald
 	_hair(kit, who, woman)
 	RacerHats.wear(kit, who, bald)
@@ -69,6 +71,9 @@ static func _eyes(kit: HeadKit, who: Dictionary, woman: bool) -> void:
 	var liner := float(who.get("liner", 1.0))
 	for side: float in [-1.0, 1.0]:
 		var at := kit.spot(side * 22.0, 0.001, 0.0040)
+		if side > 0.0 and who.has("wink"):
+			kit.plate([Vector2(-0.0190, -0.0010), Vector2(-0.0080, 0.0036), Vector2(0.0070, 0.0036), Vector2(0.0190, -0.0016), Vector2(0.0070, 0.0004), Vector2(-0.0080, 0.0004)], at.translated_local(Vector3(0, 0, 0.0006)), PilotHeads.DARK)
+			continue
 		var white := _sized(PilotHeads.EYES[kind], Vector2(1.22, 1.32 * open), side)
 		var lid := _sized(PilotHeads.LIDS[kind], Vector2(1.24, 1.32 * open), side)
 		kit.plate(white, at, TEETH)
@@ -167,8 +172,8 @@ static func _mouth(kit: HeadKit, who: Dictionary, woman: bool) -> void:
 			_strip(kit, -0.1050, -0.0870, 8.5, 10.0, 0.0068, Color("b0403f"), -0.003)
 			_strip(kit, -0.0705, -0.0612, 16.0, 17.5, 0.0076, TEETH, 0.004)
 			_strip(kit, -0.1070, -0.1010, 9.5, 10.5, 0.0076, TEETH.darkened(0.08), 0.004)
-		"line", "sullen":
-			var down := -0.0035 if kind == "sullen" else 0.0
+		"line", "sullen", "worried":
+			var down := {"sullen": -0.0035, "worried": -0.0050}.get(kind, 0.0) as float
 			_strip(kit, -0.0795, -0.0715, 8.0, 14.0, 0.0030, lips, down)
 			_strip(kit, -0.0724, -0.0700, 16.0, 16.0, 0.0042, dark, down)
 		_:
@@ -231,6 +236,8 @@ static func _marks(kit: HeadKit, who: Dictionary) -> void:
 				for i in 5:
 					var t := i / 4.0
 					kit.blob(from + Vector3(-0.072 - 0.020 * t, -0.020 - 0.022 * t, -0.052), Vector3(0.0032, 0.0075, 0.0032), stalk.darkened(0.12 * (i % 2)), HeadKit.MATTE, Basis(Vector3.BACK, -0.7 + (0.5 if i % 2 else -0.5)), 5, 3)
+			_:
+				RacerMore.mark(kit, who, mark)
 
 
 static func _earring(kit: HeadKit, who: Dictionary, side: float, woman: bool) -> void:
@@ -264,6 +271,8 @@ static func _earring(kit: HeadKit, who: Dictionary, side: float, woman: bool) ->
 			kit.blob(at + Vector3(side * 0.003, -0.002, 0), Vector3(0.004, 0.004, 0.004), color, HeadKit.SATIN, Basis.IDENTITY, 6, 3)
 			kit.bar(at + Vector3(side * 0.004, -0.004, 0), at + Vector3(side * 0.005, -0.014, 0), 0.002, color, HeadKit.SATIN)
 			kit.blob(at + Vector3(side * 0.005, -0.021, 0), Vector3(0.0062, 0.0090, 0.0062), color.lightened(0.15), HeadKit.SATIN, Basis.IDENTITY, 7, 4)
+		_:
+			RacerMore.earring(kit, str(who.get("earring", "")), at, side, color)
 
 
 # --- Beards ---
@@ -351,6 +360,10 @@ static func _beard(kit: HeadKit, who: Dictionary) -> void:
 		"pointed":
 			_twice(kit, [kit.on(0, -0.0545, 0.004), kit.on(11, -0.0565, 0.006), kit.on(21, -0.0660, 0.006), kit.on(25, -0.0860, 0.005), kit.on(20, -0.1080, 0.005)], [0.0040, 0.0056, 0.0050, 0.0044, 0.0050], 0.65, hair, 6, 2)
 			kit.strand([kit.on(0, -0.090, 0.001), kit.on(0, -0.112, 0.008), Vector3(0, -0.145, -0.106), Vector3(0, -0.190, -0.112)], [0.008, 0.025, 0.017, 0.0], 0.55, who.light, HeadKit.MATTE, 8, 0.16, Vector3(0, 0, -1), 2)
+		"":
+			pass
+		_:
+			RacerMore.beard(kit, who)
 
 
 ## The three braids of mjolnir_01's beard with their iron rings, also under a helmet.
@@ -445,7 +458,8 @@ static func _hair(kit: HeadKit, who: Dictionary, woman: bool) -> void:
 		"slick":
 			_slick(kit, head, color, light)
 		_:
-			PilotHeads.hair(kit, str(who.hairdo), color, woman, who.skin)
+			if not RacerMore.hair(kit, head, who):
+				PilotHeads.hair(kit, str(who.hairdo), color, woman, who.skin)
 
 
 ## fenrir_01: like fur, back from the forehead and off to all sides.

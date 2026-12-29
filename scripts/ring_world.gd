@@ -118,6 +118,10 @@ func at(x: float, y: float, z: float, yaw := 0.0) -> Transform3D:
 	return Transform3D(Basis(Vector3(0.0, sin(a), -cos(a)), Vector3(0.0, cos(a), sin(a)), Vector3.RIGHT) * Basis(Vector3.UP, yaw), _spot(x, y, z))
 
 
+func middle_line() -> float:
+	return middle
+
+
 func _spot(x: float, y: float, z: float) -> Vector3:
 	var a := x / radius
 	return Vector3(z + middle, radius - cos(a) * (radius - y), -sin(a) * (radius - y))

@@ -104,7 +104,7 @@ static func make_ahead() -> void:
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	var steps: Array[Callable] = [_add_hall, _add_ship, _add_crane, _add_shelves, _add_story, hall.people.finish, _add_views, show_ship.bind(_from), _add_spots]
+	var steps: Array[Callable] = [_add_hall, _add_ship, _add_crane, _add_shelves, _add_story, hall.people.finish, _add_views, show_ship.bind(_from), _add_spots, _add_light]
 	if not slowly:
 		for step in steps:
 			step.call()
@@ -151,6 +151,13 @@ func _add_views() -> void:
 	look.ship = ship
 
 
+## What the place mirrors and what its colors light up, which is most of all around the ship.
+func _add_light() -> void:
+	var whole := hall.room()
+	var near := AABB(Vector3(-22, 0, -22), Vector3(44, 40, 44)).intersection(whole)
+	RoomLight.open(self, "%s %s" % [kind, _room], near, whole, Vector3(1.0, 5.2, 5.0), 3.0)
+
+
 func _add_spots() -> void:
 	for id: String in SPOTS:
 		look.add_spot(id, spot_for(SPOTS[id]))
@@ -182,7 +189,9 @@ func show_ship(new_ship: Dictionary, owned := Callable()) -> void:
 ## Puts the place in a ship's color, with its name and the player's number.
 func wear(new_ship: Dictionary) -> void:
 	color = GarageKit.color_of(new_ship)
-	GarageKit.tint(color)
+	# One that is only drawn ahead leaves the color to the garage the player is in.
+	if not get_viewport() is WarmUp:
+		GarageKit.tint(color)
 	var called := (team if team else str(new_ship.get("name", ""))).to_upper()
 	var plate := ShipBuild.plate(ShipBuild.number())
 	wall.say(("%s  %s" % [called, plate]).strip_edges())

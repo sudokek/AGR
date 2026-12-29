@@ -11,7 +11,8 @@ extends Node3D
 
 ## What there is to do. "sit" is the only one whose origin is not between the feet: there it is
 ## the floor under the seat.
-const ACTS: Array[String] = ["stand", "think", "weld", "kneel", "wrench", "lift", "wipe", "tablet", "sit", "fly", "cover", "wave"]
+const ACTS: Array[String] = ["stand", "think", "weld", "kneel", "wrench", "lift", "wipe", "tablet", "sit", "fly", "cover", "wave",
+	"easy", "lean", "guard", "lounge", "nap", "floor", "crouch", "stretch", "touch", "rest"]
 ## How long one act takes to go over into the next, and how long the helmet takes (s).
 const BLEND := 0.25
 const COVER := 0.85
@@ -62,13 +63,32 @@ var _cover := MeshInstance3D.new()
 var _mask := MeshInstance3D.new()
 var _band := MeshInstance3D.new()
 var _tool := MeshInstance3D.new()
+## What their hands do besides the act and what is in them, see hold(). Then which hand has it, or
+## -1 for both, how it is turned, and how far from that hand or, for both, where it is.
+var _does := ""
+var _held: Mesh
+var _held_by := 1
+var _held_turn := Basis.IDENTITY
+var _held_off := Vector3.ZERO
+## What they point at, in the space of the body.
+var _look_at_ship := FAR_AWAY
+## A second thing they use, which stands beside them in between, and the smoke of whoever smokes.
+var _second: MeshInstance3D
+var _second_at := Transform3D.IDENTITY
+var _smoke: CPUParticles3D
+var _breathes_out := false
+var _from_lips := false
 var _flame: MeshInstance3D
 var _light: OmniLight3D
 var _sparks: CPUParticles3D
-var _seen := VisibleOnScreenNotifier3D.new()
+var _seen: VisibleOnScreenNotifier3D
 
 ## How far they lie back to "fly", in radians.
 var lean := 0.4
+
+## Which way what they work at faces there (in the parent's space), so that a flat hand lies on
+## it. ZERO is a wall in front of them.
+var surface := Vector3.ZERO
 
 var _act := "stand"
 var _at := FAR_AWAY
@@ -199,10 +219,19 @@ func _init() -> void:
 	_tool.hide()
 	for pose: PackedVector3Array in [_pose, _from, _goal, _step_pose]:
 		pose.resize(POSE)
+	_mind_screen()
+
+
+## Finds out from now on whether anybody sees them. One that has been in the tree before never
+## tells again, so there is a new one whenever they are put under another node.
+func _mind_screen() -> void:
+	if _seen:
+		_seen.queue_free()
+	_seen = VisibleOnScreenNotifier3D.new()
 	_seen.aabb = AABB(Vector3(-1.0, -0.1, -1.0), Vector3(2.0, 2.5, 2.0))
-	add_child(_seen)
 	_seen.screen_entered.connect(_wake)
 	_seen.screen_exited.connect(_wake)
+	add_child(_seen)
 
 
 func _piece() -> MeshInstance3D:
@@ -227,6 +256,8 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and is_node_ready():
 		_wake()
+	elif what == NOTIFICATION_ENTER_TREE and is_node_ready():
+		_mind_screen.call_deferred()
 
 
 ## Nobody moves whom nobody sees, unless they are on their way somewhere or have the helmet
@@ -234,6 +265,21 @@ func _notification(what: int) -> void:
 func _wake() -> void:
 	var busy := _end != FAR_AWAY or _act == "cover" and _since < COVER
 	set_process(busy or _seen.is_on_screen() and is_visible_in_tree())
+	if not is_processing() and (_since < _blend or _walk > 0.0 or _goal_yaw != INF and absf(angle_difference(rotation.y, _goal_yaw)) > 0.05):
+		_settle.call_deferred()
+
+
+## Whoever is out of sight gets to where they should be at once, so that nobody is ever found
+## halfway between two things, such as standing in what they sit on.
+func _settle() -> void:
+	if is_processing() or not is_inside_tree():
+		return
+	if _goal_yaw != INF:
+		rotation.y = _goal_yaw
+	_walk = 0.0
+	_was = FAR_AWAY
+	_since = maxf(_since, _blend)
+	_process(0.0)
 
 
 # --- Who it is ---
@@ -287,7 +333,7 @@ func _show_head() -> void:
 
 
 func _show_fists() -> void:
-	var fists: Array = FISTS[_act] if _walk < 0.5 else [Fist.LOOSE, Fist.GRIP if _tool.visible else Fist.LOOSE]
+	var fists: Array = PilotPoses.FISTS.get(_does, FISTS.get(_act, [Fist.LOOSE, Fist.LOOSE])) if _walk < 0.5 else [Fist.LOOSE, Fist.GRIP if _tool.visible else Fist.LOOSE]
 	if _act == "cover" and _since >= COVER:
 		fists = [Fist.LOOSE, Fist.LOOSE]
 	for side in 2:
@@ -338,6 +384,43 @@ func act(what: String, at := FAR_AWAY) -> void:
 
 
 ## Whoever has nothing over their face yet gets a welding mask.
+## Gives their hands something of their own to do, whatever the body is at. See PilotPoses.hands()
+## for what there is. Nothing ends it.
+func hold(what: String, thing: Mesh = null) -> void:
+	if what != _does or thing != _held:
+		_go_over(BLEND if is_node_ready() else 0.001)
+	_does = what
+	_held = thing
+	if what == "pour" and _second == null:
+		_second = MeshInstance3D.new()
+		_second.mesh = PilotProps.mesh("whiskey")
+		_second.material_override = GarageKit.paint()
+		_second.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_body.add_child(_second)
+	if what in ["smoke", "pipe"]:
+		_add_smoke()
+	_show_tool()
+	_show_fists()
+
+
+## Has something between the lips from now on that burns, whatever the hands do.
+func light_up(thing: Mesh) -> void:
+	_from_lips = true
+	if _second == null:
+		_second = MeshInstance3D.new()
+		_second.material_override = GarageKit.paint()
+		_second.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_body.add_child(_second)
+	_second.mesh = thing
+	_add_smoke()
+
+
+func _add_smoke() -> void:
+	if _smoke == null:
+		_smoke = PilotProps.smoke()
+		_body.add_child(_smoke)
+
+
 func _take_mask() -> void:
 	if _is_covered() or _wears_mask:
 		return
@@ -378,6 +461,8 @@ func _show_tool() -> void:
 		"wrench", "kneel": mesh = PilotGear.wrench()
 		"wipe": mesh = PilotGear.rag()
 		"tablet": mesh = PilotGear.tablet()
+	if _does:
+		mesh = _held
 	_tool.mesh = mesh
 	_tool.visible = mesh != null
 	if _act == "weld" and _light == null:
@@ -523,6 +608,9 @@ func _wish(delta: float) -> void:
 		"fly": _fly()
 		"cover": _change_cover()
 		"wave": _wave()
+		_: PilotPoses.body(self, _act)
+	if _does:
+		PilotPoses.hands(self, _does)
 	_look_there(delta)
 
 
@@ -704,13 +792,14 @@ func _pull(delta: float) -> float:
 func _turn_bolt(a: Vector3, pulled: float) -> void:
 	var turn := lerpf(0.5, -0.45, pulled)
 	var handle := Vector3(cos(turn), sin(turn), 0.12)
-	_aim_tool(a + Vector3(0, 0, 0.02), PilotGear.WRENCH_TIP, Vector3(-0.1, 0.25, -1.0), -handle)
-	_goal[ELBOW_R] = Vector3(0.7, -0.8, 0.35)
+	var lies := _surface_turn()
+	_aim_tool(a + lies * Vector3(0, 0, 0.02), PilotGear.WRENCH_TIP, lies * Vector3(-0.1, 0.25, -1.0), lies * -handle)
+	_goal[ELBOW_R] = Vector3(0.7, -0.8, 0.35) if surface == Vector3.ZERO else lies * Vector3(0.7, -0.4, 1.0)
 	_goal[CHEST_TURN] += Vector3(-0.02 * pulled, -0.05 * pulled, -0.03 * pulled)
-	_goal[HAND_L] = a + Vector3(-0.12, -0.07, 0.105) * _bones.hand
-	_goal[POINT_L] = Vector3(0.62, 0.38, -0.7)
-	_goal[THUMB_L] = Vector3(0.3, 0.75, 0.6)
-	_goal[ELBOW_L] = Vector3(-0.7, -0.85, 0.2)
+	_goal[HAND_L] = a + lies * Vector3(-0.12, -0.07, 0.105) * _bones.hand
+	_goal[POINT_L] = lies * Vector3(0.62, 0.38, -0.7)
+	_goal[THUMB_L] = lies * Vector3(0.3, 0.75, 0.6)
+	_goal[ELBOW_L] = Vector3(-0.7, -0.85, 0.2) if surface == Vector3.ZERO else lies * Vector3(-0.7, -0.4, 1.0)
 
 
 func _wrench(delta: float) -> void:
@@ -763,6 +852,14 @@ func _lift() -> void:
 		_goal[ELBOW_L + side] = Vector3(out * 0.8, -0.5, -0.5)
 
 
+## How a hand that lies on a wall in front of them has to turn to lie on the surface there.
+func _surface_turn() -> Basis:
+	if surface == Vector3.ZERO:
+		return Basis.IDENTITY
+	var way := ((transform * _body.transform).basis.inverse() * surface).normalized()
+	return Basis(Quaternion(Vector3.BACK, way)) if way.z > -0.3 else Basis.IDENTITY
+
+
 func _wipe() -> void:
 	_brace()
 	var a := _work_at(1.2, 0.58)
@@ -770,11 +867,12 @@ func _wipe() -> void:
 	var t := _time * 4.2 + sin(_time * 0.9 + _salt) * 1.6
 	var wide := 0.1 + 0.035 * _drift(0.6, 11.0)
 	var rub := Vector3(cos(t) * wide * 1.25, sin(t) * wide, 0.0)
-	var to := a + rub + Vector3(0.05 * _drift(0.35, 8.0), 0.0, 0.0)
-	_goal[POINT_R] = Vector3(-0.3, 0.85, -0.35)
-	_goal[THUMB_R] = Vector3(-1.0, -0.2, 0.0)
+	var lies := _surface_turn()
+	var to := a + lies * (rub + Vector3(0.05 * _drift(0.35, 8.0), 0.0, 0.0))
+	_goal[POINT_R] = lies * Vector3(-0.3, 0.85, -0.35)
+	_goal[THUMB_R] = lies * Vector3(-1.0, -0.2, 0.0)
 	_goal[HAND_R] = to - _hand_basis(_goal[POINT_R], _goal[THUMB_R]) * (Vector3(-0.034, -0.08, 0.0) * _bones.hand)
-	_goal[ELBOW_R] = Vector3(0.8, -0.8, 0.2)
+	_goal[ELBOW_R] = Vector3(0.8, -0.8, 0.2) if surface == Vector3.ZERO else lies * Vector3(0.8, -0.3, 1.0)
 	_goal[CHEST_TURN] += Vector3(rub.y * 0.12, rub.x * -0.25, rub.x * -0.12)
 	_goal[HIPS] += Vector3(rub.x * 0.1, 0.0, 0.0)
 	if _way == 1:
@@ -811,7 +909,7 @@ func _tablet() -> void:
 func _sit() -> void:
 	var her := _bones.woman
 	var s := _bones.hip / 0.92
-	var forward := _way == 1 and not her
+	var forward := _way == 1 and not her and _does == ""
 	var breath := sin(_time * 1.4 + _salt) * 0.01
 	# The seat is 0.45 m high, however tall they are.
 	_goal[HIPS] = Vector3(0.0, 0.45 / _size + 0.1 * s, 0.03)
@@ -952,6 +1050,10 @@ func _look_there(delta: float) -> void:
 			glance = _glance * (0.5 if to != FAR_AWAY else 1.0)
 		"cover":
 			to = FAR_AWAY
+	if _act == "lounge" and _look_at_ship != FAR_AWAY and fposmod(_time * 0.09 + _salt, 1.0) < 0.85:
+		to = _look_at_ship
+	if _does in PilotPoses.WATCHED and fposmod(_time * 0.13 + _salt, 1.0) < (0.3 if _does == "wrist" else 0.75):
+		to = _held_off if _held_by < 0 else _goal[HAND_L + _held_by] + Vector3(0.0, 0.06, -0.06)
 	var want := Vector2(-0.02, 0.0)
 	if to != FAR_AWAY:
 		var way := to - eyes
@@ -965,6 +1067,10 @@ func _look_there(delta: float) -> void:
 	_gaze = _gaze.lerp(want, 1.0 - exp(-8.0 * delta)) if delta > 0.0 else want
 	var roll := _drift(0.4, 14.0) * 0.03 + (0.09 if _act == "think" else 0.0) - (_goal[HIPS_TURN].z * 0.4 if _bones.woman else 0.0)
 	_goal[HEAD_TURN] = Vector3(_gaze.x, _gaze.y, roll)
+	if _act == "nap":
+		_goal[HEAD_TURN] = Vector3(1.2, 0.25 * _weight, 0.0)
+	elif _act == "lounge":
+		_goal[HEAD_TURN].x = 0.3 + _gaze.x * 0.5
 
 
 # --- Walking ---
@@ -999,6 +1105,10 @@ func _stride() -> void:
 		_step_pose[FOOT_L + side] = Vector3(out * (0.05 if her else 0.095), 0.0, 0.0)
 		_step_pose[FOOT_TURN_L + side] = Vector3(0.0, -out * (0.04 if her else 0.12), 0.0)
 		_step_pose[KNEE_L + side] = Vector3(out * 0.04, 0.0, -1.0)
+		if _does and _held and (_held_by < 0 or _held_by == side):
+			# Whatever they have in their hands comes along.
+			for row: int in [HAND_L, POINT_L, THUMB_L, ELBOW_L]:
+				_step_pose[row + side] = _goal[row + side]
 
 
 func _set_down(now: Transform3D) -> void:
@@ -1016,7 +1126,7 @@ func _put_feet(delta: float, pose: PackedVector3Array) -> void:
 	var yaw := now.basis.get_euler().y
 	var fast := _flow.length()
 	var walks := _walk > 0.0 and fast > 0.25
-	var low := _act in ["kneel", "sit", "fly"] and _walk < 0.5
+	var low := (_act in ["kneel", "sit", "fly"] or _act in PilotPoses.LOW) and _walk < 0.5
 	var cycle := _cycle(fast)
 	var way := _flow / fast if fast > 0.05 else Vector3.ZERO
 	var starts: Array[bool] = [false, false]
@@ -1175,12 +1285,25 @@ func _work(delta: float) -> void:
 	if _tool.visible:
 		var hand := 0 if _act == "tablet" else 1
 		var held := _hands[hand].transform
-		if _act == "tablet":
+		if _does:
+			var palm := PALM * Vector3(1.0 if _held_by else -1.0, 1.0, 1.0) * _bones.hand
+			_tool.transform = Transform3D(_held_turn, _held_off + (_hands[_held_by].transform * palm if _held_by >= 0 else Vector3.ZERO))
+			if _does == "write":
+				_tool.transform = _tablet_spot()
+		elif _act == "tablet":
 			# It lies on the left hand, as _tablet() holds it.
 			var slab := Transform3D(_hand_basis(Vector3(1.0, 0.1, -0.15), Vector3(-0.1, 1.0, 0.0)), Vector3(-0.155, -0.02, -0.03))
 			_tool.transform = held * slab.affine_inverse()
 		else:
 			_tool.transform = held * Transform3D(Basis.IDENTITY, PALM * _bones.hand)
+	if _second:
+		_second.transform = PilotPoses.lips(self) if _from_lips else _second_at
+	if _smoke:
+		# Up from the end that burns, and out of the mouth after a while.
+		var held := _second if _from_lips else _tool
+		var burns := _from_lips and _since > 1.0 or _does in ["smoke", "pipe"] and _walk < 0.5 and _since > 1.0
+		_smoke.emitting = burns
+		_smoke.position = PilotPoses._mouth(self) + Vector3(0.0, 0.0, -0.03) if _breathes_out else held.transform * (PilotProps.LIPS + Vector3(0.1, 0.0, 0.0))
 	if _light == null:
 		return
 	_burn_left -= delta

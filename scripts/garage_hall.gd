@@ -28,6 +28,10 @@ const LOOKS := {
 }
 const TEAMS: Array[Vector3] = [Vector3(-34, 0, 22), Vector3(35, 0, 22), Vector3(-34, 0, 60), Vector3(35, 0, 60), Vector3(-34, 0, 98), Vector3(35, 0, 98), Vector3(-34, 0, 136), Vector3(40, 0, 127), Vector3(-34, 0, 172)]
 const CARRIERS: Array[Vector3] = [Vector3(-49, 0, 41), Vector3(-49, 0, 117), Vector3(49.5, 0, 41), Vector3(49.5, 0, 113)]
+## The doorways in both long walls that people come and go by: how far down the hall (m),
+## between the ribs and clear of the carriers' feet, and how wide and high they are.
+const DOORS: Array[float] = [47.0, 72.5, 108.0]
+const DOORWAY := Vector2(1.6, 2.5)
 const FLOOR_COLOR := Color("50545c")
 ## What hangs in the sky of a world that has nothing of its own there.
 const PLANET := {"swamp": "gas_giant", "sea": "small_moon", "canopy": "gas_giant", "peaks": "gas_giant", "volcano": "red_sun", "crystal": "gas_giant", "neon": "small_moon", "canyon": "Ochre", "rigs": "grey_moon", "asteroid": "Ochre"}
@@ -68,6 +72,9 @@ var _beams: Array[MeshInstance3D] = []
 var _movers: Array[Dictionary] = []
 var _cranes: Array[Node3D] = []
 var _open := 0.0
+## Where each team's crew stands, by the number of their place, in hall meters.
+var _crews := {}
+var _ships := {}
 ## Whether it takes a few frames to build itself instead of doing it all in one, and whether
 ## it is there.
 var slowly := false
@@ -134,6 +141,11 @@ func from_hall(at: Vector3) -> Vector3:
 
 func to_hall(at: Vector3) -> Vector3:
 	return at + (how.at as Vector3)
+
+
+## How big it is, seen from the player's place.
+func room() -> AABB:
+	return AABB(from_hall(Vector3(-WIDE, 0, 0)), Vector3(WIDE * 2.0, HIGH, LONG))
 
 
 ## For rooms of their own: what tells whose place it is. GaragePlace calls it before the people
@@ -313,6 +325,9 @@ static func _draw_shell(kit: PlaceKit) -> void:
 		var way := (b - a).normalized()
 		var out := Vector2(-way.y, way.x)
 		var middle := (a + b) * 0.5 + out * 4.6
+		if absf(way.y) > 0.9:
+			_draw_long_wall(kit, signf(middle.x), middle, (b - a).length() + 9.0)
+			continue
 		kit.box(Vector3(middle.x, middle.y, LONG * 0.5), Vector3((b - a).length() + 9.0, 8.0, LONG), GarageKit.DARK if i != 2 else GarageKit.DEEP, PlaceKit.MATTE, Basis(Vector3(way.x, way.y, 0), Vector3(out.x, out.y, 0), Vector3.BACK))
 	kit.box(Vector3(0, HIGH * 0.5, LONG + 0.5), Vector3(WIDE * 2.0, HIGH + 2.0, 1.0), GarageKit.DARK)
 	var steel := GarageKit.STEEL
@@ -347,6 +362,42 @@ static func _draw_shell(kit: PlaceKit) -> void:
 			kit.box(Vector3(x, 0.03, z), Vector3(0.3, 0.06, 1.7), Color("ffe2a8"), PlaceKit.glow(2.6))
 	for x: float in [-12.0, 12.0]:
 		kit.box(Vector3(x, 0.012, LONG * 0.5 - 20.0), Vector3(0.25, 0.02, LONG - 20.0), Color("8a8f98"))
+
+
+## One of the long walls, with a corridor through it at each of the DOORS that turns off
+## towards the back of the hall before it ends.
+static func _draw_long_wall(kit: PlaceKit, side: float, middle: Vector2, high: float) -> void:
+	var inner := absf(middle.x) - 4.0
+	var top := middle.y + high * 0.5
+	var low := middle.y - high * 0.5
+	var from := 0.0
+	var walls := Color("8d97a6")
+	var piece := func(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, color: Color) -> void:
+		kit.box(Vector3(side * (x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5), Vector3(x1 - x0, y1 - y0, z1 - z0), color)
+	for z: float in DOORS:
+		var a := z - DOORWAY.x * 0.5
+		var b := z + DOORWAY.x * 0.5
+		var turn := inner + 4.4
+		piece.call(inner, inner + 8.0, low, top, from, a, GarageKit.DARK)
+		piece.call(inner, inner + 8.0, DOORWAY.y, top, a, b + 3.0, GarageKit.DARK)
+		piece.call(inner, turn, low, DOORWAY.y, b, b + 3.0, GarageKit.DARK)
+		from = b + 3.0
+		# The corridor: floor, walls, a stripe along them and lamps.
+		piece.call(inner - 0.8, inner + 6.2, -0.1, 0.015, a, b + 3.0, Color("4a5160"))
+		piece.call(inner + 0.05, inner + 6.2, 0.0, DOORWAY.y, a, a + 0.04, walls)
+		piece.call(inner + 0.05, turn, 0.0, DOORWAY.y, b - 0.04, b, walls)
+		piece.call(inner + 6.1, inner + 6.2, 0.0, DOORWAY.y, a, b + 3.0, walls)
+		piece.call(turn, inner + 6.2, 0.0, DOORWAY.y, b + 2.9, b + 3.0, walls)
+		piece.call(turn - 0.04, turn, 0.0, DOORWAY.y, b, b + 3.0, walls)
+		piece.call(inner + 6.06, inner + 6.1, 0.9, 1.05, a, b + 2.9, GarageKit.AMBER)
+		for k in 3:
+			var x := side * (inner + 1.0 + k * 2.0)
+			kit.box(Vector3(x, DOORWAY.y - 0.03, z), Vector3(0.3, 0.05, 0.9), GarageKit.LIGHT, PlaceKit.glow(2.2))
+		# The frame around it.
+		for edge: float in [a - 0.12, b + 0.12]:
+			kit.box(Vector3(side * inner, DOORWAY.y * 0.5, edge), Vector3(0.4, DOORWAY.y + 0.24, 0.24), GarageKit.STEEL, PlaceKit.SATIN)
+		kit.box(Vector3(side * inner, DOORWAY.y + 0.12, z), Vector3(0.4, 0.24, DOORWAY.x + 0.48), GarageKit.STEEL, PlaceKit.SATIN)
+	piece.call(inner, inner + 8.0, low, top, from, LONG, GarageKit.DARK)
 
 
 static func _draw_door(kit: PlaceKit) -> void:
@@ -454,18 +505,26 @@ static func _biggest(models: Dictionary) -> Array[Mesh]:
 
 ## The great teams along both sides of the lane, and the ships that brought the others.
 func _add_teams() -> void:
-	var ids: Array = _what.get("teams", [])
 	var mine: Vector3 = how.at
-	for i in TEAMS.size():
-		var at := TEAMS[i]
-		if not ids.is_empty() and at.distance_to(mine) >= 27.0 and at.z <= how.far_team:
-			_add_team(ids[i % ids.size()], at, i)
+	for team in team_spots():
+		_add_team(team.racer, to_hall(team.at), team.number)
 	for i in CARRIERS.size():
 		if CARRIERS[i].distance_to(mine) > 24.0:
 			var node := _show("carrier %d" % i, _inside)
 			node.position = CARRIERS[i]
 			node.rotation.y = 0.0 if CARRIERS[i].x < 0.0 else PI
 			PlaceKit.words(node, PlaceHall.FIRMS[i], PlaceKit.facing(Vector3(5.72, 11.0, 0), Vector3.RIGHT), 1.9, Color(1.2, 1.2, 1.2), true)
+
+
+## Which racers have a place here, where its middle is, in this node's space, and where their
+## crew stands, in hall meters. "ship" is the ship itself.
+func team_spots() -> Array[Dictionary]:
+	var ids: Array = _what.get("teams", [])
+	var made: Array[Dictionary] = []
+	for i in TEAMS.size():
+		if not ids.is_empty() and TEAMS[i].distance_to(how.at) >= 27.0 and TEAMS[i].z <= how.get("far_team", 0.0):
+			made.append({"racer": ids[i % ids.size()], "at": from_hall(TEAMS[i]), "number": i, "crew": _crews.get(i, []), "ship": _ships.get(i)})
+	return made
 
 
 ## Their places were made for ships a good deal bigger than they are, and are drawn this big.
@@ -497,12 +556,14 @@ func _add_team(id: String, at: Vector3, number: int) -> void:
 	stand.rotation.y = side * 0.75 + (0.35 if at.z > 100.0 else 0.0)
 	stand.scale = Vector3.ONE * GarageShip.SIZE / TEAM_SIZE
 	node.add_child(stand)
-	stand.add_child(ShipBuild.model(ShipBuild.choice_of(id)))
+	var model := ShipBuild.model(ShipBuild.choice_of(id))
+	stand.add_child(model)
+	_ships[number] = model.find_children("*", "MeshInstance3D", true, false)[0]
 	GarageKit.lamp(node, Vector3(side * 3.0, 14.4, 5.0), Vector3(0, 4.6, 0), Color("fff2dd"), 7.0, 22.0, 42.0, false, 1.4)
 	GarageKit.lamp(node, Vector3(-side * 5.0, 14.0, -6.0), Vector3(0, 4.6, 0), color.lerp(Color.WHITE, 0.55), 5.0, 22.0, 42.0, false, 0.6)
 	beam(node, Vector3(side * 3.0, 14.4, 5.0), Vector3(0, 4.6, 0), Color("fff2dd"), 13.0, 30.0)
 	_add_banner(_inside, id, at + Vector3(-side * 1.0, 25.5, 9.6), Vector2(8.0, 17.0))
-	people.stand_round(at, how.crew, color, 10.4 * TEAM_SIZE, 13.4 * TEAM_SIZE, number)
+	_crews[number] = people.stand_round(at, mini(how.crew, GarageRacers.CREWS.get(id, 99)), color, 10.4 * TEAM_SIZE, 13.4 * TEAM_SIZE, number)
 
 
 static func team_color(id: String) -> Color:

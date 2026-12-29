@@ -75,6 +75,10 @@ static func _deck_shape(id: String) -> Mesh:
 	return found
 
 
+func room() -> AABB:
+	return AABB(Vector3(-HALF, 0, FRONT), Vector3(HALF * 2.0, 26.0, BACK - FRONT))
+
+
 # --- Light and air ---
 
 func _add_air() -> void:
@@ -182,7 +186,7 @@ static func _draw_deck(kit: PlaceKit) -> void:
 		kit.box(Vector3(at.x, at.y, middle), Vector3((outline[i + 1] - outline[i]).length() + 1.6, 2.0, long), NAVY if i in [0, 4] else ROOF_COLOR, PlaceKit.MATTE, Basis(Vector3(way.x, way.y, 0), Vector3(out.x, out.y, 0), Vector3.BACK))
 		for z in RIBS:
 			kit.bar(Vector3(outline[i].x, outline[i].y, z), Vector3(outline[i + 1].x, outline[i + 1].y, z), 1.5, PLATE, PlaceKit.SATIN, 1.5)
-	kit.box(Vector3(0, ROOF * 0.5, BACK + 0.5), Vector3(HALF * 2.0 + 2.0, ROOF + 2.0, 1.0), NAVY)
+	GarageExit.wall_round(kit, -HALF - 1.0, HALF + 1.0, -1.0, ROOF + 1.0, BACK, 1.0, NAVY)
 	for side: float in [-1.0, 1.0]:
 		_draw_side(kit, side, long, middle)
 		# From the ring to the window, and in the roof.

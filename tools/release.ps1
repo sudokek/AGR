@@ -11,11 +11,13 @@
 #   -Kind big     the next number: 0.25 becomes 0.26
 #   -What         what is new, instead of being asked
 #   -Yes          doesn't ask whether to go on
+#   -As 0.28.1    this number instead of the next one, if the one before never went online
 #   -Plan         only says what it would do
 #   -Try          builds and checks, then puts everything back. Nothing is committed or online
 param(
 	[Parameter(Mandatory = $true)][ValidateSet('same', 'small', 'big')][string]$Kind,
 	[string]$What = '',
+	[string]$As = '',
 	[switch]$Yes,
 	[switch]$Plan,
 	[switch]$Try
@@ -67,6 +69,10 @@ try {
 		'same' { $last }
 		'small' { "0.$first.$($rank % 1000 + 1)" }
 		'big' { "0.$($first + 1)" }
+	}
+	if ($As) {
+		if ($As -notmatch '^0\.\d+(\.\d+)?$' -or (Get-Rank $As) -le $rank -or $Kind -eq 'same') { Stop-Release "$As has to be newer than $last." }
+		$number = $As
 	}
 	$folder = "Builds\SCRAMJET $number"
 	$zip = "Builds\$number.zip"

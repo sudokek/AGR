@@ -9,6 +9,11 @@ shader_type spatial;
 // UV2: which leg or arm it is (-1 or 1), and how much of it swings.
 varying vec3 paint;
 varying float bright;
+#include "res://shaders/bounced.gdshaderinc"
+#include "res://shaders/gloss.gdshaderinc"
+varying float still;
+varying vec3 world;
+varying vec3 world_normal;
 
 void vertex() {
 	paint = pow(CUSTOM0.rgb, vec3(2.2));
@@ -39,10 +44,18 @@ void vertex() {
 		v.y += step(0.5, INSTANCE_CUSTOM.w) * max(0.0, sin(TIME * (5.0 + fract(own) * 2.0) + own)) * 0.22;
 	}
 	VERTEX = v;
+	still = step(INSTANCE_CUSTOM.w, -0.5);
+	world = (MODEL_MATRIX * vec4(v, 1.0)).xyz;
+	world_normal = MODEL_NORMAL_MATRIX * NORMAL;
 }
 
 void fragment() {
 	ALBEDO = paint;
-	EMISSION = paint * bright;
+	EMISSION = paint * (bright + bounced(world, normalize(world_normal)));
 	ROUGHNESS = 0.8;
+	// The tops of the pads mirror the ships over them.
+	if (gloss.w > 0.0 && still > 0.5 && bright <= 0.0 && normalize(world_normal).y > 0.9) {
+		ROUGHNESS = 0.12;
+		SPECULAR = 1.0;
+	}
 }

@@ -24,6 +24,8 @@ const EYE := 0.56
 ## How high the slings are between the part and the hook at least, and how short the ropes get (m).
 const LEAST := 0.4
 const SHORT := 0.4
+## How far the beam can go along its own way (m).
+const SLIDES := 1.9
 
 var kind := {}
 var _hook := Node3D.new()
@@ -42,6 +44,9 @@ var _wants := 0.0
 var _stood := Transform3D.IDENTITY
 var _away := 1.0
 var _rest_z := 0.0
+## The beam with its lamps, and the two arms inside the big one that push it out to the side.
+var _beam := Node3D.new()
+var _arms: Array[Node3D] = []
 
 static var _paint: StandardMaterial3D
 
@@ -117,13 +122,24 @@ func _add_arm(high: float) -> void:
 	kit.bar(foot, foot + Vector3(0, high, 0), thick, color, PlaceKit.SATIN)
 	kit.bar(foot + Vector3(0, high - 0.1, 0), Vector3(0.2, high - 0.1, foot.z), thick * 0.8, color, PlaceKit.SATIN, thick)
 	kit.bar(foot + Vector3(0, high - 1.7, 0), foot + Vector3(1.9, high - 0.2, 0), thick * 0.45, color.darkened(0.2))
-	kit.bar(Vector3(0, high - 0.36, beam.x), Vector3(0, high - 0.36, beam.y), thick * 0.6, color.darkened(0.1), PlaceKit.SATIN, thick * 0.8)
-	if kind.lamps:
-		for z: float in [-3.4, 0.2, 3.8]:
-			kit.box(Vector3(0, high - 0.66, z), Vector3(0.7, 0.12, 1.3), GarageKit.WARM, PlaceKit.glow(3.2))
-	else:
+	if not kind.lamps:
 		kit.cable(foot + Vector3(0.3, high, 0), foot + Vector3(-0.6, 0.4, 0.9), 0.5, 0.05, Color("1c1d20"))
 	GarageKit.put(kit, self)
+	add_child(_beam)
+	var hung := PlaceKit.new()
+	hung.bar(Vector3(0, high - 0.36, beam.x), Vector3(0, high - 0.36, beam.y), thick * 0.6, color.darkened(0.1), PlaceKit.SATIN, thick * 0.8)
+	if kind.lamps:
+		for z: float in [-3.4, 0.2, 3.8]:
+			hung.box(Vector3(0, high - 0.66, z), Vector3(0.7, 0.12, 1.3), GarageKit.WARM, PlaceKit.glow(3.2))
+	GarageKit.put(hung, _beam)
+	for i in 2:
+		var arm := Node3D.new()
+		add_child(arm)
+		var inner := PlaceKit.new()
+		var size: float = thick * [0.64, 0.5][i]
+		inner.bar(Vector3(foot.x + 0.05, high - 0.1, foot.z), Vector3(0.18, high - 0.1, foot.z), size, color.darkened(0.12 * (i + 1)), PlaceKit.SATIN, size * 1.25)
+		GarageKit.put(inner, arm)
+		_arms.append(arm)
 	var trolley := PlaceKit.new()
 	trolley.box(Vector3(0, high - 0.72, 0), Vector3(0.5, 0.3, 0.7), GarageKit.IRON, PlaceKit.SATIN, Basis.IDENTITY, 0.05)
 	GarageKit.put(trolley, _hook)
@@ -156,15 +172,9 @@ func hang(ship: GarageShip, lift: float) -> void:
 		return
 	_busy = true
 	var into := global_transform.affine_inverse() * ship.held_at()
-	var middle := Vector3.ZERO
-	var top := -INF
-	var points := 0
-	for sling in slings:
-		for point: Vector3 in sling.loop:
-			middle += into * point
-			top = maxf(top, (into * point).y)
-			points += 1
-	middle /= points
+	var found := _middle_of(slings, into)
+	var middle: Vector3 = found[0]
+	var top: float = found[1]
 	# A tall part hangs lower where the crane isn't high enough for it.
 	var over := top + LEAST + EYE + SHORT - _top
 	var up := ship.lifts_by()
@@ -182,6 +192,24 @@ func hang(ship: GarageShip, lift: float) -> void:
 		_hook.position.x = middle.x
 	var from := _trolley()
 	_hold_hook(from, Vector3(from.x, minf(from.y - SHORT, top + 1.45), from.z))
+	_tie(slings, into)
+
+
+## The middle of what hangs in these slings, and how high its top is.
+static func _middle_of(slings: Array[Dictionary], into: Transform3D) -> Array:
+	var middle := Vector3.ZERO
+	var top := -INF
+	var points := 0
+	for sling in slings:
+		for point: Vector3 in sling.loop:
+			middle += into * point
+			top = maxf(top, (into * point).y)
+			points += 1
+	return [middle / maxi(points, 1), top]
+
+
+## Draws the slings from the hook round the part.
+func _tie(slings: Array[Dictionary], into: Transform3D) -> void:
 	var eye := _knot.position + Vector3(0, -EYE, 0)
 	var ends: Array[Vector2i] = []
 	for i in slings.size():
@@ -199,6 +227,49 @@ func hang(ship: GarageShip, lift: float) -> void:
 		_round.mesh = _wrap(slings, ends, 1.0 / into.basis.get_scale().y)
 	_round.transform = into
 	_round.show()
+
+
+## How high the top of something can hang at most (m).
+func tops() -> float:
+	return _top - LEAST - EYE - SHORT
+
+
+## How far along the hall it can carry something (m).
+func end() -> float:
+	return INF if kind.has("flies") else kind.beam.y - 0.4 + SLIDES
+
+
+## Carries something that isn't held up by the ship, anywhere round it: the whole beam goes along
+## to where the trolley can't. `at` is where it is in the world. `near` is how far the hook has
+## come from where it rests, 0 to 1, and with `tied` the slings are on.
+func carry(slings: Array[Dictionary], at: Transform3D, near: float, tied: bool) -> void:
+	_on = null
+	_busy = true
+	var into := global_transform.affine_inverse() * at
+	var found := _middle_of(slings, into)
+	var middle: Vector3 = found[0]
+	_hook.position.x = middle.x if kind.has("flies") else middle.x * near
+	_hook.position.z = lerpf(_rest_z, middle.z, near)
+	_slide()
+	var from := _trolley()
+	_hold_hook(from, Vector3(from.x, lerpf(from.y - 0.6, minf(from.y - SHORT, float(found[1]) + 1.45), near), from.z))
+	if tied:
+		_tie(slings, into)
+		return
+	for leg in _legs:
+		leg.hide()
+	_round.hide()
+
+
+## Has the beam where the trolley is, and the arms after it.
+func _slide() -> void:
+	if kind.has("flies"):
+		return
+	var beam: Vector2 = kind.beam
+	var out := _hook.position.x
+	_beam.position = Vector3(out, 0, maxf(_hook.position.z - (beam.y - 0.4), 0.0) + minf(_hook.position.z - (beam.x + 0.4), 0.0))
+	for i in _arms.size():
+		_arms[i].position.x = out * (i + 1) * 0.5
 
 
 ## Which corners of a loop the sling leaves for the hook at: the outermost ones on both sides, as
@@ -278,6 +349,9 @@ func pull_up() -> void:
 	for leg in _legs:
 		leg.hide()
 	_round.hide()
+	if not kind.has("flies") and _hook.position.x != 0.0:
+		_hook.position = Vector3(0, _hook.position.y, _rest_z)
+		_slide()
 	_rest()
 
 

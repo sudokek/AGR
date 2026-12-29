@@ -38,17 +38,19 @@ const STEP := {
 ## The same in words.
 const STEP_WORDS := {"speed": "4% more top speed", "accel": "10% more push", "boost": "5% more boost for 5% less energy", "handling": "4% tighter corners", "strafe": "6% faster strafing", "armor": "6% less damage"}
 ## Repairs, as shares of what winning the race pays that the damage is from: for a whole bar of
-## energy lost to hits, not to boosting, and for a wreck.
-const REPAIR := 0.8
-const WRECK := 1.0
+## energy lost to hits, not to boosting, and for a wreck. The first bit is free, see FREE_REPAIR.
+const REPAIR := 0.4
+const WRECK := 0.5
+## What the crew fixes for free after every race, in hundredths of the bar.
+const FREE_REPAIR := 25.0
 ## A ship that wasn't repaired never starts with less of its bar than this.
 const LEAST_ENERGY := 0.5
 ## Extra for the fastest lap of the race, for no damage at all, and for each racer the
 ## player's own hit finished off.
-const FASTEST_LAP := 60
-const CLEAN_RACE := 40
-const TAKEN_OUT := 80
-const BEAT_RIVAL := 50
+const FASTEST_LAP := 150
+const CLEAN_RACE := 100
+const TAKEN_OUT := 200
+const BEAT_RIVAL := 125
 ## A driver challenges the player to a duel after this share of the races, for this share of
 ## what the winner of a race gets in the best cup so far.
 const DUEL_CHANCE := 0.35
@@ -89,9 +91,9 @@ const POINTS := [30, 25, 21, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1]
 ## The learning races come first and in this order. Then they stay, as races without a fee.
 ## `teaches` are the lessons of each, see RuntSchool.
 const RUNTS := [
-	{"name": "First Laps", "track": "meltdown", "prize": 200, "teaches": ["throttle", "steer", "strafe", "brake"]},
-	{"name": "Full Bar", "track": "track_01", "prize": 200, "teaches": ["energy", "boost", "drift"]},
-	{"name": "Off the Ground", "track": "scorch", "prize": 200, "teaches": ["jump", "land", "ground"]},
+	{"name": "First Laps", "track": "viridian_speedway", "prize": 400, "teaches": ["throttle", "steer", "strafe", "brake"]},
+	{"name": "Full Bar", "track": "track_01", "prize": 400, "teaches": ["energy", "boost", "drift"]},
+	{"name": "Off the Ground", "track": "scorch", "prize": 400, "teaches": ["jump", "land", "ground"]},
 ]
 ## What a new career switches on in the settings until those are done: the controls on the race
 ## screen and the steering help.
@@ -100,14 +102,26 @@ const SHOWN_FIRST := ["hints", "steer_help"]
 ## of the whole cup gets on top. `steps` is how many upgrades the best of the others have
 ## by then in their first season. The worst have none. The more a cup is worth, the harder
 ## its maps are, see "difficulty" in the map files, and each cup gets harder as it goes on.
+## `maps` are those a cup may race on, easiest first, and `races` how many of them a career
+## draws, see _draw_maps. `last` is always there, as the last race.
 const CUPS := [
-	{"id": "dirt", "name": "Dirt Cup", "size": "Small", "fee": 500, "prize": 500, "cup": 2000, "steps": 0, "tracks": ["dust_devil", "backwater", "caldera"]},
-	{"id": "frost", "name": "Frost Cup", "size": "Small", "fee": 1500, "prize": 700, "cup": 3000, "steps": 4, "tracks": ["whiteout", "avalanche", "deep_freeze"]},
-	{"id": "neon", "name": "Neon Cup", "size": "Small", "fee": 3000, "prize": 900, "cup": 4500, "steps": 8, "tracks": ["downpour", "redline", "prism"]},
-	{"id": "middle_1", "name": "Tide Cup", "size": "Middle", "fee": 6000, "prize": 1300, "cup": 7000, "steps": 13, "tracks": ["low_tide", "dead_fleet", "breakwater", "caustic"]},
-	{"id": "middle_2", "name": "Titan Cup", "size": "Middle", "fee": 10000, "prize": 1700, "cup": 9500, "steps": 18, "tracks": ["night_bloom", "icebound", "cliffside", "thunderhead"]},
-	{"id": "top", "name": "Galactic Grand Prix", "size": "Top", "fee": 20000, "prize": 2500, "cup": 27500, "steps": 24, "tracks": ["motherlode", "open_cut", "rootbound", "highbough", "force_twelve"]},
+	{"id": "dirt", "name": "Dirt Cup", "size": "Small", "fee": 500, "prize": 1000, "cup": 4000, "steps": 0, "races": 3, "maps": ["liner", "meltdown", "dust_devil", "undertow", "backwater"]},
+	{"id": "frost", "name": "Frost Cup", "size": "Small", "fee": 1500, "prize": 1400, "cup": 6000, "steps": 4, "races": 3, "maps": ["overgrowth", "joyride", "whiteout", "dead_fleet", "deep_freeze", "avalanche"]},
+	{"id": "neon", "name": "Neon Cup", "size": "Small", "fee": 3000, "prize": 1800, "cup": 8000, "steps": 8, "races": 3, "maps": ["night_bloom", "full_circle", "dead_quiet", "prism", "caldera", "redline"]},
+	{"id": "middle_1", "name": "Tide Cup", "size": "Middle", "fee": 6000, "prize": 2400, "cup": 12000, "steps": 13, "races": 4, "maps": ["low_tide", "downpour", "high_orbit", "motherlode", "cliffside"]},
+	{"id": "middle_2", "name": "Titan Cup", "size": "Middle", "fee": 10000, "prize": 3200, "cup": 16000, "steps": 18, "races": 4, "maps": ["cloudbreak", "ghost_line", "thunderhead", "breakwater", "icebound"]},
+	{"id": "top", "name": "Galactic Grand Prix", "size": "Top", "fee": 20000, "prize": 4500, "cup": 40000, "steps": 24, "races": 5, "maps": ["open_cut", "caustic", "highbough", "rootbound", "fire_and_ice", "force_twelve"], "last": "force_twelve"},
 ]
+## What the cups were before careers drew their maps. One that is in a cup from then, or has raced
+## it this season, keeps it as it was until the season is over.
+const MAPS_BEFORE := {
+	"dirt": ["dust_devil", "backwater", "caldera"],
+	"frost": ["whiteout", "avalanche", "deep_freeze"],
+	"neon": ["downpour", "redline", "prism"],
+	"middle_1": ["low_tide", "dead_fleet", "breakwater", "caustic"],
+	"middle_2": ["night_bloom", "icebound", "cliffside", "thunderhead"],
+	"top": ["motherlode", "open_cut", "rootbound", "highbough", "force_twelve"],
+}
 
 ## The whole career as it is saved, or empty without one.
 static var now := {}
@@ -152,13 +166,16 @@ static func open() -> bool:
 			if not data.has("cup_out"):
 				now.cup_out = Fleet.NEWEST.duplicate()
 			_tidy()
+			# From before careers drew their maps. Kept at once, so that they stay the same.
+			if not data.has("maps"):
+				save()
 	return not now.is_empty()
 
 
 ## JSON has no whole numbers, and a file can be changed by hand.
 static func _tidy() -> void:
 	_mend_kinds(now, _fresh().keys())
-	for key: String in ["money", "debt", "season", "runts", "cup_race", "races", "wins", "season_races", "season_wins", "champion", "cup_wins"]:
+	for key: String in ["money", "debt", "season", "runts", "cup_race", "races", "wins", "season_races", "season_wins", "champion", "cup_wins", "began"]:
 		now[key] = maxi(int(now[key]), 0)
 	now.season = maxi(now.season, 1)
 	if now.crown != YOU and not Fleet.has(now.crown):
@@ -166,7 +183,8 @@ static func _tidy() -> void:
 	now.pilot = Portraits.pilot_of(now)
 	now.woman = Portraits.is_woman(now)
 	# The cups aren't the same in every version.
-	var tracks: Array = cup(now.cup).get("tracks", [])
+	_draw_maps()
+	var tracks := tracks_of(now.cup)
 	if tracks.is_empty():
 		now.cup = ""
 	var known := Fleet.racers()
@@ -245,9 +263,9 @@ static func _fresh() -> Dictionary:
 		"ship": ShipBuild.clean(ShipBuild.START).merged({"ship": "custom", "name": UNNAMED, "mount": "side_by_side"}, true),
 		"own_name": "", "racer": "", "head": "",
 		"pilot": Portraits.MASKED, "woman": false, "parts": {}, "used": {}, "grades": {}, "market": {}, "rare": {}, "upgrades": {}, "missing": 0.0, "mend": 0.0, "wrecked": false,
-		"runts": 0, "cup": "", "cup_race": 0, "cup_points": {}, "cup_out": [], "cups_done": [], "cups_won": [], "push": "",
+		"runts": 0, "maps": {}, "cup": "", "cup_race": 0, "cup_points": {}, "cup_out": [], "cups_done": [], "cups_won": [], "push": "",
 		"points": {}, "races": 0, "wins": 0, "season_races": 0, "season_wins": 0, "grown": {},
-		"hangar": [], "duel": {}, "messages": [], "headlines": [], "banter": [], "form": {}, "fame": {}, "champion": 0, "crown": CHAMPION, "cup_wins": 0, "ended": false,
+		"hangar": [], "duel": {}, "messages": [], "headlines": [], "banter": [], "form": {}, "fame": {}, "champion": 0, "crown": CHAMPION, "cup_wins": 0, "ended": false, "began": 0, "won_last": false,
 	}
 
 
@@ -256,6 +274,8 @@ static func begin() -> void:
 	# They may still be on from the career before.
 	var still_on := SHOWN_FIRST.filter(func(id: String) -> bool: return now.get(id, false))
 	now = _fresh()
+	# So that the races of one career are never taken for those of another.
+	now.began = int(Time.get_unix_time_from_system())
 	_read = true
 	news = ""
 	earned = 0
@@ -710,6 +730,39 @@ static func cup(id: String) -> Dictionary:
 	return {}
 
 
+## The maps this career races on in a cup, in that order.
+static func tracks_of(id: String) -> Array:
+	if not now.get("maps", {}).has(id):
+		# Before there is a career, as on the TV in the shed.
+		var one := cup(id)
+		return one.maps.slice(-one.races) if one else []
+	return now.maps[id]
+
+
+## Draws the maps of every cup that has none yet, or that has some it can't have.
+static func _draw_maps() -> void:
+	var drawn := {}
+	for one: Dictionary in CUPS:
+		var has: Variant = now.maps.get(one.id)
+		if has is Array and (has == MAPS_BEFORE[one.id] or has.size() == one.races and has.all(func(id: Variant) -> bool: return id in one.maps)):
+			drawn[one.id] = has
+		elif has == null and (one.id == now.cup or one.id in now.cups_done):
+			drawn[one.id] = MAPS_BEFORE[one.id].duplicate()
+		else:
+			drawn[one.id] = _draw_from(one)
+	now.maps = drawn
+
+
+## So many maps of a cup, easiest first.
+static func _draw_from(one: Dictionary) -> Array:
+	var maps: Array = one.maps.duplicate()
+	var always: Array = [one.last] if one.has("last") else []
+	maps.shuffle()
+	maps = always + maps.filter(func(id: String) -> bool: return not id in always)
+	maps = maps.slice(0, one.races)
+	return one.maps.filter(func(id: String) -> bool: return id in maps)
+
+
 ## What it costs to enter a cup now. Having won most races of the season makes the next
 ## one cheaper, or free: see _push_through.
 static func fee(id: String) -> int:
@@ -771,7 +824,7 @@ static func line_up(small := -1) -> void:
 		race = {"kind": "small", "number": small, "cup": "", "name": runt.name, "track": runt.track, "prize": runt.prize, "teaches": runt.teaches if small >= now.runts else [], "out": _sits_out(false)}
 		return
 	var one := cup(now.cup)
-	race = {"kind": "cup", "number": now.cup_race, "cup": now.cup, "name": "%s, race %d of %d" % [one.name, now.cup_race + 1, one.tracks.size()], "track": one.tracks[now.cup_race], "prize": one.prize, "teaches": [], "out": _sits_out(true)}
+	race = {"kind": "cup", "number": now.cup_race, "cup": now.cup, "name": "%s, race %d of %d" % [one.name, now.cup_race + 1, tracks_of(one.id).size()], "track": tracks_of(one.id)[now.cup_race], "prize": one.prize, "teaches": [], "out": _sits_out(true)}
 
 
 ## The same for a duel that the player said yes to.
@@ -827,7 +880,7 @@ static func _challenge(order: Array) -> void:
 	if close.is_empty():
 		return
 	var who: String = close.pick_random()
-	now.duel = {"racer": who, "stake": stake, "most": stake, "track": best_cup().tracks.pick_random(), "cup": best_cup().id, "about": "duel"}
+	now.duel = {"racer": who, "stake": stake, "most": stake, "track": tracks_of(best_cup().id).pick_random(), "cup": best_cup().id, "about": "duel"}
 	_message(who, "duel")
 
 
@@ -838,7 +891,7 @@ static func _challenge_last(done: Dictionary) -> void:
 	var about := "cup_lost" if first[0] == YOU else "cup_won"
 	first.erase(YOU)
 	var stake := roundi(done.prize * LAST_DUEL_STAKE / 50.0) * 50
-	now.duel = {"racer": first[0], "stake": stake, "most": stake, "track": done.tracks.pick_random(), "cup": done.id, "about": about}
+	now.duel = {"racer": first[0], "stake": stake, "most": stake, "track": tracks_of(done.id).pick_random(), "cup": done.id, "about": about}
 	# As much of it as the player can pay, if there is that much.
 	for bet: int in bets():
 		now.duel.stake = bet if bet <= now.money or bet == bets()[0] else now.duel.stake
@@ -912,12 +965,13 @@ static func settle(result: Dictionary, order: Array) -> void:
 			now.debt += line[1]
 	now.money += _sum(lines)
 	now.races += 1
-	if result.place == 1 and not result.wrecked:
+	now.won_last = result.place == 1 and not result.wrecked
+	if now.won_last:
 		now.wins += 1
 	var was: float = now.missing
-	now.missing = clampf(now.missing + result.harm, 0.0, 100.0)
+	now.missing = clampf(was + maxf(minf(result.harm, 100.0) - FREE_REPAIR, 0.0), 0.0, 100.0)
 	var win: int = race.stake if race.kind == "duel" else race.prize
-	now.mend = maxf(now.mend, win * WRECK) if result.wrecked else now.mend + (now.missing - was) / 100.0 * REPAIR * win
+	now.mend = maxf(now.mend, win * WRECK) if result.wrecked else now.mend + (now.missing - was) / (100.0 - FREE_REPAIR) * REPAIR * win
 	now.wrecked = now.wrecked or result.wrecked
 	match race.kind:
 		"small":
@@ -927,7 +981,8 @@ static func settle(result: Dictionary, order: Array) -> void:
 		"duel":
 			_settle_duel(won_duel(result))
 			now.headlines = CareerNews.write(race, result, order)
-			now.banter = Announcers.after_duel(won_duel(result), race.racer)
+			now.banter = Announcers.after_duel(won_duel(result), race.racer) if Announcers.shows_you(won_duel(result)) else []
+			now.won_last = won_duel(result)
 			Announcers.note_duel(won_duel(result), race.racer)
 		"cup":
 			_drop_duel()
@@ -955,6 +1010,7 @@ static func settle(result: Dictionary, order: Array) -> void:
 ## Leaving a cup race is no points and no prize, and the ship is as it was.
 static func give_up() -> void:
 	earned = 0
+	now.won_last = false
 	match race.get("kind", ""):
 		"cup":
 			_drop_duel()
@@ -1008,7 +1064,7 @@ static func _settle_cup(order: Array) -> void:
 		for table: Dictionary in [now.points, now.cup_points]:
 			table[order[i]] = table.get(order[i], 0) + POINTS[i]
 	now.cup_race += 1
-	if now.cup_race < one.tracks.size():
+	if now.cup_race < tracks_of(one.id).size():
 		return
 	var place := cup_standing()
 	var won := prize_for(place, one.cup) if place <= CUP_PAYS else 0
@@ -1097,7 +1153,7 @@ static func count(number: int) -> String:
 
 ## Whether every cup there is has been raced or can't be, so a new season may begin.
 static func season_over() -> bool:
-	return now.cup == "" and CUPS.all(func(one: Dictionary) -> bool: return one.tracks.is_empty() or one.id in now.cups_done)
+	return now.cup == "" and CUPS.all(func(one: Dictionary) -> bool: return one.id in now.cups_done)
 
 
 ## The others have raced for money too: the higher they came, the more they upgrade.
@@ -1112,6 +1168,11 @@ static func next_season() -> void:
 	now.cup_points = {}
 	now.cups_done = []
 	now.cups_won = []
+	# Cups from before careers drew their maps get theirs now.
+	for id: String in MAPS_BEFORE:
+		if now.maps.get(id) == MAPS_BEFORE[id]:
+			now.maps.erase(id)
+	_draw_maps()
 	now.season_races = 0
 	now.season_wins = 0
 	save()

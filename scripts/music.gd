@@ -17,11 +17,11 @@ const NATURE := "Of Far Different Nature"
 const REPHIX := "Rephix"
 const ANTENNAE := "Red Antennae"
 const SMITH := "Mettlesmith"
-## The easier half of the game's maps gets the brighter songs, the harder half the darker
-## ones, which begins at this difficulty. A map without one gets any.
+## The easier maps of the game get the brighter songs, the harder ones the darker ones, which
+## begins at this difficulty. A map without one gets any.
 const LIGHT := "light"
 const DARK := "dark"
-const DARK_FROM := 6.35
+const DARK_FROM := 5.8
 ## Those the races used to have, which only the main menu plays. They were made to go round, so
 ## they have no end of their own.
 const OLD := [

@@ -390,3 +390,24 @@ common/physics_interpolation=true
 [rendering]
 
 anti_aliasing/quality/msaa_3d=2
+reflections/reflection_atlas/reflection_count=4
+reflections/reflection_atlas/reflection_size=256
+
+[shader_globals]
+
+bounce_map={
+"type": "sampler2DArray",
+"value": ""
+}
+bounce_area={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+bounce_drum={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+gloss={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

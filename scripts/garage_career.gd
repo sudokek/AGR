@@ -8,7 +8,6 @@ extends Node3D
 const BENCH := Vector3(-9.0, 0, 10.5)
 const CALL := Vector3(8.6, 0, -5.6)
 const BOARD := Vector3(12.4, 0, 3.0)
-const EXIT := Vector3(-1.5, 0, 24.0)
 ## Where the other ships stand in the corner, the bay and the middle.
 const PARKED: Array[Array] = [
 	[Vector3(-7.5, 0, -14.0), Vector3(-7.0, 0, -25.0), Vector3(-7.0, 0, -36.0)],
@@ -25,7 +24,7 @@ const LEVELS := ["easy", "medium", "hard"]
 ## As GaragePlace.SPOTS. The names are only what is there; say more with add_spot().
 const SPOTS := {
 	"door": {"name": "Next race", "swing": true},
-	"ship": {"name": "Repairs", "eye": [Vector3(3.7, 2.7, 7.0), Vector3(4.2, 3.2, 8.7), Vector3(4.4, 3.9, 9.4)], "aim": [Vector3(1.7, 1.75, 0.1), Vector3(1.8, 2.0, 0.1), Vector3(1.9, 2.5, 0.1)]},
+	"ship": {"name": "Repairs", "swing": true, "tilts": true, "eye": [Vector3(3.7, 2.7, 7.0), Vector3(4.2, 3.2, 8.7), Vector3(4.4, 3.9, 9.4)], "aim": [Vector3(1.7, 1.75, 0.1), Vector3(1.8, 2.0, 0.1), Vector3(1.9, 2.5, 0.1)]},
 	"bench": {
 		"name": "Upgrades", "eye": Vector3(-5.75, 2.35, 7.25), "aim": Vector3(-8.9, 1.62, 10.4), "fov": 46.0, "turn": 0.0, "soft": 9.0,
 		"left": "exit", "right": "parts", "tag": Vector3(-9.0, 2.0, 9.0)},
@@ -103,7 +102,11 @@ func _ready() -> void:
 	_add_exit()
 	_add_parked()
 	for id: String in SPOTS:
-		place.look.add_spot(id, place.spot_for(SPOTS[id]))
+		var spot := place.spot_for(SPOTS[id])
+		if id == "exit":
+			for key: String in ["eye", "aim", "tag"]:
+				spot[key] += GarageExit.at(place.kind) - GarageExit.at("bay")
+		place.look.add_spot(id, spot)
 	place.look.add_spot("screen", place.hall.screen_pose().merged({"tag": GarageNotes.BY_STRIP}))
 	place.look.add_spot("bench", {"count": ShipTune.STATS.size()})
 	place.look.add_spot("call", {"count": func() -> int: return mini(Career.now.messages.size(), _call_small.size())})
@@ -114,6 +117,7 @@ func _ready() -> void:
 	place.look.moved.connect(_on_moved)
 	work = GarageWork.make(place)
 	add_child(work)
+	add_child(GarageRacers.make(place))
 	refresh()
 	# What flies about isn't in the way for long.
 	var loose: Array[Node] = [place.ship, work]
@@ -134,7 +138,7 @@ func refresh() -> void:
 	place.show_ship(Career.now.ship, Career.owns)
 	place.ship.show_damage(Career.now.missing, Career.now.wrecked)
 	work.refresh()
-	feed.show_season(_next, _step)
+	feed.show_season(_next)
 	_fill_bench()
 	cups.refresh()
 	_fill_parked()
@@ -323,28 +327,21 @@ func _pose_of_cup(index: int) -> Dictionary:
 # --- The way out ---
 
 func _add_exit() -> void:
-	var node := _node(EXIT, PI)
+	var node := _node(GarageExit.at(place.kind), PI)
 	var kit := PlaceKit.new()
-	kit.box(Vector3(0, 1.8, -0.7), Vector3(9.0, 3.6, 1.2), GarageKit.PANEL, PlaceKit.SATIN, Basis.IDENTITY, 0.08)
-	kit.box(Vector3(0, 3.8, -0.7), Vector3(9.4, 0.4, 1.6), GarageKit.DARK)
-	# The door, with a green sign over it.
-	kit.box(Vector3(-3.3, 1.25, -0.08), Vector3(1.5, 2.5, 0.1), GarageKit.DARK)
-	kit.box(Vector3(-3.3, 1.2, -0.02), Vector3(1.26, 2.3, 0.08), Color("6a7486"), PlaceKit.SATIN, Basis.IDENTITY, 0.02)
-	kit.box(Vector3(-2.82, 1.15, 0.05), Vector3(0.08, 0.3, 0.08), Color("c8ced8"), PlaceKit.METAL)
-	kit.box(Vector3(-3.3, 1.75, 0.03), Vector3(0.6, 0.5, 0.03), Color("9ad8b0"), PlaceKit.glow(1.1))
+	GarageExit.build(kit, node, place.kind)
+	# A green sign over the way out.
 	kit.box(Vector3(-3.3, 2.78, 0.0), Vector3(1.3, 0.34, 0.12), Color("2fbf6a"), PlaceKit.glow(1.3))
 	# The switch for how good the others are.
 	kit.box(Vector3(0.0, 1.45, -0.04), Vector3(1.3, 1.3, 0.14), GarageKit.DARK, PlaceKit.SATIN, Basis.IDENTITY, 0.04)
 	for k in 3:
 		var a := (k - 1) * 0.85
 		kit.box(Vector3(sin(a) * 0.62, 1.3 + cos(a) * 0.62, 0.05), Vector3(0.09, 0.09, 0.04), [Color("6ad88a"), GarageKit.GOLD, Color("ff6a50")][k], PlaceKit.glow(1.6))
-	# A locker with the papers.
-	kit.box(Vector3(3.4, 1.2, 0.0), Vector3(1.0, 2.2, 0.3), GarageKit.STEEL, PlaceKit.SATIN, Basis.IDENTITY, 0.03)
-	for h: float in [1.9, 1.98, 2.06]:
-		kit.box(Vector3(3.4, h, 0.16), Vector3(0.5, 0.03, 0.02), GarageKit.DARK)
-	kit.box(Vector3(3.76, 1.2, 0.18), Vector3(0.05, 0.26, 0.06), Color("c8ced8"), PlaceKit.METAL)
+	# A red sign over the room with the papers: that is where the career starts over.
+	kit.box(Vector3(3.4, 2.78, 0.0), Vector3(1.6, 0.34, 0.12), Color("d8302a"), PlaceKit.glow(1.3))
 	GarageKit.put(kit, node)
 	PlaceKit.words(node, "EXIT", Transform3D(Basis.IDENTITY, Vector3(-3.3, 2.78, 0.07)), 0.2, Color.WHITE)
+	PlaceKit.words(node, "RESTART", Transform3D(Basis.IDENTITY, Vector3(3.4, 2.78, 0.07)), 0.2, Color.WHITE)
 	GarageKit.lamp(node, Vector3(0, 3.7, 2.6), Vector3(0, 1.2, 0), Color("e8f0ff"), 2.6, 7.0, 62.0)
 	_arm.position = Vector3(0.0, 1.3, 0.05)
 	node.add_child(_arm)
@@ -353,8 +350,8 @@ func _add_exit() -> void:
 	arm.bar(Vector3(0, 0, 0.08), Vector3(0, 0.42, 0.08), 0.06, Color("c8ced8"), PlaceKit.METAL)
 	arm.box(Vector3(0, 0.46, 0.08), Vector3(0.14, 0.14, 0.12), GarageKit.AMBER, PlaceKit.SATIN, Basis.IDENTITY, 0.03)
 	GarageKit.put(arm, _arm)
-	var spots: Array[Vector3] = [Vector3(-3.3, 1.5, 0.12), Vector3(0.0, 1.45, 0.14), Vector3(3.4, 1.2, 0.24)]
-	var sizes: Array[Vector2] = [Vector2(1.6, 3.05), Vector2(1.45, 1.45), Vector2(1.14, 2.34)]
+	var spots: Array[Vector3] = [Vector3(-3.3, 1.5, 0.12), Vector3(0.0, 1.45, 0.14), Vector3(3.4, 1.5, 0.24)]
+	var sizes: Array[Vector2] = [Vector2(1.6, 3.05), Vector2(1.45, 1.45), Vector2(1.76, 3.05)]
 	for i in spots.size():
 		_pick("exit", i, node, AABB(spots[i] - Vector3(sizes[i].x, sizes[i].y, 0.4) * 0.5, Vector3(sizes[i].x, sizes[i].y, 0.8)), GarageKit.frame(node, spots[i], sizes[i], 0.04))
 	_pick("exit", -1, node, AABB(Vector3(-4.5, 0, -1.2), Vector3(9.0, 3.8, 1.6)))

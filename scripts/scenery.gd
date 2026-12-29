@@ -263,6 +263,10 @@ var highways: Array[Dictionary] = []
 var stands: Array[Transform3D] = []
 ## Where every model ended up, by name: {spots, top}. top is how tall one is.
 var placed := {}
+## The faces of the land and their colors until BouncedLight has seen them, and the colors of a
+## city's streets.
+var land_seen := []
+var plain_ground: Array = []
 var bounds: Rect2:
 	get:
 		return _bounds
@@ -1078,6 +1082,7 @@ func _add_land() -> void:
 	normals.resize(made)
 	colors.resize(made)
 	uvs.resize(made)
+	land_seen = [verts, colors]
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -2757,6 +2762,7 @@ func _add_plain() -> void:
 	paint.set_shader_parameter("grid", BLOCK)
 	paint.set_shader_parameter("street_width", STREET)
 	var ground: Array = KINDS[kinds[0]].get("ground", [Color("1b1e33"), Color("0c0d18"), Color("23263f")])
+	plain_ground = ground
 	paint.set_shader_parameter("block", ground[0])
 	paint.set_shader_parameter("street", (ground[2] as Color).darkened(0.35))
 	paint.set_shader_parameter("paved", ground[2])
@@ -2772,5 +2778,6 @@ func _add_plain() -> void:
 static func scatter(parent: Node3D, mesh: Mesh, spots: Array[Transform3D], paint: Material = null) -> void:
 	var node := MultiMeshInstance3D.new()
 	ToCard.place(node, mesh, spots)
+	node.set_meta("spots", spots)
 	node.material_override = paint
 	parent.add_child(node)

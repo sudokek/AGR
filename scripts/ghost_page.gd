@@ -10,7 +10,7 @@ signal raced(path: String)
 ## The same in the race menu, with the ghost.
 signal picked(path: String)
 
-const WIDTHS: Array[int] = [110, 200, 120, 70, 70, 90]
+const WIDTHS: Array[int] = [110, 200, 120, 70, 80, 70, 90]
 const HIGH := 246
 const CODE_LENGTH := 4
 const NO_GHOST := "There is no ghost with that code."
@@ -77,9 +77,13 @@ func _ready() -> void:
 	add_child(_world)
 	add_child(_where)
 	add_child(_what)
-	var titles := _line(["Time", "Player", "Date", "Version", "", ""])
+	var titles := _line(["Time", "Player", "Date", "Version", "" if _is_board else "Size", "", ""])
 	titles.modulate.a = 0.7
-	add_child(titles)
+	# Over the texts of the lines, which begin a little further in.
+	var over := MarginContainer.new()
+	over.add_theme_constant_override("margin_left", 12)
+	over.add_child(titles)
+	add_child(over)
 	_scroll.custom_minimum_size.y = HIGH if not _is_board else 140
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
@@ -178,14 +182,14 @@ func _list(runs: Array) -> void:
 		var button := MenuKit.button(_runs, "", _ask.bind(run))
 		button.custom_minimum_size = Vector2(0, 40)
 		var mark := "Old map" if run.get("shape") != _shape else "Online" if run.get("kind") == Ghost.ONLINE else ""
-		var line := _line([Hud.format_time(run.time), str(run.get("by", "")), str(run.get("on", "")).left(10), str(run.get("game", "")), run.code, mark])
+		var line := _line([Hud.format_time(run.time), str(run.get("by", "")), str(run.get("on", "")).left(10), str(run.get("game", "")), "" if _is_board else Replays.in_words(run.bytes), run.code, mark])
 		button.add_child(line)
 		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		line.offset_left = 12
 		button.set_meta("path", run.path)
 	if runs.is_empty() and not _is_board:
 		var none := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
-		none.text = "No ghosts here yet"
+		none.text = "%s ghosts are off" % ("3 lap" if _three else "Best lap") if Ghost.is_off(_three) else "No ghosts here yet"
 		_runs.add_child(none)
 	_scroll.scroll_vertical = 0
 

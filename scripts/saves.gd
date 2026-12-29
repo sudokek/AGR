@@ -21,7 +21,7 @@ const DAYS := 7
 const CAREER := "career.json"
 ## What isn't copied: what the engine made, what the game makes again, the copies, and the
 ## key, which should be in one place only.
-const NOT_COPIED := ["shader_cache", "vulkan", "logs", "backups", "crashes", "weekly", "tracks_from_others", "objectdb_snapshots", "host.key", "moved.txt", "brought.txt"]
+const NOT_COPIED := ["shader_cache", "vulkan", "logs", "backups", "crashes", "weekly", "tracks_from_others", "tapes", "replay_maps", "objectdb_snapshots", "host.key", "moved.txt", "brought.txt"]
 ## More ghosts than this are left out of the copies (bytes).
 const MOST := 200000000
 

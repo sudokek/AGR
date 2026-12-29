@@ -1,3 +1,47 @@
+SCRAMJET 0.28.1
+
+NEW
+- The other racers are in the race hall now, each at their own ship. Some work on it, some talk to their crew, and a few let others do the work. What they do depends on who they are, and it's different on every visit.
+- Your own pilot has a life of their own too. In the race hall they rest after a win, look at the damage after a crash, read the bill, talk to the crew and get ready for the next race. In the shed they have a coffee and take breaks.
+- Now and then a racer leaves the hall, or comes back in after a race.
+
+BETTER
+- In the Repairs view, left and right now move you around the ship, so you see everybody at work from all sides. Up and down still tilt the ship.
+- The doors in the race hall are part of the walls now and lead somewhere, EXIT and RESTART too.
+
+FIXED
+- People in the garages could freeze, or stand in the middle of what they were about to sit on.
+- The colored light behind the main menu could go out while the game got the other maps ready.
+
+
+SCRAMJET 0.28
+
+NEW
+- Replays, under Ghosts on the main menu: every race you drive is kept, in the campaign too. Watch it again from six cameras, slow it down, or follow any other ship. You can set a limit for how much space replays and ghosts take, and it is never passed.
+- Every career draws its own maps for each cup, so no two are the same. All 36 maps are in the campaign now, and every cup goes from easy to hard. The Galactic Grand Prix always ends on Force Twelve. If you are in the middle of a cup, it stays as it was.
+- Barrel rolls: the road snaps all the way around in about a second. You find them on Prism, Thunderhead and Cloudbreak.
+- Barrel rolls in the track editor too: twist the road to any angle, race on its side or upside down, and roll it back later.
+- The big screen in the campaign's hall plays your real races, also after you closed the game. It only cares about you once you are famous, or when you win as somebody nobody knows.
+- Reflections: signs, lamps and ships show in the road now. Normal asphalt smears them softly, cities, ice and crystals mirror them more clearly, and the Liner's crew deck shines like a polished floor. Cockpit glass and the Liner's glass road mirror the world too.
+- Bounced light: on every map, walls, ships and buildings take on the color of what glows or stands next to them.
+- Reflections and bounced light in the garages and on the multiplayer screen too: the floor and the cockpit glass mirror the room, and the ships pick up the color of the rings and lamps around them.
+
+BETTER
+- In the settings, Wet road reflections is now called Reflections, and Bounced light has the levels Off, High and Ultra. Both are on from the quality High on.
+- Banked turns: on 12 maps the big, fast corners now lean far over, so you can take them faster without sliding. These are Meltdown, Rush Hour, Scorch, Dust Devil, Caldera, Downpour, Night Bloom, Ghost Line, Cloudbreak, Thunderhead, Motherlode and Highbough. Their best times and ghosts start fresh, and so do Prism's.
+- The difficulty of all 36 maps is rated anew. Joyride, Full Circle, Motherlode and High Orbit are easier than they said, Meltdown and Scorch harder.
+- A new career starts on Viridian Speedway, one of the two easiest maps.
+- 14 racers got new habits. Nemesis makes fewer mistakes and hates being passed, Seraph never forgives a hit, Poseidon and Skadi love the rain, and Apollo and Pegasus go easy on ships that are nearly wrecked.
+- The campaign pays about twice as much for races and cups, and the bonuses pay about 2.5 times as much. The bet in a duel goes up with it.
+- Repairs are gentler: the first quarter of your energy bar is fixed for free after every race, more than that costs a little less than before, and a wreck costs half of what winning the race pays instead of all of it.
+- Arrows warn you of sudden sharp turns: one on the screen two seconds before, and glowing ones beside the road. Both can be turned off under Settings, Game.
+- The settings are more compact: nearly every page fits on the screen without scrolling.
+- The list of ghosts shows how big each one is.
+- Best lap ghosts, three lap ghosts and replay ghosts can each be turned off under Settings, Game. The campaign then still keeps a few temporary ones for its big screen.
+- Starting the campaign over is easier to find: a red RESTART sign hangs over its locker, next to the exit in your garage.
+- The usual field of view is now 0 in Settings, and you go wider or narrower from there. Nothing looks different: a view you picked yourself stays as it is.
+
+
 SCRAMJET 0.27.2
 
 NEW

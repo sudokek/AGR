@@ -17,6 +17,8 @@ const KNOB := Color.WHITE
 var value := Button.new()
 ## Seconds between two steps while it is held.
 var hold_step := HOLD_STEP
+## How thick the slider is. Its knob is twice as high.
+var _thick := 6.0
 var _share := -1.0
 var _dragging := false
 ## Which way is held, and for how much longer until the next step. All rows share this, as
@@ -26,13 +28,16 @@ static var _held := 0
 static var _wait := 0.0
 
 
-func _init(title: String, title_width := 300.0) -> void:
-	var label := Hud._label(20, HORIZONTAL_ALIGNMENT_LEFT)
+## `is_small` for a page with many of them.
+func _init(title: String, title_width := 300.0, is_small := false) -> void:
+	var high := 31.0 if is_small else 44.0
+	_thick = 3.0 if is_small else 6.0
+	var label := Hud._label(18 if is_small else 20, HORIZONTAL_ALIGNMENT_LEFT)
 	label.text = title
 	label.custom_minimum_size.x = title_width
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(label)
-	value.custom_minimum_size = Vector2(250, 44)
+	value.custom_minimum_size = Vector2(210 if is_small else 250, high)
 	value.pressed.connect(stepped.emit.bind(1))
 	# Left and right change the value, so they mustn't move the highlight.
 	value.focus_neighbor_left = NodePath(".")
@@ -40,7 +45,7 @@ func _init(title: String, title_width := 300.0) -> void:
 	for by in [-1, 1]:
 		var arrow := Button.new()
 		arrow.text = "<" if by < 0 else ">"
-		arrow.custom_minimum_size = Vector2(44, 44)
+		arrow.custom_minimum_size = Vector2(high, high)
 		arrow.focus_mode = Control.FOCUS_NONE
 		arrow.pressed.connect(stepped.emit.bind(by))
 		add_child(arrow)
@@ -61,8 +66,8 @@ func slide(share: float) -> void:
 func _draw_slider() -> void:
 	var there := _share * (value.size.x - 4.0)
 	# Under the text, along the bottom.
-	value.draw_rect(Rect2(0, value.size.y - 6.0, there + 2.0, 6.0), FILL)
-	value.draw_rect(Rect2(there, value.size.y - 12.0, 4.0, 12.0), KNOB)
+	value.draw_rect(Rect2(0, value.size.y - _thick, there + 2.0, _thick), FILL)
+	value.draw_rect(Rect2(there, value.size.y - 2.0 * _thick, 4.0, 2.0 * _thick), KNOB)
 
 
 func _drag(event: InputEvent) -> void:

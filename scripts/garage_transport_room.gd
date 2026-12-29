@@ -59,7 +59,7 @@ static func _draw_walls(kit: PlaceKit) -> void:
 		for z in ribs():
 			kit.box(Vector3(x - side * 0.14, LEAN * 0.5, z), Vector3(0.28, LEAN, 0.5), RIB)
 	kit.box(Vector3((LEFT + RIGHT) * 0.5, HIGH + 0.5, middle), Vector3(RIGHT - LEFT + 2.0, 1.0, long), ROOF)
-	kit.box(Vector3((LEFT + RIGHT) * 0.5, HIGH * 0.5, BACK + 0.5), Vector3(RIGHT - LEFT + 2.0, HIGH, 1.0), WALL)
+	GarageExit.wall_round(kit, LEFT - 1.0, RIGHT + 1.0, 0.0, HIGH, BACK, 1.0, WALL)
 	for z in ribs():
 		kit.box(Vector3((LEFT + RIGHT) * 0.5, HIGH - 0.18, z), Vector3(RIGHT - LEFT - 4.2, 0.36, 0.5), RIB)
 

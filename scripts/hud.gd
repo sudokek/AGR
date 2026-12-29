@@ -59,6 +59,8 @@ var _sparks := CPUParticles2D.new()
 var _flash := 0.0
 ## Where everybody is on the lap.
 var map := TrackMap.new()
+## Which way the super tight turn just ahead goes.
+var _turn := TurnSign.new()
 
 
 func _ready() -> void:
@@ -69,6 +71,9 @@ func _ready() -> void:
 	add_child(map)
 	map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_turn)
+	_turn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_turn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_put(_corner, Control.PRESET_TOP_LEFT, Rect2(24, 14, 0, 0))
 	_corner.add_theme_constant_override("separation", 3)
 	_corner.add_child(_place)
@@ -214,6 +219,7 @@ func show_ship(ship: Ship) -> void:
 		_energy_fill.bg_color = Color(0.25, 0.75, 1.0)
 	_show_wear(ship)
 	_show_danger(ship)
+	_turn.show_for(ship, from_crowd)
 	# Not for the moment it takes to drift out of a crossing and back in.
 	_wrong_way.visible = ship.strayed_for > 0.4 and ship.alive and Time.get_ticks_msec() % 700 < 500
 	var rush := pow(clampf((ship.speed() - ship.stats.fast_speed * 0.25) / (ship.stats.fast_speed * 0.7), 0.0, 1.0), 0.6)

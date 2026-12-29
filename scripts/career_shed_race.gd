@@ -19,7 +19,7 @@ var _ships := {}
 
 func _init() -> void:
 	super()
-	_path = Career.track_path(Career.CUPS[-1].tracks[-1])
+	_path = Career.track_path(Career.CUPS[-1].last)
 
 
 func _begin() -> void:

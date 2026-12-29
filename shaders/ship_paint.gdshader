@@ -23,9 +23,15 @@ instance uniform float heat = 1.0;
 // How much faster than sound it is, 0 to 1: what meets the air first glows from it.
 instance uniform float rush = 0.0;
 
+#include "res://shaders/bounced.gdshaderinc"
+#include "res://shaders/gloss.gdshaderinc"
 varying vec3 ahead;
+varying vec3 world;
+varying vec3 world_normal;
 
 void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	ahead = normalize((MODELVIEW_MATRIX * vec4(0.0, 0.0, -1.0, 0.0)).xyz);
 }
 
@@ -43,8 +49,34 @@ vec3 painted(vec3 color) {
 	return max(swapped(color, main_from, main_to) + swapped(color, accent_from, accent_to) + swapped(color, glass_from, glass_to) - color * 2.0, vec3(0.0));
 }
 
+// How much of the glass of a cockpit a spot is, 0 to 1. Our own models have it as the fifth of
+// their tones, and in a bought one's picture its color tells it.
+float glassy(vec2 at, vec3 color) {
+	if (!swap || at.x > 1.5) {
+		return float(int(at.x * 8.0) - (swap ? 16 : 0) == 4);
+	}
+	float amount = dot(color, glass_from) / max(dot(glass_from, glass_from), 0.00001);
+	// Black goes with every color, so it has to be about as bright too.
+	return (1.0 - smoothstep(0.05, 0.12, length(color - glass_from * amount) / (length(color) + 0.001))) * smoothstep(0.25, 0.4, amount);
+}
+
+// What a cockpit mirrors besides the sky: the lamps on both walls and the frames over the road,
+// as if the road went straight on. to: where the glass looks, x right, y up and z ahead. They are
+// 20 and 220 metres apart as on the road. The faster the ship, the more they run together.
+float lamps(vec3 from, vec3 to) {
+	float reach = 34.0 / max(abs(to.x), 0.05);
+	float high = to.y * reach + 1.0;
+	float post = abs(fract((from.z + to.z * reach) / 20.0) - 0.5) * 2.0;
+	float wall = smoothstep(1.5, 4.0, high) * (1.0 - smoothstep(9.5, 13.0, high)) * mix(smoothstep(0.45, 0.8, post), 0.35, rush * 0.8);
+	reach = 16.0 / max(to.y, 0.05);
+	float frame = abs(fract((from.z + to.z * reach) / 220.0) - 0.5) * 220.0;
+	float over = step(abs(to.x) * reach, 38.0) * (1.0 - smoothstep(1.5, 9.0, frame));
+	return wall + over;
+}
+
 void fragment() {
-	ALBEDO = painted(texture(paint, UV).rgb);
+	vec3 own = texture(paint, UV).rgb;
+	ALBEDO = painted(own);
 	vec3 shine = painted(texture(glow, UV).rgb);
 	// The sixth of our own models' eight tones is the inside of the engines. In a bought
 	// model's picture nothing tells that from what else glows.
@@ -63,7 +95,27 @@ void fragment() {
 	float front = pow(clamp(dot(normalize(NORMAL), ahead), 0.0, 1.0), 2.0);
 	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
 	shine += vec3(1.0, 0.42, 0.14) * rush * (front * 1.6 + rim * (0.35 + 0.65 * front));
-	EMISSION = shine;
+	EMISSION = shine + ALBEDO * bounced(world, normalize(world_normal));
 	ROUGHNESS = roughness;
 	METALLIC = metallic;
+	// The glass of the cockpit mirrors what is ahead of it: the sky and whatever is on the screen
+	// come from the engine, the lamps passing over it from here, as they are mostly out of sight.
+	float glass = gloss.w > 0.0 ? glassy(UV, own) * COCKPITS : 0.0;
+	if (glass > 0.0) {
+		vec3 forward = normalize((MODEL_MATRIX * vec4(0.0, 0.0, -1.0, 0.0)).xyz);
+		vec3 right = normalize((MODEL_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+		vec3 up = normalize((MODEL_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+		vec3 place = world - MODEL_MATRIX[3].xyz;
+		// Its flat panes would each mirror one single spot, so they count as slightly round.
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(right, 0.0)).xyz * clamp(dot(place, right) * 0.5, -0.4, 0.4));
+		vec3 to = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
+		vec3 seen = vec3(dot(to, right), dot(to, up), dot(to, forward));
+		// Stretched along the ship, so that a frame over the road runs across the glass from front to back.
+		float along = dot(world, forward) + dot(place, forward) * 14.0;
+		ROUGHNESS = mix(ROUGHNESS, 0.06, glass);
+		METALLIC = mix(metallic, 1.0, glass);
+		EMISSION = EMISSION * (1.0 - 0.8 * glass) + bounced(world, vec3(to.x, 0.0, to.z)) * (0.4 + 2.6 * (gloss.w > 1.5 ? 0.0 : lamps(vec3(0.0, 0.0, along), seen))) * mix(vec3(1.0), ALBEDO, 0.4) * glass;
+		// A mirror takes its color from the glass, a little lighter so that it isn't swallowed.
+		ALBEDO = mix(ALBEDO, mix(ALBEDO, vec3(1.0), 0.25), glass);
+	}
 }

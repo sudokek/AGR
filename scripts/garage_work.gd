@@ -19,21 +19,21 @@ enum Mode { WORK, BACK, TILTED, LEAVING }
 ##   step    the least height of the step under whoever works: the corner's cart has no room on it
 ##   watch   where those stand who only look: the player, and in the middle the engineer too
 ##   aside   where big things stand around the ship, as x, z and which way they are turned
-##   engine  the same for an engine that is out
 ##   back    where everybody waits while the parts shop is open
+##   rest    where the player's crate stands, as x, z and which way it is turned
 const PLACES: Array[Dictionary] = [
 	{
 		"crew": [], "floors": [], "rides": 4.2, "step": 0.3, "watch": [], "idle": [Vector2(4.2, -3.8)],
-		"aside": [Vector3(4.9, 0.9, -0.5), Vector3(3.0, -4.9, 0.7), Vector3(5.2, -0.9, -0.9)], "engine": Vector3(5.2, 1.0, -1.79),
-		"back": [Vector2(-3.0, -4.9)]},
+		"aside": [Vector3(4.9, 0.9, -0.5), Vector3(3.0, -4.9, 0.7), Vector3(5.2, -0.9, -0.9)],
+		"back": [Vector2(-3.0, -4.9)], "rest": Vector3(4.5, 3.3, 0.9)},
 	{
 		"crew": [false, true, false], "floors": [Vector2(4.36, 0.3)], "rides": 4.05, "step": 0.0, "watch": [Vector2(4.7, 3.2)], "idle": [Vector2(4.2, -3.75), Vector2(2.9, -4.7)],
-		"aside": [Vector3(5.8, 0.2, -0.5), Vector3(2.5, -5.2, 0.7), Vector3(5.4, -1.6, -0.9)], "engine": Vector3(5.9, 0.3, 0.5),
-		"back": [Vector2(-3.5, -4.4), Vector2(-2.3, -5.1), Vector2(-4.5, -3.3), Vector2(-1.1, -5.6)]},
+		"aside": [Vector3(5.8, 0.2, -0.5), Vector3(2.5, -5.2, 0.7), Vector3(5.4, -1.6, -0.9)],
+		"back": [Vector2(-3.5, -4.4), Vector2(-2.3, -5.1), Vector2(-4.5, -3.3), Vector2(-1.1, -5.6)], "rest": Vector3(5.6, 2.3, 1.1)},
 	{
 		"crew": [true, false, true, false, true, false], "floors": [Vector2(5.06, 0.82), Vector2(7.24, 0.42)], "rides": 4.75, "step": 0.0, "watch": [Vector2(4.6, 3.6), Vector2(5.5, 3.1)], "idle": [Vector2(4.6, -4.0), Vector2(3.4, -5.1)],
-		"aside": [Vector3(6.3, 0.9, -0.5), Vector3(2.6, -5.8, 0.7), Vector3(6.2, -1.2, -0.9)], "engine": Vector3(6.3, 0.2, 0.3),
-		"back": [Vector2(-3.7, -4.8), Vector2(-4.7, -3.9), Vector2(-2.6, -5.5), Vector2(-5.5, -2.9), Vector2(-1.4, -5.9), Vector2(-3.4, -6.1), Vector2(-4.7, -5.2)]},
+		"aside": [Vector3(6.3, 0.9, -0.5), Vector3(2.6, -5.8, 0.7), Vector3(6.2, -1.2, -0.9)],
+		"back": [Vector2(-3.7, -4.8), Vector2(-4.7, -3.9), Vector2(-2.6, -5.5), Vector2(-5.5, -2.9), Vector2(-1.4, -5.9), Vector2(-3.4, -6.1), Vector2(-4.7, -5.2)], "rest": Vector3(5.9, 2.0, 1.2)},
 ]
 ## Career.show_damage() draws this many marks at most.
 const MOST_MARKS := 7.0
@@ -52,6 +52,13 @@ const CLEAR := Vector2(0.05, 0.66)
 ## Where each upgrade goes on a ship made of parts.
 const GOES_ON := {"speed": "engine", "accel": "engine", "boost": "body", "handling": "nose", "strafe": "wings", "armor": "body"}
 const WALK := 1.35
+## How near somebody walks past somebody else at least, and how big a square of the floor is (m)
+## and how many of them there are each way from the middle.
+const PASSES := 0.8
+## How much further from the ship somebody crouches than they kneel (m).
+const CROUCH := 0.14
+const SQUARE := 0.4
+const GROUND := 28
 const RUN := 3.6
 ## Seconds until the player is in the cockpit when the ship sets off.
 const BOARD := 0.5
@@ -77,6 +84,8 @@ var _crew_color := Color.WHITE
 
 # The ship's shape in the space of its stand, and what follows from it.
 var _hull := TriangleMesh.new()
+## Where somebody can walk, see _draw_ground().
+var _ground: AStarGrid2D
 var _shape := ""
 var _boxes := {}
 var _middle := 2.0
@@ -97,8 +106,15 @@ var _floor_kit: PlaceKit
 var _paint := Color.WHITE
 ## The spots for big things that are still free.
 var _aside: Array = []
-var _engine_out := -1
 var _bumps: Array[Node] = []
+## Which way the ship was turned when the camera was told last.
+var _bumps_turn := 0.0
+## What the player's own pilot is up to (see PlayerHabits), how many things they have done here
+## so far, the seconds left of this one, and who of the crew they talk to.
+var _habit := {}
+var _habits_done := 0
+var _habit_left := 0.0
+var _talks_to := -1
 
 
 static func make(at: GaragePlace) -> GarageWork:
@@ -177,6 +193,7 @@ func _measure() -> void:
 		_view = turn * Basis.looking_at((view.aim as Vector3) - (view.eye as Vector3))
 		_view_wide = tan(deg_to_rad(float(view.fov) * 0.5)) * 16.0 / 9.0
 	_find_spots()
+	_draw_ground()
 
 
 ## Whether a line goes through the ship.
@@ -308,11 +325,69 @@ func _find_spots() -> void:
 				continue
 			var found := _try(hit.position, way, 0.6, high < low + 0.2)
 			if found:
+				found.flat = _is_flat(found)
 				_spots.append(found)
 
 
-## The best of those near a part of the ship, or anywhere. `low` for whether to kneel there.
-func _spot_near(slot := "", low := false, room := APART) -> Dictionary:
+## Whether a flat hand can lie there with the arm clear of the ship: 0 not, 1 if it keeps still,
+## 2 if it can go round and round as well. For those who kneel, 1 where they can crouch.
+func _is_flat(spot: Dictionary) -> int:
+	if spot.act == "kneel":
+		# There has to be room for the head of somebody who crouches, see _job_of().
+		var ahead := ((spot.at as Vector3) - (spot.stand as Vector3)) * Vector3(1, 0, 1)
+		var turned := Basis.looking_at(ahead)
+		var head: Vector3 = spot.stand + turned * Vector3(0.06, 0.86, -0.24 + CROUCH)
+		for way: Vector3 in [turned.x, Vector3.UP, turned.z]:
+			for by: Vector3 in [Vector3.ZERO, turned.x * 0.14, turned.x * -0.14]:
+				if _hits(head + by - way * 0.24, head + by + way * 0.24) or _hits(head + by + way * 0.24, head + by - way * 0.24):
+					return 0
+		return 1
+	var out := _surface_at(spot)
+	var ahead := ((spot.at as Vector3) - (spot.stand as Vector3)) * Vector3(1, 0, 1)
+	if out == Vector3.ZERO or out.dot(-ahead.normalized()) < -0.3 or out.y < -0.2:
+		return 0
+	# Their shoulder has to be above a surface they reach over.
+	if out.y > 0.5 and spot.at.y - spot.stand.y > 1.15:
+		return 0
+	var facing := Basis.looking_at(ahead)
+	if absf(out.dot(facing.x)) > 0.45:
+		return 0
+	var lies := Basis(Quaternion(facing.z, out)) * facing
+	# The other arm hangs down beside them.
+	for high: float in [0.8, 1.1, 1.4]:
+		var middle: Vector3 = spot.stand + Vector3.UP * high + facing.z * 0.1
+		if _hits(middle, middle - facing.x * 0.42) or _hits(middle - facing.z * 0.2, middle - facing.z * 0.2 - facing.x * 0.42):
+			return 0
+	# The hand itself first, then as far as it goes when it wipes.
+	var spots: Array[Vector2] = [Vector2.ZERO, Vector2(0, 0.09), Vector2(0, -0.09), Vector2(0.06, 0), Vector2(-0.06, 0), Vector2(0.15, 0), Vector2(-0.15, 0), Vector2(0, 0.14), Vector2(0, -0.14)]
+	for i in spots.size():
+		var worse := 0 if i < 5 else 1
+		var at: Vector3 = spot.at + lies * Vector3(spots[i].x, spots[i].y, 0)
+		var hit := _hull.intersect_ray(at + out * 0.3, -out)
+		if hit.is_empty() or absf((hit.position as Vector3).distance_to(at + out * 0.3) - 0.3) > (0.015 if i < 5 else 0.025):
+			return worse
+		if i in [1, 2, 3, 4]:
+			continue
+		var wrist := at + lies * Vector3(0.03, -0.12, 0.08)
+		var shoulder: Vector3 = spot.stand + Vector3.UP * 1.42 + facing * Vector3(0.19, 0, -0.12)
+		var elbow := (wrist + shoulder) * 0.5 + (lies * Vector3(0.8, -0.3, 1.0)).normalized() * 0.16
+		for low: float in [0.0, 0.1]:
+			for side: float in [-0.06, 0.06, 0.16]:
+				if _hits(shoulder + facing * Vector3(side, -low, 0), elbow + facing * Vector3(side, -low, 0)):
+					return worse
+		for lower: Vector3 in [Vector3.ZERO, lies * Vector3(0, -0.1, -0.05)]:
+			for side: float in [-0.07, 0.0, 0.07]:
+				var aside := facing * Vector3(side, 0, 0)
+				if _hits(elbow + lower + aside, wrist + aside) or _hits(wrist + aside, elbow + lower + aside):
+					return worse
+		if _hits(elbow - out * 0.07, wrist - out * 0.04):
+			return worse
+	return 2
+
+
+## The best of those near a part of the ship, or anywhere. `low` for whether to kneel there, `flat`
+## for somebody who puts a flat hand on it, see _is_flat().
+func _spot_near(slot := "", low := false, room := APART, flat := 0) -> Dictionary:
 	var best := {}
 	var least := INF
 	var box: AABB = _boxes.get(slot, AABB())
@@ -322,6 +397,8 @@ func _spot_near(slot := "", low := false, room := APART) -> Dictionary:
 		var cost: float = spot.cost + _crowd(spot.stand)
 		if box.size:
 			cost += box.position.max(box.end.min(spot.at)).distance_to(spot.at) * 3.0
+		if spot.flat < flat:
+			cost += 20.0
 		if cost < least:
 			least = cost
 			best = spot
@@ -433,7 +510,6 @@ func refresh() -> void:
 func _plan() -> void:
 	_jobs.clear()
 	_aside = (_here.aside as Array).duplicate()
-	_put_engine_back()
 	for node: Node3D in [_on_ship, _on_stand, _on_floor]:
 		GarageCareer._wipe(node)
 	_on_ship.transform = _rest().affine_inverse()
@@ -457,6 +533,10 @@ func _plan() -> void:
 	for job in _jobs:
 		if job.rides and job.step > 0.0:
 			_draw_step(job)
+	var crate: Vector3 = _here.rest
+	_floor_kit.to = Transform3D(Basis(Vector3.UP, crate.z), Vector3(crate.x, _floor_at(Vector2(crate.x, crate.y).length()), crate.y))
+	PilotProps._draw(_floor_kit, "crate")
+	_floor_kit.to = Transform3D.IDENTITY
 	if _ship_kit._points:
 		GarageKit.put(_ship_kit, _on_ship)
 	if _stand_kit._points:
@@ -499,12 +579,10 @@ func _mend(marks: Array[Transform3D], most: int) -> void:
 	_add_toolbox()
 
 
-## A wreck: open to the bone where it was hit, its plates on a rack, and an engine out.
+## A wreck: open to the bone where it was hit, and its plates on a rack.
 func _take_apart(marks: Array[Transform3D]) -> void:
-	# The engine and the rack need the room of the first two.
-	_aside = _aside.slice(2)
-	_take_engine_out()
-	marks = marks.filter(func(mark: Transform3D) -> bool: return not _was_on_engine(_rest().affine_inverse() * mark.origin))
+	# The rack needs the room of the first one.
+	_aside = _aside.slice(1)
 	for i in marks.size():
 		if i % 2 == 0:
 			_draw_opening(marks[i])
@@ -550,15 +628,15 @@ func _clean(marks: Array) -> void:
 ## Nothing is wrong, or somebody has nothing else to do: a hose, a rag and a look at everything.
 func _make_ready(whole: bool) -> void:
 	if _step == 0 and _has_room():
-		_add_job(_spot_near("nose"), "wipe")
-		if _jobs:
+		_add_wiper("nose")
+		if _jobs and _jobs[0].act == "wipe":
 			_draw_bucket(_jobs[0])
 	if whole:
 		_add_hose()
-	_add_job(_spot_near("nose"), "wipe")
+	_add_wiper("nose")
 	_add_idle()
 	_add_job(_spot_near("", true), "kneel")
-	_add_job(_spot_near("body"), "wipe")
+	_add_wiper("body")
 	while _has_room():
 		_add_idle()
 
@@ -567,6 +645,12 @@ func _add_job(job: Dictionary, act: String) -> void:
 	if job and _has_room():
 		job.act = act
 		_jobs.append(job)
+
+
+## Somebody who cleans that part of the ship, or checks it where a hand doesn't lie flat.
+func _add_wiper(slot: String) -> void:
+	var spot := _spot_near(slot, false, APART, 2)
+	_add_job(spot, "wipe" if spot.get("flat", 0) == 2 else "wrench")
 
 
 ## Somebody beside the ship who goes through everything on a tablet.
@@ -587,18 +671,18 @@ func _beside(at: Vector2, act: String) -> Dictionary:
 func _watch(number: int) -> Dictionary:
 	if number == 1:
 		return _beside(_here.watch[1], "tablet")
-	if Career.now.wrecked and _step == 1:
-		return _at_engine(true)
 	return _beside(_here.watch[0], "think" if Career.repair_price() > 0 else "stand").merged({"at": Vector3(-1.5, _middle, 0.8)}, true)
 
 
-## Sends everybody to what there is to do, whoever is nearest. `at_once` puts them there.
-func _all_to_work(at_once := false) -> void:
+## Sends everybody to what there is to do, whoever is nearest. `at_once` puts them there. If the
+## ship is only `back_level`, the player goes on with what they are doing.
+func _all_to_work(at_once := false, back_level := false) -> void:
 	var watch: int = (_here.watch as Array).size()
 	var free: Array[int] = []
 	for i in _people.size():
 		if i < watch:
-			_send(i, _watch(i), at_once)
+			if i > 0:
+				_send(i, _watch(i), at_once)
 		else:
 			free.append(i)
 	for job in _jobs:
@@ -609,7 +693,114 @@ func _all_to_work(at_once := false) -> void:
 				best = i
 		free.erase(best)
 		_send(best, job, at_once)
+	_stop_talking()
+	if watch:
+		if not back_level:
+			_next_habit(at_once)
+	else:
+		_habit = {}
+		_habit_left = randf_range(PlayerHabits.WORKS.x, PlayerHabits.WORKS.y)
+		if at_once and _step == 0 and not Career.now.wrecked and randf() < PlayerHabits.RESTS:
+			_next_habit(true)
 	_tell_bumps()
+
+
+# --- The player between two races ---
+
+## They go on to the next thing they do. Nobody goes near a ship that is `tilted`.
+func _next_habit(at_once := false, tilted := false) -> void:
+	_stop_talking()
+	var alone := _step == 0
+	if alone and _habit and not tilted:
+		# The break is over.
+		_habit = {}
+		_habit_left = randf_range(PlayerHabits.WORKS.x, PlayerHabits.WORKS.y)
+		_send(0, _jobs[0], at_once)
+		return
+	var job := {}
+	for k in 6:
+		_habit = PlayerHabits.next(_habit.get("name", ""), _habits_done, alone or tilted)
+		job = _job_of(_habit)
+		if job:
+			break
+	if job.is_empty():
+		job = _watch(0) if _here.watch else _beside(_here.idle[0], "stand")
+	_habits_done += 1
+	var long := PlayerHabits.BREAK if alone else PlayerHabits.LASTS
+	_habit_left = randf_range(long.x, long.y)
+	_send(0, job, at_once)
+
+
+## Where they do it and what to, or {} if there is no place for it now.
+func _job_of(habit: Dictionary) -> Dictionary:
+	var job := {}
+	var own: Vector2 = _here.watch[0] if _here.watch else _here.idle[0]
+	match habit.body:
+		"help":
+			job = _spot_near("body", false, APART, 1 if Career.repair_price() > 0 else 2)
+			if job.get("flat", 0) == 0:
+				return {}
+			job.act = "wipe" if job.get("flat", 0) == 2 and Career.repair_price() == 0 else "wrench"
+		"touch":
+			job = _spot_near("body", false, APART, 1)
+			if job.get("flat", 0) == 0:
+				return {}
+			job.act = "touch"
+		"crouch":
+			job = _spot_near("", true, APART, 1)
+			if job.get("flat", 0) == 0:
+				return {}
+			job.act = "crouch"
+			if job.has("stand"):
+				# Their head is further ahead than that of somebody on one knee.
+				var out := ((job.stand as Vector3) - (job.at as Vector3)) * Vector3(1, 0, 1)
+				var back: Vector3 = job.stand + out.normalized() * CROUCH
+				if back.length() < _here.rides:
+					job.stand = back
+		"talk":
+			_talks_to = _who_listens()
+			if _talks_to < 0:
+				return {}
+			var other: Vector3 = _people[_talks_to].job.stand
+			var way := (Vector3(own.x, 0, own.y) - other) * Vector3(1, 0, 1)
+			var stand := other + (way.normalized() if way.length() > 0.3 else Vector3.BACK) * 1.05
+			stand.y = _floor_at(Vector2(stand.x, stand.z).length())
+			job = {"act": "easy", "stand": stand, "at": other + Vector3.UP * 1.6, "rides": false}
+		"sit", "rest":
+			var crate: Vector3 = _here.rest
+			job = _beside(Vector2(crate.x, crate.y), habit.body)
+			job.at = (job.stand as Vector3) - Basis(Vector3.UP, crate.z).z * 4.0
+		_:
+			job = _beside(own, habit.body)
+	if not job.has("stand") or job.get("step", 0.0) > _here.step or _step == 0 and job.rides:
+		return {}
+	return job.merged({"hands": habit.hands, "prop": habit.prop})
+
+
+## Somebody who has a tablet or only looks, as nobody else has time to talk.
+func _who_listens() -> int:
+	for i in range(1, _people.size()):
+		var job: Dictionary = _people[i].job
+		if (job.get("idle", false) or i < (_here.watch as Array).size()) and (_people[i].way as Array).is_empty():
+			return i
+	return -1
+
+
+## Whoever listened goes on with what they did.
+func _stop_talking() -> void:
+	if _talks_to > 0:
+		var one := _people[_talks_to]
+		(one.node as PilotFigure).act(one.job.act, one.job.at)
+	_talks_to = -1
+
+
+func _take_turns(delta: float, tilted: bool) -> void:
+	if (_people[0].way as Array).size():
+		return
+	_habit_left -= delta
+	if _habit_left <= 0.0:
+		_next_habit(false, tilted)
+		_tell_bumps()
 
 
 # --- Getting there ---
@@ -635,7 +826,7 @@ func _process(delta: float) -> void:
 					_measure()
 					_plan()
 				_show_work(true)
-				_all_to_work(was == Mode.LEAVING)
+				_all_to_work(was == Mode.LEAVING, was == Mode.TILTED)
 			Mode.TILTED:
 				_step_back()
 			Mode.BACK:
@@ -644,12 +835,20 @@ func _process(delta: float) -> void:
 					_send(i, _beside(_here.back[i], ["stand", "tablet", "think"][i % 3]), false)
 			Mode.LEAVING:
 				_set_off()
+	if mode in [Mode.WORK, Mode.TILTED]:
+		_take_turns(delta, mode == Mode.TILTED)
+	ship.waits = _people.any(func(one: Dictionary) -> bool: return not (one.way as Array).is_empty())
 	for i in _people.size():
 		_move(_people[i], delta)
 	if mode == Mode.LEAVING:
 		_climb_in(delta)
 	if _bumps.is_empty() and place.look.bumps and place.look.bumps.is_whole:
 		_tell_bumps()
+	elif _bumps and not is_equal_approx(_bumps_turn, ship.table.global_rotation.y):
+		_bumps_turn = ship.table.global_rotation.y
+		for i in _bumps.size():
+			if _people[i].job.rides:
+				_put_bump(i)
 
 
 ## Sends one of them to a job: on foot, or `at_once`.
@@ -669,6 +868,7 @@ func _send(number: int, job: Dictionary, at_once: bool, speed := WALK) -> void:
 	else:
 		one.way = _way_to(node.position, job.stand, job.rides)
 		node.act("stand")
+		node.hold("")
 
 
 func _arrive(one: Dictionary) -> void:
@@ -677,8 +877,27 @@ func _arrive(one: Dictionary) -> void:
 	node.position = job.stand
 	one.pace = 0.0
 	node.ground = ship.table if job.rides else null
+	node.surface = _surface_at(job)
 	node.act(job.act, job.at)
+	if is_same(one, _people[0]):
+		if job.get("hands", "") == "point":
+			node._look_at_ship = Transform3D(Basis(Vector3.UP, atan2(job.stand.x - job.at.x, job.stand.z - job.at.z)), job.stand).affine_inverse() * Vector3(0, _middle, 0)
+		var prop: String = job.get("prop", "")
+		node.hold(job.get("hands", ""), PilotProps.mesh(prop) if prop else null)
+		if _talks_to > 0:
+			(_people[_talks_to].node as PilotFigure).act("stand", (job.stand as Vector3) + Vector3.UP * 1.6)
 	_hold(one, job.get("holds", ""))
+
+
+## Which way the ship faces where somebody works at it, or ZERO if it isn't there.
+func _surface_at(job: Dictionary) -> Vector3:
+	var turned := Transform3D.IDENTITY if job.rides else ship.table.transform.affine_inverse()
+	var eye := turned * ((job.stand as Vector3) + Vector3.UP * 1.5)
+	var at := turned * (job.at as Vector3)
+	var hit := _hull.intersect_ray(eye, (at - eye).normalized())
+	if hit.is_empty() or (hit.position as Vector3).distance_to(at) > 0.2:
+		return Vector3.ZERO
+	return turned.basis.inverse() * (hit.normal as Vector3)
 
 
 ## Puts a plate in their hands, or takes it away.
@@ -699,30 +918,125 @@ func _hold(one: Dictionary, what: String) -> void:
 	one.holds = GarageKit.put(kit, one.node)
 
 
-## The way there: straight if the ship isn't between, or else round it.
+## The way there, round the ship and past everybody and everything that stands about.
 func _way_to(from: Vector3, till: Vector3, rides: bool) -> Array[Vector3]:
 	var way: Array[Vector3] = []
 	# The ship as it is turned now, for whoever isn't on its stand.
 	var turned := Transform3D.IDENTITY if rides else ship.table.transform.affine_inverse()
-	if not _is_open(turned * from, turned * till):
-		var far := maxf(_wide * 0.62, 3.5)
-		var a := atan2(from.x, from.z)
-		var by := angle_difference(a, atan2(till.x, till.z))
-		var steps := maxi(ceili(absf(by) / 0.4), 1)
-		for k in steps + 1:
-			var b := a + by * k / steps
-			way.append(Vector3(sin(b), 0, cos(b)) * far)
+	var start := turned * from
+	var end := turned * till
+	var extra := _in_the_way(from)
+	var a := _open_square(start)
+	var b := _open_square(end)
+	if not _is_straight(start, end):
+		var squares := _ground.get_id_path(a, b)
+		var last := start
+		for i in squares.size():
+			var next := end if i + 1 == squares.size() else _middle_of(squares[i + 1])
+			# Only the corners of it.
+			if i == 0 or not _is_straight(last, next):
+				last = _middle_of(squares[i])
+				way.append(turned.affine_inverse() * last)
+	for square in extra:
+		_ground.set_point_solid(square, false)
 	way.append(till)
 	return way
 
 
-## Whether somebody can walk there in a straight line.
-func _is_open(from: Vector3, till: Vector3) -> bool:
-	var side := (till - from).cross(Vector3.UP).normalized() * HALF
-	for high: float in [0.5, 1.1, 1.7]:
-		for way: float in [-1.0, 1.0]:
-			if _hits(from + side * way + Vector3.UP * high, till + side * way + Vector3.UP * high):
-				return false
+## The squares of the floor nobody can walk on, as the ship is in the way there. In the space of
+## its stand, for everybody up to TALL.
+func _draw_ground() -> void:
+	_ground = AStarGrid2D.new()
+	_ground.region = Rect2i(-GROUND, -GROUND, GROUND * 2 + 1, GROUND * 2 + 1)
+	_ground.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_ground.update()
+	var faces := _hull.get_faces()
+	var full := {}
+	for i in range(0, faces.size(), 3):
+		var long := maxf(faces[i].distance_to(faces[i + 1]), faces[i].distance_to(faces[i + 2]))
+		var parts := clampi(ceili(long / SQUARE), 1, 24)
+		for u in parts + 1:
+			for v in parts + 1 - u:
+				var at := faces[i] + (faces[i + 1] - faces[i]) * u / parts + (faces[i + 2] - faces[i]) * v / parts
+				if at.y < _floor_at(Vector2(at.x, at.z).length()) + TALL:
+					full[_square(at)] = true
+	for square: Vector2i in full:
+		for spot in _round(_middle_of(square), HALF + 0.12):
+			_ground.set_point_solid(spot)
+	if _step == 0:
+		for x in range(-6, 7):
+			for z in range(-10, 13):
+				var at := Vector3(x, 0, z) * SQUARE
+				if absf(at.x) < 1.85 and absf(at.z) < 3.4 or absf(at.x + 0.5) < 1.4 and at.z > 0.0 and at.z < 4.4:
+					_ground.set_point_solid(_square(at))
+
+
+static func _square(at: Vector3) -> Vector2i:
+	return Vector2i(clampi(roundi(at.x / SQUARE), -GROUND, GROUND), clampi(roundi(at.z / SQUARE), -GROUND, GROUND))
+
+
+static func _middle_of(square: Vector2i) -> Vector3:
+	return Vector3(square.x, 0, square.y) * SQUARE
+
+
+## The squares within this distance of a point.
+func _round(at: Vector3, far: float) -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	var reach := ceili(far / SQUARE)
+	var middle := _square(at)
+	for x in range(-reach, reach + 1):
+		for z in range(-reach, reach + 1):
+			var square := middle + Vector2i(x, z)
+			if _ground.is_in_boundsv(square) and _middle_of(square).distance_to(at * Vector3(1, 0, 1)) <= far:
+				found.append(square)
+	return found
+
+
+## Closes the squares under everybody else and under what stands about, and says which.
+func _in_the_way(from: Vector3) -> Array[Vector2i]:
+	# Each with the room it needs as y.
+	var things: Array[Vector3] = []
+	var into := ship.table.transform.affine_inverse()
+	for one in _people:
+		if one.job.is_empty() or (one.node as Node3D).position.distance_to(from) < 0.05:
+			continue
+		var stand: Vector3 = one.job.stand if one.job.rides else into * (one.job.stand as Vector3)
+		things.append(Vector3(stand.x, PASSES, stand.z))
+	for at: Vector3 in _here.aside:
+		things.append(into * Vector3(at.x, 0, at.y) * Vector3(1, 0, 1) + Vector3.UP * 0.85)
+	var crate: Vector3 = _here.rest
+	things.append(into * Vector3(crate.x, 0, crate.y) * Vector3(1, 0, 1) + Vector3.UP * 0.6)
+	var closed: Array[Vector2i] = []
+	for at in things:
+		for square in _round(at, at.y):
+			if not _ground.is_point_solid(square):
+				_ground.set_point_solid(square)
+				closed.append(square)
+	return closed
+
+
+## The nearest square to there that somebody can walk on.
+func _open_square(at: Vector3) -> Vector2i:
+	var middle := _square(at)
+	var best := middle
+	var least := INF
+	for x in range(-5, 6):
+		for z in range(-5, 6):
+			var square := middle + Vector2i(x, z)
+			if _ground.is_in_boundsv(square) and not _ground.is_point_solid(square):
+				var far := _middle_of(square).distance_to(at * Vector3(1, 0, 1))
+				if far < least:
+					least = far
+					best = square
+	return best
+
+
+## Whether there are only open squares on the straight way.
+func _is_straight(from: Vector3, till: Vector3) -> bool:
+	var steps := ceili(Vector2(till.x - from.x, till.z - from.z).length() / (SQUARE * 0.5))
+	for k in steps + 1:
+		if _ground.is_point_solid(_square(from.lerp(till, float(k) / maxi(steps, 1)))):
+			return false
 	return true
 
 
@@ -750,7 +1064,7 @@ func _move(one: Dictionary, delta: float) -> void:
 
 ## Whoever stands beside the ship steps back while it is tilted by hand, and it swings freely.
 func _step_back() -> void:
-	for i in _people.size():
+	for i in range(1, _people.size()):
 		var one := _people[i]
 		if not one.job.rides:
 			continue
@@ -758,11 +1072,17 @@ func _step_back() -> void:
 		out = out.normalized() * (maxf(out.length(), 2.6) + 1.3)
 		var job := {"act": "stand", "stand": out + Vector3.UP * _floor_at(out.length()), "at": Vector3(0, _middle, 0), "rides": true}
 		_send(i, job, false, 2.4)
+	# The player last, who goes past where the others are by then.
+	if _people[0].job.rides or _step == 0:
+		_next_habit(false, true)
 
 
 ## Everybody runs out of the way of the ship, and looks after it. The player gets in.
 func _set_off() -> void:
-	_put_engine_back()
+	_stop_talking()
+	var own: PilotFigure = _people[0].node
+	own.hold("")
+	own.act("stand")
 	var way := (place.hall.from_hall(Vector3.ZERO) - ship.position) * Vector3(1, 0, 1)
 	way = way.normalized()
 	var across := way.cross(Vector3.UP)
@@ -801,12 +1121,9 @@ func _show_work(on: bool) -> void:
 	_on_ship.visible = on
 	_on_stand.visible = on
 	_on_floor.visible = on
-	if not on:
-		_put_engine_back()
 
 
-## Tells the camera where somebody or something stands beside the ship. What is on the stand
-## turns, and the camera never comes that close.
+## Tells the camera where everybody is. Those on the stand turn along with it.
 func _tell_bumps() -> void:
 	for old in _bumps:
 		old.queue_free()
@@ -814,94 +1131,21 @@ func _tell_bumps() -> void:
 	var bumps := place.look.bumps
 	if bumps == null or not bumps.is_whole:
 		return
+	_bumps_turn = ship.table.global_rotation.y
 	for one in _people:
-		if one.job.rides:
-			continue
 		var body := CapsuleShape3D.new()
 		body.radius = GarageBumps.PERSON.x
 		body.height = GarageBumps.PERSON.y
 		var here := CollisionShape3D.new()
 		here.shape = body
 		bumps.add_child(here)
-		here.global_position = to_global((one.job.stand as Vector3) + Vector3.UP * GarageBumps.PERSON.y * 0.5)
 		_bumps.append(here)
+		_put_bump(_bumps.size() - 1)
 
 
-# --- The engine ---
-
-## Takes an engine off, the one on the side the player sees, and opens it on a cart.
-func _take_engine_out() -> void:
-	var engines: Array = ship._slots.get("engine", [])
-	for i in engines.size():
-		if _engine_out < 0 or (engines[i] as Node3D).position.x > (engines[_engine_out] as Node3D).position.x:
-			_engine_out = i
-	_show_engine(false)
-	_draw_engine_cart()
-	if _step != 1 and _has_room():
-		_jobs.append(_at_engine(false))
-	if _step == 2 and _has_room():
-		_jobs.append(_at_engine(true))
-
-
-func _put_engine_back() -> void:
-	_show_engine(true)
-	_engine_out = -1
-
-
-func _show_engine(on: bool) -> void:
-	var engines: Array = ship._slots.get("engine", [])
-	if _engine_out < 0 or _engine_out >= engines.size():
-		return
-	(engines[_engine_out] as Node3D).visible = on
-	if _engine_out < ship._flames.size():
-		ship._flames[_engine_out].visible = on
-	# What the race did to it goes with it.
-	for mark: Node3D in ship._marks.get_children():
-		if mark is MeshInstance3D:
-			_strip(mark as MeshInstance3D, on)
-		elif _was_on_engine(mark.position):
-			mark.visible = on
-
-
-## Whether a spot in the ship's own space is on the engine that is out.
-func _was_on_engine(at: Vector3) -> bool:
-	var engines: Array = ship._slots.get("engine", [])
-	if _engine_out < 0 or _engine_out >= engines.size():
-		return false
-	var piece: MeshInstance3D = engines[_engine_out]
-	return (piece.transform * piece.get_aabb()).grow(0.12).has_point(at)
-
-
-## Takes the bent plates and patches off that were on the engine, or puts them back.
-func _strip(plates: MeshInstance3D, whole: bool) -> void:
-	if whole:
-		if plates.has_meta("whole"):
-			plates.mesh = plates.get_meta("whole")
-		return
-	plates.set_meta("whole", plates.mesh)
-	var arrays := plates.mesh.surface_get_arrays(0)
-	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	for i in range(0, points.size(), 3):
-		if _was_on_engine((points[i] + points[i + 1] + points[i + 2]) / 3.0):
-			points[i + 1] = points[i]
-			points[i + 2] = points[i]
-	arrays[Mesh.ARRAY_VERTEX] = points
-	var left := ArrayMesh.new()
-	left.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	plates.mesh = left
-
-
-func _engine_cart() -> Transform3D:
-	var at: Vector3 = _here.engine
-	return Transform3D(Basis(Vector3.UP, at.z), Vector3(at.x, _floor_at(Vector2(at.x, at.y).length()), at.y))
-
-
-## Working at the engine on its cart: standing behind it, or down at its end.
-func _at_engine(stands: bool) -> Dictionary:
-	var cart := _engine_cart()
-	if stands:
-		return {"act": "wrench", "stand": cart * Vector3(-1.02, 0, -0.35), "at": cart * Vector3(-0.38, 1.12, -0.3), "rides": false}
-	return {"act": "kneel", "stand": cart * Vector3(0.05, 0, 1.62), "at": cart * Vector3(0.05, 0.82, 1.04), "rides": false}
+func _put_bump(number: int) -> void:
+	var job: Dictionary = _people[number].job
+	(_bumps[number] as Node3D).global_position = (ship.table if job.rides else self as Node3D).to_global((job.stand as Vector3) + Vector3.UP * GarageBumps.PERSON.y * 0.5)
 
 
 # --- Things to work with ---
@@ -1074,50 +1318,6 @@ func _draw_rack() -> void:
 		kit.box(at, Vector3(size.x, size.y, 0.05), [_paint, _paint.darkened(0.3), Color(0.8, 0.8, 0.8)][i], [PlaceKit.SATIN, PlaceKit.SATIN, GarageKit.YOURS][i], turn, 0.015)
 		kit.box(at + turn * Vector3(0.05, -0.2 + 0.25 * i, 0.028), Vector3(size.x * 0.6, 0.34, 0.01), Color("1b1a1a"), PlaceKit.MATTE, turn * Basis(Vector3.BACK, 0.5))
 	kit.to = Transform3D.IDENTITY
-
-
-## The inside of an engine on a cart, and its lid on the floor in front of it.
-func _draw_engine_cart() -> void:
-	var kit := _floor_kit
-	kit.to = _engine_cart()
-	var iron := GarageKit.RUST if _step == 0 else GarageKit.STEEL
-	kit.box(Vector3(0, 0.3, 0), Vector3(0.86, 0.08, 2.0), WOOD if _step == 0 else GarageKit.PANEL, PlaceKit.MATTE, Basis.IDENTITY, 0.02)
-	for x: float in [-0.36, 0.36]:
-		for z: float in [-0.78, 0.78]:
-			kit.tube(Vector3(x - 0.05, 0.13, z), Vector3(x + 0.05, 0.13, z), 0.13, 10, GaragePlace.BLACK)
-	for z: float in [-0.6, 0.55]:
-		for x: float in [-0.34, 0.34]:
-			kit.bar(Vector3(x, 0.32, z), Vector3(x * 0.75, 0.72, z), 0.07, iron)
-		kit.box(Vector3(0, 0.55, z), Vector3(0.6, 0.08, 0.1), iron)
-	# The fan in front, the drums behind it, cans round the fire, and the nozzle.
-	var high := 0.92
-	var metal := Color("a8b0bd")
-	kit.tube(Vector3(0, high, 0.98), Vector3(0, high, 0.72), 0.42, 14, metal, PlaceKit.METAL)
-	for k in 10:
-		var a := TAU * k / 10.0
-		kit.bar(Vector3(cos(a) * 0.1, high + sin(a) * 0.1, 1.0), Vector3(cos(a) * 0.37, high + sin(a) * 0.37, 1.0), 0.06, Color("dfe3ea"), PlaceKit.METAL)
-	kit.tube(Vector3(0, high, 1.1), Vector3(0, high, 0.95), 0.03, 10, GarageKit.AMBER, PlaceKit.SATIN, 0.12)
-	kit.tube(Vector3(0, high, 0.72), Vector3(0, high, 0.1), 0.36, 12, metal.darkened(0.25), PlaceKit.METAL, 0.25)
-	for z: float in [0.55, 0.38, 0.21]:
-		kit.tube(Vector3(0, high, z + 0.03), Vector3(0, high, z - 0.03), 0.4 - (0.55 - z) * 0.2, 12, metal, PlaceKit.METAL)
-	kit.tube(Vector3(0, high, 0.1), Vector3(0, high, -0.62), 0.2, 10, Color("6a5a50"), PlaceKit.METAL)
-	for k in 6:
-		var a := TAU * (k + 0.5) / 6.0
-		var out := Vector3(cos(a), sin(a), 0) * 0.27
-		kit.tube(Vector3(0, high, 0.06) + out, Vector3(0, high, -0.5) + out, 0.085, 8, Color("b0693a"), PlaceKit.METAL)
-	kit.tube(Vector3(0, high, -0.6), Vector3(0, high, -1.02), 0.3, 12, Color("4a4448"), PlaceKit.METAL, 0.4)
-	kit.box(Vector3(0.05, high + 0.33, 0.2), Vector3(0.24, 0.12, 0.4), Color(0.9, 0.9, 0.9), GarageKit.YOURS, Basis.IDENTITY, 0.03)
-	kit.cable(Vector3(0.1, high + 0.36, 0.05), Vector3(0.38, high - 0.1, -0.6), -0.1, 0.03, Color("a83a2c"), 6)
-	kit.cable(Vector3(-0.05, high + 0.36, 0.05), Vector3(-0.36, 0.34, -0.7), -0.06, 0.03, Color("c8a030"), 6)
-	# Half of its shell.
-	for k in 5:
-		var a := lerpf(0.35, PI - 0.35, k / 4.0)
-		var b := lerpf(0.35, PI - 0.35, (k + 1) / 4.0)
-		if k < 4:
-			var middle := Vector3(1.15, -0.12, -0.25) + Vector3(cos((a + b) * 0.5), sin((a + b) * 0.5), 0) * 0.46
-			kit.box(middle, Vector3(0.36, 0.035, 1.2), _paint if k % 3 else _paint.darkened(0.3), PlaceKit.SATIN, Basis(Vector3.BACK, (a + b) * 0.5 - PI * 0.5))
-	kit.to = Transform3D.IDENTITY
-	GarageKit.lamp(_on_floor, _engine_cart() * Vector3(1.6, 3.0, 1.4), _engine_cart() * Vector3(0, 0.8, 0), Color("ffe2b8"), 2.4, 5.0, 38.0)
 
 
 ## The new thing itself, on the ship at the spot where they bolt it on.

@@ -30,7 +30,7 @@ var _color := Color(Fleet.all()[CHAMPION].flame)
 func _init() -> void:
 	super()
 	add_child(race)
-	var picture := "res://assets/loading/%s.webp" % str(Career.CUPS[-1].tracks[-1])
+	var picture := "res://assets/loading/%s.webp" % str(Career.CUPS[-1].last)
 	_still = load(picture) if ResourceLoader.exists(picture) else null
 
 

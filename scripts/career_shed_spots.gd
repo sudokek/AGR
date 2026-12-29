@@ -211,6 +211,22 @@ func _fix(place: Dictionary, slot: String) -> Vector3:
 	return at + Vector3.UP * HANDS[0] - (place.way as Vector3) * 0.6
 
 
+## Which way the ship faces at a spot, seen from there, or ZERO if it isn't there.
+func faces(from: Vector3, at: Vector3) -> Vector3:
+	var best := Vector3.ZERO
+	var near := INF
+	var till := at + (at - from).normalized() * 0.15
+	for i in _shapes.size():
+		var found := _shapes[i].intersect_segment(_in[i] * from, _in[i] * till)
+		if found.is_empty():
+			continue
+		var far := from.distance_squared_to(_at[i] * (found.position as Vector3))
+		if far < near:
+			near = far
+			best = (_in[i].basis.transposed() * (found.normal as Vector3)).normalized()
+	return -best if best.dot(from - at) < 0.0 else best
+
+
 ## Where the near side of the hull can be reached best, to wipe it or to climb in.
 func beside() -> Dictionary:
 	var best := {}

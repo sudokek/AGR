@@ -3,7 +3,8 @@ extends PlaceScreen
 ## The broadcast on the screens of the campaign's hall: the stars of the season in the best
 ## seconds of their last race (see RaceReplay), the next race and the first of the standings.
 ## Whoever looks at the screen itself reads the whole table. The player's own face is never on
-## it: they are their ship, their name and their pilot with the helmet on.
+## it: they are their ship, their name and their pilot with the helmet on. And they are only on
+## it once they are famous, or after they won a race as somebody nobody knows.
 
 ## How many people watch, in billions, by the cup the player is in: the bigger, the more.
 const VIEWERS := {"": 0.4, "dirt": 1.2, "frost": 1.9, "neon": 3.4, "middle_1": 6.8, "middle_2": 11.0, "top": 38.0}
@@ -21,6 +22,8 @@ var _replay := RaceReplay.new()
 ## The planet of the next race, and the one the replay is from.
 var _live_from := ""
 var _replay_from := ""
+## Whether any of it is about the player.
+var _shows_you := false
 ## Whether the replay is there to be drawn, and whether it is running.
 var _is_ready := false
 var _runs := false
@@ -35,17 +38,19 @@ func _init() -> void:
 
 
 ## Reads the career again. `next` is the map of the next race: {name, planet, picture}, each of
-## which may be missing. `known` is how much the show is about the player: 0 not at all, 1 they
-## are one of the stars, 2 they come first.
-func show_season(next: Dictionary, known: int) -> void:
+## which may be missing.
+func show_season(next: Dictionary) -> void:
 	_rows = Career.ranked(Career.now.points)
 	_numbers = Racers.numbers_beside([ShipBuild.number()])
 	_numbers[Career.YOU] = ShipBuild.number()
 	_live_from = str(next.get("planet", ""))
 	var stars: Array = _rows.slice(0, 5).map(func(row: Array) -> String: return row[0])
 	stars.erase(Career.YOU)
-	if known > 0:
-		stars.insert(0 if known > 1 else 1, Career.YOU)
+	_shows_you = Announcers.shows_you(Career.now.won_last)
+	_replay.is_known = Announcers.shows_you(false)
+	if _shows_you:
+		# The biggest names and a surprise winner come first.
+		stars.insert(0 if Career.now.won_last or Announcers.fame_of(Career.YOU) >= Announcers.FAMOUS else 1, Career.YOU)
 	# What happened in the last race comes first.
 	var pages: Array[Dictionary] = CareerNews.pages()
 	for id: String in stars.slice(0, 4):
@@ -64,10 +69,12 @@ func _star(id: String, map: Texture2D) -> Dictionary:
 	return page.merged({"picture": map} if id == Career.YOU else {"face": _face_of(id)})
 
 
-## The first of the season. A player far behind them is the last line.
+## The first of the season. If it is about the player too and they are far behind, they are the
+## last line.
 func _first_rows() -> Dictionary:
 	var shown := range(MOST_LINES)
-	shown[-1] = maxi(_place_of(Career.YOU), MOST_LINES - 1)
+	if _shows_you:
+		shown[-1] = maxi(_place_of(Career.YOU), MOST_LINES - 1)
 	var lines := []
 	for at: int in shown:
 		var id: String = _rows[at][0]
@@ -95,6 +102,8 @@ func _get_replay() -> void:
 		_is_ready = star != "" and _replay.prepare(star, _behind(star))
 		if page.has("star"):
 			film = _replay.get_texture()
+			if page.star == Career.YOU and _replay.about():
+				page.note = _replay.about()
 			if _is_ready and not _runs:
 				_left = PAGE_TIME
 				_wait = 0.0

@@ -11,6 +11,7 @@ const FOLDERS: Array[String] = ["res://assets/track", "res://assets/scenery", "r
 const SCENES: Array[String] = ["res://scenes/race.tscn", "res://scenes/garage.tscn", "res://scenes/career.tscn", "res://scenes/career_shed.tscn", "res://scenes/settings.tscn"]
 
 const RACE := "res://scenes/race.tscn"
+const REPLAY := "res://scenes/replay.tscn"
 const LOADING := "res://scenes/loading.tscn"
 ## Seconds a race may wait for what is being built at that moment, without a loading screen.
 ## Seconds until it is black between two screens, and until the next one is seen.
@@ -55,6 +56,8 @@ var _doing := {}
 var _failed := {}
 ## Whether a race is about to start, see to_race().
 var _going := false
+## What opens once the map is there: the race, or one that is shown again.
+var race_screen := RACE
 ## The black between two screens, see go(), and whether it is on its way there.
 var _black: ColorRect
 var _dips := false
@@ -311,10 +314,11 @@ func _dip_to(dark: float, seconds: float) -> void:
 
 ## Goes to the race on TrackLayout.current_path, over the loading screen if its map isn't ready.
 ## `before` is done in the dark, see go().
-func to_race(before := Callable()) -> void:
+func to_race(before := Callable(), screen := RACE) -> void:
 	if _going:
 		return
 	_going = true
+	race_screen = screen
 	var online := Net.racing
 	# Another screen may still be opening, as when a race online starts right then.
 	while _dips:
@@ -332,7 +336,7 @@ func to_race(before := Callable()) -> void:
 		# It is over already.
 		_open(Net.SCREEN)
 	elif is_set(TrackLayout.current_path):
-		_open(RACE)
+		_open(race_screen)
 	else:
 		LoadingScreen.wants = TrackLayout.current_path
 		_open(LOADING)
@@ -489,6 +493,16 @@ func _work() -> void:
 		CareerShedPlace.make_ahead()
 		CareerShedTrip.make_ahead()
 		_halls_made = true
+	# The racers who will be in the race hall, one at a time.
+	if halls and not Career.now.is_empty():
+		for id in GarageCareer.first_racers():
+			_lock.lock()
+			var paused := _pause
+			_lock.unlock()
+			if paused:
+				break
+			RacerLooks.outfit(id)
+			GarageHabits.make_ahead(id)
 	# Maps have nothing to do with each other, so several are built at once.
 	_lock.lock()
 	var firsts := _to_build.filter(func(path: String) -> bool: return path in _first).size() if _only == "" else 0

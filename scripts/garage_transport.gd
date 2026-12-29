@@ -68,6 +68,10 @@ static func _pose_beside(index: int) -> Dictionary:
 	return GarageShip.nearer({"eye": at + Vector3(5.4, 2.9, 7.4), "aim": at + Vector3(2.5, 1.75, 0)}, GarageCareer.PARKED_HIGH, at)
 
 
+func room() -> AABB:
+	return AABB(Vector3(GarageTransportRoom.LEFT, 0, GarageTransportRoom.FRONT), Vector3(GarageTransportRoom.RIGHT - GarageTransportRoom.LEFT, GarageTransportRoom.HIGH, GarageTransportRoom.BACK - GarageTransportRoom.FRONT))
+
+
 # --- Light and air ---
 
 func _add_air() -> void:

@@ -99,14 +99,17 @@ func walk(from: Vector3, till: Vector3, color: Color, speed := 1.3, start := 0.0
 	_put(Pose.WALK, Transform3D(_turned(till - from).scaled(Vector3.ONE * tall), from), color, Color(from.distance_to(till) / tall, speed, start, 0.0))
 
 
-## A crew round something: some at work, some talking about it.
-func stand_round(middle: Vector3, count: int, color: Color, near: float, far: float, salt := 0) -> void:
+## A crew round something: some at work, some talking about it. Gives back where they are.
+func stand_round(middle: Vector3, count: int, color: Color, near: float, far: float, salt := 0) -> Array[Vector3]:
+	var spots: Array[Vector3] = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90 + salt
 	for i in count:
 		var turn := TAU * (i + rng.randf_range(0.1, 0.9)) / count
 		var spot := middle + Vector3(sin(turn), 0, cos(turn)) * rng.randf_range(near, far)
 		add([Pose.STAND, Pose.WORK, Pose.STAND][i % 3], spot, (middle - spot).rotated(Vector3.UP, rng.randf_range(-0.5, 0.5)), color, rng.randf_range(0.94, 1.06))
+		spots.append(spot)
+	return spots
 
 
 func _put(pose: Pose, at: Transform3D, color: Color, how: Color) -> void:

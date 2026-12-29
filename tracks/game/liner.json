@@ -3,7 +3,7 @@
 	"scenery": [
 		"station"
 	],
-	"difficulty": 4.0,
+	"difficulty": 2.2,
 	"no_hazards": true,
 	"crossings": "stack",
 	"drum": {

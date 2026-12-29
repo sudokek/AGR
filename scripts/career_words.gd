@@ -242,9 +242,9 @@ func cup(index: int) -> void:
 		return
 	var one: Dictionary = Career.CUPS[index]
 	var note := notes.begin(CUP_NOTE)
-	notes.text(note, "%s cup, %d races" % [one.size, one.tracks.size()], GarageNotes.SMALL, GarageNotes.SOFT)
+	notes.text(note, "%s cup, %d races" % [one.size, Career.tracks_of(one.id).size()], GarageNotes.SMALL, GarageNotes.SOFT)
 	notes.text(note, one.name, 34)
-	for track: String in one.tracks:
+	for track: String in Career.tracks_of(one.id):
 		_map_line(note, track)
 	notes.space(note, 6)
 	var prizes := GridContainer.new()
@@ -309,8 +309,8 @@ func _map_line(note: Node, track: String) -> void:
 # --- The way out ---
 
 func way_out(index: int) -> void:
-	var beside: float = [2.3, -0.95, -2.65][index]
-	var note := notes.begin(GarageCareer.EXIT + Vector3(beside, 1.5, 0), -1 if index == GarageCareer.PAPERS else 1)
+	var beside: float = [2.3, -0.95, -2.35][index]
+	var note := notes.begin(GarageExit.at(place.kind) + Vector3(beside, 1.5, 0), -1 if index == GarageCareer.PAPERS else 1)
 	match index:
 		GarageCareer.DOOR:
 			notes.act(note, "select", "Main menu", "select")

@@ -33,6 +33,7 @@ static func paint() -> ShaderMaterial:
 ## Gives the place its owner's color: everything painted YOURS or PlaceKit.tinted() changes.
 static func tint(color: Color) -> void:
 	paint().set_shader_parameter("tint", color)
+	RoomLight.tinted()
 
 
 ## The color a ship gives its place.
@@ -86,7 +87,7 @@ static func follow(place: Node, air: Environment) -> void:
 	air.glow_enabled = Settings.of("glow")
 	air.fog_enabled = Settings.of("fog")
 	air.ssao_enabled = Settings.of("occlusion")
-	air.ssil_enabled = Settings.of("bounce")
+	air.ssil_enabled = Settings.of("bounce") == "ultra"
 	air.ssr_enabled = Settings.of("reflections")
 	air.volumetric_fog_enabled = Settings.of("shafts")
 	for key: String in ["adjustment_enabled", "adjustment_brightness", "adjustment_saturation", "adjustment_contrast"]:

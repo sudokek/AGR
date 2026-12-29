@@ -23,12 +23,28 @@ uniform vec2 rim[16];
 uniform bool gone = false;
 uniform float cracks = 0.0;
 uniform float hot = 1.0;
+// How it shines along the lap: from where to where, how much, and 1 where no sky can be in it,
+// see scripts/road_shine.gd.
+uniform vec4 stretches[24];
+uniform int shine_count = 0;
+varying float shine;
+varying float roofed;
+varying vec2 for_lights;
 uniform float snow = 0.0;
 uniform float heat = 0.0;
+#include "res://shaders/gloss.gdshaderinc"
 varying vec4 info;
 
 void vertex() {
 	info = COLOR;
+	shine = 0.0;
+	roofed = 0.0;
+	for (int i = 0; i < shine_count; i++) {
+		// They run into each other over 30 metres.
+		float here = smoothstep(stretches[i].x - 15.0, stretches[i].x + 15.0, UV.y) - smoothstep(stretches[i].y - 15.0, stretches[i].y + 15.0, UV.y);
+		shine += stretches[i].z * here;
+		roofed += stretches[i].w * here;
+	}
 }
 
 float band(float value, float centre, float half_width) {
@@ -134,5 +150,33 @@ void fragment() {
 	EMISSION = mix(glow * (1.0 - burnt), vec3(checker) * 0.6, line) + torn;
 	ROUGHNESS = mix(mix(0.7, 0.32, damp), 0.04, damp * puddle);
 	SPECULAR = mix(0.2, 0.7, damp);
+	for_lights = vec2(ROUGHNESS, SPECULAR);
+	if (gloss.w > 0.5) {
+		// Rain and snow stay as they are.
+		float dry = 1.0 - max(damp, drift);
+		float does = clamp(shine, 0.0, 1.0) * dry;
+		// Well laid asphalt smears the lights, a soft mirror shows them, a polished floor shows all.
+		// The road's own colors stay.
+		ROUGHNESS = mix(ROUGHNESS, mix(mix(0.45, 0.25, clamp(shine - 1.0, 0.0, 1.0)), 0.12, clamp(shine - 2.0, 0.0, 1.0)), does);
+		SPECULAR = mix(SPECULAR, mix(0.6, 0.5, clamp(shine - 1.0, 0.0, 1.0)), does);
+		// Under a roof there is no sky in it.
+		RADIANCE = vec4(0.0, 0.0, 0.0, clamp(shine, 0.0, 1.0) * max(1.0 - info.a, roofed));
+	}
 	METALLIC = 0.0;
+}
+
+// The sun and the lamps shine on it as softly as ever, however well it mirrors. The sun would be
+// a hard white spot on it otherwise. This is what the engine does by itself (GGX), with the
+// roughness from before the shine.
+void light() {
+	float across = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	DIFFUSE_LIGHT += across * ATTENUATION * LIGHT_COLOR / PI;
+	vec3 half_way = normalize(VIEW + LIGHT);
+	float a = for_lights.x * for_lights.x;
+	float to_half = clamp(dot(NORMAL, half_way), 0.0, 1.0);
+	float spread = a / (1.0 + (a * a - 1.0) * to_half * to_half);
+	float seen = 0.5 / max(mix(2.0 * across * max(dot(NORMAL, VIEW), 0.0001), across + max(dot(NORMAL, VIEW), 0.0001), a), 0.0001);
+	float facing = 0.16 * for_lights.y * for_lights.y;
+	float slant = pow(1.0 - clamp(dot(LIGHT, half_way), 0.0, 1.0), 5.0);
+	SPECULAR_LIGHT += across * spread * spread / PI * seen * mix(facing, clamp(50.0 * facing, 0.0, 1.0), slant) * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT;
 }

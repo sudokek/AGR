@@ -3,7 +3,7 @@
 	"scenery": [
 		"forest"
 	],
-	"difficulty": 3.0,
+	"difficulty": 2.3,
 	"no_hazards": true,
 	"crossings": "stack",
 	"segments": [

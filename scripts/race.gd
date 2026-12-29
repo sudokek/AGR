@@ -113,6 +113,8 @@ var _school: RuntSchool
 var _intro: RaceIntro
 ## What the others say in a race of the career.
 var _radio: Radio
+## Notes the race down for the Replays page.
+var _recorder: RaceRecorder
 
 
 func _ready() -> void:
@@ -176,6 +178,10 @@ func _ready() -> void:
 		var practice := Practice.new()
 		add_child(practice)
 		practice.start(layout, track.ground_at)
+	if RaceRecorder.is_wanted():
+		_recorder = RaceRecorder.new()
+		_recorder.race = self
+		add_child(_recorder)
 	# Upgrades would make the career's laps unfair, so they leave no ghosts or best times.
 	if not TrackLayout.from_editor and not Career.racing():
 		ghost = Ghost.new()
@@ -264,10 +270,6 @@ func _add_racers(layout: TrackLayout) -> void:
 		if Net.racing:
 			racers.share_hazards()
 		ship.died.connect(func(_speed: Vector3) -> void: _leave_wreck(ship))
-	if RaceRecorder.is_wanted():
-		var recorder := RaceRecorder.new()
-		recorder.race = self
-		add_child(recorder)
 	if Net.racing:
 		Net.race_is_up()
 	if Net.watching:
@@ -378,6 +380,8 @@ func _go_to_lobby() -> void:
 
 
 func restart() -> void:
+	if _recorder:
+		_recorder.end()
 	_over_left = 0.0
 	sounds.again()
 	ship_sound.again()

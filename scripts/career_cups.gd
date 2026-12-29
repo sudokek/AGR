@@ -280,7 +280,7 @@ func _fill_plate(kit: PlaceKit, cup: Dictionary, at: Vector3) -> Label3D:
 	var ink := Color("201d18") if _poor else Color(1, 1, 1, 0.65 if dim else 0.96)
 	var left := at + Vector3(-PLATE.x * 0.5 + 0.1, 0, 0.05)
 	var title := PlaceKit.words(_board, cup.name, Transform3D(Basis.IDENTITY, left + Vector3(0, 0.34, 0)), 0.19, ink, _poor, HORIZONTAL_ALIGNMENT_LEFT)
-	var maps: Array = cup.tracks
+	var maps := Career.tracks_of(cup.id)
 	for k in maps.size():
 		var over: bool = state in ["won", "raced"] or state == "in" and k < Career.now.cup_race
 		_add_tile(left + Vector3(0.16 + k * 0.365, 0.01, 0), 0.325, maps[k], over, state == "in" and k == Career.now.cup_race)

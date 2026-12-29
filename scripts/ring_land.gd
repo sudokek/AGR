@@ -398,6 +398,7 @@ func _show(verts: PackedVector3Array, normals: PackedVector3Array, colors: Packe
 
 
 func show_as(verts: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array, uv2s: PackedVector2Array, indices: PackedInt32Array, paint: Material) -> void:
+	_in.built.append([verts, colors, uvs, indices])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts

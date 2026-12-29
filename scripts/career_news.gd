@@ -1,12 +1,10 @@
 class_name CareerNews
 extends RefCounted
 ## The headlines after a race of the career, for the big screen in the hall. Each is {text,
-## track}. A newcomer is hardly worth one, and it takes more than coming 20th to get in. The
+## track}. Somebody nobody knows is only worth one if they won, see Announcers.shows_you(). The
 ## words are the Announcers'.
 
 const MOST := 3
-## Coming in this far up is news about somebody nobody knows yet.
-const NOTICED := 10
 ## So many wrecks in one race are news.
 const CARNAGE := 8
 
@@ -20,6 +18,8 @@ static func write(race: Dictionary, result: Dictionary, order: Array, ended := {
 	var fame := Announcers.fame_of(Career.YOU)
 	var words := {"map": map, "place": Hud.nth(result.place), "n": result.taken_out}
 	if race.kind == "duel":
+		if not Announcers.shows_you(Career.won_duel(result)):
+			return []
 		said.append(Announcers.line("duel_won" if Career.won_duel(result) else "duel_lost", words.merged({"foe": Career.name_of(race.racer)})))
 		return _with(said, race.track)
 	if ended:
@@ -39,16 +39,14 @@ static func write(race: Dictionary, result: Dictionary, order: Array, ended := {
 			what = "lost_villain"
 			fan = ""
 		said.append(Announcers.line("win_fan" if fan and randf() < 0.35 else what, words.merged({"name": Announcers.call_name(first), "who": fan})))
-	if result.wrecked:
-		if fame >= Announcers.NOTICED:
-			said.append(Announcers.line("wreck", words))
-	elif not won and result.place <= 3:
+	var shows_you := Announcers.shows_you(won)
+	if shows_you and result.wrecked:
+		said.append(Announcers.line("wreck", words))
+	elif shows_you and not won and result.place <= 3:
 		said.append(Announcers.line("podium", words))
-	elif not won and result.place <= NOTICED and fame < Announcers.NOTICED:
-		said.append(Announcers.line("newcomer" if Career.now.season == 1 else "unknown", words))
-	elif fame >= Announcers.NOTICED and result.beat_rival and foe:
+	elif shows_you and result.beat_rival and foe:
 		said.append(Announcers.line("rival", words.merged({"foe": Career.name_of(foe)})))
-	if result.taken_out > 1:
+	if shows_you and result.taken_out > 1:
 		said.append(Announcers.line("takeout", words))
 	var tip: Dictionary = race.get("tip", {})
 	if tip and order:
@@ -74,11 +72,13 @@ static func _with(said: Array[String], track: String) -> Array:
 
 ## The same with one more about whoever is on a run: the winner, the player or a big name.
 static func with_trend(lines: Array, race: Dictionary, order: Array) -> Array:
-	var some := order.slice(0, 1) + [Career.YOU]
+	var some := order.slice(0, 1)
+	if Announcers.shows_you(not order.is_empty() and order[0] == Career.YOU):
+		some.append(Career.YOU)
 	some.append_array(Fleet.racers().filter(func(id: String) -> bool: return Announcers.fame_of(id) >= Announcers.FAMOUS))
 	for id: String in some:
 		var trend := Announcers.trend_of(id)
-		if trend and not id in Career.race.get("out", []) and (id != Career.YOU or Announcers.fame_of(id) >= Announcers.NOTICED or trend[0] != "cold"):
+		if trend and not id in Career.race.get("out", []):
 			var text := Announcers.line(trend[0], {"name": Announcers.call_name(id), "n": trend[1]})
 			return lines + [{"text": text, "track": race.track}]
 	return lines

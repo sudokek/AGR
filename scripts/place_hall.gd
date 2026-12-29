@@ -71,6 +71,7 @@ var _door_light: SpotLight3D
 var _shadowed: Array[Light3D] = []
 var _screens: Array[MeshInstance3D] = []
 var _pads: MultiMesh
+var _light: RoomLight
 var _banners: Array[Node3D] = []
 
 
@@ -110,6 +111,8 @@ func _ready() -> void:
 	people.finish()
 	Settings.changed.connect(_follow)
 	_follow("")
+	var room := AABB(Vector3(-float(how.wide) * 0.5, 0, how.back), Vector3(how.wide, how.high, float(how.front) - float(how.back)))
+	_light = RoomLight.open(self, how.id, room, room, Vector3(0, float(how.high) * 0.4, 8.0 * float(how.scale)), 6.0 if how.has("fan") else 3.0)
 
 
 # --- What is kept ---
@@ -234,7 +237,7 @@ func _follow(_id: String) -> void:
 	air.glow_enabled = Settings.of("glow")
 	air.fog_enabled = Settings.of("fog")
 	air.ssao_enabled = Settings.of("occlusion")
-	air.ssil_enabled = Settings.of("bounce")
+	air.ssil_enabled = Settings.of("bounce") == "ultra"
 	air.ssr_enabled = Settings.of("reflections")
 	air.volumetric_fog_enabled = Settings.of("shafts")
 	for key: String in ["adjustment_enabled", "adjustment_brightness", "adjustment_saturation", "adjustment_contrast"]:
@@ -252,6 +255,7 @@ func _follow(_id: String) -> void:
 ## The color of everything that glows for whoever the place belongs to: strips, rings, seams.
 func tint(color: Color) -> void:
 	paint.set_shader_parameter("tint", color)
+	RoomLight.tinted()
 
 
 ## A lamp at `at` that shines on `aim`. `wide` is half its angle (degrees), `haze` how much of
@@ -980,6 +984,7 @@ static func pad(i: int) -> Transform3D:
 ## Lights up a pad, for whoever stands on it. `bright` is 0 to 1, and more to call for attention.
 func light_pad(i: int, color: Color, bright := 1.0) -> void:
 	_pads.set_instance_color(i, Color(color, bright))
+	_light.glow(i, pad(i).origin, PAD, color.darkened(1.0 - minf(bright, 1.0) * 0.8))
 
 
 ## The pad of a place nobody has taken.

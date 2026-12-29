@@ -5,7 +5,10 @@ shader_type spatial;
 // glows.
 uniform vec3 tint : source_color = vec3(1.0, 0.55, 0.12);
 uniform float grime = 0.5;
+#include "res://shaders/bounced.gdshaderinc"
+#include "res://shaders/gloss.gdshaderinc"
 varying vec3 spot;
+varying vec3 world_normal;
 
 float hash(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -23,6 +26,7 @@ float noise(vec3 p) {
 
 void vertex() {
 	spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = MODEL_NORMAL_MATRIX * NORMAL;
 }
 
 void fragment() {
@@ -34,8 +38,14 @@ void fragment() {
 	} else {
 		float dirt = noise(spot * 0.45) * 0.6 + noise(spot * vec3(2.6, 1.1, 2.6)) * 0.4;
 		ALBEDO = color * mix(1.0, 0.62 + 0.76 * dirt, grime) * mix(0.62, 1.0, smoothstep(-0.1, 1.3, spot.y));
+		EMISSION = ALBEDO * bounced(spot, normalize(world_normal));
 		ROUGHNESS = clamp(0.92 - UV.y * 0.62 + (dirt - 0.5) * 0.3, 0.12, 1.0);
 		METALLIC = UV.y * 0.55;
 		SPECULAR = 0.4;
+		// The steps the ships stand on are as smooth as the floor.
+		if (gloss.w > 0.0 && world_normal.y > 0.9 && spot.y > 0.2 && spot.y < 9.0) {
+			ROUGHNESS = 0.14;
+			SPECULAR = 1.0;
+		}
 	}
 }

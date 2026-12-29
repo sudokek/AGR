@@ -5,8 +5,11 @@ extends Node
 
 signal changed(id: String)
 
-## How many ghosts of a map are kept. 0 is all of them.
-const GHOSTS := [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [7, "7"], [8, "8"], [9, "9"], [10, "10"], [20, "20"], [30, "30"], [40, "40"], [50, "50"], [60, "60"], [70, "70"], [80, "80"], [90, "90"], [100, "100"], [0, "Unlimited"]]
+## How many ghosts of a map are kept. 0 is all of them, and with OFF none is saved or raced.
+const OFF := -1
+const GHOSTS := [[OFF, "Off"], [1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [7, "7"], [8, "8"], [9, "9"], [10, "10"], [20, "20"], [30, "30"], [40, "40"], [50, "50"], [60, "60"], [70, "70"], [80, "80"], [90, "90"], [100, "100"], [0, "Unlimited"]]
+## How much room the replays and ghosts may take together (MB). 0 is no limit.
+const REPLAY_SPACE := [[0, "No limit"], [250, "250 MB"], [500, "500 MB"], [1000, "1 GB"], [2000, "2 GB"], [5000, "5 GB"], [10000, "10 GB"], [20000, "20 GB"], [50000, "50 GB"], [100000, "100 GB"]]
 const PATH := "user://settings.cfg"
 ## The sky, glow and haze every scene shares.
 var world: Environment = preload("res://scenes/dusk.tres")
@@ -33,12 +36,12 @@ const PAGES := {
 		["shadow_far", "Shadow distance", 250, [[150, "Near"], [250, "Normal"], [500, "Far"], [1000, "Very far"], [2000, "Farthest"]]],
 		["soft", "Shadow edges", 2, [[0, "Hard"], [2, "Soft"], [4, "Very soft"], [5, "Softest"]]],
 		["occlusion", "Shading in corners", true, ON_OFF],
-		["bounce", "Bounced light", false, ON_OFF],
+		["bounce", "Bounced light", "high", [["off", "Off"], ["high", "High"], ["ultra", "Ultra"]]],
 		["shafts", "Light in the air", false, ON_OFF],
 		["glow", "Glow", true, ON_OFF],
 		["fog", "Distance haze", true, ON_OFF],
 		["weather", "Weather effects", true, ON_OFF],
-		["reflections", "Wet road reflections", true, ON_OFF],
+		["reflections", "Reflections", true, ON_OFF],
 		["fine", "Fine detail", "normal", [["normal", "Normal"], ["cinematic", "Cinematic"]]],
 		["smoke", "Smoke", "normal", [["low", "Low"], ["normal", "Normal"], ["volumetric", "Volumetric"]]],
 		["blur", "Speed blur", "high", [["off", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"], ["cinematic", "Cinematic"]]],
@@ -59,7 +62,7 @@ const PAGES := {
 	],
 	"Camera": [
 		["view", "Starting view", 1, [[0, "1st person"], [1, "3rd person"], [2, "3rd person, far"]]],
-		["fov", "Field of view", 15, {from = -15, to = 25, step = 1, unit = "°"}],
+		["wider", "Field of view", 0, {from = -30, to = 10, step = 1, unit = "°"}],
 		["widening", "Widening with speed", 100, {from = 0, to = 100, step = 10, unit = "%"}],
 		["shake", "Screen shake", 100, {from = 0, to = 100, step = 10, unit = "%"}],
 		["lines", "Speed lines", 100, {from = 0, to = 100, step = 10, unit = "%"}],
@@ -78,11 +81,15 @@ const PAGES := {
 		["difficulty", "Difficulty", "medium", [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]]],
 		["map_order", "Order of the maps", "planet", [["planet", "By planet"], ["hard", "Easy to hard"], ["name", "A to Z"]]],
 		["map", "Track map", "map", [["map", "Course map"], ["bar", "Lap bar"], ["loop", "Around the screen"], ["off", "Off"]]],
+		["turn_boards", "Turn arrows beside the road", true, ON_OFF],
+		["turn_sign", "Turn arrow on the screen", true, ON_OFF],
 		["ghost", "Ghost of your best run in Time Trial", true, ON_OFF],
-		["lap_ghosts", "Best lap ghost limit", 20, GHOSTS],
-		["three_ghosts", "Three lap ghost limit", 5, GHOSTS],
+		["lap_ghosts", "Best lap ghosts per map", 20, GHOSTS],
+		["three_ghosts", "Three lap ghosts per map", 5, GHOSTS],
+		["replays", "Replay ghosts", true, ON_OFF],
+		["replay_space", "Space limit for all ghosts", 0, REPLAY_SPACE],
 		["garage_spin", "Ship spins in the garage", true, ON_OFF],
-		["upload", "Send my best laps, ghosts and crash logs to the server", true, ON_OFF],
+		["upload", "Send laps, ghosts and crash logs to the server", true, ON_OFF],
 		["steam_name", "Use my Steam name until I type one", true, ON_OFF],
 		["menu_show", "Behind the main menu", "all", [["all", "Tracks and my ghosts"], ["ghosts", "Only my ghosts"], ["tracks", "Tracks"], ["off", "Nothing"]]],
 		["units", "Speed shown in", "km/h", [["km/h", "km/h"], ["mph", "mph"]]],
@@ -92,16 +99,18 @@ const PAGES := {
 	],
 }
 const PRESETS := {
-	"low": {render = 70, smoothing = "off", shadows = 0, glow = false, reflections = false, shadow_far = 150, soft = 0, occlusion = false, bounce = false, shafts = false, smoke = "low", blur = "low", fine = "normal", upscale = "fsr1"},
-	"medium": {render = 100, smoothing = "fxaa", shadows = 2048, glow = true, reflections = false, shadow_far = 250, soft = 2, occlusion = false, bounce = false, shafts = false, smoke = "normal", blur = "medium", fine = "normal", upscale = "fsr1"},
-	"high": {render = 100, smoothing = "msaa4", shadows = 4096, glow = true, reflections = true, shadow_far = 250, soft = 2, occlusion = true, bounce = false, shafts = false, smoke = "normal", blur = "high", fine = "normal", upscale = "fsr1"},
-	"ultra": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true, shadow_far = 1000, soft = 4, occlusion = true, bounce = true, shafts = true, smoke = "volumetric", blur = "ultra", fine = "normal", upscale = "fsr1"},
-	"cinematic": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true, shadow_far = 2000, soft = 2, occlusion = true, bounce = true, shafts = true, smoke = "volumetric", blur = "cinematic", fine = "cinematic", upscale = "off"},
+	"low": {render = 70, smoothing = "off", shadows = 0, glow = false, reflections = false, shadow_far = 150, soft = 0, occlusion = false, bounce = "off", shafts = false, smoke = "low", blur = "low", fine = "normal", upscale = "fsr1"},
+	"medium": {render = 100, smoothing = "fxaa", shadows = 2048, glow = true, reflections = false, shadow_far = 250, soft = 2, occlusion = false, bounce = "off", shafts = false, smoke = "normal", blur = "medium", fine = "normal", upscale = "fsr1"},
+	"high": {render = 100, smoothing = "msaa4", shadows = 4096, glow = true, reflections = true, shadow_far = 250, soft = 2, occlusion = true, bounce = "high", shafts = false, smoke = "normal", blur = "high", fine = "normal", upscale = "fsr1"},
+	"ultra": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true, shadow_far = 1000, soft = 4, occlusion = true, bounce = "ultra", shafts = true, smoke = "volumetric", blur = "ultra", fine = "normal", upscale = "fsr1"},
+	"cinematic": {render = 100, smoothing = "msaa8", shadows = 8192, glow = true, reflections = true, shadow_far = 2000, soft = 2, occlusion = true, bounce = "ultra", shafts = true, smoke = "volumetric", blur = "cinematic", fine = "cinematic", upscale = "off"},
 }
 ## Cinematic as it was in the first 0.26. Whoever saved that gets the one above, which looks
 ## nearly the same and runs more than twice as fast.
 const OLD_CINEMATIC := {render = 150, soft = 5, shadows = 16384}
 const BUSES := ["Music", "Engine", "Wind", "Effects", "Alarm", "Weather", "Passing"]
+## Those on the Game page that are about ghosts and replays.
+const GHOST_OPTIONS := ["ghost", "lap_ghosts", "three_ghosts", "replays", "replay_space"]
 ## These touch the window, so they are left alone until they are changed.
 const WINDOW_OPTIONS := ["window", "size", "monitor", "vsync"]
 ## The stick axes that go up and down. "invert_y" is about these.
@@ -304,7 +313,9 @@ func _apply(id: String) -> void:
 		"occlusion":
 			world.ssao_enabled = value
 		"bounce":
-			world.ssil_enabled = value
+			# From High on the colors of the world, see BouncedLight. The light between things that
+			# stand close together comes on top of that, and costs far more.
+			world.ssil_enabled = value == "ultra"
 		"shafts":
 			world.volumetric_fog_enabled = value
 		"glow":
@@ -493,6 +504,16 @@ func _load() -> void:
 		# The nose's way comes with the controls, below.
 		if id not in ["preset", "invert_y"] and (id not in WINDOW_OPTIONS or of(id) != _options[id][2]):
 			_apply(id)
+	# Up to 0.27.2 the usual view was 15 on this scale. Whoever has set it goes on seeing the same.
+	var fov: Variant = config.get_value("options", "fov", NAN)
+	if fov is int and not config.has_section_key("options", "wider"):
+		_values["wider"] = clampi(fov - 15, _options.wider[3].from, _options.wider[3].to)
+	# Bounced light was on or off up to 0.27.2. High didn't have it then.
+	var bounce: Variant = config.get_value("options", "bounce", "")
+	if bounce is bool:
+		var high: bool = PRESETS.high.keys().all(func(part: String) -> bool: return part in ["bounce", "blur", "upscale"] or of(part) == PRESETS.high[part])
+		_values["bounce"] = "ultra" if bounce else "high" if high else "off"
+		_apply("bounce")
 	# Upscaling was on or off before there were two kinds.
 	if not config.has_section_key("options", "upscale") and config.get_value("options", "sharp", true) == false:
 		set_value("upscale", "off")

@@ -169,6 +169,7 @@ func _follow(_id: String) -> void:
 ##   zooms   true if the player may zoom in on `about` and out
 ##   swing   true if the right stick and the mouse move the camera round the ship there, and not
 ##           the ship. Needs `bumps`
+##   tilts   true if up and down tilt the ship all the same where the camera swings
 func add_spot(id: String, what: Dictionary) -> void:
 	if not spots.has(id):
 		spots[id] = {}
@@ -303,7 +304,7 @@ func _pose_for(spot: String) -> Dictionary:
 
 
 static func _pose_with(what: Dictionary) -> Dictionary:
-	return {"eye": what.get("eye", Vector3.BACK), "aim": what.get("aim", Vector3.ZERO), "fov": float(what.get("fov", 48.0)), "turn": float(what.get("turn", 0.0)), "soft": float(what.get("soft", 200.0)), "side": 0.0, "spin": bool(what.get("spin", false)), "swing": bool(what.get("swing", false)),
+	return {"eye": what.get("eye", Vector3.BACK), "aim": what.get("aim", Vector3.ZERO), "fov": float(what.get("fov", 48.0)), "turn": float(what.get("turn", 0.0)), "soft": float(what.get("soft", 200.0)), "side": 0.0, "spin": bool(what.get("spin", false)), "swing": bool(what.get("swing", false)), "tilts": bool(what.get("tilts", false)),
 		"about": what.get("about", what.get("aim", Vector3.ZERO)), "far": float(what.get("far", 1.0)), "zooms": float(what.get("zooms", false))}
 
 
@@ -481,6 +482,17 @@ func _swung(at: Vector3, by: Vector2, close: float) -> Vector3:
 	var from := _still - middle
 	var across := Vector3.UP.cross(from).normalized()
 	return middle + (at - middle).rotated(across, -by.y).rotated(Vector3.UP, by.x) * close
+
+
+## Moves the camera by this much. Where up and down tilt the ship, only left and right do.
+func _swing_or_tilt(by: Vector2, tilt: float, delta: float) -> void:
+	if _to.get("tilts", false):
+		by.y = 0.0
+		if tilt and by_hand:
+			ship.turn_by(Vector2(0.0, tilt))
+	if by:
+		ship.turn_by(Vector2.ZERO)
+		_swing_by(by, delta)
 
 
 ## Moves the camera by this much (radians). Where something is in the way it comes closer to the
@@ -746,7 +758,7 @@ func _keep_moving(delta: float) -> void:
 func _turn_by_stick(delta: float) -> void:
 	var push := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if push and _can_swing():
-		_swing_by(Vector2(-push.x, push.y) * BY_STICK * 0.7 * delta, delta)
+		_swing_or_tilt(Vector2(-push.x, push.y) * BY_STICK * 0.7 * delta, push.y * BY_STICK * delta, delta)
 	elif push and ship and by_hand:
 		ship.turn_by(push * BY_STICK * delta)
 
@@ -760,7 +772,7 @@ func _mouse(event: InputEventMouse) -> void:
 		if _press != Vector2.INF and ship and by_hand and (_pulling or motion.position.distance_to(_press) > PULL):
 			_pulling = true
 			if _can_swing():
-				_swing_by(Vector2(-motion.relative.x, motion.relative.y) * BY_MOUSE * 0.6, get_process_delta_time())
+				_swing_or_tilt(Vector2(-motion.relative.x, motion.relative.y) * BY_MOUSE * 0.6, motion.relative.y * BY_MOUSE, get_process_delta_time())
 			else:
 				ship.turn_by(motion.relative * BY_MOUSE)
 		elif not _pulling:

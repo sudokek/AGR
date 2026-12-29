@@ -15,6 +15,10 @@ uniform float rims = 1.0;
 uniform float apart = 26.0;
 uniform float shine = 0.12;
 uniform vec3 tint : source_color = vec3(0.55, 0.85, 0.9);
+// Whether it mirrors the world on top of that, with reflections on.
+uniform bool mirrors = false;
+#include "res://shaders/gloss.gdshaderinc"
+#include "res://shaders/screen_mirror.gdshaderinc"
 varying vec3 gaze;
 
 void vertex() {
@@ -46,6 +50,12 @@ void fragment() {
 	vec3 look = tint * 0.35 * 0.09 + vec3(0.75, 0.88, 1.0) * mirror * 0.45 + vec3(0.92, 0.98, 1.0) * shines
 			+ vec3(0.6, 1.0, 0.95) * (line * 0.85 + glow * 0.16);
 	float solid = clamp(0.09 + mirror * 0.6 + shines + line * 0.85 + glow * 0.16, 0.02, 1.0);
+	if (mirrors && gloss.w > 0.5) {
+		vec4 seen = mirrored(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
+		float much = seen.a * GLASS * (0.22 + 0.78 * pow(clamp(1.0 - facing, 0.0, 1.0), 2.0));
+		look += seen.rgb * much;
+		solid = clamp(solid + much * 0.5, 0.02, 1.0);
+	}
 	ALBEDO = vec3(0.0);
 	EMISSION = look / solid;
 	ALPHA = solid;

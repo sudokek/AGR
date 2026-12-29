@@ -3,7 +3,7 @@
 	"scenery": [
 		"park"
 	],
-	"difficulty": 8.3,
+	"difficulty": 5.0,
 	"no_hazards": true,
 	"crossings": "stack",
 	"segments": [

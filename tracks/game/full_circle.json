@@ -1,6 +1,6 @@
 {
 	"crossings": "stack",
-	"difficulty": 8.2,
+	"difficulty": 5.3,
 	"drum": {
 		"along": true,
 		"radius": 2287.5,

@@ -14,6 +14,10 @@ const SPARE := 24.0
 ## The button last used, so coming back lands on it.
 static var _last := "Arcade"
 static var _in_arcade := false
+## Whether a replay was watched, which leads back to their page.
+static var _in_replays := false
+## Whether the ghosts were opened from the main page, and not from Time Trial.
+static var _ghosts_in_main := true
 ## What was raced last in Arcade.
 static var _last_track := ""
 ## Whether the ships are open over the maps, at which one, and the map that is raced once one is
@@ -73,7 +77,9 @@ func _ready() -> void:
 			line.connect("let_go", func() -> void: _first.grab_focus())
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 10)
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	if _in_arcade:
+	if _in_replays:
+		show_replays()
+	elif _in_arcade:
 		show_arcade()
 		if _picks_ship:
 			show_ships(_then)
@@ -89,8 +95,9 @@ func show_main() -> void:
 	_clear("")
 	_list.add_child(GameName.new())
 	_in_arcade = false
+	_in_replays = false
 	_back = Callable()
-	for entry in [["Campaign", _go.bind(Career.SCREEN)], ["Arcade", show_modes], ["Garage", _go.bind(GARAGE_SCENE)], ["Multiplayer", _go.bind(Net.SCREEN)], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
+	for entry in [["Campaign", _go.bind(Career.SCREEN)], ["Arcade", show_modes], ["Garage", _go.bind(GARAGE_SCENE)], ["Multiplayer", _go.bind(Net.SCREEN)], ["Ghosts", _open_ghosts.bind(true)], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
 		var button := MenuKit.button(_list, entry[0], func() -> void:
 			_last = entry[0]
 			entry[1].call())
@@ -131,22 +138,79 @@ func show_trials() -> void:
 		if _first == null or Racers.three_laps == entry[1]:
 			_first = button
 	MenuKit.button(_list, "Leaderboard", show_ghosts.bind(true))
-	MenuKit.button(_list, "Ghosts", show_ghosts.bind(false))
+	MenuKit.button(_list, "Ghosts", _open_ghosts.bind(false))
 	MenuKit.button(_list, "Back", show_modes)
 	_finish([["select", "Select"], ["back", "Back"]])
+
+
+func _open_ghosts(from_main: bool) -> void:
+	_ghosts_in_main = from_main
+	show_ghosts(false)
 
 
 ## On this computer, or the fastest of all.
 func show_ghosts(best: bool) -> void:
 	_clear("LEADERBOARD" if best else "GHOSTS")
-	_back = show_trials
+	_in_replays = false
+	_back = show_main if _ghosts_in_main and not best else show_trials
 	var page := GhostPage.new(_last_track.get_file().get_basename(), Racers.three_laps, best)
 	page.raced.connect(func(path: String) -> void:
 		_in_arcade = true
 		_start(path))
 	_list.add_child(page)
 	_first = page.first()
+	if best:
+		MenuKit.button(_list, "Back", _back)
+	else:
+		_add_line([["Replays", show_replays], ["Settings", show_ghost_settings.bind(show_ghosts.bind(false))], ["Back", _back]])
+	_finish([["select", "Select"], ["back", "Back"]])
+
+
+## Buttons side by side.
+func _add_line(entries: Array) -> void:
+	var line := HBoxContainer.new()
+	_list.add_child(line)
+	for entry: Array in entries:
+		var button := MenuKit.button(line, entry[0], entry[1])
+		button.custom_minimum_size.x = 0.0
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+## What the Game page of the settings has about ghosts and replays. `from` is the page to go back to.
+func show_ghost_settings(from: Callable) -> void:
+	_clear("GHOST SETTINGS")
+	var limit: Variant = Settings.of("replay_space")
+	_back = func() -> void: Replays.ask_to_fit(self, limit, from)
+	for option: Array in Settings.PAGES.Game:
+		if option[0] in Settings.GHOST_OPTIONS:
+			var row := PickRow.new(option[1], 400.0)
+			row.value.text = Settings.text(option[0])
+			row.stepped.connect(func(by: int) -> void:
+				Settings.step(option[0], by)
+				row.value.text = Settings.text(option[0]))
+			_list.add_child(row)
+			if _first == null:
+				_first = row.value
 	MenuKit.button(_list, "Back", _back)
+	_finish([["change", "Change"], ["back", "Back"]])
+
+
+## Every race that was driven here. They are a kind of ghosts too.
+func show_replays() -> void:
+	_clear("REPLAYS")
+	_in_arcade = false
+	var page := ReplayPage.new()
+	_back = show_ghosts.bind(false)
+	page.watched.connect(func(path: String, map: String) -> void:
+		_in_replays = true
+		ReplayScreen.wanted = path
+		TrackLayout.current_path = map
+		Loader.to_race(func() -> void:
+			_show.stop()
+			_show.set_process(false), Loader.REPLAY))
+	_list.add_child(page)
+	_first = page.first()
+	_add_line([["Settings", show_ghost_settings.bind(show_replays)], ["Back", _back]])
 	_finish([["select", "Select"], ["back", "Back"]])
 
 

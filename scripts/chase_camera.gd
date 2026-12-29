@@ -21,14 +21,14 @@ const BETWEEN := 1.2
 ## Where the 1st person view sits on the ship: up, and ahead of its middle.
 @export var first_height := 0.55
 @export var first_ahead := 0.6
-@export var slow_fov := 69.0
-@export var fast_fov := 106.0
+@export var slow_fov := 84.0
+@export var fast_fov := 121.0
 ## On from there at `balance_speed`, and what SpeedFeel.TO adds to any of these.
-@export var cruise_fov := 112.0
+@export var cruise_fov := 127.0
 @export var mach_wider := 4.0
 ## In a boost, up to SpeedFeel.FROM and at SpeedFeel.TO.
-@export var boost_fov := 124.0
-@export var mach_boost_fov := 128.0
+@export var boost_fov := 139.0
+@export var mach_boost_fov := 143.0
 ## No wider than this, whatever the player's own settings add.
 @export var widest_fov := 138.0
 ## How early the view widens: 1 is evenly up to `fast_speed`, less is sooner.
@@ -281,7 +281,7 @@ func _watch_fall(delta: float) -> void:
 
 ## A field of view with the player's own settings on top.
 func _fov(wanted: float) -> float:
-	return minf(slow_fov + (wanted - slow_fov) * Settings.share("widening") + Settings.of("fov"), widest_fov)
+	return minf(slow_fov + (wanted - slow_fov) * Settings.share("widening") + Settings.of("wider"), widest_fov)
 
 
 ## From -1 to 1, about ten times a second and never quite the same.

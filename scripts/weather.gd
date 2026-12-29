@@ -217,6 +217,7 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 		if not _share.has(id):
 			_share[id] = 0.0
 			_add_kind(id)
+	follow_settings()
 	_find_zones()
 	set_process(not all_clear or not _zones.is_empty() or _in_drum or _on_ring)
 	turn_to(plan[1], 0.0)
@@ -256,8 +257,21 @@ func change_plan(laps: Dictionary, lap: int) -> void:
 	turn_to(plan[since], 0.0)
 
 
+## Whether this map is only drawn ahead, unseen. The light that all shaders share stays with the one
+## on the screen then.
+func _is_ahead() -> bool:
+	return is_inside_tree() and get_viewport() is WarmUp
+
+
+func _exit_tree() -> void:
+	if _ship and not _is_ahead() and BouncedLight.leave(_ship.layout.lap()):
+		RenderingServer.global_shader_parameter_set("gloss", Vector4())
+
+
 ## Takes over the glow, haze, brightness and reflections the player picked.
 func follow_settings() -> void:
+	if not _is_ahead():
+		BouncedLight.use(_ship.layout.lap())
 	_sky.glow_enabled = Settings.world.glow_enabled
 	_sky.adjustment_enabled = Settings.world.adjustment_enabled
 	_sky.adjustment_brightness = Settings.world.adjustment_brightness
@@ -381,11 +395,12 @@ func _show_look() -> void:
 	_sky.volumetric_fog_albedo = seen.haze.lerp(Color.WHITE, 0.4)
 	_sky.fog_density = seen.thick * haze
 	_sky.fog_sky_affect = seen.over_sky
-	_sky.ssr_enabled = maxf(goal.wet, _from.wet if _fade < 1.0 else 0.0) > 0.5 and Settings.of("reflections")
+	_sky.ssr_enabled = Settings.of("reflections") and (_ship.layout.lap().mirrors or maxf(goal.wet, _from.wet if _fade < 1.0 else 0.0) > 0.5)
 	_sun.light_color = seen.sun
 	_sun.light_energy = seen.bright
 	_bright = seen.bright
 	_sun.light_specular = seen.shine
+	_show_gloss()
 	_sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY if seen.disc > 0.0 else DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	for state in ["wet", "snow", "heat"]:
 		for material in _outside:
@@ -395,6 +410,13 @@ func _show_look() -> void:
 			thing.visible = _shown(id) > 0.0
 	if _shimmer:
 		_shimmer.set_shader_parameter("strength", heat)
+
+
+## Tells the shaders whether things are glossy, and where the sun is, see shaders/gloss.gdshaderinc.
+func _show_gloss() -> void:
+	var sun := _sun.basis.z.normalized()
+	if not _is_ahead():
+		RenderingServer.global_shader_parameter_set("gloss", Vector4(sun.x, sun.y, sun.z, 1.0 if Settings.of("reflections") else 0.0))
 
 
 ## As loud as there is of that weather now, and a quarter of it under a roof.
@@ -472,15 +494,20 @@ func _process(delta: float) -> void:
 			_sun.light_energy = maxf(_bright * day, 0.01)
 			_sky.ambient_light_energy = _ambient * lerpf(RingWorld.NIGHT, 1.0, day)
 			_sky.ambient_light_color = RingWorld.LAMPS.lerp(RingWorld.AIR.fill, day)
+			if not _is_ahead():
+				BouncedLight.daylight(_ship.layout.lap(), day)
 	if _in_drum:
 		var seen_from := get_viewport().get_camera_3d()
 		if seen_from:
 			var place := seen_from.global_position
 			_sun.basis = Liner.light_at(_ship.layout.up_at(place))
+			_show_gloss()
 			var deep := Vector2(place.x, _ship.layout.lap().drum_radius() - place.y).length() - _ship.layout.lap().drum_radius()
 			_below = lerpf(_below, smoothstep(6.0, 26.0, deep), 1.0 - exp(-9.0 * delta))
 			_sun.light_energy = _bright * lerpf(1.0, 0.42, _below)
 			_sky.ambient_light_energy = _ambient * lerpf(1.0, 0.7, _below)
+			if not _is_ahead():
+				BouncedLight.daylight(_ship.layout.lap(), lerpf(1.0, 0.42, _below))
 	var under_roof: bool = _ship.layout.piece_at(_ship.s).get("tunnel", false)
 	_amount = move_toward(_amount, 0.0 if under_roof else 1.0, delta * 4.0)
 	var changed := _follow_zone(delta)

@@ -2,7 +2,7 @@ class_name RaceTape
 extends RefCounted
 ## A race of the career as it was driven: where everybody was, ten times a second. The big
 ## screen in the hall plays the best seconds of it again, see RaceReplay. Only the last race
-## is kept, and only in memory.
+## is kept, and only in memory. The others are read from Replays, which has all of them.
 
 ## Notes in a second.
 const RATE := 10
@@ -32,8 +32,9 @@ const MOST := 9
 const FIELD: Array[Vector2] = [Vector2(0, -3), Vector2(13, 5), Vector2(31, -8), Vector2(52, 3), Vector2(70, -12)]
 const PACE := 250.0
 
-## The last race, or null before the first one.
+## The last race, or null before the first one, and whether the screen has had it on yet.
 static var last: RaceTape
+static var was_shown := false
 
 ## The map's file.
 var path := ""
@@ -44,6 +45,9 @@ var notes := {}
 ## Seconds from the start until they were over the line, or were wrecked.
 var finished := {}
 var wrecked := {}
+## What race it was, and the place the player came in. Empty for the last one.
+var event := ""
+var place := 0
 
 
 func has(id: String) -> bool:
@@ -166,6 +170,71 @@ func near(id: String, from: float) -> Array[String]:
 	return found
 
 
+## One of the career's races from Replays, or null if its map isn't what it was. Takes about a
+## second, so it is for another thread.
+static func from_replay(one: Dictionary) -> RaceTape:
+	var road := TrackLayout.load_file(one.path)
+	if not road.errors.is_empty() or road.shape() != one.get("shape"):
+		return null
+	var kept := RaceRecorder.read(one.file_at)
+	if kept.is_empty() or int(kept.size) != RaceRecorder.SIZE:
+		return null
+	var tape := RaceTape.new()
+	tape.path = one.path
+	tape.event = str(one.get("event", ""))
+	tape.place = int(one.get("place", 0)) if one.get("result") == "finished" else 0
+	var from: PackedFloat32Array = kept.notes
+	var ships: Array = kept.ships
+	var roads := road.roads()
+	# It has more notes in a second than are needed here.
+	var step := maxi(roundi(float(Engine.physics_ticks_per_second) / int(kept.every) / RATE), 1)
+	var width := ships.size() * RaceRecorder.SIZE
+	var count := from.size() / width / step
+	var raced: Array[PackedFloat32Array] = []
+	for i in ships.size():
+		var id: String = Career.YOU if ships[i].get("player", false) else str(ships[i].id)
+		var far := PackedFloat32Array()
+		var last_s := 0.0
+		var alive_until := 0
+		for k in count:
+			var at := k * step * width + i * RaceRecorder.SIZE
+			var what := int(from[at + 8])
+			var layout: TrackLayout = roads[clampi(what / RaceRecorder.ROAD - 1, 0, roads.size() - 1)]
+			var s := from[at + 7]
+			if layout.parent:
+				s = lerpf(layout.from_s, layout.to_s, s / layout.length)
+			# Whoever is still behind the line on the grid has raced less than nothing.
+			far.append(s - (road.length if s > road.length * 0.5 else 0.0) if k == 0 else far[k - 1] + wrapf(s - last_s, -road.length * 0.5, road.length * 0.5))
+			last_s = s
+			if what & RaceRecorder.ALIVE:
+				alive_until = k + 1
+			if what & RaceRecorder.HOME and not tape.finished.has(id):
+				tape.finished[id] = k / float(RATE)
+		if alive_until < count and not tape.finished.has(id):
+			tape.wrecked[id] = alive_until / float(RATE)
+		raced.append(far)
+		tape.looks[id] = ships[i].look
+		tape.notes[id] = PackedFloat32Array()
+	var ids: Array = tape.notes.keys()
+	for k in count:
+		var order := []
+		for i in ids.size():
+			var home: float = tape.finished.get(ids[i], INF)
+			order.append([1e9 - home if home <= k / float(RATE) else raced[i][k], i])
+		order.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		for rank in order.size():
+			var i: int = order[rank][1]
+			if tape.wrecked.get(ids[i], INF) <= k / float(RATE):
+				continue
+			var at := k * step * width + i * RaceRecorder.SIZE
+			var layout: TrackLayout = roads[clampi(int(from[at + 8]) / RaceRecorder.ROAD - 1, 0, roads.size() - 1)]
+			var spot := Vector3(from[at], from[at + 1], from[at + 2])
+			var under := layout.on_road(from[at + 7], 0.0)
+			var turned := Quaternion(from[at + 3], from[at + 4], from[at + 5], from[at + 6])
+			_write(tape.notes[ids[i]], Transform3D(Basis(turned.normalized()), spot), under.basis.y.normalized(), raced[i][k], rank + 1, (spot - under.origin).dot(under.basis.x.normalized()))
+	return tape
+
+
 ## A race that nobody drove: a few seconds of these ships, first to last, on some good stretch
 ## of the road. `of` has their ships in the same order.
 static func staged(ids: Array[String], of: Array[Dictionary], map: String, road: TrackLayout) -> RaceTape:
@@ -262,3 +331,4 @@ class Recorder extends Node:
 	func _keep() -> void:
 		if _count > SHORTEST * RATE or _tape.finished.has(Career.YOU) or _tape.wrecked.has(Career.YOU):
 			RaceTape.last = _tape
+			RaceTape.was_shown = false

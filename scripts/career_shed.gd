@@ -69,6 +69,7 @@ func _ready() -> void:
 	add_child(pilot)
 	GarageExtras.at_the_bottom(look, self)
 	place.inside.add_child(pilot.cover)
+	place.inside.add_child(pilot.mug)
 	look.home = "frame"
 	look.left.connect(_leave_for_menu)
 	look.moved.connect(_on_moved)

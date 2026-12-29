@@ -7,6 +7,7 @@ const TUNNEL_PIECE := preload("res://assets/track/tunnel_trackpiece.glb")
 const ARCH := preload("res://assets/track/starting_line.glb")
 const GLASS_SHADER := preload("res://shaders/glass_road.gdshader")
 const STRIP_SHADER := preload("res://shaders/venue_edge.gdshader")
+const WALL_SHADER := preload("res://shaders/track_wall.gdshader")
 const SURFACE_SHADER := preload("res://shaders/track_surface.gdshader")
 
 const ROAD_HALF_WIDTH := 30.0
@@ -57,6 +58,8 @@ var _lap_surface: ShaderMaterial
 ## Where splits start and end on the lap.
 ## The land of a ring world, if the track is on one.
 var _ring: RingWorld
+## Every road and what it is drawn with: the lap and the paths beside it.
+var surfaces: Array[Array] = []
 var _split_ends := PackedFloat32Array()
 var _scenery: Scenery
 var _venue: Venue
@@ -73,10 +76,13 @@ func build(new_layout: TrackLayout, with_scenery := true) -> void:
 	for child in get_children():
 		child.free()
 	outside.clear()
+	surfaces.clear()
+	layout.lap().mirrors = false
 	# Each path of a split is built the same way as the lap.
 	for road in new_layout.roads():
 		layout = road
 		_build_road()
+		surfaces.append([road, _surface])
 		if road == new_layout:
 			_lap_surface = _surface
 	layout = new_layout
@@ -88,10 +94,13 @@ func build(new_layout: TrackLayout, with_scenery := true) -> void:
 	coaster = null
 	if with_scenery:
 		add_scenery()
+		for one: Array in surfaces:
+			RoadShine.give(one[0], _scenery, one[1])
 		if layout.coaster() and _scenery:
 			coaster = Coaster.new()
 			add_child(coaster)
 			coaster.build(layout, layout.coaster(), _scenery.ground_at)
+		BouncedLight.make(self)
 	else:
 		_add_venue()
 
@@ -111,8 +120,10 @@ func add_scenery() -> void:
 		var liner := RingWorld.new() if layout.on_ring() else Liner.new()
 		add_child(liner)
 		liner.build(layout)
+		BouncedLight.make_drum(liner, layout.lap(), liner.along())
 		_ring = liner as RingWorld
 		_add_venue()
+		_add_turn_boards()
 		return
 	var scenery := Scenery.new()
 	add_child(scenery)
@@ -120,6 +131,14 @@ func add_scenery() -> void:
 	_scenery = scenery
 	outside.append_array(scenery.paints())
 	_add_venue()
+	_add_turn_boards()
+
+
+## Arrows beside the super tight turns. They come last and stay out of all there is.
+func _add_turn_boards() -> void:
+	var boards := TurnBoards.new()
+	add_child(boards)
+	boards.build(layout, _scenery)
 
 
 ## The strip, the wall and the audience of a race track. They reach down to the ground, so
@@ -445,7 +464,6 @@ func _build_pieces() -> void:
 	var road := _read_piece(TRACK_PIECE)
 	var halves := {-1: _half(road, -1), 1: _half(road, 1)}
 	var tunnel := _read_piece(TUNNEL_PIECE)
-	tunnel.material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var count := _piece_count()
 	var piece_len := layout.length / count
 	for first in range(0, count, PIECES_PER_CHUNK):
@@ -484,7 +502,14 @@ func _read_piece(scene: PackedScene) -> Dictionary:
 		_read[scene.resource_path] = _read_model(scene)
 	var piece: Dictionary = _read[scene.resource_path].duplicate()
 	_read_lock.unlock()
-	piece.material = piece.material.duplicate()
+	# The model's own picture, with the light that comes back off the world on it.
+	var paint := ShaderMaterial.new()
+	paint.shader = WALL_SHADER
+	paint.set_shader_parameter("picture", (piece.material as BaseMaterial3D).albedo_texture)
+	piece.material = paint
+	if scene == TUNNEL_PIECE:
+		# Little of it gets in there.
+		paint.set_shader_parameter("let_in", 0.25)
 	return piece
 
 
@@ -769,6 +794,7 @@ func _build_glass(profile: PackedVector2Array, from: float, to: float) -> void:
 	glass.set_shader_parameter("pane", pane)
 	glass.set_shader_parameter("middle", ENERGY.x)
 	glass.set_shader_parameter("wide", GLASS_WIDE)
+	glass.set_shader_parameter("mirrors", true)
 	_build_ribbon(profile, glass, func(s: float, part: int) -> bool: return s > from and s < to and _is_glass(s, part))
 	var bars: Array[Transform3D] = []
 	for i in windows * GLASS_PANES + 1:

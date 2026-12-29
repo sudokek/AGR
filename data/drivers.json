@@ -45,20 +45,20 @@
 		"person": "Everyone's favorite, and quietly tired of it. Remembers every mechanic's birthday.",
 		"on_the_track": "Leaves room and waits for a clean pass. Too polite to shut the door, even on the last lap.",
 		"knows": {"apollo_02": "siblings"},
-		"habits": {"skill": 0.72, "friends": ["apollo_02"]}
+		"habits": {"skill": 0.72, "cares": 0.2, "friends": ["apollo_02"]}
 	},
 	"apollo_02": {
 		"driver": "",
-		"driving": ["showoff", "fast starter"],
+		"driving": ["showoff"],
 		"look": ["superstar", "golden"],
 		"person": "Apollo 01's younger sibling, sick of being compared. Lives for the cameras.",
 		"on_the_track": "Huge first lap, boosts past the stands, then loses interest when nobody is looking.",
 		"knows": {"apollo_01": "siblings"},
-		"habits": {"skill": 0.66, "unseen": -0.15, "friends": ["apollo_01"]}
+		"habits": {"skill": 0.66, "unseen": -0.15, "start": 0.25, "block": 1.0, "friends": ["apollo_01"]}
 	},
 	"ascelpius": {
 		"driver": "",
-		"driving": ["careful", "fair"],
+		"driving": ["careful", "consistent"],
 		"look": ["medic", "kind"],
 		"person": "The track doctor, who started racing to be first at every crash.",
 		"on_the_track": "Gives damaged ships room and slows down near wrecks. Loses places by caring.",
@@ -94,7 +94,7 @@
 	},
 	"iris": {
 		"driver": "",
-		"driving": ["nimble", "precise"],
+		"driving": ["nimble", "precise", "fair", "sneaky"],
 		"look": ["prodigy", "rainbow hair"],
 		"person": "The youngest here. Learned it all in a simulator, so real crashes still scare them.",
 		"on_the_track": "Perfect in tight corners. After a hit they drive wide and nervous for a while.",
@@ -144,7 +144,7 @@
 		"person": "Picks one racer before the start and hunts them. Won't say who.",
 		"on_the_track": "Sits on that one tail all race and strikes once, on the last lap.",
 		"knows": {"orion_01": "used to train together, don't ask"},
-		"habits": {"skill": 0.8, "hunts": 1, "rivals": ["orion_01"]}
+		"habits": {"skill": 0.8, "hunts": 1, "finish": 0.18, "rivals": ["orion_01"]}
 	},
 	"athena_01": {
 		"driver": "",
@@ -162,7 +162,7 @@
 		"person": "Long-haul trucker, and the gentlest person on the grid. Sings on the radio, badly.",
 		"on_the_track": "Very wide and very hard to pass, but never pushes anyone.",
 		"knows": {"iris": "looks out for the kid"},
-		"habits": {"skill": 0.56, "block": 1.0, "push": 0, "friends": ["iris"]}
+		"habits": {"skill": 0.56, "block": 1.0, "push": 0, "stubborn": 1, "friends": ["iris"]}
 	},
 	"boreas_01": {
 		"driver": "",
@@ -171,7 +171,7 @@
 		"person": "From the far north. Says about ten words a season.",
 		"on_the_track": "Ice-cold on the biggest jumps, and at their best in snow.",
 		"knows": {"aeolus_01": "comfortable saying nothing together"},
-		"habits": {"skill": 0.7, "weather": {"snow": 0.2}, "friends": ["aeolus_01"]}
+		"habits": {"skill": 0.7, "weather": {"snow": 0.2, "rain": 0.12, "storm": 0.2}, "friends": ["aeolus_01"]}
 	},
 	"chronos_01": {
 		"driver": "",
@@ -180,7 +180,7 @@
 		"person": "The oldest racer. Repairs clocks and knows every lap record by heart.",
 		"on_the_track": "Every lap within a tenth of the last. Wins when everyone else makes mistakes.",
 		"knows": {"eos_01": "the oldest and the biggest dreamer, up early together"},
-		"habits": {"skill": 0.78, "steady": 1.0, "friends": ["eos_01"]}
+		"habits": {"skill": 0.78, "steady": 1.0, "shaken": 4, "friends": ["eos_01"]}
 	},
 	"demeter_01": {
 		"driver": "",
@@ -202,7 +202,7 @@
 	},
 	"eos_01": {
 		"driver": "",
-		"driving": ["fast starter", "nimble"],
+		"driving": ["fast starter", "nimble", "fair"],
 		"look": ["dreamer", "freckles"],
 		"person": "Up before sunrise, writes poems, and is sure every race is the big one.",
 		"on_the_track": "Flies off the line, then starts daydreaming and loses places.",
@@ -256,12 +256,12 @@
 	},
 	"nemesis_01": {
 		"driver": "",
-		"driving": ["vengeful", "sneaky"],
+		"driving": ["vengeful", "sneaky", "precise"],
 		"look": ["silent", "masked"],
 		"person": "Champion three years running, and booed everywhere. Never says a word to anyone. Keeps a list.",
 		"on_the_track": "Ignores you completely until you hit him. After that, you're on the list.",
 		"knows": {"medusa_01": "did the tattoo nobody else has seen", "zeus_01": "took the title from Solomon three years ago"},
-		"habits": {"skill": 0.95, "push": 0, "grudge": 600, "friends": ["medusa_01"]}
+		"habits": {"skill": 0.95, "push": 0, "hates_passing": 15, "friends": ["medusa_01"]}
 	},
 	"nike_01": {
 		"driver": "",
@@ -288,7 +288,7 @@
 		"person": "Grew up in a junkyard. Hates sponsors, rules and Orion's haircut.",
 		"on_the_track": "Heads for the thick of the pack and bounces off everything in it.",
 		"knows": {"dionysus_01": "best friends", "hephaestus": "sells Grendel parts, and wishes they'd stop breaking them"},
-		"habits": {"skill": 0.54, "push": 0.7, "crowd": 0.12, "friends": ["dionysus_01"]}
+		"habits": {"skill": 0.54, "push": 0.7, "crowd": 0.12, "finisher": 1.0, "friends": ["dionysus_01"]}
 	},
 	"pegasus_01": {
 		"driver": "",
@@ -297,7 +297,7 @@
 		"person": "An air-show pilot who cheers for other people's jumps.",
 		"on_the_track": "Jumps the highest of all, and loses time making it pretty.",
 		"knows": {"icarus_01": "teacher and student who won't listen"},
-		"habits": {"skill": 0.66, "show_jumps": 1, "friends": ["icarus_01"]}
+		"habits": {"skill": 0.66, "show_jumps": 1, "cares": 0.2, "friends": ["icarus_01"]}
 	},
 	"poseidon_01": {
 		"driver": "",
@@ -306,7 +306,7 @@
 		"person": "A sea captain who lost one ship and won't lose another. Big laugh, bigger temper.",
 		"on_the_track": "Leans on you until you run out of road, most of all where there are no walls.",
 		"knows": {"triton_01": "once the same crew"},
-		"habits": {"skill": 0.7, "push": 0.8, "edges_only": 1, "rivals": ["triton_01"]}
+		"habits": {"skill": 0.7, "push": 0.8, "edges_only": 1, "weather": {"rain": 0.12, "storm": 0.2}, "rivals": ["triton_01"]}
 	},
 	"selene_01": {
 		"driver": "",
@@ -405,7 +405,7 @@
 		"person": "A fire dancer who burns bright, but seldom for all three laps.",
 		"on_the_track": "Leads the first lap, scares everyone on the second, and is often on fire by the third.",
 		"knows": {"helios_01": "finally somebody louder", "boreas_01": "keeps trying to make them laugh"},
-		"habits": {"skill": 0.64, "start": 0.28, "weather": {"heat": 0.1}, "friends": ["helios_01"]}
+		"habits": {"skill": 0.64, "start": 0.28, "weather": {"heat": 0.1}, "grudge": 600, "friends": ["helios_01"]}
 	},
 	"shoggoth_01": {
 		"driver": "",

@@ -15,6 +15,7 @@ uniform float rough = 1.0;
 uniform int waves = 0;
 // The ore in the rock of a cave.
 uniform vec3 ore : source_color = vec3(0.1, 0.9, 0.7);
+#include "res://shaders/bounced.gdshaderinc"
 varying float crest;
 varying vec3 world;
 varying vec3 world_normal;
@@ -112,4 +113,5 @@ void fragment() {
 		base *= 1.0 - 0.25 * wet;
 	}
 	ALBEDO = base;
+	EMISSION += base * bounced(world, normalize(world_normal));
 }

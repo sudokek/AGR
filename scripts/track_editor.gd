@@ -34,6 +34,7 @@ static var TEMPLATES := {
 	"Waves": {"type": "hill", "length": 1200.0, "hill": 14.0, "humps": 5},
 	"Loop": {"type": "loop", "length": 480.0, "drift": 84.0},
 	"Corkscrew": {"type": "corkscrew", "length": 600.0, "rolls": 1},
+	"Barrel roll": {"type": "corkscrew", "length": 240.0, "rolls": 1, "still": true},
 	"Split": TrackShaper.split(),
 	"Shortcut": TrackShaper.shortcut(),
 	"Small jump": TrackLayout.jump("small"),
@@ -51,7 +52,9 @@ static var TEMPLATES := {
 ## Which way pulling a loop up or sideways goes, and how far.
 const LOOP_LENGTHS := [260.0, 1500.0]
 ## The shortest a corkscrew gets for every time it rolls over, and the longest.
-const CORKSCREW_LENGTHS := [400.0, 3000.0]
+const CORKSCREW_LENGTHS := [240.0, 3000.0]
+## However little it rolls, it is never shorter than this.
+const LEAST_ROLL := 40.0
 ## A road that climbs by R metres over L is at its steepest where the sine is this
 ## times R / L. See TrackLayout._slope.
 const STEEPEST := 1.875
@@ -63,7 +66,7 @@ const NUMBERS := {
 	"humps": ["Humps", 1, 12, 1],
 	"rise": ["Rise (m)", -150, 150, 1],
 	"drift": ["Sideways drift (m)", -150, 150, 1],
-	"rolls": ["Rolls (right +)", -3, 3, 0.25],
+	"rolls": ["Roll (°, right +)", -1080, 1080, 1],
 	"fall": ["Falls (m, up -)", -400, 400, 1],
 	"steep": ["Steepest (°)", 20, 90, 1],
 	"steps": ["Steps", 1, 12, 1],
@@ -461,7 +464,7 @@ func _build_panel() -> void:
 	_layer_auto.tooltip_text = "On: the editor picks the layer, so that roads that cross stay apart.\nOff: the piece stays on the layer you picked."
 	_layer_auto.toggled.connect(func(on: bool) -> void: _set_layers(-1 if on else int(_layer.value)))
 	row.add_child(_layer_auto)
-	_roll_button = _button(box, "Roll the other way", func() -> void: _on_number_changed(-_piece().get("rolls", 1), "rolls"))
+	_roll_button = _button(box, "Roll the other way", func() -> void: _on_number_changed(-_piece().get("rolls", 1) * 360.0, "rolls"))
 	row = _row(box)
 	for entry: Array in [[_true_lean, "true_lean", "Leans by itself", "The road leans over just as far as its bends push, so that any ship gets round without steering.\nFor road high up: the lower edge can go down by half the road's width."],
 			[_still, "still", "Rolls on the spot", "It rolls over round its own middle, and doesn't wind up or down.\nA quarter roll before a turn makes the road a wall that goes round."]]:
@@ -861,7 +864,7 @@ func _show_tip() -> void:
 	elif seg.get("type", "") == "loop":
 		_tip.text = "Drag the blue arrows to size the loop. Twist the orange dial to move its exit."
 	elif seg.get("type", "") == "corkscrew":
-		_tip.text = "Drag the blue arrows to make the corkscrew longer or shorter."
+		_tip.text = "Twist the orange dial for how far the road rolls. Drag the blue arrows to make it longer or shorter."
 	elif seg.get("type", "") == "flip":
 		_tip.text = "The road rolls %s, and rolls back. Drag the blue arrows to make it longer or shorter." % ("onto its side and runs on as a wall" if seg.get("wall", false) else "over, runs on upside down")
 	elif seg.get("type", "") == "drop":
@@ -1379,11 +1382,13 @@ func _on_number_changed(value: float, key: String) -> void:
 		return
 	var index := selected
 	if key == "rolls" and value == 0.0:
-		# Never flat: one more step the same way turns it over to the other side.
-		value = -signf(_piece().get("rolls", 1)) * 0.5
+		# Never flat: one more step the same way rolls it to the other side.
+		value = -signf(_piece().get("rolls", 1))
 	_do(func(shaper: TrackShaper) -> bool:
 		var seg: Dictionary = shaper.segments[index]
-		if key not in ["length", "turn"]:
+		if key == "rolls":
+			_roll_to(seg, value)
+		elif key not in ["length", "turn"]:
 			_put(seg, key, value)
 		if key in ["launch", "land"]:
 			seg["length"] = roundf(TrackLayout.jump_shape(seg).length)
@@ -1397,7 +1402,7 @@ func _on_number_changed(value: float, key: String) -> void:
 			# A straight's lean stays on the side it is on.
 			seg["bank"] *= signf(value)
 		if seg.type == "corkscrew":
-			var least: float = CORKSCREW_LENGTHS[0] * absf(seg.rolls)
+			var least := _least_roll(seg)
 			return shaper.reshape(index, maxf(value if key == "length" else float(seg.length), least), 0.0)
 		if seg.type in ["flip", "stairs"]:
 			var least: float = TrackLayout.LEAST_FLIP if seg.type == "flip" else 130.0 * seg.get("steps", 4)
@@ -1860,13 +1865,16 @@ func _reform(list: Array, by: Vector3) -> void:
 			view.note = "%d m of road" % roundi(seg.length)
 		"size":
 			var corkscrew: bool = seg.type == "corkscrew"
-			var least: float = CORKSCREW_LENGTHS[0] * absf(seg.rolls) if corkscrew else LOOP_LENGTHS[0]
+			var least: float = _least_roll(seg) if corkscrew else LOOP_LENGTHS[0]
 			seg["length"] = roundf(clampf(seg.length + by.y * 3.5, least, CORKSCREW_LENGTHS[1] if corkscrew else LOOP_LENGTHS[1]))
-			view.note = "%s %d m of road" % [seg.type.capitalize(), roundi(seg.length)]
+			view.note = "%s %d m of road" % [_name_of(seg), roundi(seg.length)]
 		"twist":
 			if seg.type == "loop":
 				_put(seg, "drift", roundf(clampf(seg.get("drift", 0.0) + by.x, -150.0, 150.0)))
 				view.note = "Exit %d m %s" % [absi(roundi(seg.get("drift", 0.0))), "right" if seg.get("drift", 0.0) >= 0.0 else "left"]
+			elif seg.type == "corkscrew":
+				_roll_to(seg, clampf(snappedf(seg.rolls * 360.0 + by.x, 5.0), -1080.0, 1080.0))
+				view.note = _roll_text(seg)
 			else:
 				var side := _side_of(seg)
 				var lean := roundf(clampf(seg.get("bank", 0.0) * side + by.x, -90.0, 90.0))
@@ -2676,7 +2684,7 @@ func _way_name(split: int, of_way: int) -> String:
 func _describe(seg: Dictionary, seg_length: float) -> String:
 	if seg.has("paths"):
 		return "Split, %d paths" % seg.paths.size()
-	var title: String = str(seg.get("type", "straight")).capitalize() if not seg.has("size") else TrackLayout.JUMPS.get(seg.size, TrackLayout.JUMPS.small).name
+	var title: String = _name_of(seg) if not seg.has("size") else TrackLayout.JUMPS.get(seg.size, TrackLayout.JUMPS.small).name
 	if seg.get("type", "") == "flip":
 		title = "Wall ride" if seg.get("wall", false) else "Upside down"
 	var text := "%s  %d m" % [title, roundi(seg_length)]
@@ -2688,7 +2696,7 @@ func _describe(seg: Dictionary, seg_length: float) -> String:
 	if seg.get("type", "") == "hill" and TrackLayout.humps_of(seg) > 1:
 		text += "  %d humps" % TrackLayout.humps_of(seg)
 	if seg.has("rolls"):
-		text += "  rolls %s%s" % ["" if absf(seg.rolls) == 1.0 else "%s times " % String.num(absf(seg.rolls)), "right" if seg.rolls > 0.0 else "left"]
+		text += "  " + _roll_text(seg).to_lower()
 	if seg.has("bank") and turn == 0.0:
 		text += "  " + _lean_text(seg).to_lower()
 	if seg.get("layer", 0) > 0 or seg.get("layer_set", false):
@@ -2726,13 +2734,42 @@ static func _lean_text(seg: Dictionary) -> String:
 	return "Leans %d° %s" % [roundi(absf(lean)), "right" if lean > 0.0 else "left"]
 
 
+## Sets how far a corkscrew rolls, in degrees. A barrel roll stays as quick as it was.
+func _roll_to(seg: Dictionary, degrees: float) -> void:
+	var was: float = seg.get("rolls", 1.0)
+	if seg.type != "corkscrew":
+		seg["rolls"] = signf(degrees)
+		return
+	if absf(degrees) < 1.0:
+		degrees = signf(was) * 5.0
+	seg["rolls"] = degrees / 360.0
+	if seg.get("still", false):
+		seg["length"] = roundf(seg.length * absf(seg.rolls / was))
+	seg["length"] = clampf(seg.length, _least_roll(seg), CORKSCREW_LENGTHS[1])
+
+
+## The shortest a corkscrew may be for how far it rolls.
+static func _least_roll(seg: Dictionary) -> float:
+	return maxf(CORKSCREW_LENGTHS[0] * absf(seg.rolls), LEAST_ROLL)
+
+
+static func _roll_text(seg: Dictionary) -> String:
+	return "Rolls %d° %s" % [roundi(absf(seg.rolls) * 360.0), "right" if seg.rolls > 0.0 else "left"]
+
+
+## What a piece without a size of its own is called.
+static func _name_of(seg: Dictionary) -> String:
+	var type := str(seg.get("type", "straight"))
+	return "Barrel roll" if type == "corkscrew" and seg.get("still", false) else type.capitalize()
+
+
 func _show_segment() -> void:
 	_loading = true
 	var seg := _piece()
 	var type: String = seg.get("type", "straight")
 	var at_end := inside >= 0 and selected in [0, _road().segments.size() - 1]
 	for key in _numbers:
-		_numbers[key].value = seg.get(key, 0.0 if key != "humps" else 1.0)
+		_numbers[key].value = seg.get(key, 0.0 if key != "humps" else 1.0) * (360.0 if key == "rolls" else 1.0)
 		# Jumps are shaped by their angles alone, splits by their paths, and the
 		# ends of a path stay level.
 		_numbers[key].get_parent().visible = type in ONLY.get(key, [type]) and (type not in ["jump", "split", "drop"] or ONLY.has(key)) and not (at_end and key in ["hill", "rise"]) and not (type in ["corkscrew", "flip", "stairs"] and not ONLY.has(key) and key != "length")

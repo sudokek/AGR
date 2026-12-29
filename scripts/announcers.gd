@@ -63,6 +63,12 @@ static func fame_of(id: String) -> float:
 	return KNOWN.get(id, lerpf(OTHERS.x, OTHERS.y, float(hash(id) % 1000) / 1000.0))
 
 
+## Whether the big screen in the hall is about the player at all: once they are famous, or for a
+## race that they came in first in as somebody nobody knows.
+static func shows_you(won: bool) -> bool:
+	return won or fame_of(Career.YOU) >= UNKNOWN
+
+
 static func _add_fame(id: String, much: float) -> void:
 	var has := fame_of(id)
 	Career.now.fame[id] = clampf(has + (much * (1.0 - has / 125.0) if much > 0.0 else much), 0.0, 100.0)
@@ -278,13 +284,15 @@ static func looking_back(map: String, result: Dictionary, order: Array) -> Array
 	var winner: String = order[0] if order else ""
 	# Somebody beat the one they all wanted to see beaten.
 	var beaten: bool = winner != VILLAIN and Career.now.crown == VILLAIN and not VILLAIN in Career.race.get("out", [])
-	if result.wrecked:
+	if not shows_you(winner == Career.YOU):
+		pass
+	elif result.wrecked:
 		found.append(talk("after_you_wreck", words))
 	elif winner == Career.YOU:
 		found.append(talk("you_beat_villain" if beaten and randf() < 0.6 else "after_you_won", words))
 	elif result.place <= 3:
 		found.append(talk("after_you_podium", words))
-	elif result.place <= 10 or fame_of(Career.YOU) >= UNKNOWN:
+	else:
 		found.append(talk("after_you_mid", words))
 	if tip and winner and (randf() < 0.7 or found.is_empty()):
 		found.append(talk("after_tip_right" if tip.racer == winner else "after_tip_wrong", {"name": call_name(tip.racer)}, tip.who))

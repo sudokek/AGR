@@ -75,11 +75,11 @@ static func next_race() -> Dictionary:
 	var now := Career.now
 	if now.cup:
 		var cup := Career.cup(now.cup)
-		return {"kind": "cup", "title": "%s, race %d of %d" % [cup.name, now.cup_race + 1, cup.tracks.size()], "track": cup.tracks[now.cup_race], "prize": cup.prize}
+		return {"kind": "cup", "title": "%s, race %d of %d" % [cup.name, now.cup_race + 1, Career.tracks_of(cup.id).size()], "track": Career.tracks_of(cup.id)[now.cup_race], "prize": cup.prize}
 	if now.runts < Career.RUNTS.size():
 		var runt: Dictionary = Career.RUNTS[now.runts]
 		return {"kind": "small", "title": "%s, small race %d of %d" % [runt.name, now.runts + 1, Career.RUNTS.size()], "track": runt.track, "prize": runt.prize}
-	return {"kind": "none", "title": "", "track": Career.CUPS[CareerCups.best_cup()].tracks[0], "prize": 0}
+	return {"kind": "none", "title": "", "track": Career.tracks_of(Career.CUPS[CareerCups.best_cup()].id)[0], "prize": 0}
 
 
 ## Builds the place for the career as it is now, with the world of the next race at its door.
@@ -100,7 +100,8 @@ func _build() -> void:
 	look.left.connect(func() -> void: look.go("exit"))
 	look.moved.connect(func(spot: String, _i: int) -> void: _shade.visible = look.spots[spot].get("strip", true))
 	words.strip()
-	GarageExtras.at_the_bottom(look, self)
+	# It goes when the garage does, see _move_house().
+	GarageExtras.at_the_bottom(look, place)
 
 
 ## Whoever offers a duel is always among the callers.

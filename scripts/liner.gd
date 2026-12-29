@@ -78,6 +78,10 @@ var _colors := PackedColorArray()
 var _uvs := PackedVector2Array()
 var _uv2s := PackedVector2Array()
 var _paint := ShaderMaterial.new()
+## What all of it is built of, until BouncedLight has seen it: [corners, colors, UVs, order], and
+## of the models that stand about [model, places, colors].
+var built: Array[Array] = []
+var planted: Array[Array] = []
 
 
 ## Which way the light goes where up is this way: down from the lamps, a little along the drum.
@@ -310,7 +314,17 @@ func _disc(x: float, z: float, far: float, y: float, color: Color, kind := 1.0, 
 	_ring(x, z, Vector2(far, y), Vector2(far + 0.2, y - 0.7), color, 1.0, Vector2(0.0, TAU), wobble)
 
 
+## From where to where its floor goes along the drum, and how far from 0 its middle line is.
+func along() -> Vector2:
+	return Vector2(from_z, to_z)
+
+
+func middle_line() -> float:
+	return 0.0
+
+
 func _send(paint: Material) -> void:
+	built.append([_verts, _colors, _uvs, PackedInt32Array()])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _verts
@@ -376,6 +390,7 @@ func _plant() -> void:
 			var list: Array = _many[what][chunk]
 			var node := MultiMeshInstance3D.new()
 			ToCard.place(node, mesh, list[0], list[1], list[2])
+			planted.append([mesh, list[0], list[1]])
 			node.material_override = paint
 			if NEAR_ENOUGH.has(what):
 				node.visibility_range_end = NEAR_ENOUGH[what] + 500.0

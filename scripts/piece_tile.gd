@@ -58,6 +58,8 @@ func _lines(at: Vector2) -> Array[PackedVector2Array]:
 			return [wavy.slice(0, 7), wavy.slice(8, 10), wavy.slice(11, 13), wavy.slice(14, 16), wavy.slice(17)]
 		"Corkscrew":
 			return [_line("Corkscrew", at), _line("Corkscrew back", at)]
+		"Barrel roll":
+			return [_line("Barrel roll", at), _line("Barrel roll back", at)]
 		"Shortcut":
 			var short := _line("Straight", at + Vector2(6, 0))
 			return [_line("Bulge left", at + Vector2(6, 0)), short.slice(0, 9), PackedVector2Array([short[11], short[13]]), short.slice(16)]
@@ -107,6 +109,8 @@ static func _line(name: String, at: Vector2) -> PackedVector2Array:
 				p = Vector2(-28 + 56 * (step + smoothstep(0.0, 0.6, t * 4.0 - step)) / 4.0, -15 + 10 * (step + smoothstep(0.6, 1.0, t * 4.0 - step) * float(step < 3.0)))
 			"Corkscrew", "Corkscrew back":
 				p = Vector2(-28 + 56 * t, 1 + 11 * cos(TAU * t) * (1 if name == "Corkscrew" else -1))
+			"Barrel roll", "Barrel roll back":
+				p = Vector2(-28 + 56 * t, 1 + 13 * cos(TAU * smoothstep(0.28, 0.72, t)) * (1 if name == "Barrel roll" else -1))
 			"Small jump", "Medium jump", "Large jump", "Massive jump":
 				var big: float = {"Small jump": 0.45, "Medium jump": 0.65, "Large jump": 0.85, "Massive jump": 1.1}[name]
 				p = Vector2((-30 + 60 * t) * (0.55 + big * 0.5), 14 - 26 * big * sin(t * PI) ** 1.3)

@@ -142,6 +142,8 @@ static func worn(kit: HeadKit, racer: String) -> void:
 			for i in 4:
 				var x := (i - 1.5) * 0.030
 				_key(kit, on_chest(racer, _front(x, 0.262 + absf(x) * 0.30, 0.014)), 0.066 + 0.014 * (i % 2), gold.darkened(0.10 * (i % 2)), (i - 1.5) * 0.16)
+		_:
+			RacerMore.worn(kit, racer)
 
 
 ## A spot on the front of a man's chest before it is bent.

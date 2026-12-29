@@ -145,7 +145,7 @@ The stick held to the side for 3 s, on a flat road:
 | `drift_hold` | 3.2 | share | How much more it holds while drifting |
 | `boost_hold` | 1.7 | share | How much more it holds while boosting |
 | `bank_hold` | 1.7 | share | How much more it holds in a turn banked to 90° |
-| `bank_late` | 1.5 | | How late that comes. The higher, the less a small lean helps: a corner that leans 12° holds 16% better than a flat one |
+| `bank_late` | 1.5 | | How late that comes. The higher, the less a small lean helps: a corner that leans 12° holds 16% better than a flat one, 36° 77% and 40° 88% |
 | `slip_build` | 0.6 | per s² | How quickly a slide picks up speed, at twice the pull it holds |
 | `most_slip` | 3.0 | per s | The quickest it can let go, however hard the pull |
 | `snap_slip` | 0.4 | share | How much quicker a slide picks up when the stick was thrown over |
@@ -260,14 +260,14 @@ Clicking the right stick (C on a keyboard) switches between 1st person, 3rd and 
 | `look_side` | 150 | degrees | How far the right stick turns the view each way |
 | `look_tilt` | 35 | degrees | How far the right stick tilts the view up and down |
 | `look_response` | 12 | 1/s | How quickly the view follows the stick and swings back |
-| `slow_fov` | 69 | degrees | Field of view at a standstill |
-| `fast_fov` | 106 | degrees | Field of view at `fast_speed`. It widens from `slow_fov` as speed builds, and goes on to `cruise_fov` past it |
-| `cruise_fov` | 112 | degrees | Field of view at `balance_speed` |
+| `slow_fov` | 84 | degrees | Field of view at a standstill |
+| `fast_fov` | 121 | degrees | Field of view at `fast_speed`. It widens from `slow_fov` as speed builds, and goes on to `cruise_fov` past it |
+| `cruise_fov` | 127 | degrees | Field of view at `balance_speed` |
 | `mach_wider` | 4 | degrees | What Mach 5 adds to all of that |
-| `fov_early` | 0.6 | | How early it widens: 1 is evenly, less is sooner. At 2,910 km/h the view is 97 degrees (92 if it widened evenly) |
+| `fov_early` | 0.6 | | How early it widens: 1 is evenly, less is sooner. At 2,910 km/h the view is 112 degrees (107 if it widened evenly) |
 | `sink` | 0.25 | share | How much closer to the road both 3rd views sink by `fast_speed` |
-| `boost_fov` | 124 | degrees | Field of view while boosting, up to the speed of sound |
-| `mach_boost_fov` | 128 | degrees | Field of view while boosting at Mach 5 |
+| `boost_fov` | 139 | degrees | Field of view while boosting, up to the speed of sound |
+| `mach_boost_fov` | 143 | degrees | Field of view while boosting at Mach 5 |
 | `widest_fov` | 138 | degrees | Never wider than this, whatever the player's settings add |
 | `draw_ahead` | 1 | m | How far the ship draws ahead of the camera by Mach 5 |
 | `kick_on` | 0.3 | share | How much further a boost knocks the camera back at Mach 5 |
@@ -275,7 +275,7 @@ Clicking the right stick (C on a keyboard) switches between 1st person, 3rd and 
 
 One more thing makes it look fast without changing any speed. **Speed lines** begin at a quarter of `fast_speed` (1,080 km/h), are at about three quarters of their strength at 2,900 and full at about 4,150.
 
-The player's Settings go on top of these: **Field of view** adds up to 25 degrees or takes off up to 15, and adds 15 unless it is changed, and **Widening with speed**, **Screen shake** and **Speed lines** scale those effects from 0 to 100%. **Speed blur** is on the Graphics page.
+The player's Settings go on top of these: **Field of view** adds up to 10 degrees or takes off up to 30, and **Widening with speed**, **Screen shake** and **Speed lines** scale those effects from 0 to 100%. **Speed blur** is on the Graphics page.
 
 ### What grows from Mach 1 to Mach 5
 
@@ -323,7 +323,7 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | Move the road | Drag a dot, or drag a piece itself |
 | Lean any piece, straights too | Select it and twist the orange knob round its dial, or type it in the **Lean** box |
 | Make any piece climb or drop | Type it in the **Slope** box |
-| Shape a corkscrew | Blue arrows up or down for its length, **Roll the other way** to change its side |
+| Shape a corkscrew or a barrel roll | Twist the orange dial for how far it rolls, in steps of 5°. Blue arrows up or down for its length, **Roll the other way** to change its side. A barrel roll that rolls less gets shorter with it, so it stays as quick |
 | Turn the road upside down | Drag in **Upside down**: the road rolls over in its first 340 m, stays that way, and rolls back in its last 340 m |
 | Ride along a wall | Drag in **Wall ride**: the road rolls onto its side in its first 240 m, runs on as a wall, and rolls back in its last 240 m. **Roll the other way** changes which side the ground is on |
 | Drop the road straight down | Drag in **Drop**, then type how far it **Falls** and how steep it gets |
@@ -356,9 +356,9 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 |---|---|---|
 | Length | m | Length along the centre line. At 4,330 km/h, 150 m takes 0.85 s |
 | Turn | degrees | Right is positive, left is negative. The whole track must add up to 360 (or -360, or 0 for a figure of eight) |
-| Lean | degrees | How far the road leans to its side, up to 90. Right is positive, left is negative. In a turn, leaning into it means less steering, because the road carries you round. A new turn leans 12, like those on the game's own maps. The inside of a turn stays level and the outside goes up, over 160 m that partly come off the straights beside it. In a turn that climbs or falls, that is part of the climb. Stored as `bank`, which is positive into the turn |
+| Lean | degrees | How far the road leans to its side, up to 90. Right is positive, left is negative. In a turn, leaning into it means less steering, because the road carries you round. A new turn leans 12, like many on the game's own maps. Below 25 hardly shows or helps. On twelve of the game's maps about half of the turns, mostly the big and fast ones, lean 36 to 40: Meltdown, Rush Hour, Scorch, Dust Devil, Caldera, Downpour, Night Bloom, Ghost Line, Cloudbreak, Thunderhead, Motherlode and Highbough. The inside of a turn stays level and the outside goes up, over 160 m that partly come off the straights beside it. In a turn that climbs or falls, that is part of the climb. Stored as `bank`, which is positive into the turn |
 | Slope | degrees | How steep the piece is at its steepest, up to 28. Up is positive. It sets Rise |
-| Rolls | times | Corkscrews only: how often the road rolls all the way over, up to 3, in halves. Right is positive. Each roll needs at least 400 m. After a half roll the road stays upside down until another half roll |
+| Roll | degrees | Corkscrews and barrel rolls only: how far the road rolls over, up to 1,080. Right is positive. Any angle works, and the road goes on that way until it is rolled back. A whole roll needs at least 240 m, less of it less, but never under 40 m. The lap has to end upright, and jumps, stairs, drops and splits need upright road. Stored as `rolls`, in whole turns |
 | Falls | m | Drops and stairs only: how far down the piece ends |
 | Steepest | degrees | Drops only: 20 to 90. At 90 the road goes straight down |
 | Steps | - | Stairs only: 1 to 12 |
@@ -435,14 +435,14 @@ The laps are as long as in the map files; they are raced on 3.1 times that.
 | Downpour | 7.9 km | Neon city in the rain. A glass pipe, stairs, a split, a tight 180 at the end |
 | Ghost Line | 8.1 km | Ruins, forest and swamp in fog. Stairs, a split, and a long straight all in mud where the fog is thickest |
 | Scorch | 9.3 km | Canyon, refinery and dunes. A 120 m drop, sand road, a massive jump, a loop |
-| Thunderhead | 7.6 km | Sea, crystals and gorge in a storm. Upside down under the ocean, a corkscrew, a tight 180 uphill |
+| Thunderhead | 7.6 km | Sea, crystals and gorge in a storm. Upside down under the ocean, a barrel roll, a tight 180 uphill |
 | Whiteout | 8.6 km | Mountains and ice moon in snow. Square corners, one of them on snow, thick fog on the climb, a 100 m drop, a split |
 | Cliffside | 11.1 km | Gorge and forest in the mist of waterfalls. Two wall rides along the cliffs, two tight 180s at the edge, a large jump, stairs, a split |
 | Dust Devil | 9.2 km | Dunes and canyon in a sandstorm. Two long stretches on sand, a massive jump, a 120 m drop with a tight 180 on sand below it |
 | Backwater | 9.0 km | Swamp at night with fireflies. Two muddy stretches, the second in fog, a pipe, a split, sharp corners and a tight 180 |
 | Redline | 11.5 km | Neon city. Two banked 180s, a sharp left and right into a wall ride, a large jump, a loop, a tight 180 |
-| Meltdown | 6.6 km | Refinery in the heat. The easiest, all right angles: a tunnel, a pipe, stairs, a medium jump |
-| Prism | 8.1 km | Crystals. All sharp corners: a corkscrew, a wall ride, a loop, a large jump and a tight 180 one after another |
+| Meltdown | 6.6 km | Refinery in the heat. All right angles: a tunnel, a pipe, stairs, a medium jump |
+| Prism | 8.1 km | Crystals. All sharp corners: a barrel roll, a wall ride, a loop, a large jump and a tight 180 one after another |
 | Breakwater | 6.7 km | Open sea in high wind. Few walls, two square corners, two jumps, and a stretch over the water between sandbanks |
 | Overgrowth | 8.1 km | Ruins in a sun shower. Two rounds that cross their own road, a tight 180, stairs down, a split |
 | Avalanche | 8.6 km | Mountains in a blizzard. Two hairpins up to 300 m along a ridge without walls, two 150 m drops, a 180 on snow, a medium jump |
@@ -458,7 +458,7 @@ The laps are as long as in the map files; they are raced on 3.1 times that.
 | Open Cut | 10.1 km | A pit mine open to space. Two wide 180s down its steps, two tight ones, a massive jump |
 | Full Circle | 49.9 km | Once round the inside of the ring that goes round Sylva, by day and by night. Along the rim, over a mountain pass, under the ring, past ruins and over the roofs of a town, a large jump over the sea, a stretch on the water, grass bends |
 
-**How hard a map is** stands in its file as `"difficulty"`, from 1 to 10. Every map gets one. The lists of maps, in Arcade, in a lobby and on the ghost page, are sorted by planet, with the planet of the easiest map first and each planet's maps from easy to hard. Arcade has a heading for each, the lobby, the ghosts and the leaderboard have a row to go from planet to planet. At the top of the Arcade page the order can be changed to easy to hard or A to Z. Five bars show it there. The planet of a map follows from its first scenery. A moon or a space station counts as part of the planet it circles. See `PLANETS` at the top of `scripts/map_list.gd`.
+**How hard a map is** stands in its file as `"difficulty"`, from 1 to 10. Every map gets one. They were all rated again for 0.28, with Redline as the middle (5.6): by the turns too sharp to take without sliding, road without walls, jumps and rolls, loose ground, weather, the length, and how often 32 racers hit something. The lists of maps, in Arcade, in a lobby and on the ghost page, are sorted by planet, with the planet of the easiest map first and each planet's maps from easy to hard. Arcade has a heading for each, the lobby, the ghosts and the leaderboard have a row to go from planet to planet. At the top of the Arcade page the order can be changed to easy to hard or A to Z. Five bars show it there. The planet of a map follows from its first scenery. A moon or a space station counts as part of the planet it circles. See `PLANETS` at the top of `scripts/map_list.gd`.
 
 | Planet | Maps |
 |---|---|
@@ -519,6 +519,24 @@ Picked per track with **Weather** at the top of the track editor, and saved with
 While weather costs the ship energy, the energy bar shows it: the bar flickers orange inside a glowing edge, sparks come off its end, and the weather's name stands over it. Ember rain shows even with weather turned off in the settings, as it costs energy either way. The 2 "works for right now" (the user, 2026-12-25), to look at again once a track uses it. Since 0.22 Caldera and Fire and Ice do.
 
 The numbers for each are in `KINDS` at the top of `scripts/weather.gd`. The player can turn weather off in Settings, and **Screen flashes** also turns the lightning down.
+
+### Reflections and bounced light
+
+**How the road shines** comes from what it runs through, on editor tracks too (`PLACES` in `scripts/road_shine.gd`). Rain and snow stay as they are.
+
+| Shine | Where |
+|---|---|
+| 3, polished | The Liner's crew deck, glass pipes |
+| 2, soft mirror | Neon city, city, towers, space station, ice moon, rigs in the ice, crystal fields, glowing forest, airless moon, pipes |
+| 1, asphalt that smears the lights | Everywhere else, tunnels too |
+
+**Cockpit glass** mirrors 60% (`COCKPITS` in `shaders/gloss.gdshaderinc`), the Liner's glass road 70% (`GLASS`).
+
+**Bounced light** colors walls, scenery, buildings and ships with what glows or lies in the sun beside them. It comes from a small picture of the map that is made while it loads (`scripts/bounced_light.gd`), at a strength of 0.65 (`STRENGTHS`). In a tunnel a quarter of it gets in.
+
+**In the garages and on the multiplayer screen** the floor, the platforms and the cockpit glass mirror the room, and everything around the ship picks up the colors of what glows there (`STRENGTH` in `scripts/room_light.gd`). The ring under a ship on the multiplayer screen lights it up, green once the player is ready. The shed at the start of a career stays as it was: its floor is old and dirty.
+
+Both are on from High on. **Bounced light** on Ultra adds the light between things that stand close together, which costs far more.
 
 ## Scenery
 
@@ -613,7 +631,7 @@ Without a best time on the screen there is no ghost either, unless you picked on
 
 **After every run** the screen says whether it beat the ghost you picked, that it was saved, and that it was uploaded. It doesn't say saved for one that was slower than all those the limit keeps.
 
-**Every finished run is kept**, up to a limit for each map: **Best lap ghost limit** (20 to begin with) and **Three lap ghost limit** (5) in **Settings**, **Game**. Both go 1, 2, 3 and so on to 10, then 20, 30 and so on to 100, then unlimited. The ghost you race is always your fastest one, unless you pick another for that time trial. When there are too many, the slowest go. Each run is a file, about 70 KB for a lap and three times that for three, in the player's own folder:
+**Every finished run is kept**, up to a limit for each map: **Best lap ghosts per map** (20 to begin with) and **Three lap ghosts per map** (5) in **Settings**, **Game**. Both go 1, 2, 3 and so on to 10, then 20, 30 and so on to 100, then unlimited, or **Off**. With one off, runs of that kind leave no ghost: none flies along, none can be shared, and none goes to the server, so there is no place on the leaderboard for them either. Your best times still count, and ghosts from before stay and can still be picked. Online races go by the one for three laps. The ghost you race is always your fastest one, unless you pick another for that time trial. When there are too many, the slowest go. Each run is a file, about 70 KB for a lap and three times that for three, in the player's own folder:
 
 `ghosts/3lap/<player>/<map>/ghost1 [2.20.917] 0.17.ghost`
 
@@ -625,9 +643,9 @@ or `ghosts/best lap/...` in the same way. The number counts up, and after it com
 
 The first line of a file is JSON: whose run it is, the map and its version, the time and the date. The rest is the run, 30 times a second: which road the ship was on, how far along (`s`), to the side (`x`) and up (`h`), its heading, its speed along and across the road, its energy, and everything the player held down. A lap from a race, and an online race, also has what went wrong on the road: the number it was drawn from, what broke, when and where, and the wrecks that lay there. So a film of it shows the same rocks, cranes and holes at the same moments (`record` and `play_back` in `scripts/hazards.gd`). Time trials have none of that on the road, so their ghosts have nothing to keep, and neither do ghosts from before 0.26. `Ghost.read()` in `scripts/ghost.gd` opens one, and `drives` in it names the numbers of `drive` in order.
 
-**Best times and ghosts go to the server** right after each run of a time trial, and what is still waiting, such as runs from online races, goes from the main menu. Three laps go apart from single ones, for the game's own maps, with the player's name from **Multiplayer**. On the main menu a small line above the small print says so, with a bar. It is there for 2 seconds before anything goes. Its **[X]** stops it and turns uploading by itself off, the same as **Send my best laps, ghosts and crash logs to the server** in the settings. With that off, a small button in its place sends what is waiting by hand. Leaving the menu stops it too, and whatever didn't get there goes along the next time (`scripts/upload_line.gd`). It is on while the game is being tested. The server takes a player's word for a time. It keeps the ghosts in the same folders as the game, in `ghosts` next to the server's script, and the times in `lap_times`, so both show on the FTP: the 20 fastest of each player for each map and version of the game, and 2 GB in all.
+**Best times and ghosts go to the server** right after each run of a time trial, and what is still waiting, such as runs from online races, goes from the main menu. Three laps go apart from single ones, for the game's own maps, with the player's name from **Multiplayer**. On the main menu a small line above the small print says so, with a bar. It is there for 2 seconds before anything goes. Its **[X]** stops it and turns uploading by itself off, the same as **Send laps, ghosts and crash logs to the server** in the settings. With that off, a small button in its place sends what is waiting by hand. Leaving the menu stops it too, and whatever didn't get there goes along the next time (`scripts/upload_line.gd`). It is on while the game is being tested. The server takes a player's word for a time. It keeps the ghosts in the same folders as the game, in `ghosts` next to the server's script, and the times in `lap_times`, so both show on the FTP: the 20 fastest of each player for each map and version of the game, and 2 GB in all.
 
-**Time Trial, Ghosts** lists every ghost on this computer for a map, 3 lap and Best lap apart: time, player, date, version of the game and code. Runs from online races are in it too.
+**Ghosts**, on the main menu and in Time Trial, lists every ghost on this computer for a map, 3 lap and Best lap apart: time, player, date, version of the game and code. Runs from online races are in it too.
 
 - **Race this ghost** starts the map with it. It stays the ghost until you leave, also when you beat it or restart, and the next time trial has your fastest again. It shows even with the ghost turned off in the settings.
 - **Pick ghost** in the race menu does the same without leaving: it lists the ghosts for that map and kind, asks **Race this ghost?**, and **Yes** restarts with it. **No** changes nothing.
@@ -1324,13 +1342,13 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 ## Career
 
-Campaign in the main menu. Everything about it is at the top of `scripts/career.gd`, and it is saved in `user://career.json` after everything that changes it.
+Campaign in the main menu. Everything about it is at the top of `scripts/career.gd`, and it is saved in `user://career.json` after everything that changes it. To start over, go to the locker under the red RESTART sign, by the way out of the garage.
 
 You start by making your racer at the mirror of your shed, and put your last credits into a first ship. Then you race three small races that teach the driving, and pay your way into six cups: three small, two middle and the top one. Winning the top cup makes you champion, which gets a page of its own, and then the career goes on.
 
-**The shed** (`scripts/career_shed.gd` and the `career_shed_...` scripts) is where a career starts. First you make your racer at the mirror: the portrait, the face under a full helmet, your own name, which nobody else gets to hear, and a racer name of up to 12 letters, which is what the TV, the headlines and the booth call you. None of the racers has that name. Signing it is for good: portrait, face and names can't be changed later, only the number and the ship's name (`scripts/career_shed_sign.gd`). A career from before that is asked for the names once. Then Nemesis wins the last race of the season on an old TV, with Solomon right behind, while a bare frame waits for your parts. Left and right go along the ship, up and down through what fits, and the parts hang on the wall too. The first ship can only be built, as nobody who builds one could pay for a ready-made one. The parts cost nothing there and show no price, so pick any and swap them as often as you like. **Any parts for the rest** fills what is still empty. The ship's name and number are picked there as well. When all parts are on, you fly to the race hall, and your purse is empty: the last of it went into the ship. The three learning races are free and pay 200 credits each, enough for the first cup.
+**The shed** (`scripts/career_shed.gd` and the `career_shed_...` scripts) is where a career starts. First you make your racer at the mirror: the portrait, the face under a full helmet, your own name, which nobody else gets to hear, and a racer name of up to 12 letters, which is what the TV, the headlines and the booth call you. None of the racers has that name. Signing it is for good: portrait, face and names can't be changed later, only the number and the ship's name (`scripts/career_shed_sign.gd`). A career from before that is asked for the names once. Then Nemesis wins the last race of the season on an old TV, with Solomon right behind, while a bare frame waits for your parts. Left and right go along the ship, up and down through what fits, and the parts hang on the wall too. The first ship can only be built, as nobody who builds one could pay for a ready-made one. The parts cost nothing there and show no price, so pick any and swap them as often as you like. **Any parts for the rest** fills what is still empty. The ship's name and number are picked there as well. When all parts are on, you fly to the race hall, and your purse is empty: the last of it went into the ship. The three learning races are free and pay 400 credits each, enough for the first cup.
 
-**The broadcast:** a race of a cup, and a duel, begins with an intro of about 13 to 18 seconds, as long as the booth has to say something (`scripts/race_intro.gd`): all of them fly round to the grid at about 1,070 km/h, seen from the audience with the name of the map, then a drone overtakes whoever leads the season (the reigning champion before the first cup, the other one in a duel), and a camera beside the road sees the player come past, by their racer name. Drones, cameras beside the road and chasers film from about 30 to 50 m away (`scripts/race_film.gd`), also for the replays in the hall and the race on the shed's TV. Any button skips the intro, and the countdown and the race's song wait for it. The small races have none. Afterwards up to 3 headlines come first on the hall's big screen (`scripts/career_news.gd`), until the next race. Somebody nobody knows yet only gets one by coming in 10th or better or taking out two ships. How many billions watch stands in the intro, on the hall's screen and, every other 6 seconds, on the big screen over the road: 1.2 in the Dirt Cup up to 38 in the Galactic Grand Prix (`VIEWERS` in `scripts/garage_feed.gd`).
+**The broadcast:** a race of a cup, and a duel, begins with an intro of about 13 to 18 seconds, as long as the booth has to say something (`scripts/race_intro.gd`): all of them fly round to the grid at about 1,070 km/h, seen from the audience with the name of the map, then a drone overtakes whoever leads the season (the reigning champion before the first cup, the other one in a duel), and a camera beside the road sees the player come past, by their racer name. Drones, cameras beside the road and chasers film from about 30 to 50 m away (`scripts/race_film.gd`), also for the replays in the hall and the race on the shed's TV. Any button skips the intro, and the countdown and the race's song wait for it. The small races have none. Afterwards up to 3 headlines come first on the hall's big screen (`scripts/career_news.gd`), until the next race. The big screen is only about you once you are famous (30 of 100, `UNKNOWN` in `scripts/announcers.gd`), or after a race you came in first in: your ship, headlines, the booth's talks and your line in the short standings (`shows_you()`). From 65 on, or right after a win, you come first. The whole table, which you walk up to, always has you. It plays the race you just drove. After that, or once the game was closed, it plays your last campaign race from [Replays](#replays), and when you are famous one of your five best. How many billions watch stands in the intro, on the hall's screen and, every other 6 seconds, on the big screen over the road: 1.2 in the Dirt Cup up to 38 in the Galactic Grand Prix (`VIEWERS` in `scripts/garage_feed.gd`).
 
 **The announcers** (`scripts/announcers.gd`, words in `data/tv_booth.json` and `data/tv_lines.json`): two booths of two, one of them for each race. They talk to each other in the three parts of the intro, and on the hall's screen after the race, between the headlines. Before it one may bet on a winner, and afterwards they come back to it. Runs they talk about: 2 wins, 3 podiums, 2 wrecks or 3 races outside the top 20 in a row, or 3 races each better than the one before. Everybody's last 12 places are kept for that. Nothing is said twice until all lines for it were used.
 
@@ -1364,35 +1382,35 @@ How big your place is follows how far you have come: a corner of the hall in the
 | The same as old parts, for the first ship only | 140 and 300 (`FIRST_PRICES`) |
 | The ship of one of the 44 racers | 25,000 (`RACER_SHIP_PRICE`): about 15,000 of parts and 10,000 for its GravCore, the heart of every ship |
 | The five steps of an upgrade | 400, 700, 1,200, 2,000, 3,200 |
-| Repairs | They grow with the race: 10% of the bar lost to hits, scraping, landings and embers costs 8% of what winning that race pays (`REPAIR` 0.8 for a whole bar). Boost is not damage |
-| Repairing a wreck | As much as winning that race pays (`WRECK` 1.0) |
+| Repairs | The first quarter of the bar lost in a race is fixed for free (`FREE_REPAIR` 25), so light damage never shows up in the garage. Beyond that they grow with the race, up to 40% of what winning it pays for a whole bar lost to hits, scraping, landings and embers (`REPAIR` 0.4): half a bar costs 13%. Boost is not damage |
+| Repairing a wreck | Half of what winning that race pays (`WRECK` 0.5) |
 | Used parts | Half the price of a new one, with 1 point less in what the part is worst at (`USED`). One for each slot is on offer, and two of the six change after every race |
 | Making a part of yours better | Tuned 2,250, then Race 4,500 more, then Master 9,000 more (`GRADE_PRICES`) |
 | A rare find | The part's price and 3,750 for a Race one, or 9,000 for a Master one (`RARE`) |
-| Fastest lap, clean race, beating your rival | 60, 40, 50 |
-| Each racer your own hit finishes off | 80 |
+| Fastest lap, clean race, beating your rival | 150, 100, 125 |
+| Each racer your own hit finishes off | 200 |
 
-Six old +1 parts for the first ship cost 840. Three learning races at 12th, 8th and 4th then leave about 360.
+Six old +1 parts for the first ship cost 840. The parts of the first ship are free in the shed, and the purse is empty after it: three learning races at 12th, 8th and 4th without a wreck then leave about 750.
 
-| Cup | Entry | Winning a race | Winning the cup | Tracks |
+| Cup | Entry | Winning a race | Winning the cup | Drawn from |
 |---|---|---|---|---|
-| Learning races | Free | 200 | | Meltdown, Rush Hour, Scorch |
-| Dirt Cup | 500 | 500 | 2,000 more | Dust Devil, Backwater, Caldera |
-| Frost Cup | 1,500 | 700 | 3,000 more | Whiteout, Avalanche, Deep Freeze |
-| Neon Cup | 3,000 | 900 | 4,500 more | Downpour, Redline, Prism |
-| Tide Cup (middle) | 6,000 | 1,300 | 7,000 more | Low Tide, Dead Fleet, Breakwater, Caustic |
-| Titan Cup (middle) | 10,000 | 1,700 | 9,500 more | Night Bloom, Icebound, Cliffside, Thunderhead |
-| Galactic Grand Prix (top) | 20,000 | 2,500 | 27,500 more | Motherlode, Open Cut, Rootbound, Highbough, Force Twelve |
+| Learning races | Free | 400 | | Viridian Speedway, Rush Hour, Scorch |
+| Dirt Cup | 500 | 1,000 | 4,000 more | 3 of: The Liner, Meltdown, Dust Devil, Undertow, Backwater |
+| Frost Cup | 1,500 | 1,400 | 6,000 more | 3 of: Overgrowth, Joyride, Whiteout, Dead Fleet, Deep Freeze, Avalanche |
+| Neon Cup | 3,000 | 1,800 | 8,000 more | 3 of: Night Bloom, Full Circle, Dead Quiet, Prism, Caldera, Redline |
+| Tide Cup (middle) | 6,000 | 2,400 | 12,000 more | 4 of: Low Tide, Downpour, High Orbit, Motherlode, Cliffside |
+| Titan Cup (middle) | 10,000 | 3,200 | 16,000 more | 4 of: Cloudbreak, Ghost Line, Thunderhead, Breakwater, Icebound |
+| Galactic Grand Prix (top) | 20,000 | 4,500 | 40,000 more | 5 of: Open Cut, Caustic, Highbough, Rootbound, Fire and Ice, and always Force Twelve last |
 
-The more a cup is worth, the harder its maps are, by the difficulty in the map files. Fees and prizes are a first try.
+**Every career draws its own maps** for each cup when it begins, and keeps them (`Career._draw_maps`, `maps` in `career.json`). A cup always goes from easy to hard, and all 36 maps are in the campaign. The more a cup is worth, the harder its maps are, by the difficulty in the map files. A career from before 0.28 that is in a cup, or has raced it this season, keeps that cup as it was until the season is over. Fees and prizes are a first try.
 
-**Prize money by place**, in a race that pays the winner 500: 2nd 470, 4th 410, 8th 305, 12th 220, 16th 155, 24th 75, last 50. A cup pays its first eight the same way.
+**Prize money by place**, in a race that pays the winner 1,000: 2nd 935, 4th 820, 8th 615, 12th 445, 16th 310, 24th 145, last 100. A cup pays its first eight the same way.
 
 **Points:** 30, 25, 21, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1 for the first sixteen. Wrecked or left: none, and the cup goes on. Leaving a learning race costs nothing. A race of a cup can't be started again.
 
 **Moving up:** win more than half of the season's races and the next cup is half price, 85% or more and it is free.
 
-**Not repaired:** what is missing is missing from the bar at the next start, but never more than half of it. A wreck starts with half. Repairs you can't pay can be done at once and owed. Debt adds up and comes out of your prize money first.
+**Not repaired:** what is missing after the free quarter is missing from the bar at the next start, but never more than half of it. A wreck starts with half. Repairs you can't pay can be done at once and owed. Debt adds up and comes out of your prize money first.
 
 **Upgrades** go on top of what the parts give, for this ship and in the career only. Five steps each:
 
@@ -1516,6 +1534,36 @@ A number from `/players` works instead of a name. Bans go by internet address, s
 | Ship reports from one player | 90 a second |
 | Without a word | Out after 30 seconds, or 10 in a race |
 
+## Replays
+
+**Every race is kept**, in Arcade, the campaign, online and time trials (`scripts/race_recorder.gd`): all ships from the start until 12 seconds after you are home or out. A race you leave early is kept from the first full lap on. Test drives from the editor aren't. They are in `user://tapes`, each with its map as it was, and stay on this computer. They are not in the daily backups.
+
+| | Size |
+|---|---|
+| Campaign race, 32 ships, 2 minutes | 2.5 MB |
+| Force Twelve, 32 ships, 4.5 minutes | 5.2 MB |
+| Time trial | under 0.1 MB |
+
+**Replays**, under Ghosts, lists them by date, map, kind, place, best lap and size. One of them can be watched, kept for good or deleted. Watching has six cameras (TV, behind, beside the road, drone, nose, from above), 0.1x to 4x, a time line, and any ship to follow.
+
+**Replay ghosts** in Settings, Game, turns them off: races aren't kept then. The campaign still keeps a few temporary ones in `user://tapes/campaign`, for the hall's big screen: the last race and the best five of that career. They are marked Temporary on the page, and any of them can be kept for good. Replays from before stay.
+
+**Space limit for all ghosts**, with the other ghost settings in Settings, Game, which the Settings button under Ghosts and Replays opens by themselves: no limit to begin with, or 250 MB to 100 GB for ghosts and replays together. It is never passed: before a race is saved, the worst replays go until it fits, low places, many crashes and slow laps first (`scripts/replays.gd`). Ghosts count, but only replays are deleted for it, and never one you keep for good. If those fill it, new races aren't saved. Setting a limit that is too small for what is there asks before it deletes any.
+
+## Turn arrows
+
+Super tight turns are announced, so that nobody has to look at the map for them. Which turns count is worked out from the road, on every track (`tight_turns()` in `scripts/track_layout.gd`):
+
+- **Square corners** (`SQUARE`): at least 75 degrees, and so sharp that a ship has to slow down to less than half its top speed.
+- **Hairpins and 180s** (`HAIRPIN`): at least 110 degrees. They count from about 60% of the top speed on, as there is no corner to cut.
+
+Left and right are as the pilot sees them, also upside down.
+
+- **Beside the road** (`scripts/turn_boards.gd`): glowing arrows on masts along the outside of the turn, and two more on the straight before it. They can't be hit. In a tunnel they are small and hang from the roof near the outer wall. A pipe has none, as all of it is road. One that would stand in something else is left out.
+- **On the screen** (`scripts/turn_sign.gd`): one arrow on the side the turn goes to, from 2 seconds before it (`AHEAD`) at the speed the ship has, until the ship is in it.
+
+Each has a switch in **Settings**, **Game**: **Turn arrows beside the road** and **Turn arrow on the screen**.
+
 ## Settings
 
 Everything here is saved in `settings.cfg` in the player's own folder. The list lives in `PAGES` at the top of `scripts/settings.gd`; adding a line there adds it to the screen.
@@ -1525,11 +1573,11 @@ Everything here is saved in `settings.cfg` in the player's own folder. The list 
 | Page | Options |
 |---|---|
 | Display | Window, window size, monitor (with two or more), V-Sync, frame rate limit (starts at the monitor's refresh rate), brightness, menu and HUD size (automatic to begin with, or a slider from 50 to 150%), show frame rate |
-| Graphics | Quality (Low, Medium, High, Ultra, Cinematic), render scale, anti-aliasing, shadows, how far and how soft they are, shading in corners, bounced light, light in the air, fine detail, smoke, speed blur, glow, distance haze, weather effects, wet road reflections, upscaling (off, AMD FSR 1, AMD FSR 2), color, contrast |
+| Graphics | Quality (Low, Medium, High, Ultra, Cinematic), render scale, anti-aliasing, shadows, how far and how soft they are, shading in corners, bounced light, light in the air, fine detail, smoke, speed blur, glow, distance haze, weather effects, reflections, upscaling (off, AMD FSR 1, AMD FSR 2), color, contrast |
 | Sound | Everything, music, engine, wind, effects, low energy alarm, rain and thunder, mute when in another window |
 | Camera | Starting view, field of view, widening with speed, screen shake, speed lines, screen flashes, flip look |
 | Controls | Vibration, stick dead zone, invert Y axis (on to begin with: pull the stick back to lift the nose), accelerate by itself, controller icons, and a key and a button for every action |
-| Game | km/h or mph, show controls on the race screen (off to begin with), steering help (off to begin with, only does something in the career's learning races), pause when in another window, clear best times, difficulty, order of the maps, track map, ghost of your best run, both ghost limits, what goes on behind the main menu, send best laps and ghosts to the server, use the Steam name |
+| Game | km/h or mph, show controls on the race screen (off to begin with), steering help (off to begin with, only does something in the career's learning races), pause when in another window, clear best times, difficulty, order of the maps, track map, turn arrows beside the road and on the screen, ghost of your best run, both ghost limits, what goes on behind the main menu, send best laps and ghosts to the server, use the Steam name |
 
 If a key or button is already used, the two actions swap, so nothing is left without one. **Quality** sets everything on its page together, except distance haze, weather effects, color and contrast, and shows Custom once you change one of them. **Cinematic** is Ultra with shadows farther out but less soft, the longest speed blur, no upscaling, and Fine detail, which works out corner shading, bounced light, light in the air, lamp shadows, slanted textures and far models as finely as it goes.
 
@@ -1565,7 +1613,7 @@ Changing it by hand goes through all of them. In any garage **L1 / R1** or **M**
 
 Each race gets one song, mixed live. Its intro builds up during the countdown, part A comes in at GO and loops, part B takes over in the final lap, on the very next beat (online for everybody as soon as the first player is in it, there on the next pair of bars), and after the finish line the song's own ending plays on the next bar. Then the calm songs come on for the results, and go on in the career or the lobby. Best lap has no final lap, so there part A goes on. Whoever leaves a race or starts it over hears that ending too, on the next beat: then the menu music or a calm song comes on, or the song starts again from its intro.
 
-The easier half of the game's maps (difficulty below 6.35, `DARK_FROM`) gets the seven brighter songs, the harder half the six darker ones, and a map without a difficulty any of them. Each half plays all its songs before one comes round again.
+The easier maps (difficulty below 5.8, `DARK_FROM`, 22 of 36) get the seven brighter songs, the harder ones the six darker ones, and a map without a difficulty any of them. Each half plays all its songs before one comes round again.
 
 The menu music begins with a random song each time you come back to it, as after a race. They play one after another in a mixed order, never the same one twice in a row. **Music** on the main menu goes to the next or the last one. On a server everybody hears what the host hears, at the same place in the song. Music plays more quietly while paused.
 

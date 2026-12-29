@@ -125,7 +125,7 @@ func handles() -> Array:
 	var stiff := type in ["loop", "corkscrew", "flip", "drop", "stairs"]
 	if type not in ["jump", "split"] and not (road.parent and selected in [0, last]):
 		add.call("size" if stiff else "hill", selected, road, _middle(selected), Vector2(0, -ARROW))
-		if not stiff or type == "loop":
+		if not stiff or type in ["loop", "corkscrew"]:
 			add.call("twist", selected, road, _middle(selected), Vector2.from_angle(_dial_angle(seg)) * DIAL)
 	if (selected < last or road.loose) and not (road.parent and selected in [0, last - 1]):
 		add.call("raise", selected + 1, road, _joint(selected + 1), Vector2(0, -46))
@@ -139,10 +139,13 @@ func handles() -> Array:
 
 
 ## Where the knob sits on its dial. A bank starts level and lifts the outside of
-## the turn, or the left side of a straight; a loop's sideways drift starts at the top.
+## the turn, or the left side of a straight; a loop's sideways drift and a corkscrew's roll
+## start at the top.
 static func _dial_angle(seg: Dictionary) -> float:
 	if seg.get("type", "") == "loop":
 		return -PI / 2.0 + deg_to_rad(seg.get("drift", 0.0))
+	if seg.get("type", "") == "corkscrew":
+		return -PI / 2.0 + TAU * seg.get("rolls", 1.0)
 	var bank := deg_to_rad(seg.get("bank", 0.0))
 	if seg.get("turn", 0.0) == 0.0:
 		return bank
@@ -248,6 +251,8 @@ func _draw() -> void:
 		text = "Drag to pull the road along"
 	if _hover.get("kind", "") == "twist" and not pulling and road.segments[selected].get("type", "") == "loop":
 		text = "Twist to lean the loop's exit left or right"
+	elif _hover.get("kind", "") == "twist" and not pulling and road.segments[selected].get("type", "") == "corkscrew":
+		text = "Twist to roll the road further or less far"
 	if text:
 		var font := get_theme_default_font()
 		var at := _mouse + Vector2(18, -14)

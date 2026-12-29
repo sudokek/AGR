@@ -26,6 +26,10 @@ static func wear(kit: HeadKit, who: Dictionary, head: Array[Vector4]) -> void:
 		"lens":
 			kit.shell = head
 			_lens(kit, who.jewel, Color("3f9c92"))
+		"":
+			pass
+		_:
+			RacerMore.wear(kit, who, head)
 	kit.to = whole
 
 
@@ -250,6 +254,10 @@ static func helmet(racer: String, who: Dictionary, loose: bool) -> Mesh:
 				kit.plate(HeadKit.round_shape(0.007, 0.007, 10), at.translated_local(Vector3(0, 0, 0.0011)), trim, skin)
 				for turn in 4:
 					kit.plate([Vector2(0.012, -0.0014), Vector2(0.036, -0.0014), Vector2(0.036, 0.0014), Vector2(0.012, 0.0014)], at.translated_local(Vector3(0, 0, 0.0011)), trim, skin, 0.0, turn * 90.0)
+		_:
+			RacerMore.painted(kit, str(paint[4]), main, second, trim)
+			if not loose:
+				RacerMore.hangs(kit, who)
 	return kit.mesh()
 
 

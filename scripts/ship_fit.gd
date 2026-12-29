@@ -21,6 +21,13 @@ const LOWEST := -1.32
 const WIDEST := 3.12
 ## How far a wing goes into the engine it is fixed to, so that they touch.
 const HOLD := 0.08
+## An engine is not as round as it is reckoned. A wing that would miss it by more than MISS, looked at
+## up to so far from its foot, goes in to where the engine really is.
+const MISS := 0.04
+const MISS_FROM := 0.6
+## The side of an engine is measured in squares: so high, as a share of its radius, and so many along it.
+const RIM_HIGH := 0.12
+const RIM_LONG := 40
 ## From here up the middle of a box is its roof.
 const BOX_ROOF := 1.15
 ## How much of a wing shows beside any body, at least.
@@ -745,7 +752,7 @@ static func _wing_pieces(kind: String) -> Array:
 	for i in tris.size():
 		var key: Vector3i = top.call(Vector3i((tris[i][0][0] * 500.0).round()))
 		if not found.has(key):
-			found[key] = {"tris": [], "root": INF, "points": [], "from": Vector3.ZERO, "front": INF, "back": -INF, "low": INF, "feet": INF, "under": INF, "over": -INF, "begins": INF, "ends": -INF, "end": 0.0}
+			found[key] = {"tris": [], "root": INF, "points": [], "from": Vector3.ZERO, "front": INF, "back": -INF, "low": INF, "feet": INF, "under": INF, "over": -INF, "top": -INF, "begins": INF, "ends": -INF, "end": 0.0}
 		found[key].tris.append(i)
 	var pieces := found.values()
 	for piece: Dictionary in pieces:
@@ -763,6 +770,7 @@ static func _wing_pieces(kind: String) -> Array:
 			piece.over = maxf(piece.over, at.y)
 		for at: Vector3 in piece.all:
 			piece.low = minf(piece.low, at.y)
+			piece.top = maxf(piece.top, at.y)
 			piece.begins = minf(piece.begins, at.z)
 			piece.end = maxf(piece.end, absf(at.x))
 			piece.ends = maxf(piece.ends, at.z)
@@ -886,6 +894,16 @@ static func _shift(piece: Dictionary, choice: Dictionary, state: Dictionary) -> 
 				# It passes over or under such a slim engine, so it stays on the body.
 				continue
 		var out: float = engine[0] + wide * engine[4] * sqrt(maxf(1.0 - off * off, 0.0)) - HOLD
+		var upright: bool = on.top > on.over + SHOE and on.low > on.under - 0.05
+		if not reach.bladed and (upright or not _touches(on, reach, engine, along, front, out)):
+			# It may be two thin pipes there, or flat and higher up. What stands upright leans on its side.
+			var stands := upright and absf(off) >= 1.0
+			var side := _rim_at(reach, engine, on.under, on.over + (FOOT if stands else 0.0), maxf(on.front + along, front), on.back + along)
+			if side > -INF and (side < out or stands):
+				out = side - HOLD
+			elif side == -INF and stands and state.beside.size() > 1:
+				# The other one of the two holds it.
+				continue
 		if bowed:
 			return {"bow": front, "root": on.root, "tip": own.tip.x, "to_root": maxf(out, on.root), "to_tip": maxf(own.tip.x, out + 0.8)}
 		if out > edge:
@@ -1099,6 +1117,30 @@ static func _side_of(reach: Dictionary, from: float, to: float) -> float:
 	return wide
 
 
+## How far out this engine really is between two heights and two places along the ship, or -INF where
+## there is nothing of it.
+static func _rim_at(reach: Dictionary, engine: Array, low: float, high: float, from: float, to: float) -> float:
+	var out := -INF
+	for y in range(floori((low - engine[1]) / engine[4] / RIM_HIGH), floori((high - engine[1]) / engine[4] / RIM_HIGH) + 1):
+		for z in range(maxi(floori((from - engine[2]) / engine[3] * RIM_LONG), -RIM_LONG), mini(floori((to - engine[2]) / engine[3] * RIM_LONG), RIM_LONG) + 1):
+			out = maxf(out, engine[0] + reach.rim.get(Vector2i(y, z), -INF) * engine[4])
+	return out
+
+
+## Whether a piece of the wings that begins this far out, and that far along, meets this engine.
+static func _touches(on: Dictionary, reach: Dictionary, engine: Array, along: float, front: float, out: float) -> bool:
+	for at: Vector3 in on.all:
+		var x: float = absf(at.x) - on.root
+		if x > MISS_FROM:
+			continue
+		var y := floori((at.y - engine[1]) / engine[4] / RIM_HIGH)
+		var z := floori((maxf(at.z + along, front + 0.12) - engine[2]) / engine[3] * RIM_LONG)
+		for near: Vector2i in [Vector2i(y, z), Vector2i(y + 1, z), Vector2i(y - 1, z)]:
+			if engine[0] + reach.rim.get(near, -INF) * engine[4] > out + x - MISS:
+				return true
+	return false
+
+
 ## How high the top of this engine is there, a little into it so that a fin's foot is in it.
 static func _top_of(reach: Dictionary, engine: Array, z: float) -> float:
 	return engine[1] + reach.tops[clampi(int((z - engine[2]) / engine[3] * STEPS), 0, STEPS - 1)] * engine[4] - HOLD
@@ -1120,7 +1162,11 @@ static func _reach_of(kind: String) -> Dictionary:
 		var sides := PackedFloat32Array()
 		tops.resize(STEPS)
 		sides.resize(STEPS)
+		# Its right side in squares.
+		var rim := {}
 		for at in points_on(ShipBuild._tris("engine_" + kind), 0.06):
+			var square := Vector2i(floori(at.y / ShipBuild.MODEL_RADIUS / RIM_HIGH), floori((at.z / ShipBuild.MODEL_LENGTH + 0.5) * RIM_LONG))
+			rim[square] = maxf(rim.get(square, -INF), at.x / ShipBuild.MODEL_RADIUS)
 			var step := clampi(int((at.z / ShipBuild.MODEL_LENGTH + 0.5) * STEPS), 0, STEPS - 1)
 			if at.x < ShipBuild.MODEL_RADIUS * 0.08:
 				tops[step] = maxf(tops[step], at.y / ShipBuild.MODEL_RADIUS)
@@ -1151,7 +1197,7 @@ static func _reach_of(kind: String) -> Dictionary:
 		_reach[kind] = {
 			# Whether its corners stand out far from an ellipse as wide and as high as it is.
 			"boxy": boxy > 1.12, "halves": halves, "bladed": bladed, "bare": bare, "hollow": HOLLOW.has(kind),
-			"tops": tops, "sides": sides, "front_wide": front / ShipBuild.MODEL_RADIUS, "middle": middle / ShipBuild.MODEL_RADIUS,
+			"tops": tops, "sides": sides, "rim": rim, "front_wide": front / ShipBuild.MODEL_RADIUS, "middle": middle / ShipBuild.MODEL_RADIUS,
 			"wide": maxf(box.end.x, -box.position.x) / ShipBuild.MODEL_RADIUS, "high": box.end.y / ShipBuild.MODEL_RADIUS,
 			"low": box.position.y / ShipBuild.MODEL_RADIUS, "front": box.position.z / ShipBuild.MODEL_LENGTH}
 	return _reach[kind]

@@ -55,6 +55,8 @@ var heading := 0.0:
 		_place()
 ## Whether it turns by itself when nobody touches it.
 var spins := false
+## Whether it doesn't spin for now, as somebody is on their way round it.
+var waits := false
 ## The line it tilts round, in this node's space: across the view of whoever looks.
 var tilt_round := Vector3.RIGHT
 var choice := {}
@@ -396,6 +398,8 @@ func _process(delta: float) -> void:
 			_yaw = 0.0
 			_tilt = 0.0
 			_back = false
+	elif waits:
+		_spin = move_toward(_spin, 0.0, TURN_SPEED * 2.0 * delta)
 	elif spins and _wait <= 0.0:
 		_spin = move_toward(_spin, TURN_SPEED, TURN_SPEED / SPIN_UP * delta)
 		_tilt = lerpf(_tilt, 0.0, 1.0 - exp(-_spin * 2.0 * delta))

@@ -30,6 +30,8 @@ const LAMP_AIM := Vector3(0.3, 1.0, -0.4)
 ## Where the player sits to watch the old screen, where they stand beside the mirror, what they
 ## look at there, and where their helmet or mask lies on the bench (see CareerShedPilot).
 const STOOL := Vector3(2.1, 0, -0.75)
+## Where the coffee stands, while nobody has it (see CareerShedPilot).
+const CUP := Vector3(2.2, 0, -1.21)
 const MIRROR_SPOT := Vector3(-3.12, 0, -5.75)
 const MIRROR_EYE := Vector3(-2.75, 1.5, -2.1)
 const COVER := Vector3(-4.42, 0.97, 3.0)
@@ -80,7 +82,7 @@ static var _pictures: Array[Texture2D] = []
 static func make_ahead() -> void:
 	for id: String in ["shed", "things", "left", "land", "far"]:
 		_shape(id)
-	for track: String in [Career.CUPS[-1].tracks[0], Career.CUPS[-1].tracks[-1]]:
+	for track: String in [Career.CUPS[-1].maps[0], Career.CUPS[-1].last]:
 		var picture := "res://assets/loading/%s.webp" % track
 		if ResourceLoader.exists(picture):
 			_pictures.append(load(picture))
@@ -315,7 +317,7 @@ func _add_scrap() -> void:
 ## The race everybody knows, on a wall nobody sees.
 func _add_poster() -> void:
 	var at := PlaceKit.facing(Vector3(-2.3, 2.5, BACK - 0.03), Vector3.FORWARD)
-	var picture := "res://assets/loading/%s.webp" % str(Career.CUPS[-1].tracks[0])
+	var picture := "res://assets/loading/%s.webp" % str(Career.CUPS[-1].maps[0])
 	if ResourceLoader.exists(picture):
 		PlaceKit.picture(inside, load(picture), at, Vector2(1.9, 1.07))
 		PlaceKit.words(inside, "GALACTIC GRAND PRIX", at * Transform3D(Basis.IDENTITY, Vector3(0, -0.7, 0.01)), 0.13, Color("d8ccb0"), true)
@@ -484,14 +486,12 @@ static func _draw_bench(kit: PlaceKit) -> void:
 	kit.box(Vector3(LEFT + 0.7, 1.08, 3.7), Vector3(0.2, 0.22, 0.4), GarageKit.IRON, PlaceKit.METAL)
 
 
-## A stool in front of the screen, as high as somebody sits on it, and a cup beside it.
+## A stool in front of the screen, as high as somebody sits on it.
 static func _draw_stool(kit: PlaceKit) -> void:
 	kit.tube(STOOL + Vector3(0, 0.37, 0), STOOL + Vector3(0, 0.45, 0), 0.24, 12, Color("8a6a46"))
 	for i in 3:
 		var turn := TAU * i / 3.0 + 0.4
 		kit.bar(STOOL + Vector3(cos(turn) * 0.12, 0.37, sin(turn) * 0.12), STOOL + Vector3(cos(turn) * 0.26, 0, sin(turn) * 0.26), 0.05, BEAM)
-	var cup := STOOL + Vector3(0.1, 0, -0.46)
-	kit.tube(cup, cup + Vector3(0, 0.15, 0), 0.06, 10, Color("c9c2ae"), PlaceKit.SATIN)
 
 
 ## Tools and boxes on the right.

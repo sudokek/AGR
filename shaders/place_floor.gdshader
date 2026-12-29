@@ -5,6 +5,8 @@ uniform vec3 tint : source_color = vec3(0.35, 0.36, 0.38);
 uniform float plate = 6.0;
 // How wide the lane in the middle is that ships use, 0 for none.
 uniform float lane = 12.0;
+#include "res://shaders/bounced.gdshaderinc"
+#include "res://shaders/gloss.gdshaderinc"
 varying vec3 spot;
 
 float hash(vec2 p) {
@@ -39,7 +41,8 @@ void fragment() {
 	color *= 1.0 - 0.5 * smoothstep(0.32, 0.6, marks);
 	color *= 1.0 - 0.6 * seam;
 	ALBEDO = color;
-	ROUGHNESS = clamp(0.34 + 0.4 * (worn - 0.4) + 0.3 * seam, 0.14, 0.9);
+	EMISSION = color * bounced(spot, vec3(0.0, 1.0, 0.0));
+	ROUGHNESS = clamp(0.34 + 0.4 * (worn - 0.4) + 0.3 * seam, 0.14, 0.9) * (gloss.w > 0.0 ? 0.45 : 1.0);
 	METALLIC = 0.1;
-	SPECULAR = 0.5;
+	SPECULAR = gloss.w > 0.0 ? 0.9 : 0.5;
 }

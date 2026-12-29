@@ -1,7 +1,9 @@
 class_name RaceReplay
 extends RaceView
 ## The best seconds of somebody in the last race of the career, for the big screen in the
-## hall: them and whoever was near, just as they flew (see RaceTape). Without a race to show,
+## hall: them and whoever was near, just as they flew (see RaceTape). Once that was on, or after
+## the game was closed, it is one of the career's races from Replays: the last one, or for a
+## player who gets famous one of their best. Without a race to show,
 ## or for somebody who wasn't in it, a run is staged on a map that is ready.
 
 const PICTURE := Vector2i(960, 480)
@@ -14,6 +16,8 @@ const AROUND := 0.3
 const CROWD := Vector2(1.7, 0.9)
 const CROWD_NEAR := 90.0
 
+## How many of the player's best races it takes one from.
+const BEST := 5
 ## No camera has the picture for less than this (s).
 const SHORTEST := 0.6
 
@@ -30,6 +34,12 @@ var _ships := {}
 var _seat := {}
 var _seat_time := Vector2.ZERO
 var _seats: CrowdSeats
+## Whether the player is somebody people want to see, set before it looks for a race.
+var is_known := false
+## The race it plays, the search for it in Replays, and whether that is over.
+var _race: RaceTape
+var _task := -1
+var _is_found := false
 
 
 func _init() -> void:
@@ -39,17 +49,64 @@ func _init() -> void:
 
 func is_on() -> bool:
 	if _map == null and not Loader.busy():
+		if not _is_found:
+			_find_race()
+			if not _is_found:
+				return false
 		_path = _pick_map()
 	return super()
 
 
-## The one of the last race, or else one of the cup the player is in, or any that is ready.
-static func _pick_map() -> String:
+func _exit_tree() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+	super()
+
+
+## The race that was just driven comes first. Any other is looked for on another thread.
+func _find_race() -> void:
+	if _task >= 0:
+		if WorkerThreadPool.is_task_completed(_task):
+			WorkerThreadPool.wait_for_task_completion(_task)
+			_task = -1
+			_is_found = true
+			if _race == null:
+				_race = _last()
+		return
+	if _last() and not (RaceTape.was_shown and is_known):
+		_race = _last()
+		RaceTape.was_shown = true
+		_is_found = true
+		return
+	_task = WorkerThreadPool.add_task(_search.bind(Loader.shown_maps(), int(Career.now.get("began", 0)), is_known))
+
+
+## The newest of this career's races, or for somebody who is known one of their best. Those on a
+## map that is ready come first, so that nobody waits for it.
+func _search(shown: Array[String], career: int, best: bool) -> void:
+	var found := Replays.all().filter(func(one: Dictionary) -> bool: return one.kind == "career" and int(one.get("career", 0)) == career)
+	var on_ready := found.filter(func(one: Dictionary) -> bool: return one.path in shown)
+	if on_ready:
+		found = on_ready
+	if best:
+		found = found.filter(func(one: Dictionary) -> bool: return one.result == "finished")
+		found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.place < b.place)
+		found = found.slice(0, BEST)
+		found.shuffle()
+	for one: Dictionary in found:
+		_race = RaceTape.from_replay(one)
+		if _race:
+			return
+
+
+## The one of the race it plays, or else one of the cup the player is in, or any that is ready.
+func _pick_map() -> String:
+	if _race:
+		return _race.path
 	var shown: Array[String] = Loader.shown_maps()
-	if _last() and _last().path in shown:
-		return _last().path
 	for cup: Dictionary in [Career.best_cup()] + Career.CUPS:
-		var ready_now: Array = cup.tracks.map(Career.track_path).filter(func(path: String) -> bool: return path in shown)
+		var ready_now: Array = Career.tracks_of(cup.id).map(Career.track_path).filter(func(path: String) -> bool: return path in shown)
 		if ready_now:
 			return ready_now.pick_random()
 	return ""
@@ -58,6 +115,13 @@ static func _pick_map() -> String:
 ## The last race, unless it was one of another career.
 static func _last() -> RaceTape:
 	return RaceTape.last if Career.now.races > 0 else null
+
+
+## What race the player is seen in, if it isn't the one they just drove.
+func about() -> String:
+	if _race == null or _race.event == "":
+		return ""
+	return "%s, %s" % [_race.event, Hud.nth(_race.place)] if _race.place else _race.event
 
 
 func _begin() -> void:
@@ -88,7 +152,7 @@ func prepare(star: String, others: Array[String]) -> bool:
 
 
 func _set_up(others: Array[String]) -> void:
-	_tape = _last()
+	_tape = _race
 	if _tape == null or _tape.path != _path or not _tape.has(_star):
 		var ids: Array[String] = [_star]
 		ids.append_array(others)

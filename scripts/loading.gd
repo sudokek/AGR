@@ -230,7 +230,7 @@ func _wait_for_race(delta: float) -> void:
 		_leaving = true
 		var fade := create_tween()
 		fade.tween_property(_black, "modulate:a", 1.0, FADE)
-		fade.tween_callback(func() -> void: get_tree().change_scene_to_file(Loader.RACE if Net.racing or not _online else Net.SCREEN))
+		fade.tween_callback(func() -> void: get_tree().change_scene_to_file(Loader.race_screen if Net.racing or not _online else Net.SCREEN))
 
 
 ## The race online is over before it was there.

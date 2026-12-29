@@ -139,6 +139,16 @@ const GROUND_FADES := 200.0
 const NEAR := Track.ROAD_HALF_WIDTH + 7.1
 ## Straight road at the landing's own angle, at the least.
 const LANDING := 25.0
+## A turn is a super tight one if a ship has to slow down to less than half its top speed for
+## it, and it goes round by so many degrees: square corners. One that goes round further than
+## that has no corner to cut, so it counts from a little more speed on: hairpins and 180s.
+## `bend` is how sharp the road is at its sharpest (1/radius), on a road as long as ships think
+## it is. At 0.0119 a ship in a full drift holds 107 m/s, and it tops out at 215.
+const SQUARE := {"bend": 0.0119, "degrees": 75.0}
+const HAIRPIN := {"bend": 0.0098, "degrees": 110.0}
+## From where to where a turn is one, by the same measure, and the steps it is looked for in (m).
+const TURNS_FROM := 0.0025
+const TURN_STEP := 6.0
 const DEFAULT_PATH := "res://tracks/game/track_01.json"
 ## What a track does where its road crosses itself: one road goes over the other,
 ## the earlier one jumps over the later one, or they cross on the same ground.
@@ -221,6 +231,11 @@ var split := -1
 var blocked := false
 ## Problems that stop the track from closing. Empty means it can be raced.
 var errors: PackedStringArray = []
+## The light that comes back off this map, see BouncedLight.
+var bounced := []
+## How the road shines along it, and whether it is a mirror anywhere, see RoadShine.
+var shines := PackedVector4Array()
+var mirrors := false
 ## The end doesn't meet the start.
 var loose := false
 
@@ -241,6 +256,9 @@ var _venue_known := false
 ## The way of its roller coaster, once somebody has asked, see CoasterWay.
 var _coaster: CoasterWay
 var _coaster_known := false
+## The super tight turns, once somebody asks.
+var _tight: Array[Dictionary] = []
+var _tight_known := false
 ## By piece: how far its lean reaches into the one before it and the one after it.
 var _leans := PackedVector2Array()
 ## By piece: how many metres the middle of the road goes up as it leans over, and as it
@@ -398,6 +416,7 @@ func rebuild() -> void:
 	_bigs_known = false
 	_venue_known = false
 	_coaster_known = false
+	_tight_known = false
 	seg_length.clear()
 	if segments.is_empty():
 		segments = [{"type": "straight", "length": 200.0}]
@@ -775,14 +794,18 @@ func _upright(index: int) -> float:
 
 ## A lap has to end the way up it started, and nothing jumps upside down.
 func _check_rolls() -> void:
-	if absf(wrapf(_rolled[-1], -PI, PI)) > 0.01:
-		errors.append("The road ends %s. Add a %s roll." % ["upside down" if absf(wrapf(_rolled[-1], -PI, PI)) > 3.0 else "on its side", "half" if absf(wrapf(_rolled[-1], -PI, PI)) > 3.0 else "quarter"])
+	var over := wrapf(_rolled[-1], -PI, PI)
+	var degrees := roundi(rad_to_deg(absf(over)))
+	if absf(over) > 0.01 and degrees not in [90, 180]:
+		errors.append("The road ends tilted by %d°. Add a roll of %d° to the %s." % [degrees, degrees, "left" if over > 0.0 else "right"])
+	elif absf(over) > 0.01:
+		errors.append("The road ends %s. Add a %s roll." % ["upside down" if degrees == 180 else "on its side", "half" if degrees == 180 else "quarter"])
 	for i in pieces.size():
-		if _upright(i) < 0.5 and pieces[i].get("type", "") in ["jump", "drop"]:
+		if absf(wrapf(_rolled[i], -PI, PI)) > 0.01 and pieces[i].get("type", "") in ["jump", "drop"]:
 			errors.append("Jumps, stairs and drops need road that is the right way up.")
 			return
 	for i in segments.size():
-		if segments[i].has("paths") and _upright(piece_index(seg_start[i] + 0.01)) < 0.5:
+		if segments[i].has("paths") and absf(wrapf(_rolled[piece_index(seg_start[i] + 0.01)], -PI, PI)) > 0.01:
 			errors.append("The road can only split where it is the right way up.")
 			return
 
@@ -1374,6 +1397,47 @@ func venue() -> Dictionary:
 		_venue = Venue.plan_of(self)
 		_venue_known = true
 	return _venue
+
+
+## The super tight turns of this road, as {from, to, way, degrees}, in the order they come.
+## `way` is 1 for right and -1 for left, as the pilot sees it, so also on a wall or upside down.
+## On a lap one may go on past the start line, and `to` is more than the length then.
+func tight_turns() -> Array[Dictionary]:
+	if _tight_known:
+		return _tight
+	_tight_known = true
+	_tight = []
+	var count := int(length / TURN_STEP)
+	# From somewhere outside of a turn, so that none is cut in two.
+	var first := 0
+	while not parent and first < count and absf(turn_curve(first * TURN_STEP)) * big > TURNS_FROM:
+		first += 1
+	var from := -1
+	var way := 0.0
+	var turned := 0.0
+	var most := 0.0
+	for i in range(first, first + count + 1):
+		var bend := turn_curve(i * TURN_STEP) * big if i < first + count else 0.0
+		var turns := absf(bend) > TURNS_FROM
+		if from >= 0 and (not turns or signf(bend) != way):
+			var degrees := rad_to_deg(turned)
+			for kind: Dictionary in [SQUARE, HAIRPIN]:
+				if most >= kind.bend and degrees >= kind.degrees:
+					var start := from * TURN_STEP
+					var over := length if start >= length and not parent else 0.0
+					_tight.append({"from": start - over, "to": i * TURN_STEP - over, "way": int(way), "degrees": degrees})
+					break
+			from = -1
+		if turns:
+			if from < 0:
+				from = i
+				way = signf(bend)
+				turned = 0.0
+				most = 0.0
+			turned += absf(bend) * TURN_STEP / big
+			most = maxf(most, absf(bend))
+	_tight.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.from < b.from)
+	return _tight
 
 
 func big_at(s: float) -> bool:
