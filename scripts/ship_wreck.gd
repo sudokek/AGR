@@ -35,6 +35,8 @@ var pattern := ""
 var _layout: TrackLayout
 var _start_s := 0.0
 var _speed := Vector3.ZERO
+## How much of the ship's speed its parts keep, and its fire.
+var keeps := Vector2(0.85, 0.6)
 var _ship: Transform3D
 var _middle := Vector3.ZERO
 var _material: Material
@@ -232,7 +234,7 @@ func _start(groups: Array) -> Array[Dictionary]:
 	for group in groups:
 		if not group.is_empty():
 			var chunk := _make_chunk(group, _ship)
-			chunk.body.linear_velocity = _speed * 0.85
+			chunk.body.linear_velocity = _speed * keeps.x
 			chunks.append(chunk)
 	return chunks
 
@@ -302,7 +304,7 @@ func _sparks(chunk: Dictionary) -> void:
 
 
 func _blast(at: Vector3, size: float) -> void:
-	_fireball(at, _speed * 0.6, size)
+	_fireball(at, _speed * keeps.y, size)
 	blast.emit(size)
 
 

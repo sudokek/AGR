@@ -6,7 +6,7 @@ extends PlaceScreen
 
 const CHAMPION := Career.CHAMPION
 ## The first of the race, with their time or how far behind the winner they were.
-const RESULT := [[CHAMPION, "3:41.02"], ["zeus_01", "+ 0.09"], ["nike_01", "+ 0.31"], ["orion_01", "+ 0.58"], ["ares_01", "+ 0.77"], ["artemis_01", "+ 1.46"]]
+const RESULT := [[CHAMPION, "3:41.02"], ["zeus_01", "+ 0.09"], ["orion_01", "+ 0.31"], ["artemis_01", "+ 0.58"], ["ares_01", "+ 0.77"], ["sleipnir_01", "+ 1.46"]]
 ## What the commentator talks about, and from when on. See Announcers.line().
 const SAYS := [[0.6, "shed_corner"], [4.6, "shed_behind"], [8.9, "shed_win"], [13.2, "shed_after"]]
 const FACE_TIME := 6.0
@@ -30,7 +30,7 @@ var _color := Color(Fleet.all()[CHAMPION].flame)
 func _init() -> void:
 	super()
 	add_child(race)
-	var picture := "res://assets/loading/%s.webp" % str(Career.CUPS[-1].last)
+	var picture := "res://assets/loading/%s.webp" % FinalLap.TRACK
 	_still = load(picture) if ResourceLoader.exists(picture) else null
 
 

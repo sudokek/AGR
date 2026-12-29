@@ -48,9 +48,16 @@ func _ready() -> void:
 	Ghost.move_old()
 	Ghost.clear_old()
 	Loader.resume()
-	Music.play("menu")
+	# The opening ends its song itself.
+	if not Opening.on:
+		Music.play("menu")
 	Music.started.connect(_on_song.unbind(2))
-	add_child(_show)
+	if MenuShow.running:
+		_show.free()
+		_show = MenuShow.running
+		MenuShow.running = null
+	else:
+		add_child(_show)
 	var small := Hud._label(UploadLine.FONT, HORIZONTAL_ALIGNMENT_CENTER)
 	small.text = SMALL_PRINT
 	small.modulate.a = 0.7
@@ -89,6 +96,9 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	Weekly.pause()
+	if _show.get_parent() != self:
+		_show.stop()
+		_show.queue_free()
 
 
 func show_main() -> void:

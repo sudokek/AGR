@@ -108,6 +108,16 @@ func watch(ship: Ship, delta: float, quiet: bool) -> void:
 	_paint.set_shader_parameter("age", age)
 
 
+## The same for somebody who sits in the ship: thin, and over them from the front to the back, 0 to 1.
+func over(at: Transform3D, share: float) -> void:
+	_ring.visible = share >= 0.0 and share < 1.0
+	if not _ring.visible:
+		return
+	var wide := lerpf(1.8, 4.2, share)
+	_ring.global_transform = at * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5) * Basis.from_scale(Vector3(wide, 3.4, wide)), Vector3(0.0, 0.9, lerpf(-10.0, 3.0, share)))
+	_paint.set_shader_parameter("age", lerpf(0.5, 0.82, share))
+
+
 ## Whether the ship is about to get to the next Mach too.
 func _more_soon(boosting: bool) -> bool:
 	var next := _highest + 1

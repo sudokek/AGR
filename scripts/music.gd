@@ -180,6 +180,17 @@ func play(list: String, new_song := false, file := "") -> void:
 		_start(_left[list][0], _left[list][1])
 
 
+## When the first beat of a race song is, and how long one of its bars (s).
+func beat_of(file: String) -> Vector2:
+	var song := _find("race", file)
+	return Vector2(song[5], song[6]) if song else Vector2(11.0, 1.4)
+
+
+## The second this song is at, or -1 if it isn't the one that plays.
+func at(file: String) -> float:
+	return _place() if _player and _player.playing and _song and _song[0] == file else -1.0
+
+
 ## How far a race is: 1 in its final lap, where the song's harder part takes over, and 2
 ## once it is finished, where the song comes to its end. It never goes back by itself.
 ## `soon` is for what the player does themselves: the harder part doesn't wait for its first

@@ -70,6 +70,11 @@ var _only := ""
 var _halls_made := false
 ## How many files, ships and maps there were to begin with.
 var _total := Vector3i.ZERO
+## What the game opens with comes before everything else: a map, until it is drawn, and ships. The
+## rest waits until go_on().
+var _lead := ""
+var _lead_ships: Array[String] = []
+var _holds := false
 ## The maps to be drawn before the menu opens, on a first start. Empty on any other.
 var _first: Array[String] = []
 
@@ -102,11 +107,12 @@ func _ready() -> void:
 ## While a menu shows, the maps' models go to the graphics card a few in each frame.
 func _process(_delta: float) -> void:
 	var scene := get_tree().current_scene
-	ToCard.be_gentle(not _pause and scene != null and scene.scene_file_path != LOADING)
+	ToCard.be_gentle(not _pause and scene != null and scene.scene_file_path != LOADING and not Opening.dark)
 	ToCard.next_frame()
 	# If it went on to the menu without all of them, the next start does the rest.
-	if _first and (_first_left() == 0 or not at_start()):
-		if at_start():
+	var starts := at_start() or Opening.on
+	if _first and (_first_left() == 0 or not starts):
+		if starts:
 			_remember()
 		_lock.lock()
 		_first.clear()
@@ -171,7 +177,51 @@ func is_first() -> bool:
 ## Whether the game is starting, behind its loading screen, and not on the way to a race.
 func at_start() -> bool:
 	var scene := get_tree().current_scene
-	return _only == "" and (scene == null or scene.scene_file_path == LOADING)
+	return _only == "" and (scene == null or scene.scene_file_path == LOADING or Opening.dark)
+
+
+## Gets this map and these ships ready first, and then nothing until go_on().
+func lead(path: String, ships: Array) -> void:
+	hurry(path)
+	_lead = path
+	_lead_ships.assign(ships.filter(func(id: String) -> bool: return Fleet.has(id)))
+	_holds = true
+	_lock.lock()
+	for id in _lead_ships:
+		_to_make.erase(id)
+	_lock.unlock()
+
+
+## The map that comes first, as long as it isn't drawn.
+func leads() -> String:
+	return _lead
+
+
+func lead_is_set() -> bool:
+	return _lead == ""
+
+
+func lead_drawn() -> void:
+	_lead = ""
+
+
+## Whether everything else still has to wait.
+func holds() -> bool:
+	return _holds
+
+
+func go_on() -> void:
+	_holds = false
+	more()
+
+
+## How far it is with the whole game, all maps included, 0 to 1.
+func whole() -> float:
+	_lock.lock()
+	var left := Vector3i(_to_load.size(), _to_make.size(), _to_build.size() + _doing.size())
+	_lock.unlock()
+	var done := Vector3.ONE - Vector3(left) / Vector3(_total.max(Vector3i.ONE))
+	return clampf(done.x * 0.1 + done.y * 0.1 + done.z * 0.7 + (0.1 if _halls_made and _warm_up.has_places() else 0.0), 0.0, 1.0)
 
 
 func halls_made() -> bool:
@@ -196,6 +246,8 @@ func resume() -> void:
 ## all there is, as building and drawing get in each other's way.
 func more() -> void:
 	if _only and (map_ready(_only) or has_failed(_only)):
+		return
+	if _holds and _lead == "":
 		return
 	if building() or _pause or _to_load.is_empty() and _to_make.is_empty() and _to_build.is_empty():
 		return
@@ -467,6 +519,11 @@ func _next(list: Array[String]) -> String:
 
 
 func _work() -> void:
+	if _lead != "" and not map_ready(_lead):
+		for id in _lead_ships:
+			ShipBuild.make_ahead(id)
+		_build_one(0)
+		return
 	while true:
 		var path := _next(_to_load)
 		if path == "":

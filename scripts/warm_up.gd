@@ -67,6 +67,23 @@ func resume() -> void:
 		if Loader.building() and not (Loader.at_start() and Loader.halls_made()):
 			await get_tree().create_timer(0.05).timeout
 			continue
+		var lead := Loader.leads()
+		if lead:
+			if Loader.map_ready(lead):
+				await _show(lead)
+			if has_drawn(lead) or Loader.has_failed(lead):
+				Loader.lead_drawn()
+			else:
+				Loader.more()
+				await get_tree().process_frame
+			continue
+		if Loader.holds():
+			await get_tree().create_timer(0.05).timeout
+			continue
+		if not Loader.halls_made():
+			Loader.more()
+			await get_tree().create_timer(0.05).timeout
+			continue
 		if _halls.size() < 2:
 			await _show_hall()
 			continue
@@ -281,7 +298,7 @@ func _settle(before: int) -> bool:
 	var since := Time.get_ticks_msec()
 	var began := since
 	var scene := get_tree().current_scene
-	var quiet := NEW_QUIET if _is_new and scene and scene.scene_file_path != Loader.LOADING else QUIET
+	var quiet := NEW_QUIET if _is_new and scene and scene.scene_file_path != Loader.LOADING and not Opening.dark else QUIET
 	while Time.get_ticks_msec() - since < quiet * 1000.0 and Time.get_ticks_msec() - began < LONGEST_WAIT * 1000.0:
 		await get_tree().process_frame
 		if not _running:

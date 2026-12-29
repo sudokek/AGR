@@ -12,6 +12,12 @@ const GHOST_TIME := 30.0
 ## How often it is a ghost, if there are any.
 const GHOST_SHARE := 0.6
 const FADE := 0.6
+## Once the view has left the champion's cockpit, it takes these seconds to rise, and to become as slow
+## as the other flights. For so long he can still be seen, and for so long it gets darker.
+const RISES := 1.8
+const SLOWS := 3.6
+const STAYS := 7.0
+const DARKENS := 2.2
 ## How dark it stays, so that the menu is easy to read.
 const SHADE := 0.4
 const DARK := Color(0.02, 0.02, 0.05)
@@ -22,6 +28,9 @@ const HIGH := 30.0
 ## Where the camera is from a ghost, in metres.
 const BEHIND := 13.0
 const ABOVE := 4.0
+
+## The one that the game opened with, which the main menu goes on with. See Opening.
+static var running: MenuShow = null
 
 var _camera := Camera3D.new()
 var _sun := DirectionalLight3D.new()
@@ -39,6 +48,12 @@ var _left := 0.0
 var _time := TIME
 var _high := false
 var _aside := 0.0
+## The final that the game opens with, and the seconds since the view left it, or -1.
+var _lap: LastLap
+var _since := -1.0
+var _fov := 0.0
+## How far the eyes in the cockpit were from where the flight goes on.
+var _off := Vector3.ZERO
 ## Which way the camera looks, and what is up for it.
 var _way := Vector3.ZERO
 var _up := Vector3.UP
@@ -81,6 +96,10 @@ func stop() -> void:
 		_weather = null
 		Loader.give_back(_path, _map)
 		_map = null
+	if _lap:
+		_lap.queue_free()
+		_lap = null
+		_since = -1.0
 	if _ghost:
 		if _ghost.hazards:
 			_ghost.hazards.queue_free()
@@ -89,6 +108,11 @@ func stop() -> void:
 
 
 func _process(delta: float) -> void:
+	if _lap:
+		# As long as Opening is there, that says where they are.
+		if not Opening.on:
+			fly_lap(_lap.left - delta, delta)
+		return
 	if _map == null:
 		if Settings.of("menu_show") != "off" and not Loader.busy():
 			_begin()
@@ -116,18 +140,8 @@ func _begin() -> void:
 	var kind: String = Settings.of("menu_show")
 	var lap := _find_lap(ready_now) if kind == "ghosts" or kind == "all" and randf() < GHOST_SHARE else {}
 	_path = lap.path if lap else ready_now[0]
-	_map = Loader.lend(_path)
-	add_child(_map)
+	_put_up()
 	var layout := _map.layout
-	_ship.layout = layout
-	_world.environment = Settings.world
-	_sun.shadow_enabled = Settings.of("shadows") > 0
-	_sun.directional_shadow_max_distance = Settings.of("shadow_far")
-	_weather = Weather.new()
-	_weather.silent = true
-	add_child(_weather)
-	_weather.start(Weather.plan_of(layout), _world, _sun, _camera, _ship, _map.outside, layout.look())
-	_camera.make_current()
 	_time = GHOST_TIME if lap else TIME
 	_left = _time
 	_s = randf() * layout.length
@@ -142,6 +156,87 @@ func _begin() -> void:
 	_way = Vector3.ZERO
 	_process(0.0)
 	_camera.reset_physics_interpolation()
+
+
+## The map, with its light and its weather.
+func _put_up() -> void:
+	_map = Loader.lend(_path)
+	add_child(_map)
+	var layout := _map.layout
+	_ship.layout = layout
+	_world.environment = Settings.world
+	_sun.shadow_enabled = Settings.of("shadows") > 0
+	_sun.directional_shadow_max_distance = Settings.of("shadow_far")
+	_weather = Weather.new()
+	_weather.silent = true
+	add_child(_weather)
+	_weather.start(Weather.plan_of(layout), _world, _sun, _camera, _ship, _map.outside, layout.look())
+	_camera.make_current()
+
+
+# --- The final that the game opens with ---
+
+## Gets the final on this map ready, and draws it once, so it has to be dark meanwhile.
+func set_lap(path: String) -> void:
+	_path = path
+	_put_up()
+	_lap = LastLap.new(_map.layout)
+	add_child(_lap)
+	_cover.modulate.a = 0.0
+	_camera.near = 0.05
+	await _lap.rehearse(_see_lap)
+
+
+## The final so many seconds before the champion is over the line. `delta` is how long it has been
+## since the last time.
+func fly_lap(left: float, delta: float) -> void:
+	if _since >= 0.0:
+		_since += delta
+		_lap.leave(delta)
+	_lap.show_at(left)
+	if _since < 0.0:
+		_see_lap()
+	else:
+		_fly_on(delta)
+
+
+## The view leaves the cockpit, and becomes the flight behind the main menu.
+func let_go() -> void:
+	if not _lap or _since >= 0.0:
+		return
+	_since = 0.0
+	_s = _lap.place().x
+	_aside = _lap.place().y
+	_fov = _camera.fov
+	_way = -_camera.global_basis.z
+	_up = _camera.global_basis.y
+	_off = _camera.global_position - _map.layout.point(_s, _aside, LOW)
+
+
+func _see_lap() -> void:
+	_camera.global_transform = _lap.eye
+	_camera.fov = _lap.fov
+	_ship.s = _lap.place().x
+	_ship.global_position = _lap.eye.origin
+
+
+func _fly_on(delta: float) -> void:
+	var layout := _map.layout
+	_s = fposmod(_s + lerpf(FinalLap.PACE, PACE, smoothstep(0.0, SLOWS, _since)) * delta, layout.length)
+	_ship.s = _s
+	_camera.fov = lerpf(_fov, 70.0, smoothstep(0.0, SLOWS, _since))
+	_cover.modulate.a = SHADE * smoothstep(0.0, DARKENS, _since)
+	var up := layout.frame_at(_s).basis.y
+	_see(layout.point(_s, _aside, LOW) + _off * (1.0 - smoothstep(0.0, RISES, _since)), layout.point(fposmod(_s + 60.0, layout.length), _aside * 0.5, LOW * 0.6), up, delta, lerpf(2.0, 9.0, smoothstep(0.0, SLOWS, _since)))
+	if _since < STAYS:
+		return
+	_lap.queue_free()
+	_lap = null
+	_since = -1.0
+	_camera.near = 0.05
+	_high = false
+	_time = TIME
+	_left = TIME * 0.6 if Settings.of("menu_show") != "off" else FADE
 
 
 ## One of the player's laps on one of these maps, or empty without any.
