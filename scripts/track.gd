@@ -60,6 +60,8 @@ var _ring: RingWorld
 var _split_ends := PackedFloat32Array()
 var _scenery: Scenery
 var _venue: Venue
+## The roller coaster along the lap, if it has one.
+var coaster: Coaster
 var _frames: Array[Vector3] = []
 ## The modelled pieces once they are read, by their file. Maps are built on two threads.
 static var _read := {}
@@ -83,8 +85,13 @@ func build(new_layout: TrackLayout, with_scenery := true) -> void:
 	arch.transform = layout.frame_at(0.0) * Transform3D(Basis.from_scale(Vector3(WIDEN, 1, 1)), Vector3(0, 7.5, 0))
 	_scenery = null
 	_venue = null
+	coaster = null
 	if with_scenery:
 		add_scenery()
+		if layout.coaster() and _scenery:
+			coaster = Coaster.new()
+			add_child(coaster)
+			coaster.build(layout, layout.coaster(), _scenery.ground_at)
 	else:
 		_add_venue()
 

@@ -22,6 +22,7 @@ const KINDS := {
 	"neon": {"traffic": 1.7, "haulers": 0.1, "blimps": 2, "drones": 8, "signs": 44},
 	"peaks": {"aurora": true, "flocks": 3, "bird": Color("20283a")},
 	"forest": {"flocks": 7, "bird": Color("e8e0c8"), "lights": 220, "light": Color(0.7, 1.0, 0.3), "light_size": 0.25},
+	"park": {"lights": 420, "light": Color(1.0, 0.45, 0.7), "light_size": 0.35},
 	"canyon": {"flocks": 6, "bird": Color("2a1712")},
 	"refinery": {"traffic": 0.5, "haulers": 0.75, "steam": true},
 	"ruins": {"lights": 380, "light": Color(1.0, 0.55, 0.15), "light_size": 1.0, "flocks": 3, "bird": Color("3a3f3a")},

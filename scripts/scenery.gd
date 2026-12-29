@@ -45,6 +45,7 @@ const KINDS := {
 	"forest": {"name": "Forest", "beside": "roadside", "over": [["forest_over", 1.6]], "edge": [["forest_edge", 10], ["forest_edge2", 8]], "things": [
 		["giant_tree", 20, 0.8, 1.4, 420], ["mushrooms", 9, 0.8, 1.6, 130], ["boulders", 12, 0.7, 1.5, 200], ["round_tree", 70, 0.9, 1.6, 420],
 		["tall_tree", 75, 0.8, 1.4, 420], ["cone_tree", 75, 0.8, 1.4, 420], ["kenney_oak", 45, 0.9, 1.5, 300], ["kenney_pine", 60, 0.9, 1.5, 420]]},
+	"park": {"name": "Theme park", "of": "forest", "ground": [Color("2c4a3a"), Color("26313c"), Color("3a5a44")]},
 	"canyon": {"name": "Desert canyon", "beside": "roadside", "over": [["canyon_over", 1.6]], "edge": [["canyon_edge", 10], ["canyon_edge2", 8]], "things": [
 		["mesa", 3.5, 0.8, 1.8, 1100], ["butte", 6, 0.7, 1.5, 700], ["rock_arch", 3, 0.9, 1.7, 260], ["hoodoo", 13, 0.7, 1.5, 260],
 		["skeleton", 1.2, 1.0, 1.5, 120], ["desert_rocks", 24, 0.6, 1.5, 260], ["dead_tree", 10, 0.7, 1.2, 140], ["cactus", 36, 0.7, 1.3, 170]]},
@@ -149,6 +150,7 @@ const LOOKS := {
 	"neon": {"clear": [Color("05030f"), Color("3d1258"), Color("2a1040"), Color("b8a0ff")], "cloudy": [Color("07050f"), Color("341050"), Color("241038"), Color("a890ff")], "bright": 0.5, "low": Vector2(-50, 120), "posts": Color(1.0, 0.08, 0.65), "bars": Color(0.05, 1.0, 0.8)},
 	"peaks": {"clear": [Color("071a3a"), Color("5fb0c8"), Color("6fa8bc"), Color("cfe6ff")], "cloudy": [Color("0a1c3c"), Color("5a94b0"), Color("5f8ea8"), Color("c0dcff")], "bright": 0.9, "low": Vector2(-32, 200), "posts": Color(0.55, 0.85, 1.0), "bars": Color(0.15, 1.0, 0.45)},
 	"forest": {"clear": [Color("2f74b8"), Color("cfe8c0"), Color("a8c8a0"), Color("fff0c8")], "cloudy": [Color("4a6460"), Color("a8b8a0"), Color("8a9c86"), Color("e8f0d8")], "bright": 1.5, "low": Vector2(-42, 60), "posts": Color(1.0, 0.95, 0.55), "bars": Color(0.35, 1.0, 0.25)},
+	"park": {"clear": [Color("05061e"), Color("6a2a6c"), Color("2a1a4c"), Color("b8b4ff")], "cloudy": [Color("08071a"), Color("40184e"), Color("28143c"), Color("9890d8")], "bright": 0.75, "low": Vector2(-46, 120), "posts": Color(1.0, 0.72, 0.15), "bars": Color(1.0, 0.2, 0.62), "stars": 900},
 	"canyon": {"clear": [Color("7a3418"), Color("ffb45a"), Color("e08a48"), Color("ffd89a")], "cloudy": [Color("7a3a1c"), Color("f0a050"), Color("d08044"), Color("ffdca0")], "bright": 2.0, "low": Vector2(-24, 130), "posts": Color(1.0, 0.32, 0.04), "bars": Color(1.0, 0.8, 0.12)},
 	"refinery": {"clear": [Color("2c2430"), Color("d8662a"), Color("9a5030"), Color("ffb080")], "cloudy": [Color("2c2628"), Color("8a5a40"), Color("6e4a38"), Color("e8b090")], "bright": 1.2, "low": Vector2(-18, 100), "posts": Color(1.0, 0.7, 0.05), "bars": Color(1.0, 0.12, 0.05)},
 	"ruins": {"clear": [Color("1a3a44"), Color("d8c878"), Color("8a9a70"), Color("ffe8a8")], "cloudy": [Color("0c1a18"), Color("4f6a50"), Color("38503c"), Color("b8d8a0")], "bright": 1.1, "low": Vector2(-26, 40), "posts": Color(0.95, 1.0, 0.35), "bars": Color(1.0, 0.55, 0.1)},
@@ -490,6 +492,11 @@ func build(new_layout: TrackLayout) -> void:
 	for id: String in kinds:
 		if KINDS[id].has("row") and not by_hand:
 			_add_rows(id)
+	_keep_rail_clear()
+	if "park" in kinds:
+		var park := ThemePark.new()
+		add_child(park)
+		park.build(self)
 	creatures = Creatures.new()
 	add_child(creatures)
 	creatures.build(self)
@@ -851,6 +858,9 @@ func _height_of(id: String, x: float, z: float, away: float) -> float:
 			return -26.0 + ridge * ridge * (50.0 + 330.0 * smoothstep(120.0, 1100.0, away)) + _bumps(z, x, 130.0) * 10.0
 		"forest":
 			return -18.0 + _bumps(x, z, 260.0) * 20.0 + 110.0 * smoothstep(150.0, 1300.0, away) * (0.6 + 0.4 * _bumps(z, x, 500.0))
+		"park":
+			# Lawns as flat as a table, and low hills all round.
+			return -16.0 + 60.0 * smoothstep(800.0, 1700.0, away) * (0.5 + 0.5 * _bumps(z, x, 420.0))
 		"canyon":
 			var t := (_bumps(x, z, 330.0) * 0.5 + 0.35 + 0.6 * smoothstep(50.0, 420.0, away)) * 3.0
 			return -34.0 + 42.0 * (floorf(t) + smoothstep(0.7, 1.0, t - floorf(t)))
@@ -1075,9 +1085,12 @@ func _add_land() -> void:
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	ToCard.sent_arrays(arrays)
-	mesh.surface_set_material(0, land)
+	if "park" in kinds:
+		ThemePark.split_ground(mesh, arrays, land, func(x: float, z: float) -> float: return _look(x, z).share[kinds.find("park")] if kinds.size() > 1 else 1.0)
+	else:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		ToCard.sent_arrays(arrays)
+		mesh.surface_set_material(0, land)
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	add_child(node)
@@ -1283,6 +1296,15 @@ func _keep_venue_clear() -> void:
 				_venue.append(Vector3(at.x, at.z, 24.0))
 				_placed.append(Vector3(at.x, at.z, 46.0))
 				_reserved.append(_placed[-1])
+
+
+## Nothing stands in the way of a roller coaster, see CoasterWay.
+func _keep_rail_clear() -> void:
+	var way := layout.coaster()
+	if way == null:
+		return
+	for i in range(0, way.count, 4):
+		_placed.append(Vector3(way.points[i].x, way.points[i].z, 9.0))
 
 
 ## Whether a spot is in a race track's stands or beside its road.
@@ -1948,6 +1970,8 @@ func lanes_near(x: float, y: float, z: float, room: float) -> float:
 ## Whether a model fits at a spot of the road: over it (side 0), or beside it.
 func _has_room(s: float, side: int, size: AABB, deep: float) -> bool:
 	var frame := layout.frame_at(s)
+	if layout.coaster() and not layout.coaster().leaves_room(s, side, deep):
+		return false
 	if not KINDS[_kind_at(s)].has("floats") and (absf(frame.basis.x.y) > (0.5 if side else 0.3) or frame.basis.y.y < 0.86):
 		return false
 	for at: float in [s - deep - 12.0, s, s + deep + 12.0]:

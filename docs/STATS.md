@@ -454,6 +454,7 @@ The laps are as long as in the map files; they are raced on 3.1 times that.
 | Force Twelve | 12.2 km | Oil rigs in a storm, the hardest: waves in the road, three 180s, a massive jump, stairs, a corkscrew |
 | Icebound | 9.7 km | Rigs frozen into the ice. Few walls, a wide 180 on its edge and a tight one, ice road, a large and a medium jump, a long stretch upside down |
 | Motherlode | 8.7 km | Inside an asteroid. Large tunnels nearly all the way, a 110 m drop, two 180s one after the other, a medium jump |
+| Joyride | 11.9 km | A theme park at night, at the edge of Metra's city. A roller coaster keeps pace with the race: its first, golden train with whoever is in first place, two more with 11th and 21st place. Through a Ferris wheel and a haunted house, a corkscrew, a straight drop of 170 m, a loop, one and a quarter rounds up a spiral, a large jump |
 | Open Cut | 10.1 km | A pit mine open to space. Two wide 180s down its steps, two tight ones, a massive jump |
 | Full Circle | 49.9 km | Once round the inside of the ring that goes round Sylva, by day and by night. Along the rim, over a mountain pass, under the ring, past ruins and over the roofs of a town, a large jump over the sea, a stretch on the water, grass bends |
 
@@ -466,7 +467,7 @@ The laps are as long as in the map files; they are raced on 3.1 times that.
 | Hoar | Whiteout, Avalanche, Deep Freeze |
 | Lode | Motherlode, Open Cut |
 | Liner | The Liner. It is a ship and no planet, so the lists show a picture of the ship |
-| Metra | Rush Hour, Downpour, Redline |
+| Metra | Rush Hour, Downpour, Redline, Joyride |
 | Miasma | Caustic |
 | Mire | Backwater, Night Bloom |
 | Ochre | Meltdown, Scorch, Dust Devil, and High Orbit on the station above it |
@@ -653,6 +654,7 @@ Every track has to stay over 120 FPS on average with 32 ships racing, on Cinemat
 
 | Track | FPS | Slowest 1 % |
 |---|---|---|
+| Joyride | 175 | 106 |
 | Liner | 178 | 118 |
 | Backwater | 179 | 114 |
 | Full Circle | 179 | 123 |

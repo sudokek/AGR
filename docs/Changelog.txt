@@ -1,6 +1,7 @@
 SCRAMJET 0.27.2
 
 NEW
+- Joyride: a new map, a theme park at night at the edge of Metra's city. A roller coaster full of people rides along beside the road, and its golden train keeps pace with whoever is in first. The coaster's rail is in the track editor too.
 - Hover gear: glowing pads on the underside of the ships, with a design of its own for each. They get brighter with throttle and brightest in a boost.
 - Full Circle now goes all the way around the planet Sylva, which hangs over the road with its clouds and cities. The lap is 49.9 km instead of 28.9, part of it runs on the water, and the ring has its own light. Its best times and ghosts start fresh.
 - You can see the ring in the sky of every map on Sylva, faint and far away: Viridian Speedway, Overgrowth, Cliffside and Ghost Line.

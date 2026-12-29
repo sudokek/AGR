@@ -194,6 +194,8 @@ func _ready() -> void:
 		results.leave_pressed.connect(func() -> void:
 			results.close()
 			leave())
+	if track.coaster:
+		track.coaster.follow(ship, racers)
 	hud.map.start(ship, racers, null if racers else ghost)
 	add_child(sounds)
 	sounds.start(camera, track, racers)

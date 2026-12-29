@@ -1,0 +1,233 @@
+{
+	"name": "Joyride",
+	"scenery": [
+		"park"
+	],
+	"difficulty": 8.3,
+	"no_hazards": true,
+	"crossings": "stack",
+	"segments": [
+		{
+			"type": "straight",
+			"length": 620.0,
+			"rail": "left"
+		},
+		{
+			"type": "turn",
+			"turn": 80.0,
+			"length": 460.0,
+			"bank": 22.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 300.0,
+			"rise": 45.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 360.0,
+			"rail": "weave",
+			"wheel": true
+		},
+		{
+			"type": "corkscrew",
+			"rolls": 1.0,
+			"length": 640.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 270.0,
+			"rail": "weave",
+			"recharge": "left"
+		},
+		{
+			"type": "turn",
+			"turn": -80.0,
+			"length": 460.0,
+			"bank": 22.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 600.0,
+			"rise": 125.0,
+			"rail": "weave"
+		},
+		{
+			"type": "turn",
+			"turn": 155.0,
+			"length": 660.0,
+			"bank": 60.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 90.0,
+			"rail": "weave"
+		},
+		{
+			"type": "drop",
+			"fall": 170.0,
+			"steep": 90.0,
+			"length": 273.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 230.0,
+			"rail": "weave"
+		},
+		{
+			"type": "loop",
+			"length": 560.0,
+			"drift": 90.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 160.0,
+			"rail": "weave"
+		},
+		{
+			"type": "turn",
+			"turn": 25.0,
+			"length": 170.0,
+			"bank": 14.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 80.0,
+			"rail": "weave",
+			"tunnel": true,
+			"big": true
+		},
+		{
+			"type": "turn",
+			"turn": -55.0,
+			"length": 250.0,
+			"bank": 14.0,
+			"rail": "weave",
+			"tunnel": true,
+			"big": true
+		},
+		{
+			"type": "turn",
+			"turn": 110.0,
+			"length": 430.0,
+			"bank": 16.0,
+			"rail": "weave",
+			"tunnel": true,
+			"big": true
+		},
+		{
+			"type": "turn",
+			"turn": -55.0,
+			"length": 250.0,
+			"bank": 14.0,
+			"rail": "weave",
+			"tunnel": true,
+			"big": true
+		},
+		{
+			"type": "straight",
+			"length": 258.6220340243691,
+			"rail": "weave",
+			"recharge": "right"
+		},
+		{
+			"type": "hill",
+			"length": 560.0,
+			"hill": 24.0,
+			"humps": 2.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 80.0,
+			"rail": "weave"
+		},
+		{
+			"type": "turn",
+			"turn": 450.0,
+			"length": 900.0,
+			"bank": 0.0,
+			"rise": 45.0,
+			"true_lean": true,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 150.0,
+			"rail": "weave"
+		},
+		{
+			"type": "drop",
+			"fall": 45.0,
+			"steep": 45.0,
+			"length": 126.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 120.0,
+			"rail": "weave"
+		},
+		{
+			"type": "jump",
+			"size": "large",
+			"launch": 20.0,
+			"land": 14.0,
+			"open": true,
+			"length": 866.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 160.359900610619,
+			"rail": "weave",
+			"recharge": "left"
+		},
+		{
+			"type": "turn",
+			"turn": -50.0,
+			"length": 230.0,
+			"bank": 14.0,
+			"rail": "weave"
+		},
+		{
+			"type": "turn",
+			"turn": 100.0,
+			"length": 380.0,
+			"bank": 16.0,
+			"rail": "weave"
+		},
+		{
+			"type": "turn",
+			"turn": -50.0,
+			"length": 230.0,
+			"bank": 14.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 120.0,
+			"rail": "weave"
+		},
+		{
+			"type": "turn",
+			"turn": 90.0,
+			"length": 440.0,
+			"bank": 20.0,
+			"rail": "weave"
+		},
+		{
+			"type": "straight",
+			"length": 400.0,
+			"rail": "weave"
+		}
+	]
+}

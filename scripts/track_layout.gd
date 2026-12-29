@@ -58,6 +58,9 @@ extends RefCounted
 ##   open      true to leave the walls off, so ships can fall over the edge
 ##   strip, strip_of, barrier, crowd   what makes a race track of it: a run-off strip, a wall
 ##             and an audience, each on the "left", the "right" or on "both" sides. See Venue
+##   rail      where a roller coaster runs beside this piece: "left", "right", "over", "under"
+##             or "weave", see CoasterWay. With it on any piece the rail goes round the lap
+##   wheel     true for a Ferris wheel that the road goes through, in the scenery "park"
 ##   paths     for a split: two or more lists of segments to choose from. They all
 ##             start and end at the same place, and the first is the one the lap's
 ##             distance goes by. The first and last piece of each stay level, as
@@ -235,6 +238,9 @@ var _bigs_known := false
 ## What stands beside the road like at a race track, once somebody has asked, see Venue.
 var _venue := {}
 var _venue_known := false
+## The way of its roller coaster, once somebody has asked, see CoasterWay.
+var _coaster: CoasterWay
+var _coaster_known := false
 ## By piece: how far its lean reaches into the one before it and the one after it.
 var _leans := PackedVector2Array()
 ## By piece: how many metres the middle of the road goes up as it leans over, and as it
@@ -391,6 +397,7 @@ func rebuild() -> void:
 	_bigs.clear()
 	_bigs_known = false
 	_venue_known = false
+	_coaster_known = false
 	seg_length.clear()
 	if segments.is_empty():
 		segments = [{"type": "straight", "length": 200.0}]
@@ -1135,6 +1142,14 @@ func up_at(place: Vector3) -> Vector3:
 		return Vector3.UP
 	var to := Vector3(0.0 if on_ring() else -place.x, drum_radius() - place.y, -place.z if on_ring() else 0.0)
 	return to.normalized() if to.length() > 1.0 else Vector3.UP
+
+
+## The way of its roller coaster, or null.
+func coaster() -> CoasterWay:
+	if not _coaster_known:
+		_coaster = CoasterWay.of(self)
+		_coaster_known = true
+	return _coaster
 
 
 ## How far the road leans over at a spot: how much its right side is up, from -1 to 1.

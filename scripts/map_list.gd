@@ -9,7 +9,7 @@ const PLANETS := {
 	"city": "Metra", "neon": "Metra", "towers": "Metra",
 	"peaks": "Hoar", "icemoon": "Hoar",
 	"canyon": "Ochre", "refinery": "Ochre", "dunes": "Ochre", "station": "Ochre",
-	"volcano": "Cinder",
+	"volcano": "Cinder", "park": "Metra",
 	"ruins": "Sylva", "forest": "Sylva", "gorge": "Sylva",
 	"sea": "Pelagia", "reef": "Pelagia",
 	"swamp": "Mire", "glow": "Mire",

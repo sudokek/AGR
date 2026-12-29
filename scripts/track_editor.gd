@@ -82,6 +82,8 @@ const ONLY := {"humps": ["hill"], "drift": ["loop"], "rolls": ["corkscrew"], "la
 ## What the road of a piece can be, as the menu says it and as it is written down.
 const ROADS := [["Road", []], ["Tunnel", ["tunnel"]], ["Pipe", ["pipe"]], ["Glass pipe", ["pipe", "glass"]], ["Open ground", ["ground"]], ["Big tunnel", ["tunnel", "big"]], ["Under the ground", ["tunnel", "big", "under"]], ["Glass road", ["glass"]]]
 const RECHARGE := ["", "left", "right"]
+## Where a roller coaster's rail runs along a piece, see CoasterWay.
+const RAILS := [["None", ""], ["Weaves", "weave"], ["Left", "left"], ["Right", "right"], ["Over", "over"], ["Under", "under"]]
 ## A quick ship's usual speed in metres a second, for guessing times.
 const USUAL_SPEED := 200.0
 
@@ -131,6 +133,8 @@ var _bare := CheckBox.new()
 ## What stands beside the road, by its key in the track's file: Venue.SETTINGS.
 var _beside := {}
 var _strip_of := OptionButton.new()
+var _rail := OptionButton.new()
+var _wheel := CheckBox.new()
 var _no_hazards := CheckBox.new()
 var _true_lean := CheckBox.new()
 var _still := CheckBox.new()
@@ -501,6 +505,20 @@ func _build_panel() -> void:
 	row.add_child(_bare)
 	_button(row, "Same for every piece", _walls_everywhere)
 	_build_beside(box)
+	box.add_child(_text("Theme park"))
+	row = _row(box)
+	row.add_child(_text("Coaster"))
+	for entry: Array in RAILS:
+		_rail.add_item(entry[0])
+	_rail.size_flags_horizontal = SIZE_EXPAND_FILL
+	_rail.tooltip_text = "A roller coaster whose trains keep pace with the race. One piece is enough: its rail then runs along the whole lap,\nand this says where it is beside this piece. Weaves: it goes round the road as it likes.\nIt works in every scenery, but not on a lap with a split, on a ring world or inside a cylinder.\nIt always keeps clear of jumps, and hangs over the road in tunnels."
+	_rail.item_selected.connect(func(i: int) -> void: _set_value("rail", RAILS[i][1], ""))
+	row.add_child(_rail)
+	_button(row, "Same for every piece", _rail_everywhere)
+	_wheel.text = "Through a Ferris wheel"
+	_wheel.tooltip_text = "A giant Ferris wheel round the middle of this piece. It needs the scenery Theme park and a piece that is about level.\nA haunted house is a big tunnel in the same scenery."
+	_wheel.toggled.connect(func(on: bool) -> void: _set_value("wheel", on, false))
+	box.add_child(_wheel)
 
 	box.add_child(_more_box)
 	_more_box.add_child(HSeparator.new())
@@ -1511,6 +1529,16 @@ func _walls_everywhere() -> void:
 					piece["open"] = true
 				else:
 					piece.erase("open")
+	_changed()
+
+
+func _rail_everywhere() -> void:
+	_remember(layout.segments)
+	for seg: Dictionary in layout.segments:
+		if _rail.selected > 0:
+			seg["rail"] = RAILS[_rail.selected][1]
+		else:
+			seg.erase("rail")
 	_changed()
 
 
@@ -2677,6 +2705,10 @@ func _describe(seg: Dictionary, seg_length: float) -> String:
 		text += "  no walls"
 	if seg.get("recharge", "") != "":
 		text += "  energy " + seg.recharge
+	if seg.get("rail", "") != "":
+		text += "  coaster"
+	if seg.get("wheel", false):
+		text += "  Ferris wheel"
 	for where: String in Venue.SIDES.slice(1):
 		var has := [["crowd", "people"], ["barrier", "wall"], ["strip", "strip"]].filter(func(entry: Array) -> bool: return str(seg.get(entry[0], "")) == where)
 		if has:
@@ -2730,6 +2762,11 @@ func _show_segment() -> void:
 		_beside[key].disabled = type == "split" or inside >= 0
 	_strip_of.select(Venue.GROUNDS.keys().find(seg.get("strip_of", "")) + 1)
 	_strip_of.disabled = type == "split" or inside >= 0
+	_rail.select(maxi(RAILS.find_custom(func(entry: Array) -> bool: return entry[1] == seg.get("rail", "")), 0))
+	var no_rail := inside >= 0 or not layout.drum.is_empty() or layout.segments.any(func(one: Dictionary) -> bool: return one.get("type", "") == "split")
+	_rail.disabled = no_rail
+	_wheel.button_pressed = seg.get("wheel", false)
+	_wheel.disabled = inside >= 0 or type not in ["straight", "turn"]
 	_no_hazards.button_pressed = layout.no_hazards
 	var split := inside if inside >= 0 else selected if type == "split" else -1
 	_split_info.visible = split >= 0
