@@ -72,7 +72,7 @@ static func _add_fame(id: String, much: float) -> void:
 static func note_race(cup: String, order: Array, taken_out: int, cup_winner := "") -> void:
 	var worth: float = CUP_WORTH.get(cup, 1.0)
 	for id: String in [Career.YOU] + Fleet.racers():
-		if id == Career.race.get("out", ""):
+		if id in Career.race.get("out", []):
 			continue
 		var place := order.find(id) + 1
 		var form: Array = Career.now.form.get(id, [])
@@ -151,7 +151,9 @@ static func fan_of(id: String) -> String:
 static func call_name(id: String) -> String:
 	if id != Career.YOU:
 		return Career.name_of(id)
-	return Career.now.racer if Career.now.racer else "number %s" % ShipBuild.plate(ShipBuild.number())
+	# There is no career yet while the TV in the shed runs for somebody who hasn't begun one.
+	var racer: String = Career.now.get("racer", "")
+	return racer if racer else "number %s" % ShipBuild.plate(ShipBuild.number())
 
 
 ## Something for the big letters.
@@ -204,7 +206,7 @@ static func opening(map: String, planet: String) -> Array:
 		var rows := Career.ranked(Career.now.points)
 		var ahead := int(rows[0][1]) - int(rows[1][1])
 		# It isn't about the two of them if one sits this race out.
-		if ahead > 1 and Career.race.get("out", "") not in [rows[0][0], rows[1][0]]:
+		if ahead > 1 and not rows.slice(0, 2).any(func(row: Array) -> bool: return row[0] in Career.race.get("out", [])):
 			return talk("title_race", {"name": call_name(rows[0][0]), "foe": call_name(rows[1][0]), "n": ahead})
 	var here := booth().duplicate()
 	here.shuffle()
@@ -218,7 +220,7 @@ static func opening(map: String, planet: String) -> Array:
 
 ## Whom one of them bets on: a favorite, whoever wins a lot just now, or a big name.
 static func _tip_of(who: String) -> String:
-	var all: Array = ([Career.YOU] + Fleet.racers()).filter(func(id: String) -> bool: return id != Career.race.get("out", "") and (id != Career.YOU or fame_of(id) >= UNKNOWN) and not (id == VILLAIN and who in AGAINST))
+	var all: Array = ([Career.YOU] + Fleet.racers()).filter(func(id: String) -> bool: return not id in Career.race.get("out", []) and (id != Career.YOU or fame_of(id) >= UNKNOWN) and not (id == VILLAIN and who in AGAINST))
 	var dice := randf()
 	var some := all.filter(func(id: String) -> bool: return likes(who, id)) if dice < 0.45 else []
 	if dice >= 0.45 and dice < 0.75:
@@ -275,7 +277,7 @@ static func looking_back(map: String, result: Dictionary, order: Array) -> Array
 	var tip: Dictionary = Career.race.get("tip", {})
 	var winner: String = order[0] if order else ""
 	# Somebody beat the one they all wanted to see beaten.
-	var beaten: bool = winner != VILLAIN and Career.now.crown == VILLAIN and Career.race.get("out", "") != VILLAIN
+	var beaten: bool = winner != VILLAIN and Career.now.crown == VILLAIN and not VILLAIN in Career.race.get("out", [])
 	if result.wrecked:
 		found.append(talk("after_you_wreck", words))
 	elif winner == Career.YOU:

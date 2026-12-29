@@ -293,12 +293,7 @@ static func sound_from(at: Vector3, way: Vector3) -> Dictionary:
 func _hear_ships(ship: Ship) -> void:
 	if _racers == null:
 		return
-	var near: Array[Ship] = []
-	for other in _racers.order:
-		if other != ship and other.alive and other.visible and other.global_position.distance_squared_to(ship.global_position) < FAR * FAR:
-			near.append(other)
-	near.sort_custom(func(a: Ship, b: Ship) -> bool: return a.global_position.distance_squared_to(ship.global_position) < b.global_position.distance_squared_to(ship.global_position))
-	near.resize(mini(near.size(), SHIPS))
+	var near := _racers.nearest(ship.global_position, ship, FAR, SHIPS, true)
 	for i in SHIPS:
 		if not near.has(_whose[i]):
 			_whose[i] = null

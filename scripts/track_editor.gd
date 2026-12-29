@@ -153,8 +153,8 @@ var _export: Button
 var _unexport: Button
 var _start := TrackStart.new()
 var _save_timer := Timer.new()
-## True until a track that was just made here is changed. Making another one then
-## takes its place.
+## True until a track that was just made here is changed, saved by hand, driven or put
+## in the game. Making another one then takes its place.
 var _fresh := false
 var _rebuild_timer := Timer.new()
 var _confirm := ConfirmationDialog.new()
@@ -929,6 +929,8 @@ func _open(path: String) -> void:
 	_stretch_jumps()
 	_fresh = false
 	_after_load()
+	# The files can be picked from while a new lap is being drawn, too.
+	_stop_drawing()
 
 
 ## Jumps in older tracks may be shorter than that size is now.
@@ -1090,13 +1092,16 @@ func _notification(what: int) -> void:
 
 ## Saves the draft. A new draft gets a file named after the track.
 func save() -> bool:
+	# Whoever saves a track wants to keep it. _make() sets this again after its own save.
+	_fresh = false
 	if draft_path == "":
 		var stem := layout.track_name.to_lower().strip_edges().replace(" ", "_").validate_filename()
 		if stem == "":
 			stem = "track"
 		draft_path = DRAFT_DIR.path_join(stem + ".json")
 		var number := 2
-		while FileAccess.file_exists(draft_path):
+		# A track in the game may have lost its draft. It mustn't be taken for this one's copy.
+		while FileAccess.file_exists(draft_path) or _is_in_game():
 			draft_path = DRAFT_DIR.path_join("%s_%d.json" % [stem, number])
 			number += 1
 	var error := layout.save_file(draft_path)
@@ -1130,6 +1135,8 @@ func _on_export_pressed() -> void:
 
 func export_to_game() -> void:
 	var error := layout.save_file(_game_path())
+	# It may have another name or planet than the version before.
+	MapList.forget(draft_path.get_file().get_basename())
 	_update_status()
 	if error != OK:
 		_status.text = "Could not export: " + error_string(error)
@@ -1141,6 +1148,7 @@ func _on_unexport_pressed() -> void:
 
 func remove_from_game() -> void:
 	DirAccess.remove_absolute(DataPack.on_disk(_game_path()))
+	MapList.forget(draft_path.get_file().get_basename())
 	_update_status()
 
 
@@ -1260,6 +1268,10 @@ func redo() -> void:
 
 func _go_back(from: Array, to: Array) -> void:
 	if from.is_empty() or view.pulling:
+		return
+	# Where the track is isn't part of a step, so this could bring a split onto a ring.
+	if layout.drum_later and _has_splits(from[-1][0]):
+		_say("Splits don't work on a ring world. Set \"Where\" to \"On a planet\" first.")
 		return
 	to.append([layout.segments.duplicate(true), Vector3i(inside, way, selected), layout.crossings])
 	_ticked.clear()
@@ -1944,7 +1956,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.is_pressed():
 		return
 	if event.keycode == KEY_F5:
-		_test_drive()
+		# Held down, it would go back and forth between the race and the editor.
+		if not event.is_echo():
+			_test_drive()
 		return
 	if event.keycode == KEY_ESCAPE and view.drawing:
 		_show_start()

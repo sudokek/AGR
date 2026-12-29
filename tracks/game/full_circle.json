@@ -1,228 +1,325 @@
 {
+	"crossings": "stack",
+	"difficulty": 8.2,
+	"drum": {
+		"along": true,
+		"radius": 2287.5,
+		"turns": 1.0
+	},
 	"name": "Full Circle",
+	"no_hazards": true,
 	"scenery": [
 		"forest"
 	],
-	"difficulty": 8.2,
-	"no_hazards": true,
-	"crossings": "stack",
-	"drum": {
-		"radius": 1300.0,
-		"turns": 1.0,
-		"along": true
-	},
 	"segments": [
 		{
-			"type": "straight",
-			"length": 560.0,
+			"barrier": "right",
 			"crowd": "right",
-			"barrier": "right"
+			"length": 700.0,
+			"type": "straight"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"length": 237.5,
 			"turn": 45.0,
-			"length": 190.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"length": 375.0,
 			"turn": -85.0,
-			"length": 300.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"length": 237.5,
 			"turn": 40.0,
-			"length": 190.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "turn",
-			"turn": -75.0,
-			"length": 240.0,
 			"bank": 12.0,
-			"rise": 6
+			"length": 300.0,
+			"rise": 6.0,
+			"turn": -75.0,
+			"type": "turn"
 		},
 		{
-			"type": "straight",
-			"length": 153.0,
-			"rise": 33.0
+			"length": 191.2,
+			"rise": 33.0,
+			"type": "straight"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"length": 300.0,
 			"turn": 75.0,
-			"length": 240.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "straight",
-			"length": 520.0
+			"length": 650.0,
+			"type": "straight"
 		},
 		{
-			"type": "turn",
-			"turn": 68.0,
-			"length": 220.0,
-			"bank": 12.0
-		},
-		{
-			"type": "straight",
-			"length": 110.0,
-			"rise": -33.0
-		},
-		{
-			"type": "turn",
-			"turn": -68.0,
-			"length": 220.0,
 			"bank": 12.0,
-			"rise": -6
+			"length": 275.0,
+			"turn": 68.0,
+			"type": "turn"
 		},
 		{
-			"type": "turn",
+			"length": 137.5,
+			"rise": -33.0,
+			"type": "straight"
+		},
+		{
+			"bank": 12.0,
+			"length": 275.0,
+			"rise": -6.0,
+			"turn": -68.0,
+			"type": "turn"
+		},
+		{
+			"bank": 12.0,
+			"length": 275.0,
 			"turn": 62.0,
-			"length": 220.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"length": 425.0,
 			"turn": -108.0,
-			"length": 340.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"length": 387.5,
 			"turn": 96.0,
-			"length": 310.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"length": 325.0,
 			"turn": -75.0,
-			"length": 260.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"length": 187.5,
 			"turn": 25.0,
-			"length": 150.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "straight",
-			"length": 60.0
+			"length": 250.0,
+			"rise": 40.0,
+			"type": "straight"
 		},
 		{
-			"type": "straight",
-			"length": 400.0,
-			"rise": -48.0
+			"bank": 12.0,
+			"length": 237.5,
+			"rise": 8.0,
+			"turn": 34.0,
+			"type": "turn"
 		},
 		{
-			"type": "straight",
-			"length": 400.0
+			"bank": 12.0,
+			"length": 375.0,
+			"turn": -68.0,
+			"type": "turn"
 		},
 		{
-			"type": "straight",
-			"length": 400.0,
-			"rise": 48.0
+			"bank": 12.0,
+			"length": 237.5,
+			"turn": 34.0,
+			"type": "turn"
 		},
 		{
-			"type": "straight",
-			"length": 60.0
+			"length": 250.0,
+			"rise": -48.0,
+			"type": "straight"
 		},
 		{
-			"type": "turn",
+			"length": 75.0,
+			"type": "straight"
+		},
+		{
+			"length": 500.0,
+			"rise": -48.0,
+			"type": "straight"
+		},
+		{
+			"length": 500.0,
+			"type": "straight"
+		},
+		{
+			"length": 500.0,
+			"rise": 48.0,
+			"type": "straight"
+		},
+		{
+			"length": 75.0,
+			"type": "straight"
+		},
+		{
+			"bank": 12.0,
+			"length": 237.5,
 			"turn": 50.0,
-			"length": 190.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"length": 387.5,
 			"turn": -100.0,
-			"length": 310.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"length": 237.5,
 			"turn": 50.0,
-			"length": 190.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "straight",
-			"length": 186.8414174861839,
-			"auto": true
+			"length": 225.0,
+			"rise": 30.0,
+			"type": "straight"
 		},
 		{
-			"type": "jump",
-			"launch": 20.0,
+			"bank": 12.0,
+			"length": 275.0,
+			"turn": 40.0,
+			"type": "turn"
+		},
+		{
+			"bank": 12.0,
+			"length": 450.0,
+			"turn": -80.0,
+			"type": "turn"
+		},
+		{
+			"bank": 12.0,
+			"length": 275.0,
+			"turn": 40.0,
+			"type": "turn"
+		},
+		{
+			"length": 225.0,
+			"rise": -30.0,
+			"type": "straight"
+		},
+		{
+			"auto": true,
+			"length": 250.7,
+			"type": "straight"
+		},
+		{
 			"land": 14.0,
+			"launch": 20.0,
 			"length": 866.0,
 			"open": true,
-			"size": "large"
+			"size": "large",
+			"type": "jump"
 		},
 		{
-			"type": "straight",
-			"length": 200.0
+			"length": 250.0,
+			"type": "straight"
 		},
 		{
-			"type": "turn",
+			"length": 137.5,
+			"rise": -3.2,
+			"type": "straight"
+		},
+		{
+			"bank": 2.0,
+			"length": 275.0,
+			"turn": -34.0,
+			"type": "turn"
+		},
+		{
+			"length": 75.0,
+			"type": "straight"
+		},
+		{
+			"bank": 2.0,
+			"length": 425.0,
+			"turn": 68.0,
+			"type": "turn"
+		},
+		{
+			"length": 75.0,
+			"type": "straight"
+		},
+		{
+			"bank": 2.0,
+			"length": 275.0,
+			"turn": -34.0,
+			"type": "turn"
+		},
+		{
+			"length": 200.0,
+			"type": "straight"
+		},
+		{
+			"length": 137.5,
+			"rise": 3.2,
+			"type": "straight"
+		},
+		{
+			"bank": 12.0,
+			"length": 262.5,
 			"turn": -52.0,
-			"length": 210.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"length": 437.5,
 			"turn": 104.0,
-			"length": 350.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "straight",
-			"length": 215.0
+			"length": 268.8,
+			"type": "straight"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"length": 262.5,
 			"turn": -52.0,
-			"length": 210.0,
-			"bank": 12.0
+			"type": "turn"
 		},
 		{
-			"type": "straight",
-			"length": 80.0,
+			"barrier": "both",
+			"length": 100.0,
 			"strip": "both",
 			"strip_of": "grass",
-			"barrier": "both"
+			"type": "straight"
 		},
 		{
-			"type": "turn",
+			"bank": 12.0,
+			"barrier": "both",
+			"length": 275.0,
+			"strip": "both",
+			"strip_of": "grass",
 			"turn": -65.0,
-			"length": 220.0,
-			"bank": 12.0,
-			"strip": "both",
-			"strip_of": "grass",
-			"barrier": "both"
+			"type": "turn"
 		},
 		{
-			"type": "straight",
-			"length": 63.0068970405767,
 			"auto": true,
+			"barrier": "both",
+			"length": 78.8,
 			"strip": "both",
 			"strip_of": "grass",
-			"barrier": "both"
+			"type": "straight"
 		},
 		{
-			"type": "turn",
-			"turn": 65.0,
-			"length": 220.0,
 			"bank": 12.0,
+			"barrier": "both",
+			"length": 275.0,
 			"strip": "both",
 			"strip_of": "grass",
-			"barrier": "both"
+			"turn": 65.0,
+			"type": "turn"
 		},
 		{
-			"type": "straight",
-			"length": 260.0,
+			"barrier": "right",
 			"crowd": "right",
-			"barrier": "right"
+			"length": 325.0,
+			"type": "straight"
 		}
 	]
 }

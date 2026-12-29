@@ -20,6 +20,6 @@ void fragment() {
 	float lit = clamp(dot(normalize(facing), from) * 0.9 + 0.25, 0.0, 1.0);
 	vec3 color = mix(mix(sky, COLOR.rgb, lit), COLOR.rgb * 1.5, 1.0 - UV.x);
 	// Thin air, brightest at the edge on the day side.
-	float edge = pow(1.0 - abs(dot(normalize(outwards), normalize(eye))), 3.0);
+	float edge = pow(clamp(1.0 - abs(dot(normalize(outwards), normalize(eye))), 0.0, 1.0), 3.0);
 	ALBEDO = mix(color, haze.rgb, haze.a * edge * smoothstep(-0.25, 0.5, dot(normalize(outwards), from)));
 }

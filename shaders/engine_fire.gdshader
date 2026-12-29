@@ -21,13 +21,13 @@ void vertex() {
 	end_on = smoothstep(0.75, 1.0, abs(dot(back, there)));
 	float t = UV.y;
 	if (t >= 0.0) {
-		float r = pow(1.0 - t, 0.7) * (1.0 + 0.2 * power * sin(min(t * 2.8, 1.0) * PI));
+		float r = pow(clamp(1.0 - t, 0.0, 1.0), 0.7) * (1.0 + 0.2 * power * sin(min(t * 2.8, 1.0) * PI));
 		r *= 1.0 + 0.16 * t * sin(t * 15.0 - TIME * 47.0 + phase);
 		r *= 1.0 + 0.14 * t * sin(UV.x * TAU * 3.0 + TIME * 29.0 + phase * 3.0);
 		// The sheet has square corners, gets thinner, and ends in tongues, longest in the middle.
 		vec2 box = sign(VERTEX.xz) * pow(abs(VERTEX.xz), vec2(0.3, 0.6));
 		float tongues = 0.5 + 0.3 * sin(box.x * 8.0 + TIME * 13.0 + phase) + 0.2 * sin(box.x * 17.0 - TIME * 31.0 + phase * 2.0);
-		vec3 sheet = vec3(box.x * (1.0 - 0.1 * t), VERTEX.y * (1.0 - 0.22 * tongues - 0.25 * box.x * box.x), box.y * pow(1.0 - t, 0.8));
+		vec3 sheet = vec3(box.x * (1.0 - 0.1 * t), VERTEX.y * (1.0 - 0.22 * tongues - 0.25 * box.x * box.x), box.y * pow(clamp(1.0 - t, 0.0, 1.0), 0.8));
 		VERTEX.xz *= r;
 		VERTEX = mix(VERTEX, sheet, wide);
 		NORMAL = mix(NORMAL, vec3(0.0, 0.0, sign(NORMAL.z)), wide);
@@ -51,7 +51,7 @@ void fragment() {
 		outer = mix(outer, 0.35 + 0.65 * t, end_on * (1.0 - wide));
 		core = mix(core, smoothstep(0.55, 1.0, t), end_on * (1.0 - wide));
 		// Shock waves standing in the jet.
-		float rings = pow(0.5 + 0.5 * cos(t * TAU * 5.0 - 1.2), 5.0) * boost * middle * (1.0 - t);
+		float rings = pow(clamp(0.5 + 0.5 * cos(t * TAU * 5.0 - 1.2), 0.0, 1.0), 5.0) * boost * middle * (1.0 - t);
 		ALBEDO = color * outer * (0.5 + 1.1 * push + 0.6 * boost) + hot * (core * (0.1 + 0.5 * push + 0.7 * boost) + rings * 1.3);
 		// In a boost the camera comes in so close that the fire would fill the picture.
 		ALBEDO *= mix(1.0, smoothstep(1.3, 4.2, -VERTEX.z), boost);

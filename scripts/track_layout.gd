@@ -300,7 +300,7 @@ static func is_track(data: Variant) -> bool:
 
 
 static func _is_drum(what: Variant) -> bool:
-	return what is Dictionary and what.get("radius") is float and what.radius >= 150.0 and what.radius <= 2000.0 and what.get("turns") is float and what.turns in [0.0, 1.0, 2.0, 3.0] and what.get("along", false) is bool
+	return what is Dictionary and what.get("radius") is float and what.radius >= 150.0 and what.radius <= 3000.0 and what.get("turns") is float and what.turns in [0.0, 1.0, 2.0, 3.0] and what.get("along", false) is bool
 
 
 static func _is_roof_strip(strip: Variant) -> bool:
@@ -1288,6 +1288,8 @@ func curl_at(s: float) -> float:
 
 ## 0 for normal road, 1 for a closed pipe.
 func _closed_at(s: float) -> float:
+	if _pipes.is_empty() and not parent:
+		return 0.0
 	if parent and (s < 0.0 or s > length):
 		return parent._closed_at(_on_parent(s))
 	return _far_into(_pipes, s, PIPE_CLOSES * big)
@@ -1429,6 +1431,8 @@ func under(s: float, x: float) -> Transform3D:
 
 ## How far it is from one spot across the road to another, the short way round in a pipe.
 func across(s: float, from: float, to: float) -> float:
+	if _pipes.is_empty() and not parent:
+		return to - from
 	return wrapf(to - from, -PI * PIPE, PI * PIPE) if goes_round(s) else to - from
 
 

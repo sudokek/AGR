@@ -241,6 +241,8 @@ The eight explosions, each a function in `scripts/ship_wreck.gd`:
 
 Boosting your bar empty doesn't make you critical, so you always survive the next crash. With an empty bar you can't boost until you use a green strip.
 
+**Hover gear** (`scripts/ship_gear.gd`, designs in `scripts/gear_designs.gd`): the pads under a ship, looks only. 52 designs, one for each body: the 44 ships and the 8 bodies of the shed. Any gear fits any body: its places, size and depth come from the body it hangs under, its colors from the ship's paint. A build stores it as `gear`, empty is the body's own; there is no garage menu for it yet. The pads get brighter with throttle and are brightest in a boost. Size, lowest point, weight and hitbox are the same as without. `tools/bake_shapes.gd` writes the racers' ships with their gear ahead; if the way gear is built changes, `VERSION` in `ship_gear.gd` has to go up.
+
 ## Camera
 
 On the `ChaseCamera` node in `scenes/race.tscn`. These set how fast it feels, not how fast it is.
@@ -249,8 +251,8 @@ Clicking the right stick (C on a keyboard) switches between 1st person, 3rd and 
 
 | Stat | Default | Unit | What it changes |
 |---|---|---|---|
-| `distance` | 8 | m | How far back the 3rd view sits |
-| `height` | 2.7 | m | How high above the road the 3rd view sits |
+| `distance` | 10 | m | How far back the 3rd view sits |
+| `height` | 3.3 | m | How high above the road the 3rd view sits |
 | `far_distance` | 13 | m | How far back the 3rd far view sits |
 | `far_height` | 4 | m | How high the 3rd far view sits |
 | `first_height` | 0.55 | m | How far above the ship's middle the 1st person view sits |
@@ -258,7 +260,7 @@ Clicking the right stick (C on a keyboard) switches between 1st person, 3rd and 
 | `look_side` | 150 | degrees | How far the right stick turns the view each way |
 | `look_tilt` | 35 | degrees | How far the right stick tilts the view up and down |
 | `look_response` | 12 | 1/s | How quickly the view follows the stick and swings back |
-| `slow_fov` | 64 | degrees | Field of view at a standstill |
+| `slow_fov` | 69 | degrees | Field of view at a standstill |
 | `fast_fov` | 106 | degrees | Field of view at `fast_speed`. It widens from `slow_fov` as speed builds, and goes on to `cruise_fov` past it |
 | `cruise_fov` | 112 | degrees | Field of view at `balance_speed` |
 | `mach_wider` | 4 | degrees | What Mach 5 adds to all of that |
@@ -273,7 +275,7 @@ Clicking the right stick (C on a keyboard) switches between 1st person, 3rd and 
 
 One more thing makes it look fast without changing any speed. **Speed lines** begin at a quarter of `fast_speed` (1,080 km/h), are at about three quarters of their strength at 2,900 and full at about 4,150.
 
-The player's Settings go on top of these: **Field of view** adds or takes off up to 15 degrees, and **Widening with speed**, **Screen shake** and **Speed lines** scale those effects from 0 to 100%. **Speed blur** is on the Graphics page.
+The player's Settings go on top of these: **Field of view** adds up to 25 degrees or takes off up to 15, and adds 15 unless it is changed, and **Widening with speed**, **Screen shake** and **Speed lines** scale those effects from 0 to 100%. **Speed blur** is on the Graphics page.
 
 ### What grows from Mach 1 to Mach 5
 
@@ -453,6 +455,7 @@ The laps are as long as in the map files; they are raced on 3.1 times that.
 | Icebound | 9.7 km | Rigs frozen into the ice. Few walls, a wide 180 on its edge and a tight one, ice road, a large and a medium jump, a long stretch upside down |
 | Motherlode | 8.7 km | Inside an asteroid. Large tunnels nearly all the way, a 110 m drop, two 180s one after the other, a medium jump |
 | Open Cut | 10.1 km | A pit mine open to space. Two wide 180s down its steps, two tight ones, a massive jump |
+| Full Circle | 49.9 km | Once round the inside of the ring that goes round Sylva, by day and by night. Along the rim, over a mountain pass, under the ring, past ruins and over the roofs of a town, a large jump over the sea, a stretch on the water, grass bends |
 
 **How hard a map is** stands in its file as `"difficulty"`, from 1 to 10. Every map gets one. The lists of maps, in Arcade, in a lobby and on the ghost page, are sorted by planet, with the planet of the easiest map first and each planet's maps from easy to hard. Arcade has a heading for each, the lobby, the ghosts and the leaderboard have a row to go from planet to planet. At the top of the Arcade page the order can be changed to easy to hard or A to Z. Five bars show it there. The planet of a map follows from its first scenery. A moon or a space station counts as part of the planet it circles. See `PLANETS` at the top of `scripts/map_list.gd`.
 
@@ -463,14 +466,13 @@ The laps are as long as in the map files; they are raced on 3.1 times that.
 | Hoar | Whiteout, Avalanche, Deep Freeze |
 | Lode | Motherlode, Open Cut |
 | Liner | The Liner. It is a ship and no planet, so the lists show a picture of the ship |
-| Vesper | Full Circle. The planet the ring turns by. Always clear, no hazards, and every lap goes from day through night to dawn |
 | Metra | Rush Hour, Downpour, Redline |
 | Miasma | Caustic |
 | Mire | Backwater, Night Bloom |
 | Ochre | Meltdown, Scorch, Dust Devil, and High Orbit on the station above it |
 | Ossuary | Low Tide, Dead Fleet |
 | Pelagia | Undertow, Breakwater, Thunderhead |
-| Sylva | Overgrowth, Ghost Line, Cliffside |
+| Sylva | Viridian Speedway, Overgrowth, Cliffside, Ghost Line, and Full Circle on the ring that goes all the way round it. The ring stands in the sky of every map of the planet. There it is a picture of the real one (`tools/ring_picture.gd` paints it), faint and blurred by the planet's air: 82 % of it is hidden high up, 94 % near the horizon, and it fades into fog. Full Circle is always clear, has no hazards, and every lap goes from day through night to dawn |
 | Tempest | Icebound, Force Twelve |
 | Vitra | Prism |
 | Zephyr | Cloudbreak, and Dead Quiet on its moon Umbra |
@@ -545,7 +547,7 @@ They stay this low however long the track is, and are that much further apart, s
 
 The numbers are at the top of `scripts/overheads.gd`, and what the things look like is in `scripts/overhead_looks.gd`.
 
-**The sea** goes up and down, up to 17 m in the storm of the rigs (`swell`). What stands in it stays where it is. What floats (`FLOATING`: cargo ships, crane barges and buoys) rides the waves in one piece and rocks a little.
+**The sea** goes up and down, up to 31 m in the storm of the rigs (`swell`). It lies so low that even the highest wave stays 5 m under the lowest road, and at least 24 m below it on every map (`_sea_at` in `scripts/scenery.gd`). What stands in it stays where it is. What floats (`FLOATING`: cargo ships, crane barges and buoys) rides the waves in one piece and rocks a little.
 
 The first scenery you tick also picks the colors of the sky, haze and sun, of the lights on the walls and the lines on the road, and of the frames over the road. Those are in `LOOKS` at the top of `scripts/scenery.gd`. Weather keeps them and only changes how thick the air is and how bright the sun.
 
@@ -634,16 +636,58 @@ The first line of a file is JSON: whose run it is, the map and its version, the 
 
 **Time Trial, Leaderboard** shows the 3 fastest ghosts that anybody sent to the server for a map, 3 lap and Best lap apart. One player can have all three. Each can be raced, and is fetched for that. Times carry over from one version of the game to the next. Runs from before 0.26 and on an older version of the map don't count: every change to a map's road starts its leaderboard over, by itself. The old times stay on the server. Changing only the weather or the scenery doesn't start it over. `agr reset` on the server empties it, and moves its ghosts to `ghosts/old/<date>`. Deleting files from `ghosts/3lap` and `ghosts/best lap` takes those times off it right away (`scripts/ghost_page.gd`).
 
-**The track of the week** is the wide entry above the maps in Time Trial: one track and one ship for everybody, from Monday 00:00 UTC to the next. It shows the name, the planet and the world, the ship, how long it is still there, and the three fastest of that kind, which come from the server. Without the server there are just no times. Picking it takes the ship of the week, one of the 32 racers' ships without any upgrades, and your own choice stays as it is for every other map. There is no career money for it. Best times, ghosts, codes and the leaderboard work as on any other map, and it comes first in **Leaderboard** and **Ghosts**. When the week is over its track is gone from the lists. Its files and ghosts stay on the disk.
+**The track of the week** is the wide entry above the maps in Time Trial: one track and one ship for everybody, from Monday 00:00 UTC to the next. It shows the name, the planet and the world, the ship, how long it is still there, and the three fastest of that kind, which come from the server. Without the server there are just no times. Picking it takes the ship of the week, one of the racers' ships without any upgrades, and your own choice stays as it is for every other map. There is no career money for it. Best times, ghosts, codes and the leaderboard work as on any other map, and it comes first in **Leaderboard** and **Ghosts**. When the week is over its track is gone from the lists. Its files and ghosts stay on the disk.
 
 No server hands the track out. Every computer makes it from the number of the week (`scripts/weekly_maker.gd`), with luck of its own that is the same everywhere, and keeps it in `user://weekly/week_<number>.json` (`scripts/weekly.gd`). A PC with a wrong date gets another week. It takes up to a few seconds in the background of the menus, once a week. The race then builds the map when you pick it, like a track from the editor, as it isn't among those built ahead.
 
 - A lap is a ring of 8 to 12 corners that bends back in, and every third week it crosses itself. On it are 3 to 5 special pieces (jumps, a loop, a corkscrew, a flip or wall ride, a split, stairs, a drop, hills), up to 3 energy strips, and a tunnel, a pipe or open ground where the world has them.
 - A lap only counts if it closes, runs into itself nowhere, has at least 2 energy strips, no corner tighter than 1.85 m for each degree and no plain road steeper than 21 degrees, is 9.2 to 15.5 km long, and has only jumps that the slowest ship there could be gets over on lap 1. Otherwise the next lap of that week is tried, up to 1000.
-- All 27 worlds in the list come once, each with the weather it has on the game's own maps, before one comes again. The same goes for the 32 ships.
+- All 27 worlds in the list come once, each with the weather it has on the game's own maps, before one comes again. The same goes for the racers' ships: the first 32, and all 44 from the week of 4 January 2027 on (`ALL_FROM` in `scripts/weekly.gd`).
 - Anything that changes what comes out also changes the track of the week that is on, and its leaderboard: `weekly_maker.gd`, `track_shaper.gd`, `track_layers.gd`, the sizes of jumps, the names in `track_sketch.gd`, or a new ship or world. `VERSION` in `weekly_maker.gd` has to go up with it, so that everybody's file is made again. Players on an older version then have another track that week.
 
 **Crash logs go to the server too.** A game that has crashed can't send anything, so it goes the next time the game starts, right away and without the line on the main menu. It lands in `crashes/<player>/<time> <date>.log` next to the server's script, by the player's clock. At the top it says the version, what was on the screen, how long the game had been running, the graphics card and its driver, Windows, the processor and the graphics settings, and then comes Godot's own log, without the name of the Windows user. A game that hung and was ended in the Task Manager, or was running when the computer went off, counts as well, as nobody can tell those apart. If the graphics card is lost, the game ends itself within a few seconds, as it would go on unseen on Direct3D 12. The same setting turns the sending off. The server takes 1.5 MB for one and 500 MB in all (`scripts/crash_report.gd`).
+
+## FPS
+
+Every track has to stay over 120 FPS on average with 32 ships racing, on Cinematic at 2560 × 1440 (RX 9070 XT). Measured on 2026-12-28, 6 seconds of a race each. The last column is how fast the slowest 1 % of the pictures came.
+
+| Track | FPS | Slowest 1 % |
+|---|---|---|
+| Liner | 178 | 118 |
+| Backwater | 179 | 114 |
+| Full Circle | 179 | 123 |
+| Caustic | 184 | 109 |
+| Cloudbreak | 184 | 109 |
+| Undertow | 186 | 116 |
+| Caldera | 187 | 120 |
+| Force Twelve | 187 | 79 |
+| Redline | 187 | 109 |
+| Cliffside | 190 | 117 |
+| Downpour | 191 | 116 |
+| Night Bloom | 191 | 117 |
+| Open Cut | 191 | 115 |
+| Viridian Speedway | 191 | 119 |
+| Whiteout | 192 | 118 |
+| Avalanche | 193 | 118 |
+| Motherlode | 197 | 121 |
+| Thunderhead | 198 | 123 |
+| Dust Devil | 199 | 94 |
+| Ghost Line | 199 | 126 |
+| Highbough | 199 | 124 |
+| Overgrowth | 199 | 121 |
+| Rootbound | 200 | 119 |
+| Fire And Ice | 201 | 111 |
+| Scorch | 201 | 127 |
+| Dead Quiet | 202 | 122 |
+| Dead Fleet | 203 | 125 |
+| Deep Freeze | 203 | 121 |
+| Track 01 | 204 | 127 |
+| Meltdown | 205 | 128 |
+| Breakwater | 206 | 118 |
+| Prism | 207 | 120 |
+| Low Tide | 208 | 128 |
+| Icebound | 210 | 126 |
+| High Orbit | 230 | 135 |
 
 ## Track map
 
@@ -657,6 +701,8 @@ Three ways to see where everybody is. **M** or Create/View goes to the next one 
 | Off | Nothing |
 
 Every ship is a dot in its own main color. In Time Trial the ghost is the only other dot.
+
+The course is drawn once per race and the dots from one ready shape (`scripts/track_map.gd`). Drawn anew every frame, as it was up to 0.27.1, the map alone took almost 4 of the 11.6 milliseconds of a frame on Full Circle.
 
 ## Racing the other 31
 
@@ -700,6 +746,8 @@ These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your 
 **Practice.** How fast a corner can really be taken is learned by driving it. On the game's own six tracks 31 racers have practised, at all kinds of speeds, and what they learned is in `data/lessons` (`tools/teach_racers.gd` does it again). On any other track, 8 racers you can't see practise while you drive a time trial or a test lap there. After five minutes they know it, and until then racers go by the worked out speeds. What they learn is kept in `lessons` in the game's save folder. A track whose road changes is learned afresh (`scripts/practice.gd`).
 
 **The menu opens at any time**, also while your ship blows up or falls. Alone, the race and its clock stop, and only your own wreck goes on behind the menu. Online everything goes on. In the career there is no Restart after a wreck.
+
+**Fidgeting:** in loops, corkscrews, stretches that turn over or onto their side, drops and stairs, racers correct their line for no reason. Every 0.35 to 0.9 seconds the unsteady do it with odds of 95% and the steady with 50%, by about 7 m for the worst and 3 m for the best. Elsewhere it is every 1 to 3 seconds, by about 6 m and 1 m. (`FIDGETS`, `FIDGET_EVERY` and `FIDGET_BY` in `scripts/pilot.gd`)
 
 **Crashing:** racers get corners wrong. They run wide, or turn in too late, pull hard to make up for it and slide. The bold more often do the second. How often comes from `steady`: on Medium from about 0.2 mistakes a minute (Chronos) to about 2 (Icarus, Grendel), and some are caught in time. That makes about 1.5 wall crashes per racer in a race. With those and the hits between ships, 2 to 4 of the 32 don't finish on Easy, 4 to 6 on Medium and 10 to 14 on Hard, where they save less energy. Close to dying they take more care, except the daring.
 
@@ -855,7 +903,7 @@ The other habits belong to one or two racers each, such as `hates_passing` (Solo
 
 **In the multiplayer lobby** the Garage button takes you to your own pad in the hall, with the lobby going on around you. It works the same there, only without the wall and the shelf (`scripts/garage_lobby.gd`).
 
-**Your racing number** is painted on the floor, below the paint. It goes from 00 to 99 and starts at 33 (`NUMBER` in `scripts/ship_build.gd`). It is the same in every ship of yours and in the career, where you pick it with your ship's name. The 32 racers have 1 to 32, in the order of the garage. Take one of theirs and that racer gets the next one up, and so does everybody after them: with 12, the racer who had 12 becomes 13 and the last one becomes 33. With 00, or anything from 33 up, nobody moves. In a ship you made there is room for 31 of the 32, so one of them sits out, another one in every race, and it changes nobody's number. Numbers show in the results, the standings and the lobby. Online, everybody has the number they picked, and of two players with the same one the second gets the next free one for that race.
+**Your racing number** is painted on the floor, below the paint. It goes from 00 to 99 and starts at 33 (`NUMBER` in `scripts/ship_build.gd`). It is the same in every ship of yours and in the career, where you pick it with your ship's name. The 44 racers have 1 to 44, in the order of the garage. Take one of theirs and that racer gets the next one up, and so does everybody after them: with 33, the racer who had 33 becomes 34 and the last one becomes 45. With 00, or anything from 45 up, nobody moves. There is room for 31 of the 44 beside you, so 13 sit out, others in every race, and it changes nobody's number. Numbers show in the results, the standings and the lobby. Online, everybody has the number they picked, and of two players with the same one the second gets the next free one for that race.
 
 **Turning the ship:** drag it with the mouse or push the right stick. Left alone for 4 seconds, it picks its slow spin up again over the next 5. **Spin** (C, or R3 on a controller) stops the spin for good, or starts it again.
 
@@ -1256,7 +1304,7 @@ The other parts, by slot:
 
 Every part fits every other: 458,752 ships before colors. In a wreck the nose, body, cockpit, engines and wings come off as separate pieces.
 
-**Colors:** every ship, ready-made or your own, has a main color, an accent color and a cockpit color for the glass (24 each) and an engine flame (13). **Standard** is the ship's own paint, and each of the 32 has a set of three no other ship has. They are kept per ship. The lists are at the top of `scripts/ship_paint.gd`. **Revert** gives a ready-made ship its own paint back.
+**Colors:** every ship, ready-made or your own, has a main color, an accent color and a cockpit color for the glass (24 each) and an engine flame (13). **Standard** is the ship's own paint, and each racer's ship has a set of three no other ship has. They are kept per ship. The lists are at the top of `scripts/ship_paint.gd`. **Revert** gives a ready-made ship its own paint back.
 
 **The camera in the garage** goes along with the part you change, also when you turn the ship. It stands far enough back to show the crane too (`FARTHER` in `scripts/garage_shop.gd`). **Reset camera** (L3 or F) shows the whole ship, and pressed again goes back to the part. **Zoom** (R2 and L2, + and -, or Ctrl with the mouse wheel) goes from 0.7 to 1.45 times that distance (`ZOOM` in `scripts/garage_look.gd`), and never through a wall.
 
@@ -1278,7 +1326,7 @@ Campaign in the main menu. Everything about it is at the top of `scripts/career.
 
 You start by making your racer at the mirror of your shed, and put your last credits into a first ship. Then you race three small races that teach the driving, and pay your way into six cups: three small, two middle and the top one. Winning the top cup makes you champion, which gets a page of its own, and then the career goes on.
 
-**The shed** (`scripts/career_shed.gd` and the `career_shed_...` scripts) is where a career starts. First you make your racer at the mirror: the portrait, the face under a full helmet, your own name, which nobody else gets to hear, and a racer name of up to 12 letters, which is what the TV, the headlines and the booth call you. None of the 32 has that name. Signing it is for good: portrait, face and names can't be changed later, only the number and the ship's name (`scripts/career_shed_sign.gd`). A career from before that is asked for the names once. Then Nemesis wins the last race of the season on an old TV, with Solomon right behind, while a bare frame waits for your parts. Left and right go along the ship, up and down through what fits, and the parts hang on the wall too. The first ship can only be built, as nobody who builds one could pay for a ready-made one. The parts cost nothing there and show no price, so pick any and swap them as often as you like. **Any parts for the rest** fills what is still empty. The ship's name and number are picked there as well. When all parts are on, you fly to the race hall, and your purse is empty: the last of it went into the ship. The three learning races are free and pay 200 credits each, enough for the first cup.
+**The shed** (`scripts/career_shed.gd` and the `career_shed_...` scripts) is where a career starts. First you make your racer at the mirror: the portrait, the face under a full helmet, your own name, which nobody else gets to hear, and a racer name of up to 12 letters, which is what the TV, the headlines and the booth call you. None of the racers has that name. Signing it is for good: portrait, face and names can't be changed later, only the number and the ship's name (`scripts/career_shed_sign.gd`). A career from before that is asked for the names once. Then Nemesis wins the last race of the season on an old TV, with Solomon right behind, while a bare frame waits for your parts. Left and right go along the ship, up and down through what fits, and the parts hang on the wall too. The first ship can only be built, as nobody who builds one could pay for a ready-made one. The parts cost nothing there and show no price, so pick any and swap them as often as you like. **Any parts for the rest** fills what is still empty. The ship's name and number are picked there as well. When all parts are on, you fly to the race hall, and your purse is empty: the last of it went into the ship. The three learning races are free and pay 200 credits each, enough for the first cup.
 
 **The broadcast:** a race of a cup, and a duel, begins with an intro of about 13 to 18 seconds, as long as the booth has to say something (`scripts/race_intro.gd`): all of them fly round to the grid at about 1,070 km/h, seen from the audience with the name of the map, then a drone overtakes whoever leads the season (the reigning champion before the first cup, the other one in a duel), and a camera beside the road sees the player come past, by their racer name. Drones, cameras beside the road and chasers film from about 30 to 50 m away (`scripts/race_film.gd`), also for the replays in the hall and the race on the shed's TV. Any button skips the intro, and the countdown and the race's song wait for it. The small races have none. Afterwards up to 3 headlines come first on the hall's big screen (`scripts/career_news.gd`), until the next race. Somebody nobody knows yet only gets one by coming in 10th or better or taking out two ships. How many billions watch stands in the intro, on the hall's screen and, every other 6 seconds, on the big screen over the road: 1.2 in the Dirt Cup up to 38 in the Galactic Grand Prix (`VIEWERS` in `scripts/garage_feed.gd`).
 
@@ -1312,7 +1360,7 @@ How big your place is follows how far you have come: a corner of the hall in the
 | A part whose best stat is +1 | 2,000 (`PART_PRICES`) |
 | A part whose best stat is +2 | 3,500 |
 | The same as old parts, for the first ship only | 140 and 300 (`FIRST_PRICES`) |
-| The ship of one of the 32 racers | 25,000 (`RACER_SHIP_PRICE`): about 15,000 of parts and 10,000 for its GravCore, the heart of every ship |
+| The ship of one of the 44 racers | 25,000 (`RACER_SHIP_PRICE`): about 15,000 of parts and 10,000 for its GravCore, the heart of every ship |
 | The five steps of an upgrade | 400, 700, 1,200, 2,000, 3,200 |
 | Repairs | They grow with the race: 10% of the bar lost to hits, scraping, landings and embers costs 8% of what winning that race pays (`REPAIR` 0.8 for a whole bar). Boost is not damage |
 | Repairing a wreck | As much as winning that race pays (`WRECK` 1.0) |
@@ -1367,7 +1415,9 @@ All thirty steps take about 20 seconds off a lap of 2:00. Measured with the same
 
 **The duel after a cup:** when a cup is over, the best driver in it apart from you always calls and wants a race of two on one of its maps. If you won the cup they want to get even, and if you didn't, its winner gives you a chance. Here the most there is to bet is all of what winning a race in that cup pays (`LAST_DUEL_STAKE` 1.0). In both kinds you choose how much of the most you bet, a quarter, half, three quarters or all of it (`BETS`), and the other one bets the same. Turning it down costs nothing, and the offer is gone when you enter the next cup.
 
-**Hangar:** up to four ships (`MOST_SHIPS`). Another one of your own costs 10,000 (`SHIP_PRICE`), which is the price of its GravCore, and starts as a copy of the one you fly. Parts are bought once and fit all of them. Upgrades and damage stay with each ship. The ships of the 32 racers are sold there too, for 25,000 (`RACER_SHIP_PRICE`), and only there. Whoever's ship you fly can't race meanwhile.
+**Who races:** there is room for 31 of the 44 racers beside you. When you enter a cup, 13 are drawn who sit it out, and they are out of all of its races, so the points are fair (`_draw_out` in `scripts/career.gd`). Your rival and the champion are always in it, and nobody sits out two cups in a row. The season's table has all 44. In a career from before there were 44, a cup that has begun goes on without the twelve new ones, and all of them are in the next one.
+
+**Hangar:** up to four ships (`MOST_SHIPS`). Another one of your own costs 10,000 (`SHIP_PRICE`), which is the price of its GravCore, and starts as a copy of the one you fly. Parts are bought once and fit all of them. Upgrades and damage stay with each ship. The ships of the 44 racers are sold there too, for 25,000 (`RACER_SHIP_PRICE`), and only there. Whoever's ship you fly can't race meanwhile.
 
 **Better parts** (`GRADES`, `ShipTune.graded`): in the parts shop of the hall, the third button (E, or triangle or Y) makes a part you have better, one grade at a time, and it is better on all your ships. A better part has more points in all than a plain one: 1 more when Tuned, 2 when it is Race and 4 when it is Master. What it is worst at gets better first, then what it is best at, and then both again; without a weakness left all of it goes to what it is best at.
 
@@ -1382,7 +1432,7 @@ Now and then the part on offer in a slot is a **rare find** instead of a used on
 
 **Used parts** (`USED` in `scripts/career.gd`): the parts shop of the hall has one part for each slot used as well, for part of the price and with a point less in one stat, and some of them change after every race. The third button (E, or triangle or Y) buys it used. A used part counts as yours, looks dusty in the hall, and a new one can be bought in its place for the full price. The first shed, new ships and the racers' ships have none.
 
-**What drivers say:** `data/driver_lines.json` has lines of their own for all 32: at the start, passing, being passed, being hit, knocking somebody out, winning, losing, duels and the end of a cup (`cup_won` if they won it, `cup_lost` if you did). In a race they come over the radio (`scripts/radio.gd`): one line at a time with a face, 3.5 seconds long, then at least 7 seconds of quiet. Your rival always has something to say, others about one time in three. The last three messages are in the garage.
+**What drivers say:** `data/driver_lines.json` has lines of their own for all 44: at the start, passing, being passed, being hit, knocking somebody out, winning, losing, duels and the end of a cup (`cup_won` if they won it, `cup_lost` if you did). In a race they come over the radio (`scripts/radio.gd`): one line at a time with a face, 3.5 seconds long, then at least 7 seconds of quiet. Your rival always has something to say, others about one time in three. The last three messages are in the garage.
 
 **Lessons** (`scripts/runt_school.gd`): one line at the top of the race screen at a time, when its moment comes. It goes once you have done it or after 14 seconds. The controls on the race screen and the steering help are switched on at the start of a career and off again once the three learning races are done (`SHOWN_FIRST` in `scripts/career.gd`), unless you had them on already.
 
@@ -1417,7 +1467,9 @@ Career races leave no ghosts, best times or leaderboard entries, as upgrades wou
 
 **Which version:** the main menu writes it, as V0.21, over the start of the small print at the bottom. It is read from the build's `data/build.json`, so the project itself, which has none, shows nothing there.
 
-**A newer version:** the game looks for one as soon as everything is loaded, then every 15 minutes, and again when you go online (`scripts/update_watch.gd`). If it finds one, a small notice at the top of the screen says so, also in a race. There it waits with getting it until the race is over. If there is one, the game gets it by itself while you do something else, and a line above the small print says how far that is. It goes in when you close the game, so the next start is the new version, or at once with **[Restart now]**. Nothing changes while you race. **[Not now]** stops that and keeps the version you have, until there is an even newer one. All that is left then is **[Update to play online]**, as only the newest version can go online, small updates included. Playing alone works with any version. The game gets it from GitHub and checks it, and from 0.26.1 on only the files that changed, from whichever older version (see **Small updates** under Builds). Ships, settings and times stay. If the game is ended before the new version could go in, that happens at the next start. If it can't be done, the line says **[Update]**, which leads to the page to download it from. If a file was changed, going online offers to put it back the same way. If one was added, it says which, and taking it out is up to you. Versions up to 0.26 ask before they get anything. A version from Steam shouldn't do any of this: see Builds.
+**Sorting the maps:** L1 and R1 (Q and E on the keyboard) go through the orders under **Sort maps** in Arcade: by planet, easy to hard, by name. The picked map stays picked.
+
+**A newer version:** the game looks for one as soon as everything is loaded, then every 15 minutes, after every race, every time you open Multiplayer, and again when you go online (`scripts/update_watch.gd`, `scripts/online.gd`). If the map you just raced has another road in the newer version, the ghosts of that run are deleted. If it finds one, a small notice at the top of the screen says so, also in a race. There it waits with getting it until the race is over. If there is one, the game gets it by itself while you do something else, and a line above the small print says how far that is. It goes in when you close the game, so the next start is the new version, or at once with **[Restart now]**. Nothing changes while you race. **[Not now]** stops that and keeps the version you have, until there is an even newer one. All that is left then is **[Update to play online]**, as only the newest version can go online, small updates included. Playing alone works with any version. The game gets it from GitHub and checks it, and from 0.26.1 on only the files that changed, from whichever older version (see **Small updates** under Builds). Ships, settings and times stay. If the game is ended before the new version could go in, that happens at the next start. If it can't be done, the line says **[Update]**, which leads to the page to download it from. If a file was changed, going online offers to put it back the same way. If one was added, it says which, and taking it out is up to you. Versions up to 0.26 ask before they get anything. A version from Steam shouldn't do any of this: see Builds.
 
 **Custom tracks:** the host can pick any track in their game, their own ones too. Whoever doesn't have exactly the same one gets it from the host by itself. It is kept in `tracks_from_others` next to their saves, only for playing online, and never replaces a track of theirs. **Custom tracks from hosts**, a small button in the lower right corner of the lobby, turns that off and on. It is on at first. With it off, the lobby shows **no custom tracks** next to the player, and they sit out races on tracks they don't have. A track can have up to 1,000 pieces and 100 km of road, and has to fit in 150,000 letters once it is packed. The game's own ones take about 1,000.
 
@@ -1525,7 +1577,9 @@ The licenses ask for a credit. It is in `docs/Credits.txt`, along with the trade
 
 ## Loading screen
 
-The game starts with a picture of one of its maps, a tip and a bar. It goes on to the main menu once every file is loaded, the ships, halls and the arcade's garage are ready, and one map is there to be seen behind the menu, another one each time. That takes about 7 seconds on a fast PC, and 10 the very first time. The other maps are built while a menu shows, two at a time (`MAPS_AT_ONCE` in `scripts/loader.gd`), and each is drawn once out of sight, which takes about half a minute for all. In the menus the career's shed or garage is drawn ahead too. All maps together take about 1.8 GB on the graphics card.
+The game starts with a picture of one of its maps, a tip and a bar. It goes on to the main menu once every file is loaded, the ships, halls and the arcade's garage are ready, and one map is there to be seen behind the menu, another one each time. That takes about 7 seconds on a fast PC, and 10 the very first time. The other maps are built while a menu shows, one at a time so that the menu never hitches (`MAPS_AT_ONCE` in `scripts/loader.gd`), and each is drawn once out of sight. That gets 5 or 6 maps ready in 20 seconds, and a map that is picked comes first. In the menus the career's shed or garage is drawn ahead too. All maps together take about 1.8 GB on the graphics card.
+
+All garages and the shed are drawn behind the loading screen, while the first map is built, so the main menu has nothing left of them to do. **The very first start** takes longer, about 28 instead of 11 seconds on a Radeon RX 9070 XT: one map of every world is drawn there too, as a graphics card stops the picture the first time it sees something. The same goes for the first start after an update that changes the shaders, with another graphics card or driver, and after a change of anti-aliasing or upscaling. The screen counts along. `drawn.cfg` in the saves folder remembers the last 8 it was done for (`SEEN` in `scripts/loader.gd`).
 
 A race on a map that isn't ready yet goes through the loading screen, with that map's picture. The map then comes before all others, and the screen stays for at least 1.8 seconds, so that it never just flashes by (`LEAST` in `scripts/loading.gd`). It takes 3 to 5 seconds, once for each map. Picking a map in the lobby or a cup's next race already gets it ready ahead.
 
@@ -1537,7 +1591,7 @@ The tips are `TIPS` at the top of `scripts/loading.gd`. The pictures are in `ass
 
 Double-click `Export AGR.bat` to make a build for a friend. It goes in `Builds`, as `SCRAMJET` and its number, under the next free number (0.3, 0.4 and so on) and never overwrites an older one. `"Export AGR.bat" small` makes a small one with a third number, like 0.25.1. Only things that no race depends on go in there: no ship handling, tracks or online changes. You get a folder to play from and a .zip of it to send. The .zip has to be extracted first, and `AGR.exe` has to stay in its folder with the rest of the files. The track editor is in there too: it saves drafts in the player's own folder, and **Put in game** adds a track to Arcade as a file in `tracks/game`.
 
-**Saves** are in `%APPDATA%\Godot\app_userdata\SCRAMJET`: career, ships, settings, best times, ghosts and own tracks. Up to 0.25 that folder was called `AGR`. The first start of a newer version moves everything over, once, and what is in the new folder already stays as it is. A version from before that no longer finds them. The first start on each day also copies all of that into `backups/<date>` in there, and the last 7 days are kept. If the career's file can't be read, the game goes on from the newest copy, and keeps the broken one as `career.json.broken` (`scripts/saves.gd`).
+**Saves** are in `%APPDATA%\Godot\app_userdata\SCRAMJET`: career, ships, settings, best times, ghosts and own tracks. Up to 0.25 that folder was called `AGR`. The first start of a newer version moves everything over, once, and what is in the new folder already stays as it is. A version from before that no longer finds them. The first start on each day also copies all of that into `backups/<date>` in there, and the last 7 days are kept, and the newest good career for as long as there is no newer one. If the career's file is gone or can't be read, the game goes on from the newest copy that can, and keeps the broken one as `career.json.broken` (`scripts/saves.gd`).
 
 Every build also has `Start with Direct3D 12.bat` next to `SCRAMJET.exe`. On a PC where the game stops with a graphics error, it starts the same game on Direct3D 12 instead of Vulkan. With a Radeon RX 7000 the game does that by itself, about a second after it starts: AMD's Vulkan driver can lose those cards (`scripts/graphics_driver.gd`). `Saves and replays` opens the folder with the ships, settings, best times and ghosts of whoever is logged in, on any PC. The folder is there once the game has been started.
 

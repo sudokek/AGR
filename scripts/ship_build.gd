@@ -321,7 +321,7 @@ const BODY_BREAKS: Array[float] = [-1.2, 1.4]
 const SLOTS := {"body": BODIES, "nose": NOSES, "cockpit": COCKPITS, "engine": ENGINES, "mount": MOUNTS, "wings": WINGS}
 ## A new ship, before the player changes anything. Ships saved before there were
 ## noses, bodies, cockpits and colors get theirs from here too.
-const START := {"name": "", "pilot": Portraits.MASKED, "body": "slim", "nose": "dart", "cockpit": "bubble", "engine": "ring", "mount": "out_front", "wings": "tall_tails", "main": "", "accent": "", "glass": "", "flame": ""}
+const START := {"name": "", "pilot": Portraits.MASKED, "body": "slim", "nose": "dart", "cockpit": "bubble", "engine": "ring", "mount": "out_front", "wings": "tall_tails", "main": "", "accent": "", "glass": "", "flame": "", "gear": ""}
 
 ## Every race has most of the ready-made ships in it, so what takes long to work out
 ## is kept: their models, their meshes and the pieces they break into. The loader
@@ -357,6 +357,7 @@ static func ships() -> Dictionary:
 		for slot: String in SLOTS:
 			if SLOTS[slot].has(kept[id].get(slot, "")):
 				ship[slot] = kept[id][slot]
+		ship.gear = _gear_in(kept[id])
 		ship.merge(_colors(kept[id]), true)
 		found[str(id)] = ship
 	return found
@@ -448,7 +449,7 @@ static func clean(choice: Variant) -> Dictionary:
 	var from: Dictionary = choice if choice is Dictionary else {}
 	var id := str(from.get("ship", ""))
 	if Fleet.has(id):
-		return {"ship": id, "name": Fleet.all()[id].name}.merged(_colors(from))
+		return {"ship": id, "name": Fleet.all()[id].name, "gear": _gear_in(from)}.merged(_colors(from))
 	var ship := START.duplicate()
 	ship.ship = "custom"
 	ship.name = str(from.get("name", "Ship")).left(16)
@@ -456,8 +457,15 @@ static func clean(choice: Variant) -> Dictionary:
 	for slot: String in SLOTS:
 		if SLOTS[slot].has(str(from.get(slot, ""))):
 			ship[slot] = str(from[slot])
+	ship.gear = _gear_in(from)
 	ship.merge(_colors(from), true)
 	return ship
+
+
+## The hover gear a ship was given, "" for the one that belongs to its body.
+static func _gear_in(from: Dictionary) -> String:
+	var gear := str(from.get("gear", ""))
+	return gear if GearDesigns.ALL.has(gear) else ""
 
 
 ## Whether this is one of the racers' ships in other colors than it came in.
@@ -513,10 +521,11 @@ static func model(choice: Dictionary) -> Node3D:
 	var paint: Material
 	if Fleet.has(choice.ship):
 		var ship: Dictionary = Fleet.all()[choice.ship]
-		mesh = _fleet_mesh(choice.ship)
+		mesh = _fleet_mesh(choice.ship, ShipGear.of(choice))
 		paint = ShipPaint.from_tones(ship.paint, choice) if ship.has("paint") else ShipPaint.from_picture(_pictures(ship.file), ship, choice)
 	else:
-		mesh = _mesh(_joined(_pieces(choice)))
+		var pieces := _pieces(choice)
+		mesh = _mesh(ShipGear.fit(_joined(pieces), ShipGear.of(choice), _hull_of(pieces)))
 		paint = ShipPaint.from_tones(ShipPaint.PARTS_PAINT, choice)
 	var body := MeshInstance3D.new()
 	body.mesh = mesh
@@ -532,9 +541,27 @@ static func _mesh(arrays: Array) -> ArrayMesh:
 	return mesh
 
 
-## A ready-made ship's mesh. Every ship of its kind shares it.
-static func _fleet_mesh(id: String) -> ArrayMesh:
-	return _keep(_meshes, id, func() -> ArrayMesh: return _mesh(_arrays(Fleet.all()[id].file)))
+## A ready-made ship's mesh, with its own hover gear unless it is another. Every ship of its kind
+## shares it.
+static func _fleet_mesh(id: String, gear := id) -> ArrayMesh:
+	return _keep(_meshes, id + " " + gear, func() -> ArrayMesh:
+		var written := ShipGear.ready_made(id, Fleet.all()[id].file) if gear == id else null
+		if written:
+			return _mesh(written.arrays())
+		var arrays := _arrays(Fleet.all()[id].file)
+		return _mesh(ShipGear.fit(arrays, gear, [], arrays, not Fleet.all()[id].has("paint"))))
+
+
+## The body alone of a ship built from parts: what its hover gear goes into.
+static func _hull_of(pieces: Array) -> Array:
+	return _joined(pieces.filter(func(piece: Dictionary) -> bool: return piece.kind == "body"))
+
+
+## The body of a ship built from parts with its hover gear, for the garage, where every part is a
+## model of its own.
+static func body_with_gear(choice: Dictionary) -> Array:
+	var pieces := _pieces(choice)
+	return ShipGear.fit(_hull_of(pieces), ShipGear.of(choice), _hull_of(pieces), _joined(pieces))
 
 
 static func _model_of(file: String) -> PackedScene:

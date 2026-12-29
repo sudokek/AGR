@@ -4,7 +4,7 @@ class_name Fleet
 
 const DIR := "res://assets/ships/"
 const APOLLO := "apollo_01"
-## Every one of the 32 has a main, accent and flame color no other has. The bought
+## Every racer's ship has a main, accent and flame color no other has. The bought
 ## ones come in just three looks, so `from` is the main and accent color in the
 ## ship's picture and `to` what they become.
 ## Each flame: x, y, front z, half its width and half its height. All but those

@@ -204,6 +204,10 @@ try {
 		Add-Type -AssemblyName Microsoft.VisualBasic
 		[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($_.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin')
 	}
+
+	# --- The game's page on itch.io ---
+	powershell -NoProfile -ExecutionPolicy Bypass -File 'tools\itch_upload.ps1' $number
+	if ($LASTEXITCODE -ne 0) { Write-Host "Only itch.io doesn't have it yet. Run: tools\itch_upload.ps1 $number" -ForegroundColor Red }
 	Write-Host ''
 	Write-Host "$number is online: https://github.com/$Repo/releases/tag/v$number"
 } catch {

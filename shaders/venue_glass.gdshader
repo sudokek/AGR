@@ -13,7 +13,7 @@ void vertex() {
 }
 
 void fragment() {
-	float slant = pow(1.0 - abs(dot(normalize(NORMAL), VIEW)), 2.5);
+	float slant = pow(clamp(1.0 - abs(dot(normalize(NORMAL), VIEW)), 0.0, 1.0), 2.5);
 	ALBEDO = tint;
 	ALPHA = mix(0.1, 0.6, slant);
 	EMISSION = tint * mix(0.02, 0.22, slant);

@@ -201,8 +201,12 @@ func _draw() -> void:
 		return
 	var all := handles()
 	all.reverse()
+	var seen := Rect2(Vector2.ZERO, size).grow(200.0)
 	for handle: Dictionary in all:
 		var at: Vector2 = handle.at
+		# Right beside the camera they end up so far off the screen that the arrows can't be filled.
+		if not seen.has_point(at):
+			continue
 		var color: Color = COLORS[handle.kind]
 		var hot: bool = handle.kind == _hover.get("kind", "") and handle.piece == _hover.piece
 		var big := 10.0 if hot else 7.0
@@ -298,6 +302,9 @@ func _draw_end(at: Vector2, hot: bool) -> void:
 	if not camera.is_position_behind(tip * Vector3(0, 1, -40)):
 		on = camera.unproject_position(tip * Vector3(0, 1, -40))
 	var way := (on - at).normalized()
+	# Seen exactly from behind, the road points nowhere on the screen.
+	if way == Vector2.ZERO:
+		return
 	var side := way.orthogonal()
 	var big := 20.0 if hot else 16.0
 	for look: Array in [[big + 4.0, Color(0, 0, 0, 0.7)], [big, PieceTile.GOLD]]:

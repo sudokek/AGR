@@ -39,6 +39,8 @@ var _halls: Array[PlaceHall] = []
 ## that are done.
 const PLACES: Array[String] = ["bay", "corner", "middle", "transport", "flagship"]
 const SHED := "shed"
+## The two halls, the garages and the shed.
+const PLACES_ALL := 8
 var _places: Array[String] = []
 var _running := false
 ## Whether the graphics card still has to be given time, see NEW_QUIET.
@@ -60,7 +62,9 @@ func resume() -> void:
 	_running = true
 	while _running and is_inside_tree():
 		# Not while maps are being built: the two get in each other's way on the graphics card.
-		if Loader.building():
+		# Behind the loading screen nobody sees that, and what is drawn there while the first map
+		# is built costs no time and is out of the menu's way.
+		if Loader.building() and not (Loader.at_start() and Loader.halls_made()):
 			await get_tree().create_timer(0.05).timeout
 			continue
 		if _halls.size() < 2:
@@ -78,8 +82,8 @@ func resume() -> void:
 		elif Loader.wanted():
 			Loader.more()
 			await get_tree().process_frame
-		elif _next_place() and get_tree().current_scene and get_tree().current_scene.scene_file_path == MENU:
-			# The career's places, while the player is on the main menu.
+		elif _next_place() and (Loader.is_first() or Loader.at_start() and Loader.building() or get_tree().current_scene and get_tree().current_scene.scene_file_path == MENU):
+			# The career's places, behind the loading screen or while the player is on the main menu.
 			await _show_place(_next_place())
 		else:
 			# A moment without any work, for the menu.
@@ -94,6 +98,11 @@ func has_drawn(path: String) -> bool:
 ## Whether the halls and the arcade's garage are drawn.
 func has_places() -> bool:
 	return _halls.size() >= 2 and not _places.is_empty()
+
+
+## How many of the halls, the garages and the shed are still to be drawn.
+func places_left() -> int:
+	return PLACES_ALL - _halls.size() - _places.size()
 
 
 ## How far it is with what the menu waits for, 0 to 1.

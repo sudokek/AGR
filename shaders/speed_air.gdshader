@@ -27,7 +27,7 @@ void fragment() {
 	float wide = 0.2 + 0.3 * hash(lane + 11.0);
 	float run = fract(UV.y * 2.6 - flown * (0.75 + 0.5 * hash(lane)) + hash(lane + 5.0));
 	float streak = smoothstep(0.62, 0.94, run) * smoothstep(1.0, 0.95, run) * smoothstep(wide, 0.03, across) * step(0.62, hash(lane + 3.0));
-	float veil = exp(-UV.y * 7.0) * pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 1.5);
+	float veil = exp(-UV.y * 7.0) * pow(clamp(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 1.5);
 	float ends = smoothstep(0.0, 0.04, UV.y) * smoothstep(1.0, 0.55, UV.y);
 	// Not where it would go into the road, nor right in front of the lens.
 	float there = ends * smoothstep(-0.25, 0.25, over) * smoothstep(0.8, 4.0, -VERTEX.z);

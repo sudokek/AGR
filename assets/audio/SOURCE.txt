@@ -8,10 +8,10 @@ countdown.wav: two CC0 sounds mixed, so credit is not required. Each word sits o
   Voice: "Robotic Countdown" by bnewton103, https://freesound.org/people/bnewton103/sounds/474474/
   Beeps: "Race start countdown" by kheetor, https://opengameart.org/content/race-start-countdown
 
-pass_small.wav, pass.wav, pass_large.wav: made for this game out of plain noise, so they belong to nobody else.
+pass_large.wav: made for this game out of plain noise, so they belong to nobody else.
 barrier.wav: 3 seconds of "EffectiveTrailer_Booms_Vol2_214" by Federico Soler, Effective Trailer Booms Vol. 2 (Sonniss GDC 2026)
 double_boom.wav: made of "EffectiveTrailer_Booms_Vol2_075" by Federico Soler, a firework by Ivo Vicic (Fireworks FX) and thunder by Epic Stock Media (Storms Lakes Parks and Rural Nature Exteriors), all Sonniss GDC 2026
-coil.wav, coil_high.wav, coil_air.wav, coil_other.wav: the ships' engines, worked out tone by tone for this game, so they belong to nobody else.
+coil_air.wav: the ships' engines, worked out tone by tone for this game, so they belong to nobody else.
 high_wind.wav: seconds 30 to 43 of "Car Strong Wind Noise" by FunWithSound, CC0, https://freesound.org/people/FunWithSound/sounds/439242/
 gusts.wav: seconds 26 to 35.5 of "air_rush" by ChemiCatz, CC0, https://freesound.org/people/ChemiCatz/sounds/267899/, with a little plain noise mixed in.
 reactor.wav: a loop of seconds 20 to 28.5 of "Scifi Loop Ship Reactor Synth Layer Layered Saw Buzz" by Epic Stock Media, Strange Game Ambient Loops 3 (Sonniss GDC 2026)

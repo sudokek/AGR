@@ -1,5 +1,5 @@
 class_name Portraits
-## The drivers' faces. Each of the 32 racers has a picture named after its ship in
+## The drivers' faces. Each of the racers has a picture named after its ship in
 ## assets/portraits, 128 pixels square. A ship the player built has a masked pilot,
 ## picked in the garage.
 

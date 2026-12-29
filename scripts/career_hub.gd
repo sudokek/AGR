@@ -25,6 +25,8 @@ var _dark := ColorRect.new()
 var _shade := CanvasLayer.new()
 var _picture: TextureRect
 var _moving := false
+## Whether the parts shop opens as soon as the place is built anew.
+var _shop_waits := false
 ## A new ship that isn't paid for yet.
 var _draft := {}
 
@@ -155,10 +157,15 @@ func _move_house(spot: String, index: int) -> void:
 	var dip := create_tween()
 	dip.tween_property(_dark, "modulate:a", 1.0, DIP)
 	dip.tween_callback(func() -> void:
+		# Whoever still has the buttons there would go on listening without the place.
+		look.give_back(true)
 		place.queue_free()
 		_build()
 		look.go(spot, index, true)
-		_moving = false)
+		_moving = false
+		if _shop_waits:
+			_shop_waits = false
+			_open_shop())
 	dip.tween_interval(0.05)
 	dip.tween_property(_dark, "modulate:a", 0.0, DIP * 2.0)
 
@@ -346,7 +353,9 @@ func _go_through_ships() -> void:
 		# A new one of the player's own is there to be changed.
 		var own := not Career.is_racer_ship(Career.now.ship)
 		_refresh("parts" if own else "door")
-		if own:
+		# What it cost can change what comes next, and the place with it.
+		_shop_waits = own and _moving
+		if own and not _moving:
 			_open_shop()
 	ships.open(look, ships.ids[0])
 

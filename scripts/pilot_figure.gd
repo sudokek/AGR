@@ -11,7 +11,7 @@ extends Node3D
 
 ## What there is to do. "sit" is the only one whose origin is not between the feet: there it is
 ## the floor under the seat.
-const ACTS: Array[String] = ["stand", "think", "weld", "kneel", "wrench", "lift", "wipe", "tablet", "sit", "cover", "wave"]
+const ACTS: Array[String] = ["stand", "think", "weld", "kneel", "wrench", "lift", "wipe", "tablet", "sit", "fly", "cover", "wave"]
 ## How long one act takes to go over into the next, and how long the helmet takes (s).
 const BLEND := 0.25
 const COVER := 0.85
@@ -29,7 +29,7 @@ enum Fist { LOOSE, GRIP, FLAT }
 ## How the left and the right hand are held in each act.
 const FISTS := {
 	"stand": [Fist.LOOSE, Fist.LOOSE], "think": [Fist.LOOSE, Fist.LOOSE], "weld": [Fist.GRIP, Fist.GRIP], "kneel": [Fist.LOOSE, Fist.GRIP], "wrench": [Fist.LOOSE, Fist.GRIP],
-	"lift": [Fist.FLAT, Fist.FLAT], "wipe": [Fist.LOOSE, Fist.FLAT], "tablet": [Fist.FLAT, Fist.LOOSE], "sit": [Fist.LOOSE, Fist.LOOSE], "cover": [Fist.FLAT, Fist.FLAT], "wave": [Fist.LOOSE, Fist.FLAT],
+	"lift": [Fist.FLAT, Fist.FLAT], "wipe": [Fist.LOOSE, Fist.FLAT], "tablet": [Fist.FLAT, Fist.LOOSE], "sit": [Fist.LOOSE, Fist.LOOSE], "fly": [Fist.GRIP, Fist.GRIP], "cover": [Fist.FLAT, Fist.FLAT], "wave": [Fist.LOOSE, Fist.FLAT],
 }
 ## The women who have more to take off than a mask, and hold it under the arm as the men do.
 const CARRIED: Array[String] = ["pilot_braid", "pilot_braid_white", "pilot_valkyrie", "pilot_outlaw", "pilot_queen"]
@@ -43,13 +43,16 @@ signal cover_changed
 
 ## Who it is: {"pilot": id of Portraits.PILOTS, "woman": bool, "covered": bool} for the player,
 ## with "head" if they have picked another face (PilotLooks.FULL), or
-## {"crew": Color, "woman": bool, "seed": int} for somebody of their crew.
+## {"crew": Color, "woman": bool, "seed": int} for somebody of their crew, or
+## {"racer": id of RacerLooks.FACES, "covered": bool} for one of the other racers.
 var look := {}
 ## What they stand on, if it moves and carries them along. Without it that is the world, and
 ## they walk along when what they are a child of turns.
 var ground: Node3D
 
 var _bones := PilotBody.bones(false)
+## How much bigger or smaller than its shapes the body is.
+var _size := 1.0
 var _body := Node3D.new()
 var _parts: Array[MeshInstance3D] = []
 var _hands: Array[MeshInstance3D] = []
@@ -63,6 +66,9 @@ var _flame: MeshInstance3D
 var _light: OmniLight3D
 var _sparks: CPUParticles3D
 var _seen := VisibleOnScreenNotifier3D.new()
+
+## How far they lie back to "fly", in radians.
+var lean := 0.4
 
 var _act := "stand"
 var _at := FAR_AWAY
@@ -133,6 +139,8 @@ static func make_ahead(people: Array[Dictionary] = []) -> void:
 ## The pieces of somebody's body in their colors, then their bare head and their cover. The one
 ## slow part of dressing them, kept once it is made.
 static func _outfit(who: Dictionary, masked: bool) -> Array:
+	if who.has("racer"):
+		return RacerLooks.outfit(str(who.racer))
 	var crew := who.has("crew")
 	var woman := _is_woman(who)
 	var tones := PackedColorArray()
@@ -170,6 +178,8 @@ static func eyes_of(woman: bool) -> float:
 
 
 static func _is_woman(who: Dictionary) -> bool:
+	if who.has("racer"):
+		return RacerLooks.is_woman(str(who.racer))
 	return who.get("woman", false) if who.has("crew") else Portraits.is_woman(who)
 
 
@@ -232,7 +242,14 @@ func _wake() -> void:
 func wear(who: Dictionary) -> void:
 	look = who.duplicate()
 	_bones = PilotBody.bones(_is_woman(who))
-	_body.scale = Vector3.ONE * _tall(_bones.woman)
+	_size = _tall(_bones.woman)
+	if who.has("racer"):
+		_bones = RacerBody.bones(str(who.racer))
+		_size *= RacerBody.build(str(who.racer), "tall")
+		# So that they stand in the way they like, see act().
+		_salt = RacerBody.build(str(who.racer), "way") * 0.33 + 0.02
+		_way = int(RacerBody.build(str(who.racer), "way"))
+	_body.scale = Vector3.ONE * _size
 	if who.has("crew"):
 		var number: int = who.get("seed", 0)
 		_salt = number * 1.7 + 0.4
@@ -302,7 +319,7 @@ func act(what: String, at := FAR_AWAY) -> void:
 				_act = "stand"
 			else:
 				var pilot := str(look.get("pilot", Portraits.MASKED))
-				_loose.mesh = PilotLooks.loose(pilot)
+				_loose.mesh = RacerLooks.loose(str(look.racer)) if look.has("racer") else PilotLooks.loose(pilot)
 				var box := _loose.mesh.get_aabb()
 				_loose_half = clampf(box.size.x * 0.5, 0.07, 0.15) * _bones.head
 				_loose_low = box.position.y * _bones.head
@@ -503,6 +520,7 @@ func _wish(delta: float) -> void:
 		"wipe": _wipe()
 		"tablet": _tablet()
 		"sit": _sit()
+		"fly": _fly()
 		"cover": _change_cover()
 		"wave": _wave()
 	_look_there(delta)
@@ -594,7 +612,7 @@ func _cross_arms() -> void:
 	for side in 2:
 		var out := -1.0 if side == 0 else 1.0
 		var upper := side == 1
-		_goal[HAND_L + side] = chest * (Vector3(-out * (0.115 if upper else 0.085), 0.205 if upper else 0.15, -0.215 if upper else -0.185) * s)
+		_goal[HAND_L + side] = chest * (Vector3(-out * (0.115 if upper else 0.085), 0.205 if upper else 0.15, (-0.215 if upper else -0.185) - _bones.front) * s)
 		_goal[POINT_L + side] = Vector3(-out, 0.18 if upper else 0.3, 0.32 if upper else 0.1)
 		_goal[THUMB_L + side] = Vector3(-out * 0.2, 1.0, 0.0)
 		_goal[ELBOW_L + side] = Vector3(out * 0.8, -0.75, 0.05)
@@ -796,7 +814,7 @@ func _sit() -> void:
 	var forward := _way == 1 and not her
 	var breath := sin(_time * 1.4 + _salt) * 0.01
 	# The seat is 0.45 m high, however tall they are.
-	_goal[HIPS] = Vector3(0.0, 0.45 / _tall(her) + 0.1 * s, 0.03)
+	_goal[HIPS] = Vector3(0.0, 0.45 / _size + 0.1 * s, 0.03)
 	_goal[HIPS_TURN] = Vector3(-0.22 if forward else 0.06, 0.0, 0.0)
 	_goal[CHEST_TURN] = Vector3((-0.62 if forward else -0.06) + breath, _drift(0.3, 4.0) * 0.05, _drift(0.24, 5.0) * 0.02)
 	for side in 2:
@@ -816,6 +834,35 @@ func _sit() -> void:
 			_goal[POINT_L + side] = Vector3(-out * 0.3, -0.25, -1.0)
 			_goal[THUMB_L + side] = Vector3(-out * 1.0, 0.25, 0.0)
 			_goal[ELBOW_L + side] = Vector3(out * 0.8, -0.3, 0.7)
+
+
+## Puts one of the racers at the controls of their own ship. They have to be in a node where the
+## ship's model is, as big as GarageShip.SIZE makes it.
+func take_seat() -> void:
+	var seat: Array = RacerLooks.SEATS[look.racer]
+	lean = seat[0]
+	position = Vector3(seat[3] if seat.size() > 3 else 0.0, seat[1], seat[2]) * GarageShip.SIZE
+	act("fly")
+
+
+## At the controls, lying back by `lean`, with the legs out in front and the arms close. Their
+## origin is where the hips are in the seat. RacerLooks.SEATS says where that is in a ship.
+func _fly() -> void:
+	var s := _bones.hip / 0.92
+	var breath := sin(_time * 1.4 + _salt) * 0.006
+	_goal[HIPS] = Vector3.ZERO
+	_goal[HIPS_TURN] = Vector3(lean, 0.0, 0.0)
+	_goal[CHEST_TURN] = Vector3(lean + breath, 0.0, 0.0)
+	var chest := _waist_of(_goal, _bones)
+	for side in 2:
+		var out := -1.0 if side == 0 else 1.0
+		_goal[FOOT_L + side] = Vector3(out * 0.07, -0.08 * s, -0.75 * s)
+		_goal[FOOT_TURN_L + side] = Vector3(0.0, 0.0, 0.0)
+		_goal[KNEE_L + side] = Vector3(out * 0.05, 1.0, -0.3)
+		_goal[HAND_L + side] = chest * (Vector3(out * 0.1, 0.09, -0.33 - _bones.front) * s)
+		_goal[POINT_L + side] = Vector3(-out * 0.25, 0.1, -1.0)
+		_goal[THUMB_L + side] = Vector3(-out * 0.3, 1.0, 0.0)
+		_goal[ELBOW_L + side] = Vector3(out * 0.12, -1.0, 0.1)
 
 
 func _wave() -> void:
@@ -969,7 +1016,7 @@ func _put_feet(delta: float, pose: PackedVector3Array) -> void:
 	var yaw := now.basis.get_euler().y
 	var fast := _flow.length()
 	var walks := _walk > 0.0 and fast > 0.25
-	var low := _act in ["kneel", "sit"] and _walk < 0.5
+	var low := _act in ["kneel", "sit", "fly"] and _walk < 0.5
 	var cycle := _cycle(fast)
 	var way := _flow / fast if fast > 0.05 else Vector3.ZERO
 	var starts: Array[bool] = [false, false]

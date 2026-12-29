@@ -1,3 +1,27 @@
+SCRAMJET 0.27.2
+
+NEW
+- Hover gear: glowing pads on the underside of the ships, with a design of its own for each. They get brighter with throttle and brightest in a boost.
+- Full Circle now goes all the way around the planet Sylva, which hangs over the road with its clouds and cities. The lap is 49.9 km instead of 28.9, part of it runs on the water, and the ring has its own light. Its best times and ghosts start fresh.
+- You can see the ring in the sky of every map on Sylva, faint and far away: Viridian Speedway, Overgrowth, Cliffside and Ghost Line.
+- 12 new racers, 44 in all: Asterion, Azathoth, Bayard, Fenrir, Gungnir, Kanthaka, Mjolnir, Roc, Seraph, Shoggoth, Sleipnir and Yaksha. Each has a face, a way of driving, things to say, friends and rivals. A race still has 32 ships, so who you meet changes. In the career they join with your next cup.
+
+BETTER
+- Much higher FPS in races with all 32 ships. Full Circle, the heaviest track, runs about twice as fast. Nothing looks different.
+- You see more: the camera sits further back and higher, and the view is wider. You can set it even wider under Settings.
+- L1 and R1 (Q and E on the keyboard) change how the maps are sorted.
+- AI racers get nervous in loops, corkscrews, drops and other strange stretches. The worse the pilot, the more they fidget.
+- The game also looks for updates after every race and when you open Multiplayer. If the map you raced has a new road, your ghost from that race is removed.
+
+FIXED
+- The main menu no longer freezes for a moment while the game gets the maps ready. After some updates the first start takes longer for that, about half a minute, and only once.
+- On Force Twelve the storm waves could wash over the road and turn the picture black.
+- If the career's save file breaks, the game goes back to the newest good copy instead of starting over.
+- Losing your connection in an online race could put you on the wrong road, or leave ships of players who had already gone.
+- Ghosts and laps flown by the autopilot no longer go to the leaderboards.
+- Several small mistakes in the track editor, among them drafts that got mixed up with other tracks.
+
+
 SCRAMJET 0.27.1
 
 NEW

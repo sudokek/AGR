@@ -161,7 +161,7 @@ func _build() -> void:
 	_skins.clear()
 	spots.clear()
 	if is_ready_made(choice):
-		_add("ship", ShipBuild._fleet_mesh(choice.ship), Transform3D.IDENTITY)
+		_add("ship", ShipBuild._fleet_mesh(choice.ship, ShipGear.of(choice)), Transform3D.IDENTITY)
 		_skins.append([ShipBuild._arrays(Fleet.all()[choice.ship].file), Transform3D.IDENTITY])
 	else:
 		_build_parts()
@@ -287,11 +287,9 @@ static func _nose(ship: Dictionary) -> Mesh:
 	return _keep("nose %s %s" % [ship.nose, ship.body], func() -> ArrayMesh: return _mesh_of(ShipFit.nose(ship)))
 
 
-## The body with its tail inside the engine, if that takes its end.
+## The body with its hover gear, and with its tail inside the engine if that takes its end.
 static func _body(ship: Dictionary) -> Mesh:
-	if ship.mount != "one_big_one" or not ShipBuild.is_from_racer("body", ship.body):
-		return part("body_" + str(ship.body))
-	return _keep("body " + _fit_name(ship), func() -> ArrayMesh: return _mesh_of(ShipFit.body(ship)))
+	return _keep("body %s %s %s" % [_fit_name(ship), ship.nose, ShipGear.of(ship)], func() -> ArrayMesh: return ShipBuild._mesh(ShipBuild.body_with_gear(ship)))
 
 
 ## The cockpit from its seat, with its rim down on this body and nose.
@@ -353,7 +351,7 @@ static var _asked := 0
 ## The slow part of showing a ship. Works on any thread.
 static func ready_ship(ship: Dictionary) -> void:
 	if is_ready_made(ship):
-		ShipBuild._fleet_mesh(ship.ship)
+		ShipBuild._fleet_mesh(ship.ship, ShipGear.of(ship))
 		return
 	for slot: String in ["nose", "body", "cockpit", "engine"]:
 		part("%s_%s" % [slot, ship[slot]])

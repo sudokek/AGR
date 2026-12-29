@@ -38,6 +38,8 @@ var _presses := 0
 var _pressed_at := 0
 ## Looks for a newer version of the game, and gets it.
 var _updater: Updater
+## Whether the player pressed Play, so that they go online once nothing newer is found.
+var _joins := false
 ## Out of the way in a corner of the lobby: whether hosts may send their own tracks.
 var _custom: Button
 var _stage := Stage.new()
@@ -78,8 +80,12 @@ func _ready() -> void:
 			add_child(_updater)
 		_get_update()
 	else:
+		# From the menu there is never any news.
+		var is_from_menu := Net.news == ""
 		_show_door()
 		_ask_after_refusal()
+		if is_from_menu and Updater.is_wanted():
+			_look(false)
 
 
 func _on_closed(_why: String) -> void:
@@ -120,6 +126,7 @@ func _refresh() -> void:
 func _show_door() -> void:
 	_shows_lobby = false
 	_asked = false
+	_joins = false
 	_clear("MULTIPLAYER")
 	_name = _field("Your name", Net.my_name(), Net.NAME_LENGTH)
 	_name.text_changed.connect(Net.set_my_name)
@@ -159,6 +166,7 @@ func _field(title: String, text: String, longest: int) -> LineEdit:
 
 
 func _join() -> void:
+	_joins = true
 	if Net.link or _updater:
 		return
 	if Updater.is_wanted():
@@ -167,20 +175,23 @@ func _join() -> void:
 		_connect_now()
 
 
-## Goes online if there is no newer version that everybody needs. Not if that is what the server just refused.
+## Looks for a newer version, which everybody needs. If there is none and the player pressed Play,
+## it goes online. Not if that is what the server just refused.
 func _look(was_refused: bool) -> void:
 	var before := _note.text
 	_note.text = "Looking for a newer version..."
 	_updater = Updater.new()
 	_updater.looked.connect(func(newer: String) -> void:
-		if newer or was_refused and Updater.is_changed():
+		# Whoever is at the ships by now stays there. Play looks again.
+		var is_away := _ships != null or _garage != null
+		if not is_away and (newer or was_refused and Updater.is_changed()):
 			_show_update()
 			return
 		_drop_updater()
-		if was_refused:
-			_note.text = before
+		if _joins and not was_refused and not newer:
+			_connect_now()
 		else:
-			_connect_now())
+			_note.text = before)
 	add_child(_updater)
 	_updater.look()
 

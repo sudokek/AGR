@@ -17,6 +17,8 @@ const BROUGHT := "user://brought.txt"
 
 const COPIES := "user://backups"
 const DAYS := 7
+## The file with the career. A good copy of it is always kept, see _drop_old().
+const CAREER := "career.json"
 ## What isn't copied: what the engine made, what the game makes again, the copies, and the
 ## key, which should be in one place only.
 const NOT_COPIED := ["shader_cache", "vulkan", "logs", "backups", "crashes", "weekly", "tracks_from_others", "objectdb_snapshots", "host.key", "moved.txt", "brought.txt"]
@@ -121,6 +123,10 @@ func _copy_today() -> void:
 	if DirAccess.dir_exists_absolute(to):
 		return
 	var files := Array(DirAccess.get_files_at("user://")).filter(func(file: String) -> bool: return file not in NOT_COPIED and not file.ends_with(".new"))
+	# Nobody can go on from a broken career, and an earlier start of today that was cut off may
+	# have left a good one in here.
+	if career_in("user://".path_join(CAREER)).is_empty():
+		files.erase(CAREER)
 	var folders := Array(DirAccess.get_directories_at("user://")).filter(func(folder: String) -> bool: return folder not in NOT_COPIED)
 	if files.is_empty():
 		return
@@ -149,10 +155,21 @@ static func _copy_folder(from: String, to: String, room: Array) -> void:
 
 ## Only the last few days stay. Nothing goes that isn't called like a day.
 static func _drop_old() -> void:
+	var days := _days()
+	# The newest good career stays however old it is, as the file itself may be broken since then.
+	var good := careers().filter(func(path: String) -> bool: return not career_in(path).is_empty())
+	for day: String in days.slice(0, maxi(days.size() - DAYS, 0)):
+		if good.is_empty() or good[0] != COPIES.path_join(day).path_join(CAREER):
+			_drop(COPIES.path_join(day))
+
+
+## The folders of the days, oldest first. One that was cut off still has .part at its end.
+static func _days() -> Array:
+	if not DirAccess.dir_exists_absolute(COPIES):
+		return []
 	var days := Array(DirAccess.get_directories_at(COPIES)).filter(func(day: String) -> bool: return RegEx.create_from_string("^\\d{4}-\\d\\d-\\d\\d(\\.part)?$").search(day) != null)
 	days.sort()
-	for day: String in days.slice(0, maxi(days.size() - DAYS, 0)):
-		_drop(COPIES.path_join(day))
+	return days
 
 
 static func _drop(folder: String) -> void:
@@ -163,13 +180,15 @@ static func _drop(folder: String) -> void:
 	DirAccess.remove_absolute(folder)
 
 
-## The newest copy of a file in there, for when the file itself can't be read any more.
-static func newest_copy(file: String) -> String:
-	var days := Array(DirAccess.get_directories_at(COPIES)).filter(func(day: String) -> bool: return not day.ends_with(".part"))
-	days.sort()
+## Where the copies of the career are, newest first, for when the file itself can't be read any
+## more. A day may have none, or a broken one.
+static func careers() -> Array:
+	var days := _days()
 	days.reverse()
-	for day: String in days:
-		var path := COPIES.path_join(day).path_join(file)
-		if FileAccess.file_exists(path):
-			return path
-	return ""
+	return days.map(func(day: String) -> String: return COPIES.path_join(day).path_join(CAREER))
+
+
+## What is in a career's file, or nothing if it isn't there, is empty, was cut off or is broken.
+static func career_in(path: String) -> Dictionary:
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	return data if data is Dictionary and data.has("money") and data.has("ship") else {}

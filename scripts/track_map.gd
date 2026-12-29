@@ -34,6 +34,18 @@ var _pad_shares: Array[Vector2] = []
 var _area := Rect2()
 ## By ship: the color of its dot.
 var _colors := {}
+## By size: a dot as a shape, white. Circles would be made anew for every ship in every frame.
+static var _dots := {}
+## The course itself, which stays the same through a race: it is drawn once, behind the dots.
+var _course := Control.new()
+
+
+func _init() -> void:
+	_course.show_behind_parent = true
+	_course.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_course.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_course.draw.connect(_draw_course)
+	add_child(_course)
 
 
 func start(player: Ship, others: Racers, best: Ghost) -> void:
@@ -57,6 +69,7 @@ func start(player: Ship, others: Racers, best: Ghost) -> void:
 	for line in _roads:
 		for spot in line:
 			_area = _area.expand(spot)
+	_course.queue_redraw()
 
 
 func _find_pads(road: TrackLayout) -> void:
@@ -90,6 +103,7 @@ func _flat(place: Vector3) -> Vector2:
 func _process(_delta: float) -> void:
 	if ship:
 		visible = Settings.of("map") != "off" and (not ship.finished or ship.remote)
+		_course.visible = Settings.of("map") == "map"
 		queue_redraw()
 
 
@@ -123,8 +137,34 @@ func _color(who: Ship) -> Color:
 
 
 func _dot(at: Vector2, color: Color, size := 4.0) -> void:
-	draw_circle(at, size + 1.5, Color(0, 0, 0, 0.8), true, -1.0, true)
-	draw_circle(at, size, color, true, -1.0, true)
+	draw_mesh(_disc(size + 1.5), null, Transform2D(0.0, at), Color(0, 0, 0, 0.8))
+	draw_mesh(_disc(size), null, Transform2D(0.0, at), color)
+
+
+## A round spot with the same soft edge that draw_circle gives it.
+static func _disc(wide: float) -> ArrayMesh:
+	if _dots.has(wide):
+		return _dots[wide]
+	var corners := PackedVector3Array([Vector3.ZERO])
+	var colors := PackedColorArray([Color.WHITE])
+	var faces := PackedInt32Array()
+	for i in 65:
+		var way := Vector2.from_angle(TAU * i / 64.0)
+		for edge: Vector2 in [Vector2(-0.3125, 1.0), Vector2(0.9375, 0.0)]:
+			corners.append(Vector3(way.x, way.y, 0.0) * (wide + edge.x))
+			colors.append(Color(1.0, 1.0, 1.0, edge.y))
+		if i < 64:
+			var a := 1 + i * 2
+			faces.append_array([0, a, a + 2, a, a + 1, a + 2, a + 2, a + 1, a + 3])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = corners
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = faces
+	var made := ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_dots[wide] = made
+	return made
 
 
 # --- The course from above ---
@@ -135,22 +175,27 @@ func _on_map(place: Vector2) -> Vector2:
 	return box.get_center() + (place - _area.get_center()) * fit
 
 
-func _draw_map() -> void:
+func _draw_course() -> void:
+	if ship == null or _roads.is_empty():
+		return
 	for pass_by: Array in [[Color(0, 0, 0, 0.55), 8.0], [ROAD, 3.0]]:
 		for line in _roads:
 			var shown := PackedVector2Array()
 			for spot in line:
 				shown.append(_on_map(spot))
-			draw_polyline(shown, pass_by[0], pass_by[1], true)
+			_course.draw_polyline(shown, pass_by[0], pass_by[1], true)
 	for line in _pads:
 		var shown := PackedVector2Array()
 		for spot in line:
 			shown.append(_on_map(spot))
 		if shown.size() > 1:
-			draw_polyline(shown, PADS, 5.0, true)
+			_course.draw_polyline(shown, PADS, 5.0, true)
 	var start := _on_map(_flat(_lap.point(0.0, 0.0, 0.0)))
 	var across := (_on_map(_flat(_lap.point(0.0, 100.0, 0.0))) - start).normalized() * 8.0
-	draw_line(start - across, start + across, Color.WHITE, 3.0, true)
+	_course.draw_line(start - across, start + across, Color.WHITE, 3.0, true)
+
+
+func _draw_map() -> void:
 	for other in _others():
 		_dot(_on_map(_flat(other.position)), _color(other))
 	if ghost and ghost.visible:

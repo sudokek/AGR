@@ -437,8 +437,10 @@ func build(new_layout: TrackLayout) -> void:
 	if kinds.size() == 1 and KINDS[kinds[0]].has("cave"):
 		_cave = KINDS[kinds[0]].cave
 		_cell = 44.0
+	var rough := 1.0
 	for id: String in kinds:
 		if KINDS[id].has("swell"):
+			rough = KINDS[id].swell
 			land.set_shader_parameter("rough", KINDS[id].swell)
 			floating.set_shader_parameter("rough", KINDS[id].swell)
 	var lowest := INF
@@ -446,7 +448,10 @@ func build(new_layout: TrackLayout) -> void:
 		for i in int(road.length / 15.0):
 			lowest = minf(lowest, road.point(i * 15.0, 0.0, 0.0).y)
 	_plain_at = minf(CITY_GROUND, lowest - 45.0)
-	_sea_at = minf(SEA, lowest - 24.0)
+	# No wave comes up over the road. This is as high as they get in the rain, see swell() in
+	# shaders/scenery.gdshader.
+	var highest_wave := 9.0 * minf(rough, 1.6) + 12.0 * maxf(rough - 1.0, 0.0)
+	_sea_at = minf(SEA, lowest - maxf(24.0, highest_wave + 5.0))
 	_sort_road()
 	var highest := 0.0
 	for p in _line:
@@ -1648,6 +1653,8 @@ func _add_lids() -> void:
 
 ## What hangs in the sky of this track: see LOOKS.
 func _add_sky() -> void:
+	if MapList.planet_of(layout.scenery) == MapList.RING_PLANET:
+		add_child(RingArch.over(layout.track_name))
 	var look := look_of(layout.scenery)
 	if not look.has("sky") and not look.has("stars"):
 		return

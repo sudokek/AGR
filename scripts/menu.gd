@@ -28,6 +28,8 @@ var _show := MenuShow.new()
 var _song: PickRow
 ## Where the back button goes, if anywhere.
 var _back := Callable()
+## What L1 and R1 do on this page, told -1 or 1, if anything.
+var _shoulders := Callable()
 var _ships: ShipSelect
 ## The game's name over a page's title, or null on the main page, which has a larger one.
 var _over: GameName
@@ -179,8 +181,15 @@ func show_arcade() -> void:
 	_list.add_child(top)
 	var maps := VBoxContainer.new()
 	_list.add_child(maps)
+	var shown := {}
 	var fill := func() -> void:
 		_first = null
+		# Sorted anew, the same map stays picked.
+		var picked := ""
+		for id: String in shown:
+			if shown[id].has_focus():
+				picked = id
+		shown.clear()
 		for old in maps.get_children():
 			maps.remove_child(old)
 			old.queue_free()
@@ -196,6 +205,9 @@ func show_arcade() -> void:
 				buttons[map.id] = MapList.button(grid, map, _start.bind(map.path))
 		if buttons:
 			_first = buttons.get(_last_track.get_file().get_basename(), buttons.values()[0])
+		shown.merge(buttons)
+		if picked in shown:
+			shown[picked].grab_focus()
 	fill.call()
 	if week and (_last_track == "" or Weekly.is_file(_last_track)):
 		_first = week
@@ -203,10 +215,11 @@ func show_arcade() -> void:
 		Settings.step("map_order", by)
 		sort.value.text = Settings.text("map_order")
 		fill.call())
+	_shoulders = sort.stepped.emit
 	var back := MenuKit.button(_list, "Back", _back)
 	if _first == null:
 		_first = back
-	_finish([["select", "Select"], ["back", "Back"]])
+	_finish([["select", "Select"], ["tabs", "Sort maps"], ["back", "Back"]])
 
 
 ## All ships over the maps, to pick one. With a map, picking one starts the race there.
@@ -268,6 +281,7 @@ func _add_levels(list: Node) -> void:
 
 func _clear(title: String) -> void:
 	_first = null
+	_shoulders = Callable()
 	for old in _list.get_children():
 		if old.name != "Title":
 			_list.remove_child(old)
@@ -333,3 +347,11 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and _back.is_valid():
 		_back.call()
+		return
+	var by := 0
+	if event is InputEventJoypadButton and event.pressed:
+		by = int(event.button_index == JOY_BUTTON_RIGHT_SHOULDER) - int(event.button_index == JOY_BUTTON_LEFT_SHOULDER)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		by = int(event.physical_keycode == KEY_E) - int(event.physical_keycode == KEY_Q)
+	if by and _shoulders.is_valid():
+		_shoulders.call(by)

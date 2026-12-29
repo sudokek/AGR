@@ -147,10 +147,10 @@ func _add_docks() -> void:
 				free = free and (x < minf(a, b) - 20.0 or x > maxf(a, b) + 20.0)
 			if free:
 				_in._put("bar", _in._sized(_in.at(x, bottom - RIB, side * _in.wall_at * 0.5), Vector3(14.0, RIB + 1.0, _in.wall_at)), STEEL)
-	for z: float in [-905.0, -640.0, -390.0, 640.0, 905.0]:
+	for z: float in [-905.0 * _in.broad, -640.0 * _in.broad, -390.0, 640.0 * _in.broad, 905.0 * _in.broad]:
 		for i in count:
 			var x := _in.round_it * (i + 0.5) / count
-			_in._put("bar", _in._sized(_in.at(x, bottom - 11.0, z), Vector3(_in.round_it / count + 1.0, 7.0, 9.0)), PALE if absf(z) < 700.0 else Color("b8743c"))
+			_in._put("bar", _in._sized(_in.at(x, bottom - 11.0, z), Vector3(_in.round_it / count + 1.0, 7.0, 9.0)), PALE if absf(z) < 700.0 * _in.broad else Color("b8743c"))
 	# Towers hang down where the road is under there to see them.
 	var spans: Array[Vector2] = []
 	for i in _in._road.size():
@@ -176,7 +176,7 @@ func _add_docks() -> void:
 
 ## A light on every wall, now and then, for whoever comes near in a ship.
 func _add_beacons() -> void:
-	var count := 64
+	var count := roundi(64 * _in.more)
 	for i in count:
 		for side: float in [-1.0, 1.0]:
 			var x := _in.round_it * i / count
@@ -188,9 +188,9 @@ func _add_beacons() -> void:
 ## Windmills in the fields, 90 m high.
 func _add_mills() -> void:
 	var placed := 0
-	for n in 700:
+	for n in int(700 * _in.more):
 		var at := Vector2(_rng.randf() * _in.round_it, _rng.randf_range(-0.85, 0.85) * _in.land_half)
-		if placed > 44 or _in.land._rough(at, 800.0, 60.0) < 0.08 or _in.land.town(at) > 0.05 or not _in._is_free(at.x, at.y, Vector2(16.0, 16.0), 120.0):
+		if placed > 44 * _in.more or _in.land._rough(at, 800.0, 60.0) < 0.08 or _in.land.town(at) > 0.05 or not _in._is_free(at.x, at.y, Vector2(16.0, 16.0), 120.0):
 			continue
 		var low := _in.land.land_at(at.x, at.y)
 		if low < RingWorld.SEA + 6.0 or low > 90.0:
@@ -202,7 +202,7 @@ func _add_mills() -> void:
 
 
 func _add_boats() -> void:
-	for n in 320:
+	for n in int(320 * _in.more):
 		var at := Vector2(_rng.randf() * _in.round_it, _rng.randf_range(-0.9, 0.9) * _in.land_half)
 		if _in.land.land_at(at.x, at.y) > RingWorld.SEA - 6.0 or not _in._is_free(at.x, at.y, Vector2(8.0, 8.0), 74.0):
 			continue
@@ -211,7 +211,7 @@ func _add_boats() -> void:
 
 ## Clouds, some way over the land. They keep off the road, which is higher than they are nowhere.
 func _add_clouds() -> void:
-	for n in 78:
+	for n in int(78 * _in.more):
 		var x := _rng.randf() * _in.round_it
 		var z := _rng.randf_range(-0.9, 0.9) * _in.land_half
 		var high := _rng.randf_range(640.0, 820.0)
@@ -230,7 +230,8 @@ func _add_ships() -> void:
 	# Lanes round the ring: how high, how far across, how many there are in each.
 	for lane: Array in [[-UNDER, 60.0, 34], [-UNDER - 40.0, 300.0, 34], [OVER, -680.0, 46], [OVER + 30.0, 720.0, 46]]:
 		for way: float in [-1.0, 1.0]:
-			for i in int(lane[2]):
+			var count := roundi(int(lane[2]) * _in.more)
+			for i in count:
 				var what := kinds[(i * 2 + int(way > 0.0)) % kinds.size()]
 				if lane[0] > 0.0 and what == "hauler":
 					what = "ferry"
@@ -238,7 +239,7 @@ func _add_ships() -> void:
 				var list: Array = many.get_or_add(what, [[], [], []])
 				list[0].append(place)
 				list[1].append((Color("ffc531") if what == "taxi" else LinerOutside.HULLS[_rng.randi() % LinerOutside.HULLS.size()]).srgb_to_linear())
-				list[2].append(Color(0.0, 0.0, (i + _rng.randf_range(-0.3, 0.3)) / float(lane[2]), way * _rng.randf_range(0.02, 0.028)))
+				list[2].append(Color(0.0, 0.0, (i + _rng.randf_range(-0.3, 0.3)) / float(count), way * _rng.randf_range(0.02, 0.028) / _in.more))
 	for what: String in many:
 		var paint := ShaderMaterial.new()
 		paint.shader = LinerOutside.SHIP_SHADER
@@ -249,5 +250,5 @@ func _add_ships() -> void:
 		node.material_override = paint
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var far := _in.radius + 600.0
-		node.custom_aabb = AABB(Vector3(_in.middle - 1400.0, _in.radius - far, -far), Vector3(2800.0, far * 2.0, far * 2.0))
+		node.custom_aabb = AABB(Vector3(_in.middle - 1800.0, _in.radius - far, -far), Vector3(3600.0, far * 2.0, far * 2.0))
 		_in.add_child(node)

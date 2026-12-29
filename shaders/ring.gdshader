@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, fog_disabled;
 // Everything on the ring world (RingWorld). Its star shines from one side for good, so half of
-// the ring lies in the night, and every spot goes by its own time of day, however far it is.
+// the ring lies in the night, and so does what lies in the shadow of the planet in its middle.
+// Every spot goes by its own time of day, however far it is. The lamps along both walls light
+// the land all the way round.
 // UV.x says what a face is: 1 painted, 0.99 a cloud, 0.97 the land, 0.9 floors with windows, 0.75 water,
 // 0.65 the plates of the ring's own walls, 0.5 a deck, 0.25 glows softly, 0 glows. The land and
 // the water have openings in them. UV2 is where on it, in metres. Boxes of any size leave it
@@ -12,9 +14,20 @@ uniform vec3 star = vec3(0.55, 0.58, -0.6);
 uniform vec3 star_color : source_color = vec3(1.0, 0.93, 0.8);
 uniform vec3 sky_light : source_color = vec3(0.42, 0.55, 0.7);
 uniform vec3 night_light : source_color = vec3(0.26, 0.33, 0.52);
+// The ring's own lamps: what they give from all round, and straight from the walls.
+uniform vec3 lamp_soft : source_color = vec3(0.45, 0.46, 0.54);
+uniform vec3 lamps : source_color = vec3(1.0, 0.9, 0.7);
+// Where the ring's middle line is, how far out the lamps stand, and how high.
+uniform float middle = 0.0;
+uniform float lamps_at = 1160.0;
+uniform float lamps_high = 210.0;
+// How wide the planet is, as a share of the ring.
+uniform float planet = 0.6667;
 uniform float hull = 64.0;
 uniform float hops = 0.0;
 uniform float spins = 0.0;
+// Water that moves up and down beside a road, as high as COLOR.a says (m). UV.y counts from the road.
+uniform float swell = 0.0;
 uniform int opening_count = 0;
 uniform vec4 openings[24];
 uniform float opening_wide[24];
@@ -22,7 +35,9 @@ varying vec3 metres;
 varying vec3 face;
 varying vec3 place;
 varying float day;
+varying float inside;
 varying flat vec3 plain;
+varying float rise;
 
 float hash(vec2 p) {
 	vec3 q = fract(p.xyx * 0.1031);
@@ -51,12 +66,25 @@ void vertex() {
 		VERTEX.xy = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * VERTEX.xy;
 		NORMAL.xy = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * NORMAL.xy;
 	}
+	if (swell > 0.0) {
+		vec2 on = UV2;
+		float wave = sin(on.x * 0.071 + on.y * 0.035 + TIME * 1.1) * 0.5 + sin(on.y * 0.093 - on.x * 0.028 + TIME * 1.5) * 0.3 + sin(on.x * 0.19 - on.y * 0.13 - TIME * 2.1) * 0.2;
+		rise = wave;
+		VERTEX += normalize(vec3(0.0, radius - VERTEX.y, -VERTEX.z)) * wave * COLOR.a;
+	}
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec2 to = vec2(radius - place.y, -place.z);
 	float far = length(to);
 	float high = dot(to / max(far, 0.01), star.yz);
 	// Under the ring it is the other way round.
-	day = far - radius > hull - 8.0 ? smoothstep(-0.02, 0.16, -high) : smoothstep(-0.02, 0.16, high);
+	inside = far - radius > hull - 8.0 ? 0.0 : 1.0;
+	day = smoothstep(-0.02, 0.16, inside > 0.5 ? high : -high);
+	if (inside > 0.5 && high > 0.0) {
+		// The planet stands between here and the star.
+		vec3 out_here = vec3(place.x - middle, place.y - radius, place.z);
+		float along = dot(out_here, star);
+		day *= smoothstep(planet - 0.02, planet + 0.035, sqrt(max(dot(out_here, out_here) - along * along, 0.0)) / radius);
+	}
 }
 
 bool is_open(vec2 at) {
@@ -118,6 +146,17 @@ void fragment() {
 		float wave = noise(UV2 * 0.045 + TIME * vec2(0.5, 0.3)) + noise(UV2 * 0.11 - TIME * vec2(0.4, 0.7)) * 0.6;
 		base = mix(base, base * 1.35 + 0.05, smoothstep(0.75, 1.3, wave) * near);
 		base = mix(base, vec3(0.9, 0.96, 1.0), smoothstep(1.28, 1.36, wave) * 0.7 * near);
+		if (swell > 0.0) {
+			// Its slopes, white crests, and foam where it meets the road.
+			NORMAL = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+			NORMAL *= sign(dot(NORMAL, VIEW));
+			float beside = (UV.y - 1.0) * 100.0;
+			float torn = noise(UV2 * 0.35 + TIME * vec2(0.6, -0.4)) + noise(UV2 * 0.9 - TIME * 0.5) * 0.5;
+			base *= 0.86 + 0.3 * smoothstep(-0.6, 0.9, rise);
+			float foam = smoothstep(0.5, 0.75, rise + (torn - 0.75) * 0.6) * smoothstep(0.5, 1.0, COLOR.a);
+			foam = max(foam, smoothstep(0.55, 0.8, torn + 0.55 - beside / 9.0));
+			base = mix(base, vec3(0.88, 0.95, 0.98), foam * 0.85);
+		}
 		ROUGHNESS = 0.16;
 		SPECULAR = 0.7;
 	} else if (kind > 0.6) {
@@ -142,12 +181,25 @@ void fragment() {
 	}
 	// The air of the ring: bright by day, nearly none by night.
 	float far = length(VERTEX);
-	float air = (1.0 - exp(-far / 9000.0)) * 0.72;
-	vec3 haze = mix(vec3(0.02, 0.03, 0.07), vec3(0.5, 0.66, 0.84), day);
-	vec3 around = mix(night_light, sky_light, day);
+	float air = (1.0 - exp(-far / (radius * 2.233))) * 0.72;
+	vec3 haze = mix(vec3(0.05, 0.065, 0.1), vec3(0.5, 0.66, 0.84), day);
+	vec3 around = mix(mix(night_light, lamp_soft, inside), sky_light, day);
+	if (inside > 0.5) {
+		// From the lamps on both walls, weaker where the star shines.
+		vec3 normal = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		vec2 up = vec2(radius - place.y, -place.z);
+		float high = radius - length(up);
+		up /= length(up);
+		float over = dot(normal.yz, up);
+		for (float side = -1.0; side < 2.0; side += 2.0) {
+			vec2 to = vec2(side * lamps_at - (place.x - middle), lamps_high - high);
+			float away = length(to);
+			around += lamps * max((normal.x * to.x + over * to.y) / away * 0.7 + 0.3, 0.0) * (1.0 - 0.8 * day) * 0.42 / (1.0 + away * away / 640000.0);
+		}
+	}
 	if (kind > 0.985 && kind < 0.995) {
 		// A cloud, dim at night.
-		around = mix(vec3(0.05, 0.065, 0.12), vec3(0.62, 0.7, 0.8), day);
+		around = mix(vec3(0.045, 0.05, 0.075), vec3(0.62, 0.7, 0.8), day);
 	}
 	ALBEDO = base * (1.0 - air);
 	EMISSION = (base * around + shine) * (1.0 - air) + haze * air;

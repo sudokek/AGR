@@ -85,6 +85,15 @@ static func from_picture(pictures: Array, own: Dictionary, picked: Dictionary) -
 		var slot: String = ["main", "accent", "glass"][i]
 		material.set_shader_parameter(slot + "_from", Color(own.from[i]))
 		material.set_shader_parameter(slot + "_to", color(picked, slot, Color(own.to[i])))
+	# What the hover gear is painted with, as the picture has no place for it.
+	var tones := PackedColorArray(PARTS_PAINT.map(func(tone: String) -> Color: return Color(tone)))
+	tones[BODY] = color(picked, "main", Color(own.to[0]))
+	tones[SHADE] = tones[BODY].darkened(0.36)
+	tones[ACCENT] = color(picked, "accent", Color(own.to[1]))
+	tones[GLASS] = color(picked, "glass", Color(own.to[2]))
+	tones[GLOW] = color(picked, "flame", Color(own.flame))
+	material.set_shader_parameter("tones", tones)
+	material.set_shader_parameter("tones_shine", PackedFloat32Array(SHINE))
 	return material
 
 

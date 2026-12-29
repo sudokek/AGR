@@ -71,7 +71,7 @@ func race(_index: int) -> void:
 	_fact(facts, "First place", Career.count(next.prize), GarageNotes.YOU)
 	if next.kind == "cup" and Career.now.cup_race > 0:
 		notes.space(facts, 0)
-		_fact(facts, "In the cup", Hud.nth(Career.standing(Career.now.cup_points)))
+		_fact(facts, "In the cup", Hud.nth(Career.cup_standing()))
 	notes.space(note, 6)
 	var acts := notes.row(note, 30)
 	notes.act(acts, "select", "Race", "select")
@@ -272,7 +272,7 @@ func _cup_state(note: Node, one: Dictionary) -> void:
 		"raced":
 			notes.text(note, "Raced this season", GarageNotes.MID, GarageNotes.SOFT)
 		"in":
-			notes.text(note, "You're %s in it" % Hud.nth(Career.standing(Career.now.cup_points)) if Career.now.cup_race else "You're in it", GarageNotes.MID, GarageNotes.GOOD)
+			notes.text(note, "You're %s in it" % Hud.nth(Career.cup_standing()) if Career.now.cup_race else "You're in it", GarageNotes.MID, GarageNotes.GOOD)
 			notes.act(note, "select", "To the next race", "select")
 		"open":
 			notes.act(note, "select", "Enter for %s" % Career.count(fee) if fee else "Enter for free", "select")

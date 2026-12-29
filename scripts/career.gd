@@ -129,14 +129,16 @@ static var _by_skill := []
 static func open() -> bool:
 	if not _read:
 		_read = true
-		var data = JSON.parse_string(FileAccess.get_file_as_string(PATH)) if FileAccess.file_exists(PATH) else null
-		if FileAccess.file_exists(PATH) and not (data is Dictionary and data.has("money") and data.has("ship")):
-			# The file is broken: go on from the last day's copy, and keep the broken one.
-			var copy: String = Saves.newest_copy(PATH.get_file())
-			if copy:
+		var data: Dictionary = Saves.career_in(PATH)
+		if data.is_empty():
+			# The file is broken or gone: keep the broken one, and go on from the newest good copy.
+			# That can be a new file that was cut off right before it took the place of the old one.
+			if FileAccess.file_exists(PATH):
 				DirAccess.copy_absolute(PATH, PATH + ".broken")
-				data = JSON.parse_string(FileAccess.get_file_as_string(copy))
-		if data is Dictionary and data.has("money") and data.has("ship"):
+			for copy: String in [PATH + ".new"] + Saves.careers():
+				if data.is_empty():
+					data = Saves.career_in(copy)
+		if data:
 			now = _fresh().merged(data, true)
 			if not data.has("pilot") and data.ship is Dictionary:
 				now.pilot = Portraits.pilot_of(data.ship)
@@ -145,6 +147,10 @@ static func open() -> bool:
 				now.cup_wins = now.wins
 			if not data.has("crown") and _number(data.get("champion")) > 0:
 				now.crown = YOU
+			# From before there were 44 racers: a cup that has begun goes on with those who are in it,
+			# and the twelve new ones are all in the next.
+			if not data.has("cup_out"):
+				now.cup_out = Fleet.NEWEST.duplicate()
 			_tidy()
 	return not now.is_empty()
 
@@ -163,6 +169,8 @@ static func _tidy() -> void:
 	var tracks: Array = cup(now.cup).get("tracks", [])
 	if tracks.is_empty():
 		now.cup = ""
+	var known := Fleet.racers()
+	now.cup_out = known.filter(func(id: String) -> bool: return id in now.cup_out).slice(0, _too_many())
 	now.cup_race = clampi(now.cup_race, 0, maxi(tracks.size() - 1, 0))
 	for key: String in ["points", "cup_points", "grown"]:
 		for id: String in now[key]:
@@ -202,7 +210,7 @@ static func _tidy() -> void:
 	_restock()
 	if now.duel:
 		var duel: Dictionary = now.duel
-		now.duel = {"racer": str(duel.get("racer")), "stake": int(_number(duel.get("stake"))), "track": str(duel.get("track")), "cup": str(duel.get("cup", best_cup().id)), "about": duel.get("about")}
+		now.duel = {"racer": str(duel.get("racer")), "stake": int(_number(duel.get("stake"))), "most": maxi(int(_number(duel.get("most"))), int(_number(duel.get("stake")))), "track": str(duel.get("track")), "cup": str(duel.get("cup", best_cup().id)), "about": duel.get("about")}
 		if now.duel.about not in DUELS:
 			now.duel.about = DUELS[0]
 		if not Fleet.has(now.duel.racer) or now.duel.stake <= 0 or not FileAccess.file_exists(track_path(now.duel.track)):
@@ -237,7 +245,7 @@ static func _fresh() -> Dictionary:
 		"ship": ShipBuild.clean(ShipBuild.START).merged({"ship": "custom", "name": UNNAMED, "mount": "side_by_side"}, true),
 		"own_name": "", "racer": "", "head": "",
 		"pilot": Portraits.MASKED, "woman": false, "parts": {}, "used": {}, "grades": {}, "market": {}, "rare": {}, "upgrades": {}, "missing": 0.0, "mend": 0.0, "wrecked": false,
-		"runts": 0, "cup": "", "cup_race": 0, "cup_points": {}, "cups_done": [], "cups_won": [], "push": "",
+		"runts": 0, "cup": "", "cup_race": 0, "cup_points": {}, "cup_out": [], "cups_done": [], "cups_won": [], "push": "",
 		"points": {}, "races": 0, "wins": 0, "season_races": 0, "season_wins": 0, "grown": {},
 		"hangar": [], "duel": {}, "messages": [], "headlines": [], "banter": [], "form": {}, "fame": {}, "champion": 0, "crown": CHAMPION, "cup_wins": 0, "ended": false,
 	}
@@ -266,8 +274,9 @@ static func save() -> void:
 		return
 	file.store_string(JSON.stringify(now, "\t"))
 	file.close()
-	# Only a whole file takes the place of the old one.
-	DirAccess.rename_absolute(PATH + ".new", PATH)
+	# Only a whole file takes the place of the old one. With the disk full it is cut off.
+	if Saves.career_in(PATH + ".new").is_empty() or DirAccess.rename_absolute(PATH + ".new", PATH) != OK:
+		push_error("The career can't be saved")
 
 
 # --- The shop ---
@@ -491,9 +500,15 @@ static func _restock(gone := 0) -> void:
 		if was and i >= gone and not owns(slot, was):
 			continue
 		var others: Array = ShipTune.PARTS[slot].keys().filter(func(id: String) -> bool: return id != was and not owns(slot, id))
-		now.market[slot] = others.pick_random() if others else ""
+		if others.is_empty():
+			# The last one there is stays on offer. Once that is the player's too, there is none.
+			if owns(slot, was):
+				now.market.erase(slot)
+				now.rare.erase(slot)
+			continue
+		now.market[slot] = others.pick_random()
 		now.rare.erase(slot)
-		var grade := _luck() if others else 0
+		var grade := _luck()
 		if grade:
 			now.rare[slot] = grade
 
@@ -554,7 +569,7 @@ static func take_ship(index: int) -> void:
 
 # --- The racers' ships ---
 
-## Whether a ship is one of the 32 racers' ones, not one made of parts.
+## Whether a ship is one of the racers' ones, not one made of parts.
 static func is_racer_ship(ship: Dictionary) -> bool:
 	return Fleet.has(str(ship.get("ship", "")))
 
@@ -564,7 +579,7 @@ static func has_racer_ship(id: String) -> bool:
 	return ([now] + now.hangar).any(func(one: Dictionary) -> bool: return one.ship.get("ship", "") == id)
 
 
-## Buys the ship of one of the 32 and puts the player in it. It is their first ship, or one
+## Buys the ship of one of the racers and puts the player in it. It is their first ship, or one
 ## more in the hangar. False if there isn't the money or the room, or they have it already.
 static func take_racer_ship(id: String) -> bool:
 	if not Fleet.has(id) or has_racer_ship(id) or now.built and hangar_full() or not _pay(RACER_SHIP_PRICE):
@@ -710,6 +725,7 @@ static func enter(id: String) -> bool:
 	if now.duel.get("about", DUELS[0]) != DUELS[0]:
 		_drop_duel()
 	now.push = ""
+	now.cup_out = _draw_out()
 	now.cup = id
 	now.cup_race = 0
 	now.cup_points = {}
@@ -717,14 +733,34 @@ static func enter(id: String) -> bool:
 	return true
 
 
-## Who isn't in a race, as there is room for 31 of the 32 beside the player. It is whoever's
-## ship the player flies, or else another one every time, but never the rival.
-static func _sits_out() -> String:
-	if grounded():
-		return grounded()
-	var ids: Array = Fleet.racers()
-	ids.erase(rival())
-	return ids.pick_random()
+## How many racers there is no room for in a race with the player.
+static func _too_many() -> int:
+	return maxi(Fleet.racers().size() - (Racers.PLACES - 1), 0)
+
+
+## Who sits out the cup that is about to begin. The same ones are out of all of its races, so that
+## the points are fair. The rival and the champion are always in it, and so is whoever sat out the
+## cup before.
+static func _draw_out() -> Array:
+	var out := [grounded()] if grounded() else []
+	var stay: Array = [rival(), now.crown] + now.cup_out
+	var others := Fleet.racers().filter(func(id: String) -> bool: return not id in stay and not id in out)
+	others.shuffle()
+	return out + others.slice(0, _too_many() - out.size())
+
+
+## Who isn't in a race. It is always whoever's ship the player flies. In a cup it is those who sit
+## it out, and anywhere else other ones every time, but never the rival.
+static func _sits_out(in_cup: bool) -> Array:
+	var out: Array = now.cup_out.duplicate() if in_cup else []
+	if grounded() and not grounded() in out:
+		# The player changed ships in the middle of a cup, so one who sat out comes in.
+		if out.size() >= _too_many():
+			out.pop_front()
+		out.append(grounded())
+	var others := Fleet.racers().filter(func(id: String) -> bool: return id != rival() and not id in out)
+	others.shuffle()
+	return out + others.slice(0, maxi(_too_many() - out.size(), 0))
 
 
 ## Makes this the race to be driven: the next one of the cup the player is in, or a race
@@ -732,17 +768,17 @@ static func _sits_out() -> String:
 static func line_up(small := -1) -> void:
 	if small >= 0:
 		var runt: Dictionary = RUNTS[small]
-		race = {"kind": "small", "number": small, "cup": "", "name": runt.name, "track": runt.track, "prize": runt.prize, "teaches": runt.teaches if small >= now.runts else [], "out": _sits_out()}
+		race = {"kind": "small", "number": small, "cup": "", "name": runt.name, "track": runt.track, "prize": runt.prize, "teaches": runt.teaches if small >= now.runts else [], "out": _sits_out(false)}
 		return
 	var one := cup(now.cup)
-	race = {"kind": "cup", "number": now.cup_race, "cup": now.cup, "name": "%s, race %d of %d" % [one.name, now.cup_race + 1, one.tracks.size()], "track": one.tracks[now.cup_race], "prize": one.prize, "teaches": [], "out": _sits_out()}
+	race = {"kind": "cup", "number": now.cup_race, "cup": now.cup, "name": "%s, race %d of %d" % [one.name, now.cup_race + 1, one.tracks.size()], "track": one.tracks[now.cup_race], "prize": one.prize, "teaches": [], "out": _sits_out(true)}
 
 
 ## The same for a duel that the player said yes to.
 static func line_up_duel() -> void:
 	var duel: Dictionary = now.duel
 	var about := "Duel" if duel.get("about", DUELS[0]) == DUELS[0] else "%s duel" % cup(duel.cup).name
-	race = {"kind": "duel", "number": 0, "cup": duel.cup, "name": "%s with %s for %s credits" % [about, name_of(duel.racer), count(duel.stake)], "track": duel.track, "prize": 0, "teaches": [], "racer": duel.racer, "stake": duel.stake, "out": ""}
+	race = {"kind": "duel", "number": 0, "cup": duel.cup, "name": "%s with %s for %s credits" % [about, name_of(duel.racer), count(duel.stake)], "track": duel.track, "prize": 0, "teaches": [], "racer": duel.racer, "stake": duel.stake, "out": []}
 
 
 ## The most valuable cup the player has been in this season, or the first one there is.
@@ -798,7 +834,7 @@ static func _challenge(order: Array) -> void:
 ## Once a cup is over, the best driver in it apart from the player always wants a race of two on
 ## one of its maps: to get even with a player who won it, or to give them a chance at the winner.
 static func _challenge_last(done: Dictionary) -> void:
-	var first: Array = ranked(now.cup_points).slice(0, 2).map(func(row: Array) -> String: return row[0])
+	var first: Array = cup_ranked().slice(0, 2).map(func(row: Array) -> String: return row[0])
 	var about := "cup_lost" if first[0] == YOU else "cup_won"
 	first.erase(YOU)
 	var stake := roundi(done.prize * LAST_DUEL_STAKE / 50.0) * 50
@@ -905,7 +941,7 @@ static func settle(result: Dictionary, order: Array) -> void:
 				_challenge(order)
 			else:
 				_challenge_last(one)
-			var ended := {} if now.cup else {"name": one.name, "winner": ranked(now.cup_points)[0][0]}
+			var ended := {} if now.cup else {"name": one.name, "winner": cup_ranked()[0][0]}
 			# The words are about how known everybody was before it, and about their form with it.
 			now.headlines = CareerNews.write(race, result, order, ended, foe)
 			now.banter = Announcers.looking_back(track_name(race.track), result, order)
@@ -929,7 +965,7 @@ static func give_up() -> void:
 			if now.cup:
 				Announcers.note_left()
 			else:
-				var winner: String = ranked(now.cup_points)[0][0]
+				var winner: String = cup_ranked()[0][0]
 				now.headlines = CareerNews.cup_over(race, one.name, winner)
 				Announcers.note_left(one.id, winner)
 				_challenge_last(one)
@@ -974,13 +1010,13 @@ static func _settle_cup(order: Array) -> void:
 	now.cup_race += 1
 	if now.cup_race < one.tracks.size():
 		return
-	var place := standing(now.cup_points)
+	var place := cup_standing()
 	var won := prize_for(place, one.cup) if place <= CUP_PAYS else 0
 	now.money += won
 	news = "You came %s in the %s%s." % [Hud.nth(place), one.name, " and won %s credits" % count(won) if won else ""]
 	now.cups_done.append(now.cup)
 	if one.size == "Top":
-		now.crown = ranked(now.cup_points)[0][0]
+		now.crown = cup_ranked()[0][0]
 	if place == 1:
 		now.cups_won.append(now.cup)
 		if one.size == "Top":
@@ -996,6 +1032,15 @@ static func _settle_cup(order: Array) -> void:
 static func _push_through() -> void:
 	var share: float = float(now.season_wins) / maxf(now.season_races, 1.0)
 	now.push = "free" if share >= 0.85 else "half" if share > 0.5 else ""
+
+
+## The same for the cup the player is in, or was in last, without those who sit it out.
+static func cup_ranked() -> Array:
+	return ranked(now.cup_points).filter(func(row: Array) -> bool: return not row[0] in now.cup_out or now.cup_points.has(row[0]))
+
+
+static func cup_standing() -> int:
+	return cup_ranked().find_custom(func(row: Array) -> bool: return row[0] == YOU) + 1
 
 
 ## The player's place in a table of points.
@@ -1016,9 +1061,10 @@ static func ranked(table: Dictionary) -> Array:
 
 
 ## Whoever is right in front of the player in the season, or right behind if they lead it.
-## Before the first cup race it is somebody from the middle. Never somebody who can't race.
+## Before the first cup race it is somebody from the middle. Never somebody who can't race, or who
+## sits out the cup the player is in.
 static func rival() -> String:
-	var rows := ranked(now.points).filter(func(row: Array) -> bool: return row[0] != grounded())
+	var rows := ranked(now.points).filter(func(row: Array) -> bool: return row[0] != grounded() and not (now.cup and row[0] in now.cup_out))
 	var place := rows.find_custom(func(row: Array) -> bool: return row[0] == YOU) + 1
 	if now.points.is_empty():
 		return rows[rows.size() / 2][0]
@@ -1059,7 +1105,7 @@ static func next_season() -> void:
 	var rows := ranked(now.points)
 	for i in rows.size():
 		if rows[i][0] != YOU:
-			now.grown[rows[i][0]] = int(now.grown.get(rows[i][0], 0)) + 1 + roundi(3.0 * (1.0 - i / 31.0))
+			now.grown[rows[i][0]] = int(now.grown.get(rows[i][0], 0)) + 1 + roundi(3.0 * (1.0 - i / (rows.size() - 1.0)))
 	news = ""
 	now.season += 1
 	now.points = {}

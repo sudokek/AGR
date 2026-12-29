@@ -56,6 +56,8 @@ class Bones:
 	var hand := 1.0
 	## Half as wide as the hips, for hands on them.
 	var side := 0.172
+	## How much further forward than usual the chest goes.
+	var front := 0.0
 
 
 static func bones(woman: bool) -> Bones:

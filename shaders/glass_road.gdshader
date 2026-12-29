@@ -42,7 +42,7 @@ void fragment() {
 	float at = fract(slide);
 	float blur = clamp(fwidth(slide), 0.004, 0.25);
 	float shines = (band(at, 0.12, 0.34, blur) + band(at, 0.42, 0.49, blur) * 0.8) * shine;
-	float mirror = 0.04 + 0.2 * pow(1.0 - facing, 5.0);
+	float mirror = 0.04 + 0.2 * pow(clamp(1.0 - facing, 0.0, 1.0), 5.0);
 	vec3 look = tint * 0.35 * 0.09 + vec3(0.75, 0.88, 1.0) * mirror * 0.45 + vec3(0.92, 0.98, 1.0) * shines
 			+ vec3(0.6, 1.0, 0.95) * (line * 0.85 + glow * 0.16);
 	float solid = clamp(0.09 + mirror * 0.6 + shines + line * 0.85 + glow * 0.16, 0.02, 1.0);

@@ -200,8 +200,8 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 	_on_ring = air.has("ring")
 	if _on_ring:
 		_sun.basis = Basis.looking_at(-RingWorld.STAR)
-		# The other side of the ring is eight kilometres up.
-		camera.far = maxf(camera.far, 12000.0)
+		# The other side of the ring is fourteen kilometres up.
+		camera.far = maxf(camera.far, _ship.layout.lap().drum_radius() * 3.0)
 		_sky.fog_sun_scatter = 0.0
 		_sky.volumetric_fog_density = 0.0
 		_ambient = _sky.ambient_light_energy
@@ -471,6 +471,7 @@ func _process(delta: float) -> void:
 			var day := RingWorld.day_at(watched.global_position, _ship.layout.lap().drum_radius())
 			_sun.light_energy = maxf(_bright * day, 0.01)
 			_sky.ambient_light_energy = _ambient * lerpf(RingWorld.NIGHT, 1.0, day)
+			_sky.ambient_light_color = RingWorld.LAMPS.lerp(RingWorld.AIR.fill, day)
 	if _in_drum:
 		var seen_from := get_viewport().get_camera_3d()
 		if seen_from:

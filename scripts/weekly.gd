@@ -11,6 +11,9 @@ const DAY := 86400
 const WEEK := 7 * DAY
 ## 1 January 1970 was a Thursday, so a Monday is this many days off.
 const MONDAY := 3 * DAY
+## From this week on it can also be the ship of one of the twelve new racers. Before that it is one
+## of the first 32, so that a week that has begun keeps its ship. It is the week of 4 January 2027.
+const ALL_FROM := 2975
 
 ## The ship of the week while the race is on that track, which the player flies then. Their own
 ## choice stays as it is.
@@ -98,7 +101,7 @@ static func _read(week: int) -> Dictionary:
 		# One from before the game made them in another way isn't the one that others have.
 		if not data is Dictionary or data.get("maker") != float(WeeklyMaker.VERSION):
 			return {}
-		var ships := Fleet.racers()
+		var ships := Fleet.racers().filter(func(ship: String) -> bool: return week >= ALL_FROM or not ship in Fleet.NEWEST)
 		ships.sort()
 		_known[week] = {"id": id(week), "name": str(data.name), "path": path, "planet": MapList.planet_of(data.scenery),
 			"world": Scenery.KINDS[data.scenery[0]].name, "hard": 0.0, "ship": ships[WeeklyMaker.pick(ships.size(), week, "ship")]}

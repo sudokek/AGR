@@ -325,6 +325,114 @@
 		"on_the_track": "Only wants empty road, so they keep the whole pack behind them.",
 		"knows": {"poseidon_01": "once the same crew"},
 		"habits": {"skill": 0.56, "block": 1.0, "crowd": -0.08}
+	},
+	"asterion_01": {
+		"driver": "",
+		"driving": ["ruthless", "reckless"],
+		"look": ["bull rider", "cowboy hat"],
+		"person": "A bull rider from Mexico, rodeo champion six years in a row, and as stubborn as the bulls. Never learned to go around things.",
+		"on_the_track": "Straight on. If you're there, that's your problem.",
+		"knows": {"poseidon_01": "neither has ever moved over for the other", "pan_01": "likes how they bounce"},
+		"habits": {"skill": 0.66, "push": 0.85, "stubborn": 1, "rivals": ["poseidon_01"]}
+	},
+	"azathoth_01": {
+		"driver": "",
+		"driving": ["gambler", "blocker"],
+		"look": ["musician", "sleepless"],
+		"person": "A musician who hasn't slept properly in years. Hums all through the race, and nobody has ever found out what tune it is.",
+		"on_the_track": "Drifts across the road as if in a dream, and somehow always into your way.",
+		"knows": {"atlas_01": "hums along when they sing", "dionysus_01": "played at every one of their parties"},
+		"habits": {"skill": 0.6, "daydream": 3, "friends": ["dionysus_01"]}
+	},
+	"bayard_01": {
+		"driver": "",
+		"driving": ["fair", "nimble"],
+		"look": ["horse breeder", "flat cap"],
+		"person": "Breeds horses, and talks to the ship as if it were one. Gives everybody a lift home after the race.",
+		"on_the_track": "Leaves you room in the corners, and thanks you when you do the same.",
+		"knows": {"sleipnir_01": "sold them their first horse", "demeter_01": "buys their hay"},
+		"habits": {"skill": 0.62, "friends": ["sleipnir_01", "demeter_01"]}
+	},
+	"fenrir_01": {
+		"driver": "",
+		"driving": ["fast starter", "vengeful"],
+		"look": ["wild", "chained"],
+		"person": "Grew up with a pack of sled dogs and still growls at people who stand too close. The chain once held the biggest of them.",
+		"on_the_track": "Bites into whoever leads after the start, and doesn't let go.",
+		"knows": {"boreas_01": "same frozen north, and never a wrong word between them", "ares_01": "was told to sit once, and didn't"},
+		"habits": {"skill": 0.72, "grudge": 20, "friends": ["boreas_01"], "rivals": ["ares_01"]}
+	},
+	"gungnir_01": {
+		"driver": "",
+		"driving": ["precise", "patient"],
+		"look": ["sharpshooter", "targeting lens"],
+		"person": "A sharpshooter who never missed, and mentions it often.",
+		"on_the_track": "Picks one gap in a race, waits for it, and takes it.",
+		"knows": {"artemis_01": "has been asked who is the better shot, and won't say", "orion_01": "finds them noisy"},
+		"habits": {"skill": 0.78, "finish": 0.18, "rivals": ["artemis_01"]}
+	},
+	"kanthaka_01": {
+		"driver": "",
+		"driving": ["precise", "fair"],
+		"look": ["dancer", "braid"],
+		"person": "A dancer for whom a lap is a dance, and a missed step the worst thing there is. Never forgets a friend.",
+		"on_the_track": "The cleanest line on the grid. Never rams anybody.",
+		"knows": {"iris": "shows them how to breathe before a start", "seraph_01": "danced on the same stage once, and it burned down"},
+		"habits": {"skill": 0.76, "shaken": 4, "friends": ["iris"]}
+	},
+	"mjolnir_01": {
+		"driver": "",
+		"driving": ["booster", "ruthless"],
+		"look": ["hammer thrower", "braided beard"],
+		"person": "Threw the hammer until there were no windows left to break. Laughs all the time, and loudest when something goes wrong.",
+		"on_the_track": "All the boost at once, straight at the next ship.",
+		"knows": {"shoggoth_01": "nine tows home, and not one paid for", "zeus_02": "argue about who owns the thunder"},
+		"habits": {"skill": 0.64, "all_in": 1, "push": 0.7, "friends": ["shoggoth_01"], "rivals": ["zeus_02"]}
+	},
+	"roc_01": {
+		"driver": "",
+		"driving": ["daredevil", "booster"],
+		"look": ["regal", "bone jewelry"],
+		"person": "A cliff diver who ran out of cliffs that were high enough.",
+		"on_the_track": "Saves the boost for the long drops, then comes down on you from above.",
+		"knows": {"pegasus_01": "the only one who can judge a proper dive", "icarus_01": "sees them jump and looks away"},
+		"habits": {"skill": 0.7, "long_jumps": 1, "friends": ["pegasus_01"]}
+	},
+	"seraph_01": {
+		"driver": "",
+		"driving": ["fast starter", "reckless"],
+		"look": ["fire dancer", "dyed hair"],
+		"person": "A fire dancer who burns bright, but seldom for all three laps.",
+		"on_the_track": "Leads the first lap, scares everyone on the second, and is often on fire by the third.",
+		"knows": {"helios_01": "finally somebody louder", "boreas_01": "keeps trying to make them laugh"},
+		"habits": {"skill": 0.64, "start": 0.28, "weather": {"heat": 0.1}, "friends": ["helios_01"]}
+	},
+	"shoggoth_01": {
+		"driver": "",
+		"driving": ["blocker", "consistent"],
+		"look": ["tow pilot", "goggles"],
+		"person": "Tows wrecked ships home through the dark, so the night-vision goggles never come off, even in bright sun.",
+		"on_the_track": "Can't be stopped, can't be moved, and grins while pushing you into the wall.",
+		"knows": {"triton_01": "asks what is down there, and never gets an answer", "mjolnir_01": "has towed them home nine times, and charges by the pound"},
+		"habits": {"skill": 0.64, "push": 0.4, "block": 0.9, "friends": ["mjolnir_01"]}
+	},
+	"sleipnir_01": {
+		"driver": "",
+		"driving": ["consistent", "fair"],
+		"look": ["rider", "topknot"],
+		"person": "A long-distance rider from Mongolia who once crossed the whole country without getting off. Three laps are a warm-up.",
+		"on_the_track": "Every lap the same, and every lap fast.",
+		"knows": {"bayard_01": "talk about horses for hours", "nike_01": "can't see why anybody would sprint"},
+		"habits": {"skill": 0.82, "steady": 0.95, "finish": 0.1, "friends": ["bayard_01"]}
+	},
+	"yaksha_01": {
+		"driver": "",
+		"driving": ["blocker", "patient"],
+		"look": ["vault guard", "jewelry"],
+		"person": "Guarded a bank vault for thirty years and never lost a coin. Still carries the keys.",
+		"on_the_track": "Slow to get going. Once in front, nothing gets past.",
+		"knows": {"selene_01": "swears that one bracelet looks familiar"},
+		"habits": {"skill": 0.7, "block": 1.0, "rivals": ["selene_01"]}
 	}
 }
 }

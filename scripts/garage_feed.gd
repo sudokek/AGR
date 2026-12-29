@@ -166,10 +166,11 @@ func _draw_table() -> void:
 	_say("Season %d" % Career.now.season, Vector2(30, 33), 25)
 	_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var half := ceili(_rows.size() / 2.0)
+	var row := minf(ROW, (SIZE.y - 66.0) / half)
 	for column in 2:
 		_draw_headings(30.0 + column * 457.0)
 	for i in _rows.size():
-		_draw_row(i, Vector2(30.0 + (i / half) * 457.0, 60.0 + (i % half) * ROW))
+		_draw_row(i, Vector2(30.0 + (i / half) * 457.0, 60.0 + (i % half) * row), row)
 	if Career.rival():
 		_say("Beating your rival pays %d extra" % Career.BEAT_RIVAL, Vector2(490, 33), 15, RED.lightened(0.25), HORIZONTAL_ALIGNMENT_RIGHT, 440)
 
@@ -180,15 +181,17 @@ func _draw_headings(x: float) -> void:
 	_say("Points", Vector2(x + 334, 54), 13, FAINT, HORIZONTAL_ALIGNMENT_RIGHT, 100)
 
 
-func _draw_row(i: int, at: Vector2) -> void:
+func _draw_row(i: int, at: Vector2, row: float) -> void:
 	var id: String = _rows[i][0]
 	var mine := id == Career.YOU
-	_canvas.draw_rect(Rect2(at, Vector2(443, ROW - 1.5)), Color(YOU, 0.22) if mine else Color(1, 1, 1, 0.055))
-	_canvas.draw_rect(Rect2(at, Vector2(4, ROW - 1.5)), _color_of(id))
-	_say(str(i + 1), at + Vector2(6, 19.5), 18, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 28)
-	_say(ShipBuild.plate(_numbers.get(id, 0)), at + Vector2(52, 19.5), 17, FAINT)
-	_canvas.draw_texture_rect(_face_of(id), Rect2(at + Vector2(81, 0.5), Vector2.ONE * (ROW - 2.5)), false)
-	_say(_name_of(id), at + Vector2(114, 19.5), 18, YOU if mine else Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 175)
+	var large := roundi(18.0 * minf(row / ROW * 1.12, 1.0))
+	var line := row * 0.5 + large * 0.33
+	_canvas.draw_rect(Rect2(at, Vector2(443, row - 1.5)), Color(YOU, 0.22) if mine else Color(1, 1, 1, 0.055))
+	_canvas.draw_rect(Rect2(at, Vector2(4, row - 1.5)), _color_of(id))
+	_say(str(i + 1), at + Vector2(6, line), large, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 28)
+	_say(ShipBuild.plate(_numbers.get(id, 0)), at + Vector2(52, line), large - 1, FAINT)
+	_canvas.draw_texture_rect(_face_of(id), Rect2(at + Vector2(81, 0.5), Vector2.ONE * (row - 2.5)), false)
+	_say(_name_of(id), at + Vector2(114, line), large, YOU if mine else Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 175)
 	if id == Career.rival():
-		_say("Rival", at + Vector2(290, 19.5), 16, RED.lightened(0.25), HORIZONTAL_ALIGNMENT_RIGHT, 70)
-	_say(str(int(_rows[i][1])), at + Vector2(360, 19.5), 18, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 74)
+		_say("Rival", at + Vector2(290, line), large - 2, RED.lightened(0.25), HORIZONTAL_ALIGNMENT_RIGHT, 70)
+	_say(str(int(_rows[i][1])), at + Vector2(360, line), large, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 74)

@@ -437,6 +437,8 @@ func _on_go(what: Dictionary) -> void:
 		starts_in.emit(maxf(left, 0.05))
 	_there = what.get("in", []).map(func(id: Variant) -> int: return int(id))
 	_leave_out(_there)
+	# Whether the player still races, as far as this computer knows.
+	var is_going := _own != null and not times.has(_own) and not outs.has(_own)
 	for number: String in what.get("done", {}):
 		var ship := _remote(int(number))
 		if ship:
@@ -455,6 +457,8 @@ func _on_go(what: Dictionary) -> void:
 		var ship := _remote(int(number))
 		if ship:
 			late[ship] = true
+	if is_going:
+		_settle_own(what)
 	if what.has("ends"):
 		_ends_at = float(what.ends)
 	if hazards:
@@ -478,6 +482,28 @@ func _on_go(what: Dictionary) -> void:
 			_on_flown(int(number), true)
 	if watching:
 		only_watching.emit()
+
+
+## The player's ship may have got home or run out of time while this computer couldn't be
+## reached, or be out since before the game was started again. Then they get the results.
+func _settle_own(what: Dictionary) -> void:
+	var number := crew.find(_own)
+	var done: Dictionary = what.get("done", {})
+	if done.has(str(number)):
+		if not _own.alive:
+			super._put_back(_own, _own.lost_at())
+		times[_own] = float(done[str(number)])
+	elif _list(what.get("late")).any(func(one: Variant) -> bool: return int(one) == number):
+		late[_own] = true
+		# As far as it got for the others, so that it has the same place here.
+		outs[_own] = float(what.get("lost", {}).get(str(number), _own.raced()))
+		_waits.erase(_own)
+	elif not outs.has(_own):
+		return
+	_own.finished = true
+	# Not all of the race was theirs, so it is no ghost.
+	taken.emit(true)
+	over.emit.call_deferred(_own)
 
 
 ## The host has left. Whoever is it now flies the bots on from where they are, and
@@ -771,7 +797,8 @@ func _on_player_left(id: int) -> void:
 		_waits.erase(ship)
 		if ship in order and not times.has(ship) and not outs.has(ship):
 			_on_out(ship)
-			ship.alive = false
+		# Also if it is home, or the others would still run into it.
+		ship.alive = false
 
 
 # --- Where the ships are ---

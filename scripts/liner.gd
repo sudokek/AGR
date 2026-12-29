@@ -36,7 +36,7 @@ const APART := 180.0
 ## How far below the road its girder goes, and where what holds it passes its edge.
 const GIRDER := 8.0
 const PAST_EDGE := 45.0
-const NEAR_ENOUGH := {"sailboat": 3500.0, "sails": 6000.0, "mast": 6000.0, "person": 900.0, "kid": 900.0, "swing": 900.0, "chair": 700.0, "umbrella": 1500.0, "rail": 900.0}
+const NEAR_ENOUGH := {"sailboat": 3500.0, "sails": 6000.0, "mast": 6000.0, "person": 900.0, "kid": 900.0, "swing": 900.0, "chair": 700.0, "umbrella": 1500.0, "rail": 900.0, "spray": 1500.0, "sheep": 900.0, "cow": 1100.0, "board": 1600.0, "balloon": 7000.0}
 const HULL: Array[Color] = [Color("f3efe6"), Color("ece4d4"), Color("e3ebf0"), Color("f6e3d2"), Color("dfe7df")]
 ## From where to where the main street goes, along the drum.
 const STREET := Vector2(-2080.0, 760.0)
@@ -68,6 +68,8 @@ var _taken := PackedByteArray()
 ## The road's middle on the flat floor, every few metres of the lap.
 var _road := PackedVector3Array()
 var _step := 12.0
+## The files with the trees and stones among them.
+var _shapes: Array[String] = ["forest"]
 ## What stands in many copies: {what: {chunk: [places, colors, custom]}}.
 var _many := {}
 var _verts := PackedVector3Array()
@@ -354,7 +356,7 @@ func _house(x: float, z: float, y: float, size: Vector3, color: Color, yaw := 0.
 
 
 func _plant() -> void:
-	var trees := Scenery.models_in(["forest"])
+	var trees := Scenery.models_in(_shapes)
 	for what: String in _many:
 		var mesh: Mesh = trees[what] if trees.has(what) else _model(what)
 		var paint := _paint
@@ -364,6 +366,9 @@ func _plant() -> void:
 		if what == "sails":
 			paint = _paint.duplicate()
 			paint.set_shader_parameter("spins", 1.3)
+		if what == "spray":
+			paint = _paint.duplicate()
+			paint.set_shader_parameter("hops", 17.0)
 		if what in ["person", "kid", "swing"]:
 			paint = _paint.duplicate()
 			paint.set_shader_parameter("swing" if what == "swing" else "hops", {"swing": 0.75, "kid": 0.9, "person": 0.25}[what])
@@ -409,6 +414,10 @@ static func _model(what: String) -> ArrayMesh:
 			_cone(to, 0.0, Vector2(0.5, 0.5), 1.0, 12)
 			_cone(to, 0.999, Vector2(0.5, 0.0), 0.001, 12)
 			return to.commit()
+		"spray":
+			return RingSea.splash()
+		"sheep", "cow", "board", "balloon":
+			return RingPeople.model(what)
 		"mast", "sails", "sailboat", "puff":
 			return _ring_model(what)
 		"piston":
@@ -430,7 +439,7 @@ static func _model(what: String) -> ArrayMesh:
 		"umbrella":
 			var to := SurfaceTool.new()
 			to.begin(Mesh.PRIMITIVE_TRIANGLES)
-			Life._box(to, Vector3(0, 1.4, 0), one * 0.12, one * 0.12, 0.12, 1.0, Color(0.8, 0.8, 0.8))
+			Life._box(to, Vector3(0, 1.8, 0), Vector2(0.12, 3.8), Vector2(0.12, 3.8), 0.12, 1.0, Color(0.8, 0.8, 0.8))
 			_cone(to, 3.4, Vector2(2.0, 0.05), 0.9, 8)
 			return to.commit()
 		"palm":

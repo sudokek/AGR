@@ -146,7 +146,7 @@ const BACK_SAFE := 2.5
 
 ## Who flies it instead of the player.
 var pilot: Pilot
-## Which of the 32 this is, and what it looks like. Without a look it is the ship
+## Which of the racers this is, and what it looks like. Without a look it is the ship
 ## the player picked.
 var racer := ""
 var look := {}
@@ -592,16 +592,16 @@ func dusty() -> float:
 ## gone on for too long: then it spins. A ship that strafes never slides. Drifting,
 ## boosting and a banked road help, and so do turning less and slowing down.
 func _strain(delta: float) -> void:
-	var way := signf(_yaw_rate)
-	var banked := pow(maxf(-layout.lean_at(s, x) * way * cos(heading), 0.0), stats.bank_late)
-	var held_on := stats.hold * (1.0 + _drift * stats.drift_hold + float(boosting) * stats.boost_hold + banked * stats.bank_hold)
-	var over := absf(_yaw_rate) * speed() / held_on - 1.0
-	# It takes both a hard turn and a high speed, however hard the pull.
-	over *= clampf((absf(turn_input) - stats.safe_steer) * 10.0, 0.0, 1.0)
-	over *= clampf((speed() / stats.balance_speed - stats.slide_above) * 20.0, 0.0, 1.0)
 	if _loose > 0.0:
 		strain = 1.0
 		return
+	var way := signf(_yaw_rate)
+	# It takes both a hard turn and a high speed, however hard the pull.
+	var over := clampf((absf(turn_input) - stats.safe_steer) * 10.0, 0.0, 1.0) * clampf((speed() / stats.balance_speed - stats.slide_above) * 20.0, 0.0, 1.0)
+	if over > 0.0:
+		var banked := pow(maxf(-layout.lean_at(s, x) * way * cos(heading), 0.0), stats.bank_late)
+		var held_on := stats.hold * (1.0 + _drift * stats.drift_hold + float(boosting) * stats.boost_hold + banked * stats.bank_hold)
+		over *= absf(_yaw_rate) * speed() / held_on - 1.0
 	if over <= 0.0 or _strafe_build != 0.0 or airborne or finished:
 		_slip = 0.0
 		_slid = maxf(_slid - delta, 0.0)
@@ -736,7 +736,9 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 	# Forward is -Z, so this is how steeply the road climbs.
 	var up := layout.up_at(position)
 	push -= stats.gravity * -road.z.dot(up) * cos(heading)
-	push += stats.bank_push * smoothstep(0.87, 1.0, absf(road.x.dot(up))) * smoothstep(0.0, 0.002, layout.pitch_curve(s) * layout.big) * throttle
+	var on_side := smoothstep(0.87, 1.0, absf(road.x.dot(up)))
+	if on_side > 0.0:
+		push += stats.bank_push * on_side * smoothstep(0.0, 0.002, layout.pitch_curve(s) * layout.big) * throttle
 	own.x += push * delta
 	if boosting:
 		own.x += kick * delta
@@ -790,11 +792,12 @@ func _move(delta: float) -> void:
 		seam = layout.seam_at(s, x)
 	var over_walls := airborne and (lift > WALL_TOP or over_gap)
 	var limit := _wall_limit()
-	if not layout.flats.is_empty() and pilot == null and not finished:
+	if not layout.flats.is_empty() and not finished:
+		# With a pilot too, who may have taken it over on the wrong road.
 		strayed = strayed and not _is_back()
 		strayed_for = strayed_for + delta if strayed else 0.0
 		# Where the lap crosses itself on the flat, the way onto the other road is open.
-		if layout.flat_through(s, x):
+		if pilot == null and layout.flat_through(s, x):
 			if absf(x) > Track.ROAD_HALF_WIDTH:
 				_stray()
 			_wall = clampf(absf(x), limit, Track.ROAD_HALF_WIDTH + LANDING_SLACK)
@@ -882,6 +885,14 @@ func follow(there: Dictionary, age: float) -> void:
 	recharging = flags & OnlineRacers.RECHARGING
 	critical = flags & OnlineRacers.CRITICAL and not finished
 	strayed = flags & OnlineRacers.STRAYED
+	if strayed:
+		# For whoever has to take it over. How far it says it has raced is where the crossing
+		# begins that it left the lap at.
+		_left_raced = _raced
+		var flat := layout.lap().flat_at(_raced + 1.0)
+		if not flat.is_empty():
+			_left_at = flat.at
+			_left_reach = flat.reach
 	controls.throttle = float(flags & OnlineRacers.THROTTLE != 0)
 	controls.drift = flags & OnlineRacers.DRIFTING
 	strain = 1.0 if flags & OnlineRacers.SLIDING else 0.0
@@ -909,7 +920,6 @@ func take_over() -> void:
 	remote = false
 	velocity.y -= _aside()
 	boost_ready = lap > 1
-	_left_raced = _raced
 	_climb = 0.0
 	nose = _climb_ahead() + nose_tilt
 	# Over a gap this makes it look at the jump it is in, without starting it again.

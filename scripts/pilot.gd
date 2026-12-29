@@ -57,6 +57,13 @@ const KEEPS_OFF := 1.0
 const FIRST_LAP := 0.4
 const FIRST_ROOM := 1.0
 const STRIP_X := (Track.ENERGY.x + Track.ENERGY.y) * 0.5
+## Where the road does something odd, hardly anybody holds still: every so many seconds they
+## correct their line for no reason, the unsteady and the steady with these odds, and the worst
+## and the best by about so many metres.
+const ODD := ["loop", "corkscrew", "flip", "drop", "stairs"]
+const FIDGET_EVERY := Vector2(0.35, 0.9)
+const FIDGETS := Vector2(0.95, 0.5)
+const FIDGET_BY := Vector2(7.0, 3.0)
 ## A driver nobody has written anything about.
 const PLAIN := {
 	skill = 0.6, steady = 0.6, nerve = 0.5, luck = 0.03,
@@ -110,6 +117,7 @@ var _drawn := 0.0
 
 # Moods, mostly in seconds left.
 var _think_in := 0.0
+static var _turns := 0
 var _skill := 0.6
 var _nervous := 0.0
 ## Seconds left in which it is still gathering itself after a hit.
@@ -222,7 +230,9 @@ func get_ready() -> void:
 	_catch = lerpf(1.0, 0.1, clampf(_skill * 0.6 + traits.steady * 0.4, 0.0, 1.0))
 	_on_line = 0.0
 	_lap_of_it = -1
-	_think_in = randf() * THINK
+	# They take turns, so that never many of them think in the same tick.
+	_turns += 1
+	_think_in = fposmod(_turns * 0.618034, 1.0) * THINK
 	_nervous = 0.0
 	_dazed = 0.0
 	_slip = ""
@@ -443,7 +453,13 @@ func _feel(road: TrackLayout) -> void:
 			_slip = "dreaming"
 			_slip_left = randf_range(0.8, 2.0)
 	_wander_left -= THINK
-	if _wander_left <= 0.0:
+	if road.piece_at(ship.s).get("type", "") in ODD:
+		_wander_left = minf(_wander_left, FIDGET_EVERY.y)
+		if _wander_left <= 0.0:
+			_wander_left = randf_range(FIDGET_EVERY.x, FIDGET_EVERY.y)
+			if randf() < lerpf(FIDGETS.x, FIDGETS.y, traits.steady):
+				_wander = randfn(0.0, lerpf(FIDGET_BY.x, FIDGET_BY.y, _skill))
+	elif _wander_left <= 0.0:
 		_wander_left = randf_range(1.0, 3.0)
 		_wander = randf_range(-20.0, 20.0) if traits.wild > 0.0 else randfn(0.0, lerpf(6.0, 1.0, _skill))
 

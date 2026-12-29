@@ -60,8 +60,35 @@ func _bake() -> bool:
 		else:
 			failed += 1
 			printerr("%s: %s" % [model, error if error else "stopped halfway"])
+	var geared := _bake_gear()
+	written += maxi(geared, 0)
+	failed += 1 if geared < 0 else 0
 	print("Ship shapes: %d models, %d written, %d failed" % [there, written, failed])
 	return failed == 0
+
+
+## The racers' ships with their own hover gear, as building that takes a while. Returns how many
+## were written, or -1 if one couldn't be.
+func _bake_gear() -> int:
+	var written := 0
+	DirAccess.make_dir_recursive_absolute(ShipGear.DIR)
+	for id: String in Fleet.all():
+		var ship: Dictionary = Fleet.all()[id]
+		if not FileAccess.file_exists(ship.file) or ShipGear.ready_made(id, ship.file):
+			continue
+		var arrays: Array = _build._arrays(ship.file)
+		arrays = ShipGear.fit(arrays, id, [], arrays, not ship.has("paint"))
+		var shape := ShipShape.new()
+		shape.version = ShipShape.VERSION
+		shape.made_from = ShipGear.made_from(id, ship.file)
+		shape.points = arrays[Mesh.ARRAY_VERTEX]
+		shape.normals = arrays[Mesh.ARRAY_NORMAL]
+		shape.uvs = arrays[Mesh.ARRAY_TEX_UV]
+		shape.indices = arrays[Mesh.ARRAY_INDEX]
+		if ResourceSaver.save(shape, ShipGear.DIR + id + ".shape.res", ResourceSaver.FLAG_COMPRESS) != OK:
+			return -1
+		written += 1
+	return written
 
 
 ## DONE if it worked, or else what went wrong. Empty after a script error.

@@ -735,5 +735,281 @@
 		"cup_lost": "You can have the cup and the crowd. I'd just like one more race, us two.",
 		"duel_won": "It was quiet AND I got money.",
 		"duel_lost": "That's all right. It was quiet."
+	},
+	"asterion_01": {
+		"grid": "I don't turn. Just so you know.",
+		"passes": [
+			"Out of the way!",
+			"Through!"
+		],
+		"passed": [
+			"Come back here!",
+			"Don't show me red!"
+		],
+		"hit": [
+			"Harder!",
+			"That's how we say hello!"
+		],
+		"out": "Eight seconds. That's all you had.",
+		"won": "I didn't go around anybody.",
+		"lost": "You stayed on. Not many do.",
+		"duel": "You, me, one road. Nobody moves over.",
+		"cup_won": "The cup's between my horns. Grab it if you dare.",
+		"cup_lost": "You waved the red cloth and I missed. Not twice!",
+		"duel_won": "Thrown!",
+		"duel_lost": "Hah! Threw me clean off."
+	},
+	"azathoth_01": {
+		"grid": "Hm? Oh. Are we starting?",
+		"passes": [
+			"Hmm hm hmmm.",
+			"Was that you?"
+		],
+		"passed": [
+			"Mm. Nice tempo.",
+			"I dreamed you'd do that."
+		],
+		"hit": [
+			"Ow. I was nearly asleep.",
+			"That was off the beat."
+		],
+		"out": "Shhh. Sleep now.",
+		"won": "I don't remember any of that. Did I win?",
+		"lost": "You play louder than I do.",
+		"duel": "I can't sleep anyway. Race me for something?",
+		"cup_won": "I woke up with a cup in my bed. Come and see if you can take it.",
+		"cup_lost": "You ended the song before the last note. Play it again with me.",
+		"duel_won": "Lovely. Good night.",
+		"duel_lost": "Hm. I'll wake up any moment now."
+	},
+	"bayard_01": {
+		"grid": "There now, girl, it's only a race. Good luck, everyone!",
+		"passes": [
+			"Mind yourself, coming by!",
+			"Thanks for the room!"
+		],
+		"passed": [
+			"Lovely line, that!",
+			"After you, so!"
+		],
+		"hit": [
+			"Whoa there!",
+			"You'll scare the horse!"
+		],
+		"out": "Ah no. Will you be needing a lift?",
+		"won": "She did it all herself. I only held on.",
+		"lost": "Fair and square. Pint?",
+		"duel": "A friendly one, for a small something?",
+		"cup_won": "The cup's in the stable, and she's very proud. Will you come try for it?",
+		"cup_lost": "You rode grand, and she wants another go at you.",
+		"duel_won": "I'd nearly give it back to you.",
+		"duel_lost": "Well earned. Mind it, now."
+	},
+	"fenrir_01": {
+		"grid": "I can smell who's nervous.",
+		"passes": [
+			"Run!",
+			"Grrr. Mine now."
+		],
+		"passed": [
+			"I've got your scent!",
+			"Keep running!"
+		],
+		"hit": [
+			"You bit first!",
+			"Now it's a hunt."
+		],
+		"out": "Howl for me!",
+		"won": "The pack eats first.",
+		"lost": "Good legs. I'll catch you when you're tired.",
+		"duel": "You and me, no pack. First one home eats.",
+		"cup_won": "My cup, my bone. Come and take it off me.",
+		"cup_lost": "You took it right out of my teeth! Again!",
+		"duel_won": "Tasty.",
+		"duel_lost": "Hrrm. Tail between my legs, today."
+	},
+	"gungnir_01": {
+		"grid": "I never miss. I thought you should know.",
+		"passes": [
+			"As aimed.",
+			"There it was."
+		],
+		"passed": [
+			"You were in my sights already.",
+			"A lucky angle."
+		],
+		"hit": [
+			"You missed.",
+			"Your aim needs work."
+		],
+		"out": "Bullseye.",
+		"won": "One gap, one chance. I don't miss.",
+		"lost": "I didn't miss. You moved the target.",
+		"duel": "One shot. I only ever need one.",
+		"cup_won": "Dead center, again. You may try to hit the same mark.",
+		"cup_lost": "I'm told I missed. I'd like to see that again, slowly.",
+		"duel_won": "On target.",
+		"duel_lost": "The wind. It must have been the wind."
+	},
+	"kanthaka_01": {
+		"grid": "Breathe in. Count to four. Go.",
+		"passes": [
+			"Excuse me.",
+			"And turn."
+		],
+		"passed": [
+			"Beautifully done.",
+			"Mind your step."
+		],
+		"hit": [
+			"That wasn't in the steps!",
+			"Please don't."
+		],
+		"out": "Oh no. Are you all right?",
+		"won": "Not one missed step.",
+		"lost": "You led, and I followed. Thank you for the dance.",
+		"duel": "One dance, just us two. May I?",
+		"cup_won": "I kept the last dance free for you. Will you come?",
+		"cup_lost": "I missed one step, and you saw it. Let me dance it again.",
+		"duel_won": "Thank you for the dance.",
+		"duel_lost": "I'll practice that turn."
+	},
+	"mjolnir_01": {
+		"grid": "HA! Who wants to fly?",
+		"passes": [
+			"HAMMER TIME, little ones!",
+			"HA HA! Mind your windows!"
+		],
+		"passed": [
+			"Come back, I'm not done laughing!",
+			"Good throw!"
+		],
+		"hit": [
+			"HA! Do it again!",
+			"That's thunder, that is!"
+		],
+		"out": "Out of the stadium!",
+		"won": "HA! Farthest throw of the day!",
+		"lost": "HA! You throw like my grandmother! She was champion!",
+		"duel": "One throw each, winner takes all! Ha?",
+		"cup_won": "I threw the cup, and it came back! Come and catch it!",
+		"cup_lost": "HA! You broke my window! Now I break yours!",
+		"duel_won": "HA HA! Drinks are on you!",
+		"duel_lost": "HA! Oh, that hurts. HA!"
+	},
+	"roc_01": {
+		"grid": "I hope there's a decent drop on this one.",
+		"passes": [
+			"Look up.",
+			"Coming down!"
+		],
+		"passed": [
+			"Enjoy the flat part.",
+			"The next drop is mine."
+		],
+		"hit": [
+			"Not in the air, please.",
+			"You'll make me spill my dive."
+		],
+		"out": "What a splash.",
+		"won": "A clean dive. Nine point eight.",
+		"lost": "You fell faster than I did. I'm impressed.",
+		"duel": "One dive, one winner. Shall we?",
+		"cup_won": "The view from up here is lovely. Care to climb?",
+		"cup_lost": "You knocked me off my own cliff. I want it back.",
+		"duel_won": "Hardly a ripple.",
+		"duel_lost": "A belly flop. How embarrassing."
+	},
+	"seraph_01": {
+		"grid": "Somebody bring water. Not for me!",
+		"passes": [
+			"Too hot for you!",
+			"Woooo! Burn!"
+		],
+		"passed": [
+			"Hey, I'm only warming up!",
+			"Save me some road!"
+		],
+		"hit": [
+			"Careful, I'm lit!",
+			"Sparks! I love sparks!"
+		],
+		"out": "Whoosh!",
+		"won": "All the way to the end! I never do that!",
+		"lost": "I ran out of fire. You didn't.",
+		"duel": "Two flames, one match. You in?",
+		"cup_won": "I'm still burning! Come and blow me out!",
+		"cup_lost": "You put me out in front of everyone! Encore!",
+		"duel_won": "Take a bow!",
+		"duel_lost": "Pfft. Just smoke."
+	},
+	"shoggoth_01": {
+		"grid": "My ship weighs more than your house. Think about it.",
+		"passes": [
+			"Coming through!",
+			"Boop."
+		],
+		"passed": [
+			"Oh, you've got nerve!",
+			"I saw that. All four lenses did."
+		],
+		"hit": [
+			"Was that a hug?",
+			"Aww. Again!"
+		],
+		"out": "I'll tow that home for you. Not for free.",
+		"won": "Hauled that one home, too.",
+		"lost": "Huh. You moved me. An inch.",
+		"duel": "Loser pays for the tow. Hop on?",
+		"cup_won": "The cup's on my hook. Come and pull!",
+		"cup_lost": "You cut my cable! Rematch, right now!",
+		"duel_won": "That'll be the usual fee.",
+		"duel_lost": "Who's towing me, then?"
+	},
+	"sleipnir_01": {
+		"grid": "Only three laps? I packed lunch.",
+		"passes": [
+			"Don't wait for me.",
+			"I'm just getting warm."
+		],
+		"passed": [
+			"See you in an hour.",
+			"Nice sprint. Can you hold it?"
+		],
+		"hit": [
+			"Easy. Easy.",
+			"The horse in front of you kicks."
+		],
+		"out": "Rest now. You've earned it.",
+		"won": "Is it over? I could go on.",
+		"lost": "You didn't get tired. I like that.",
+		"duel": "Longest breath wins. Ride with me?",
+		"cup_won": "I have the cup and I'm not even thirsty. Another ride?",
+		"cup_lost": "You outlasted me. Nobody does. Once more.",
+		"duel_won": "A good ride. Drink something.",
+		"duel_lost": "My legs, for once. Well ridden."
+	},
+	"yaksha_01": {
+		"grid": "This lane is closed. So is the other one.",
+		"passes": [
+			"Locked behind me.",
+			"Step back from the door."
+		],
+		"passed": [
+			"Nobody gets out that way!",
+			"I'm changing the locks."
+		],
+		"hit": [
+			"Doors stay shut.",
+			"Knock first."
+		],
+		"out": "Vault secured.",
+		"won": "Nothing went missing on my watch.",
+		"lost": "In thirty years you're the first to get past.",
+		"duel": "Something of yours, something of mine. I'll hold on to both.",
+		"cup_won": "The cup is in the vault. Would you like to try the door?",
+		"cup_lost": "Somebody got into my vault. I'd like a word.",
+		"duel_won": "I'll put it with the others.",
+		"duel_lost": "Take it. And please sign here."
 	}
 }

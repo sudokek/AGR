@@ -19,6 +19,8 @@ const TOP := 26.0
 const RACE := "res://scenes/race.tscn"
 
 static var here: UpdateWatch
+## The maps raced on since the last look, by their files, with the ghosts of those runs.
+static var _raced := {}
 
 ## Seconds since the start, and until the next look.
 var _on := 0.0
@@ -40,6 +42,16 @@ static func start(tree: SceneTree) -> void:
 		return
 	here = UpdateWatch.new()
 	tree.root.add_child.call_deferred(here)
+
+
+## Looks again after a race. The ghosts it saved are deleted if its map is another one in the
+## newer version, as nobody could race them there.
+static func after_race(track: String, ghosts: PackedStringArray) -> void:
+	if not here:
+		return
+	if track.get_base_dir() == Net.TRACKS:
+		_raced[track] = _raced.get(track, PackedStringArray()) + ghosts
+	here._left = 0.0
 
 
 func _init() -> void:
@@ -97,13 +109,34 @@ func _tick() -> void:
 
 func _look() -> void:
 	var updater := Updater.new()
-	updater.looked.connect(func(_newer: String) -> void:
-		updater.queue_free()
+	updater.looked.connect(func(newer: String) -> void:
+		var maps := _raced.keys().filter(func(track: String) -> bool: return _raced[track].size() > 0)
+		if newer and maps:
+			updater.compare_maps(maps, func(others: Array) -> void:
+				_drop_ghosts(others)
+				updater.queue_free())
+		else:
+			updater.queue_free()
+		if not newer:
+			_raced.clear()
 		if Updater.quiet and Updater.quiet.has_failed:
 			Updater.drop()
 			_is_due = true)
 	add_child(updater)
 	updater.look()
+
+
+## Of runs on maps that the newer version has another road for.
+func _drop_ghosts(others: Array) -> void:
+	var gone := PackedStringArray()
+	for track: String in others:
+		for path: String in _raced.get(track, PackedStringArray()):
+			if FileAccess.file_exists(path) and DirAccess.remove_absolute(path) == OK and not track in gone:
+				gone.append(track)
+	_raced.clear()
+	if gone:
+		_said_out = true
+		_say("Version %s is out" % Updater.newer(), "%s is different in it, so the ghost of your run is gone" % MapList.one(gone[0].get_file().get_basename()).get("name", "This map"))
 
 
 func _in_race() -> bool:

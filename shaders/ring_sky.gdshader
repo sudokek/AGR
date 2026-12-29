@@ -1,13 +1,9 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
-// The sky of the ring world (RingWorld): its star, the planet it circles, the galaxy from edge
-// to edge, and stars. It hangs still, and the road turns under it.
+// The sky of the ring world (RingWorld): its star, the galaxy from edge to edge, and stars. It
+// hangs still, and the road turns under it. The planet is a globe of its own, see RingPlanet.
 
 uniform vec3 star = vec3(0.55, 0.58, -0.6);
-uniform vec3 planet = vec3(-0.62, 0.25, -0.74);
-// Half as wide as the planet looks (radians), and how its bands lie.
-uniform float planet_wide = 0.52;
-uniform vec3 pole = vec3(0.25, 0.93, 0.2);
 // The galaxy: at a right angle to its band, and where its middle is.
 uniform vec3 across = vec3(-0.425, -0.552, -0.515);
 uniform vec3 heart = vec3(-0.55, 0.75, -0.35);
@@ -78,33 +74,5 @@ void fragment() {
 	float from_star = acos(clamp(dot(way, normalize(star)), -1.0, 1.0));
 	look += vec3(1.0, 0.86, 0.62) * (0.012 / (from_star + 0.012) * 0.5 + 0.2 * exp(-from_star * 11.0));
 	look = mix(look, vec3(7.0, 6.4, 5.2), smoothstep(0.036, 0.03, from_star));
-
-	// The planet.
-	vec3 to = normalize(planet);
-	float from_planet = acos(clamp(dot(way, to), -1.0, 1.0));
-	float apart = from_planet / planet_wide;
-	if (apart < 1.0) {
-		vec3 rim = normalize(way - to * dot(way, to) + 0.00001);
-		vec3 face = normalize(rim * apart - to * sqrt(1.0 - apart * apart));
-		vec3 axis = normalize(pole);
-		float high = dot(face, axis);
-		vec3 turned = face + axis * high * 2.4;
-		float swirl = cloudy(turned * 3.4 + vec3(TIME * 0.004), 5);
-		float belt = high * 11.0 + (swirl - 0.5) * 2.6;
-		vec3 ground = mix(vec3(0.05, 0.3, 0.4), vec3(0.2, 0.62, 0.66), smoothstep(-0.5, 0.6, sin(belt)));
-		ground = mix(ground, vec3(0.95, 0.9, 0.78), smoothstep(0.35, 0.95, sin(belt * 0.53 + 1.0 + swirl * 2.0)) * 0.85);
-		ground = mix(ground, vec3(0.86, 0.45, 0.24), smoothstep(0.78, 0.98, sin(belt * 0.31 + 2.4)) * 0.75);
-		// A storm as old as the planet.
-		vec3 storm = normalize(-to + axis * -0.28 + cross(axis, to) * 0.33);
-		float eye = length((face - storm) * vec3(1.0)) / 0.2 + (swirl - 0.5) * 0.5;
-		ground = mix(ground, mix(vec3(0.97, 0.93, 0.85), vec3(0.9, 0.5, 0.3), 0.5 + 0.4 * sin(eye * 6.0 + swirl * 5.0)), smoothstep(1.05, 0.6, eye));
-		float lit = smoothstep(-0.25, 0.85, dot(face, normalize(normalize(star) - to * 0.75)));
-		vec3 seen = ground * lit * 1.05 + ground * 0.012;
-		seen += vec3(0.3, 0.75, 0.95) * pow(apart, 7.0) * lit * 0.75;
-		look = mix(seen, look, smoothstep(0.994, 1.0, apart));
-	} else {
-		float lit = clamp(dot(normalize(way - to * dot(way, to)), normalize(star)) + 0.35, 0.0, 1.0);
-		look += vec3(0.2, 0.6, 0.9) * exp(-(from_planet - planet_wide) * 45.0) * 0.5 * lit;
-	}
 	ALBEDO = look;
 }

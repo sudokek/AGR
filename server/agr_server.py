@@ -243,7 +243,8 @@ class Server:
             self.gone.clear()
             self.away.clear()
             self.host = 0
-        player.id = next(n for n in range(1, 256) if n not in self.players and n not in self.gone)
+        # Whoever was the last to lose their connection is only in away.
+        player.id = next(n for n in range(1, 256) if n not in self.players and n not in self.gone and n not in self.away)
         player.server = self
         self.players[player.id] = player
         by_token[player.token] = player

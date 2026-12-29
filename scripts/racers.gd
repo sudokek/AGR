@@ -136,15 +136,17 @@ var _paces := {}
 var numbers := {}
 
 
-## Makes the others. Whichever of the 32 the player flies stays out of it, or a
-## random one if the player built their own, another in every race.
+## Makes the others. Whoever's ship the player flies stays out of it, and so does
+## everybody there is no room for: others in every race, and in the career as it says there.
 func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 	player = player_ship
 	lap = road
 	_line = RaceLine.new(road)
 	var ids: Array = Fleet.racers()
-	var own: String = Career.race.out if Career.racing() else ShipBuild.flying()
-	ids.erase(own if own in ids else ids.pick_random())
+	var out: Array = Career.race.out if Career.racing() else [ShipBuild.flying()]
+	ids = ids.filter(func(id: String) -> bool: return not id in out)
+	ids.shuffle()
+	ids = ids.slice(0, PLACES - 1)
 	if Career.racing() and Career.race.kind == "duel":
 		ids = [Career.race.racer]
 	for id: String in ids:
@@ -158,7 +160,7 @@ func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 	_watch()
 
 
-## The racing numbers of the 32, by id: 1 to 32 in the order of the garage. Whoever would
+## The racing numbers of the racers, by id: from 1 on in the order of the garage. Whoever would
 ## have one that a player took gets the next one, and so does everybody after them. Who of
 ## them is in a race makes no difference.
 static func numbers_beside(taken: Array) -> Dictionary:
@@ -447,6 +449,9 @@ func _circle() -> void:
 func near(ship: Ship, sight: float) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var here := _ring.find(ship)
+	# Before the first step of a race nobody has a place on the lap yet.
+	if here < 0 or not _at.has(ship):
+		return found
 	for way: int in [1, -1]:
 		var seen := 0
 		for step in range(1, _ring.size()):
@@ -465,6 +470,28 @@ func near(ship: Ship, sight: float) -> Array[Dictionary]:
 				x = ship.x + offset.dot(ship.layout.on_road(ship.s, ship.x).basis.x)
 			seen += 1
 			found.append({ship = other, gap = gap, x = x})
+	return found
+
+
+## The visible ones nearest to a place, this many at most and none further than that, the nearest
+## first. Wrecks count too, unless it asks for those that still go.
+func nearest(to: Vector3, but: Ship, far: float, most: int, going := false) -> Array[Ship]:
+	var found: Array[Ship] = []
+	var apart := PackedFloat32Array()
+	for other in order:
+		if other == but or not other.visible or going and not other.alive:
+			continue
+		var off := other.global_position.distance_squared_to(to)
+		if off >= far * far or found.size() == most and off >= apart[-1]:
+			continue
+		var at := found.size()
+		while at > 0 and apart[at - 1] > off:
+			at -= 1
+		found.insert(at, other)
+		apart.insert(at, off)
+		if found.size() > most:
+			found.resize(most)
+			apart.resize(most)
 	return found
 
 
@@ -593,6 +620,8 @@ func tow_from(other: Ship, ship: Ship, gap: float) -> float:
 	if gap < 0.0 or not other.alive or absf(ship.heading) > PI * 0.25:
 		return 0.0
 	var side := ship.layout.across(ship.s, ship.x, other.x)
+	if other.layout == ship.layout and absf(side) >= ship.stats.tow_side:
+		return 0.0
 	var above := other.h + other.lift - ship.h - ship.lift
 	if other.layout != ship.layout:
 		# On another path, near where the two run together.

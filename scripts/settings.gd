@@ -59,7 +59,7 @@ const PAGES := {
 	],
 	"Camera": [
 		["view", "Starting view", 1, [[0, "1st person"], [1, "3rd person"], [2, "3rd person, far"]]],
-		["fov", "Field of view", 0, {from = -15, to = 15, step = 1, unit = "°"}],
+		["fov", "Field of view", 15, {from = -15, to = 25, step = 1, unit = "°"}],
 		["widening", "Widening with speed", 100, {from = 0, to = 100, step = 10, unit = "%"}],
 		["shake", "Screen shake", 100, {from = 0, to = 100, step = 10, unit = "%"}],
 		["lines", "Speed lines", 100, {from = 0, to = 100, step = 10, unit = "%"}],

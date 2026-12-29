@@ -488,6 +488,54 @@ func _end_thread(why: String, then: Callable) -> void:
 	then.call(why)
 
 
+# --- Which maps are different in the newest version ---
+
+## Says which of these maps have another road there, for one that isn't getting the version
+## itself. What can't be found out counts as the same.
+func compare_maps(tracks: Array, then: Callable) -> void:
+	if not newest.get("list"):
+		then.call([])
+		return
+	failed.connect(func(_why: String) -> void: then.call([]), CONNECT_ONE_SHOT)
+	var path := OS.get_user_data_dir().path_join("newer_list.json")
+	_get_file(newest.list.url, path, PackedStringArray(), func(code: int) -> void:
+		var list: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if code == 200 and FileAccess.get_sha256(path) == newest.list.sum else null
+		DirAccess.remove_absolute(path)
+		if not list is Dictionary or not list.get("files") is Dictionary:
+			then.call([])
+			return
+		# The player's own maps are in that folder too, and no version has those.
+		var left := tracks.filter(func(track: String) -> bool:
+			var about: Variant = list.files.get(track.trim_prefix("res://"))
+			return about is Array and about.size() == 6 and FileAccess.get_sha256(track) != about[0])
+		_compare_map(left, list.files, [], then))
+
+
+## Gets one of them after the other out of the .zip and looks at its road, as something else
+## in its file may be what changed.
+func _compare_map(left: Array, files: Dictionary, others: Array, then: Callable) -> void:
+	if left.is_empty():
+		then.call(others)
+		return
+	var track: String = left.pop_back()
+	var about: Array = files[track.trim_prefix("res://")]
+	var path := OS.get_user_data_dir().path_join("newer_map.json")
+	var from := int(about[2])
+	var most := maxi(int(about[3]), 1)
+	_get_file(newest.url, path, PackedStringArray(["Range: bytes=%d-%d" % [from, from + most - 1]]), func(code: int) -> void:
+		var data := FileAccess.get_file_as_bytes(path) if code == 206 else PackedByteArray()
+		if data and int(about[4]) == 1:
+			data = _inflated(data, int(about[1]), int(about[5]))
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		if file:
+			file.store_buffer(data)
+			file.close()
+		if FileAccess.get_sha256(path) == about[0] and TrackLayout.load_file(path).shape() != TrackLayout.load_file(track).shape():
+			others.append(track)
+		DirAccess.remove_absolute(path)
+		_compare_map(left, files, others, then), most)
+
+
 # --- Finding out what is new, on a thread of its own ---
 
 ## Works out which files to get, and in which pieces of the .zip they are. Without any

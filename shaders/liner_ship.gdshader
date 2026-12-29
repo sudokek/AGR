@@ -11,13 +11,17 @@ uniform float lane = 6000.0;
 uniform vec3 nose = vec3(0.0, 0.0, -1.0);
 // 1 on the ring world, which lies the other way: round X instead of Z.
 uniform float ring = 0.0;
+// 1: ships come and go at the ends of their lanes instead of leaping back.
+uniform float ends = 0.0;
 varying vec3 outward;
 
 void vertex() {
-	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float along = fract(INSTANCE_CUSTOM.x + TIME * INSTANCE_CUSTOM.y / lane);
+	float size = mix(1.0, smoothstep(0.0, 0.05, along) * smoothstep(1.0, 0.95, along), ends);
+	vec3 world = (MODEL_MATRIX * vec4(VERTEX * size, 1.0)).xyz;
 	vec3 out_now = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	vec3 ahead = normalize(mat3(MODEL_MATRIX) * nose);
-	world += ahead * (fract(INSTANCE_CUSTOM.x + TIME * INSTANCE_CUSTOM.y / lane) - 0.5) * lane * step(0.001, abs(INSTANCE_CUSTOM.y));
+	world += ahead * (along - 0.5) * lane * step(0.001, abs(INSTANCE_CUSTOM.y));
 	float a = INSTANCE_CUSTOM.z * 6.2831853 + TIME * INSTANCE_CUSTOM.w;
 	mat2 turned = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
 	if (ring > 0.5) {

@@ -12,6 +12,10 @@ uniform vec3 glass_from : source_color = vec3(0.0);
 uniform vec3 glass_to : source_color = vec3(0.0);
 // Off for our own models, whose picture already has the right colors.
 uniform bool swap = false;
+// The hover gear under a bought ship isn't in its picture. Its places lie two pictures further
+// to the right, and stand for these eight tones and how brightly each of them shines.
+uniform vec3 tones[8] : source_color;
+uniform float tones_shine[8];
 uniform float roughness = 0.6;
 uniform float metallic = 0.0;
 // How hard the engines work: 0 is letting go, 1 full throttle and 2 a boost.
@@ -27,7 +31,7 @@ void vertex() {
 
 // Darker shades of the same color change along with it.
 vec3 swapped(vec3 color, vec3 from, vec3 to) {
-	float amount = dot(color, from) / dot(from, from);
+	float amount = dot(color, from) / max(dot(from, from), 0.00001);
 	float off = length(color - from * amount) / (length(color) + 0.001);
 	return mix(color, to * amount, 1.0 - smoothstep(0.05, 0.16, off));
 }
@@ -44,7 +48,14 @@ void fragment() {
 	vec3 shine = painted(texture(glow, UV).rgb);
 	// The sixth of our own models' eight tones is the inside of the engines. In a bought
 	// model's picture nothing tells that from what else glows.
-	if (swap || UV.x > 0.625 && UV.x < 0.75) {
+	bool hot = swap || UV.x > 0.625 && UV.x < 0.75;
+	if (swap && UV.x > 1.5) {
+		int tone = clamp(int(UV.x * 8.0) - 16, 0, 7);
+		ALBEDO = tones[tone];
+		shine = tones[tone] * tones_shine[tone];
+		hot = tone == 5;
+	}
+	if (hot) {
 		float most = max(shine.r, max(shine.g, shine.b));
 		shine = mix(shine, vec3(most), 0.22 * heat) * (0.35 + 0.9 * heat);
 	}

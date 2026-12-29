@@ -35,7 +35,7 @@ void fragment() {
 	float lit = clamp(dot(normalize(facing), from) * 0.9 + mix(0.25, 0.1, min(dusk, 1.0)), 0.0, 1.0);
 	vec3 color = UV.x < 0.4 ? COLOR.rgb * 1.5 : mix(sky, COLOR.rgb, lit);
 	// Thin air, brightest at the edge on the day side.
-	float edge = pow(1.0 - abs(dot(normalize(outwards), way)), 3.0);
+	float edge = pow(clamp(1.0 - abs(dot(normalize(outwards), way)), 0.0, 1.0), 3.0);
 	color = mix(color, haze.rgb, haze.a * edge * smoothstep(-0.25, 0.5, dot(normalize(outwards), from)));
 	if (star > 0.5) {
 		color = vec3(light * 1.3);

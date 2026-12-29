@@ -85,6 +85,8 @@ var _over_left := 0.0
 var _news := ""
 var _run := "Run"
 var _saved := ""
+## Whether it has asked for newer versions since this race was over.
+var _has_looked := false
 ## The medal the last run brought, as Medals.won says it.
 var _won := {}
 ## Whether the player isn't in this race and only watches. `ship` is then the one they
@@ -380,6 +382,7 @@ func restart() -> void:
 	if _intro == null:
 		Music.again()
 	_warned = false
+	_has_looked = false
 	_done = ""
 	_news = ""
 	_saved = ""
@@ -501,13 +504,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("change_map"):
 		Settings.step("map", 1)
 		say("Track map: " + Settings.text("map"), 1.5, true)
-	elif TrackLayout.from_editor and event is InputEventKey and event.pressed and event.keycode == KEY_F5:
+	elif TrackLayout.from_editor and event is InputEventKey and event.pressed and not event.is_echo() and event.keycode == KEY_F5:
+		# Still held from the editor, it doesn't go straight back there.
 		leave()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and Settings.of("pause_away") and not Net.racing and is_node_ready() and not get_tree().paused and ship.alive and not ship.finished and not pause_menu.visible:
-		pause_menu.open("PAUSED", true)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and Settings.of("pause_away") and not Net.racing and is_node_ready() and not get_tree().paused and (ship.alive or _has_lives()) and not ship.finished and not pause_menu.visible:
+		_open_menu()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST and _result:
 		# Closing the game on the results doesn't undo the race.
 		_settle()
@@ -642,7 +646,13 @@ func _let_wreck_go_on(on: bool) -> void:
 
 ## Whether nothing but the menu comes after a wreck, and no results.
 func _is_wreck_all() -> bool:
-	return not Net.racing and not Career.racing() and _done == "" and not (racers and racers.is_waiting(ship))
+	return not Net.racing and not Career.racing() and _done == "" and not _has_lives()
+
+
+## Whether a wreck isn't the end of the race. The life it costs is only taken once the ship
+## blows up, so while it still spins or falls there has to be more than one.
+func _has_lives() -> bool:
+	return racers and (racers.is_waiting(ship) or racers.lives_of(ship) > 1)
 
 
 func _update_sound(delta: float) -> void:
@@ -687,7 +697,9 @@ func _update_alarm() -> void:
 func _on_lap_line_crossed() -> void:
 	weather.reach_lap(ship.lap)
 	if racers:
-		if Net.racing and not _watching and not _was_flown and ship.lap > 1:
+		# The racers hear of the finish after this, so that lap still counts. Those after it are
+		# the autopilot's.
+		if Net.racing and not _watching and not _was_flown and ship.lap > 1 and not ship.finished:
 			Net.tell_lap(ship.lap - 1, racers.clock - _split_from)
 		if not _watching:
 			_end_race_lap()
@@ -818,6 +830,12 @@ func _end_split() -> void:
 	results.note(_run_notes())
 	results.show_medal(_won)
 	_send()
+	_look_for_newer()
+
+
+func _exit_tree() -> void:
+	if not _has_looked or ghost and ghost.saved:
+		_look_for_newer()
 
 
 func _on_hit(strength: float) -> void:
@@ -991,9 +1009,19 @@ func _on_racer_over(who: Ship) -> void:
 			_close_books()
 		racers.take_over()
 		results.open()
+		_look_for_newer()
 	elif _watching and racers.own() and not racers.people_racing() and not results.visible and _over_left <= 0.0:
 		# Those who were wrecked have nobody left to watch, so they get to see how it went.
 		_over_left = WRECK_PAUSE
+
+
+## After every race, whichever way it ends. If there is a newer version in which this map is
+## another one, the ghosts of this run go.
+func _look_for_newer() -> void:
+	_has_looked = true
+	UpdateWatch.after_race(TrackLayout.current_path, ghost.saved if ghost else PackedStringArray())
+	if ghost:
+		ghost.saved = PackedStringArray()
 
 
 ## Drafts and exported tracks keep separate best times, and changing a track's

@@ -50,6 +50,8 @@ var ship: Ship
 ## The map, and which version of it this is.
 var _track := ""
 var _shape := ""
+## The files of the runs driven since the race asked for newer versions, see Race._look_for_newer().
+var saved := PackedStringArray()
 ## The seconds of the lap it drives, or 0 without one.
 var _best_time := 0.0
 var _best := PackedFloat32Array()
@@ -441,6 +443,8 @@ func _keep(time: float) -> void:
 			DirAccess.remove_absolute(slow.path)
 	# Not if there were enough faster ones.
 	is_kept = path != "" and FileAccess.file_exists(path)
+	if is_kept:
+		saved.append(path)
 	if path and (TrackLayout.current_path.get_base_dir() == Net.TRACKS or Weekly.is_file(TrackLayout.current_path)):
 		Net.send_ghost(_track, path)
 

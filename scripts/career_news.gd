@@ -35,7 +35,7 @@ static func write(race: Dictionary, result: Dictionary, order: Array, ended := {
 		if first == Announcers.VILLAIN:
 			what = "win_villain"
 			fan = ""
-		elif Career.now.crown == Announcers.VILLAIN and race.get("out", "") != Announcers.VILLAIN and randf() < 0.3:
+		elif Career.now.crown == Announcers.VILLAIN and not Announcers.VILLAIN in race.get("out", []) and randf() < 0.3:
 			what = "lost_villain"
 			fan = ""
 		said.append(Announcers.line("win_fan" if fan and randf() < 0.35 else what, words.merged({"name": Announcers.call_name(first), "who": fan})))
@@ -78,7 +78,7 @@ static func with_trend(lines: Array, race: Dictionary, order: Array) -> Array:
 	some.append_array(Fleet.racers().filter(func(id: String) -> bool: return Announcers.fame_of(id) >= Announcers.FAMOUS))
 	for id: String in some:
 		var trend := Announcers.trend_of(id)
-		if trend and id != Career.race.get("out", "") and (id != Career.YOU or Announcers.fame_of(id) >= Announcers.NOTICED or trend[0] != "cold"):
+		if trend and not id in Career.race.get("out", []) and (id != Career.YOU or Announcers.fame_of(id) >= Announcers.NOTICED or trend[0] != "cold"):
 			var text := Announcers.line(trend[0], {"name": Announcers.call_name(id), "n": trend[1]})
 			return lines + [{"text": text, "track": race.track}]
 	return lines

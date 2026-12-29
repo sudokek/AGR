@@ -14,14 +14,14 @@ const ZOOMS := 9.0
 ## Seconds behind the ship at least before the next seat, when none sees it.
 const BETWEEN := 1.2
 
-@export var distance := 8.0
-@export var height := 2.7
+@export var distance := 10.0
+@export var height := 3.3
 @export var far_distance := 13.0
 @export var far_height := 4.0
 ## Where the 1st person view sits on the ship: up, and ahead of its middle.
 @export var first_height := 0.55
 @export var first_ahead := 0.6
-@export var slow_fov := 64.0
+@export var slow_fov := 69.0
 @export var fast_fov := 106.0
 ## On from there at `balance_speed`, and what SpeedFeel.TO adds to any of these.
 @export var cruise_fov := 112.0

@@ -269,6 +269,10 @@ func _get_back(delta: float) -> void:
 		var was_racing := racing
 		_stop_getting_back()
 		if was_racing:
+			# Or it would only begin again. The ticket stays written down, as the race may still be
+			# on when the player goes online again.
+			racing = false
+			_ticket = ""
 			_on_closed("lost")
 		return
 	if _new_link:
@@ -363,6 +367,7 @@ func _forget() -> void:
 	race = {}
 	racing = false
 	watching = false
+	is_returning = false
 	is_ready = false
 	in_front = false
 	_asked = ""
@@ -382,7 +387,11 @@ func _on_opened(mine: int, server: int, first: int, picked: Dictionary, others: 
 	for id: int in others:
 		_meet(id, others[id])
 	if is_host():
-		_tell_sync()
+		if not under_way.is_empty():
+			# Back as the only one there, so nobody flies the bots of that race any more.
+			link.end()
+		_on_settings(picked)
+		_keep_picked()
 		changed.emit()
 		return
 	if not under_way.is_empty():
@@ -427,17 +436,22 @@ func _on_host_changed(id: int) -> void:
 		if not race.is_empty() and not racing:
 			link.end()
 			race = {}
-		if file_of(settings.track, settings.print) == "":
-			settings.track = tracks()[0][0]
-			settings = _with_print(settings)
-		settings.from = me
-		players[me].has = settings.print
-		link.set_settings(settings)
-		_tell_sync()
+		_keep_picked()
 	elif was:
 		_tell_sync()
 	host_changed.emit()
 	changed.emit()
+
+
+## For a new host: what was picked stays, if they have that track, and they can send it.
+func _keep_picked() -> void:
+	if file_of(settings.track, settings.print) == "":
+		settings.track = tracks()[0][0]
+		settings = _with_print(settings)
+	settings.from = me
+	players[me].has = settings.print
+	link.set_settings(settings)
+	_tell_sync()
 
 
 ## Takes in what a player says about themselves, as far as it makes sense.
@@ -839,6 +853,12 @@ func _on_ended() -> void:
 
 ## Out of the race and back to the lobby. When the host does that, everybody does.
 func back_to_lobby() -> void:
+	if is_getting_back():
+		# There is no lobby to go to while the server can't be reached.
+		_out_of_race()
+		_forget()
+		news = REASONS.lost
+		return
 	if is_host():
 		link.end()
 		race = {}
@@ -861,6 +881,8 @@ func _out_of_race() -> void:
 ## Ends the race for everybody, for whoever isn't in it.
 func end_race() -> void:
 	link.end()
+	# The server only tells the others.
+	_on_ended()
 
 
 func hurry() -> void:

@@ -115,10 +115,7 @@ func _show_blur(ship: Ship, past: float) -> void:
 	_blur_paint.set_shader_parameter("road_side", road.basis.x)
 	var near := PackedVector3Array([at.origin])
 	if racers:
-		var eye := _camera.global_position
-		var others := racers.order.filter(func(other: Ship) -> bool: return other != ship and other.visible and other.global_position.distance_squared_to(eye) < NEAR * NEAR)
-		others.sort_custom(func(a: Ship, b: Ship) -> bool: return a.global_position.distance_squared_to(eye) < b.global_position.distance_squared_to(eye))
-		for other: Ship in others.slice(0, SHIPS - 1):
+		for other in racers.nearest(_camera.global_position, ship, NEAR, SHIPS - 1):
 			near.append(other.get_global_transform_interpolated().origin)
 	_blur_paint.set_shader_parameter("ship_count", near.size())
 	near.resize(SHIPS)

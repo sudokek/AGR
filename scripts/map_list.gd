@@ -23,8 +23,9 @@ const PLANETS := {
 }
 ## Where a map is that lies inside a drum, which is a ship and no planet.
 const LINER := "Liner"
-## The planet that a ring world goes round.
-const RING_PLANET := "Vesper"
+## The planet that a ring world goes all the way round. Its maps have the ring in their sky, see
+## RingArch.
+const RING_PLANET := "Sylva"
 ## How many marks show how hard a map is, and their size.
 const MARKS := 5
 const MARK := Vector2(9, 5)
@@ -112,6 +113,11 @@ static func one(id: String) -> Dictionary:
 	map.make_read_only()
 	_known[id] = map
 	return map
+
+
+## The map's file has changed or is gone, so it is read again when it is next asked for.
+static func forget(id: String) -> void:
+	_known.erase(id)
 
 
 ## A ring world goes round a planet of its own, any other drum is the ship.

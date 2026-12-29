@@ -94,7 +94,7 @@ void fragment() {
 	} else if (UV.x < 0.1) {
 		EMISSION = base * 1.7;
 	} else if (UV.x < 0.4) {
-		EMISSION = base * (0.35 + 0.5 * pow(1.0 - abs(dot(NORMAL, VIEW)), 2.0));
+		EMISSION = base * (0.35 + 0.5 * pow(clamp(1.0 - abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.0));
 		ROUGHNESS = 0.25;
 	}
 	if (UV.x > 0.9 && UV.x < 0.97) {
