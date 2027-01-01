@@ -4,9 +4,10 @@ A fast, low-poly anti-gravity racer made in Godot 4.9-dev1. Work in progress. AG
 
 [![SCRAMJET](art/pictures/banner.jpg)](art/pictures/banner.jpg)
 
-- Time trials on six tracks, with rain, storms, snow, fog and extreme heat
-- Races against 31 computer racers, and online with friends
-- 44 ships to pick from, or build your own from parts in the garage, in your own colors. They all drive differently
+- Time trials on 36 tracks, with rain, storms, snow, fog and extreme heat
+- Races against 31 computer racers, and online with up to 32 players
+- A campaign, for now only a proof of concept
+- 44 ships to pick from, or build your own from parts in the garage, in your own colors and with your own logos. They all drive differently
 - A track editor
 - All handling numbers explained in [docs/STATS.md](docs/STATS.md)
 
@@ -26,7 +27,7 @@ Some files come from packs that may be used in a game but not handed out as file
 
 - `assets/ships/pack/*` and `assets/track/*`: Lowpoly Sci-Fi Racer by Dark Palette Games
 - `assets/parts/extra_*.glb`, and `wings_crossed.glb`, `wings_long_pods.glb` and `wings_forked.glb` there (see `art/ships/pack_wings.py`): out of Low Poly Sci-Fi Assets and Low Poly Racing Pack Japan by Dark Palette Games
-- `assets/audio/`: `boost.wav`, `hit.wav`, `barrier.wav`, `rain.wav` and `thunder.wav`
+- `assets/audio/`: `boost.wav`, `hit.wav`, `barrier.wav`, `rain.wav`, `thunder.wav`, `double_boom.wav` and `reactor.wav`
 - `data/server.json`: where the multiplayer server is. See Multiplayer in [docs/STATS.md](docs/STATS.md)
 - `assets/music/red_antennae/*`: [Adrenaline Junkie - Refueled](https://redantennae.itch.io/adrenaline-junkie-refueled) by Red Antennae
 - `assets/music/race_tracks/*`: [Race Tracks](https://mettlesmith.itch.io/race-tracks) by Mettlesmith
