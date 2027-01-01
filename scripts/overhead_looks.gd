@@ -31,7 +31,7 @@ const WORLDS := {
 	"ruins": {"paint": ["5a5749", "424037", "282723", "1b2b14", "34ffaf"], "things": [["lintel", {}], ["log", {"stone": true, "moss": "1b2b14"}], ["limb", {"main": "2a1a0e", "second": "1a0e07", "leaves": "0c400f"}]]},
 	"sea": {"paint": ["860f0a", "c1cdde", "262c38", "c1cdde", "ffe26e"], "things": [["truss", {}], ["cables", {"main": "c1cdde"}], ["beam", {}]]},
 	"crystal": {"paint": ["11ff94", "1a34ff", "0b0818", "ff1aa0", "11ff94"], "things": [["prism", {"soft": true}], ["rock", {"main": "1c1440", "second": "0b0818", "light": "2a1f66", "veins": "1a34ff"}], ["prism", {"soft": true, "main": "ff1aa0", "second": "521bff", "glow": "ff1aa0"}]]},
-	"asteroid": {"paint": ["ed7802", "262029", "0b080c", "d5c5a4", "008450"], "things": [["duct", {"main": "262029", "second": "ed7802"}], ["rock", {"main": "401a10", "second": "220c0a", "light": "5a2a1a", "veins": "008450"}], ["beam", {}]]},
+	"asteroid": {"paint": ["ed7802", "262029", "0b080c", "d5c5a4", "008450"], "things": [["duct", {"main": "262029", "second": "ed7802"}], ["rock", {"main": "1c2044", "second": "10132c", "light": "2e3468", "veins": "008450"}], ["beam", {}]]},
 	"asteroid_pit": {"paint": ["ed7802", "0b080c", "1a0815", "d5c5a4", "ff6929"], "things": [["truss", {}], ["rock", {"main": "632212", "second": "40110a", "light": "7d4030"}], ["duct", {"main": "262029", "second": "ed7802"}]]},
 	"canopy": {"paint": ["861306", "520a06", "290424", "b8290e", "3cff99"], "things": [["limb", {"leaves": "097b42"}], ["vines", {"leaves": "09592f"}], ["log", {"moss": "097b42"}]]},
 	"canopy_floor": {"paint": ["4b1007", "2c0906", "12030d", "7a1d0b", "18d150"], "things": [["limb", {"leaves": "03361c"}], ["log", {"moss": "13813a"}], ["vines", {"leaves": "03361c", "glow": "ff570a"}]]},

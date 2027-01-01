@@ -171,8 +171,10 @@ func back() -> void:
 
 
 func asked(what: String) -> void:
-	if what == "typed" and is_instance_valid(_typing):
+	if what == "typed" and is_instance_valid(_typing) and _typing.has_focus():
 		_typing.release_focus.call_deferred()
+	elif what == "next":
+		_go_to(stop + 1)
 
 
 # --- The names ---
@@ -262,8 +264,16 @@ func tell() -> void:
 			if _trouble:
 				notes.text(note, _trouble, GarageNotes.MID, GarageNotes.BAD)
 			notes.space(note, 6)
-			notes.act(note, "select", "Type a name", "select")
-			notes.act(note, "stats", "Another one", "extra")
+			if notes.has_buttons():
+				# Nobody looks for the way on among the words along the bottom.
+				var names := notes.row(note, 10)
+				notes._button(names, "select", "Type a name", "select", true, 46.0, 23, "more")
+				notes.act(names, "stats", "Another one", "extra")
+				notes.space(note, 8)
+				notes._button(note, "", "Next", "next", true, 46.0, 23, "first").custom_minimum_size.x = 150.0
+			else:
+				notes.act(note, "select", "Type a name", "select")
+				notes.act(note, "stats", "Another one", "extra")
 		"sign":
 			notes.text(note, who.racer, GarageNotes.BIG, GarageNotes.YOU)
 			notes.text(note, "%s, number %s" % [who.own_name, ShipBuild.plate(ShipBuild.number())], GarageNotes.MID)

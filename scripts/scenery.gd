@@ -60,9 +60,9 @@ const KINDS := {
 	"crystal": {"name": "Crystal fields", "gravity": 1.1, "beside": "roadside", "over": [["crystal_over", 1.6]], "edge": [["crystal_edge", 10], ["crystal_edge2", 8]], "things": [
 		["great_crystal", 4, 0.6, 1.3, 420], ["ribs", 3, 0.9, 1.4, 220], ["floating_rock", 7, 0.7, 1.4, 320], ["crystals_mint", 16, 0.5, 1.2, 260], ["crystals_rose", 16, 0.5, 1.2, 260], ["glow_plants", 32, 0.6, 1.3, 150]]},
 	# Worlds: from here to the next mark, written by art/scenery/worlds/put_in_game.py.
-	"asteroid": {"name": "Asteroid mine", "gravity": 0.7, "ground": [Color("4f363a"), Color("36263a"), Color("6d4a40")], "over": [["shoring_frame", 1.6], ["ore_conveyor", 1]], "edge": [["mine_lamp", 12], ["vein_fang", 8]], "face": ["ore_smelter"], "groves": true, "airless": true, "cave": [52, 330, 48, 260], "hang": [["ore_stalactites", 11, 0.7, 1.25, 280], ["hook_crane", 2.5, 0.9, 1.2, 150], ["work_lamps", 7, 0.9, 1.3, 120]], "pillars": ["vein_pillar"], "steady": true, "things": [
+	"asteroid": {"name": "Asteroid mine", "gravity": 0.7, "ground": [Color("3b4168"), Color("353a66"), Color("545c8c")], "over": [["shoring_frame", 1.6], ["ore_conveyor", 1]], "edge": [["mine_lamp", 12], ["vein_fang", 8]], "face": ["ore_smelter"], "groves": true, "airless": true, "cave": [52, 330, 48, 260], "hang": [["ore_stalactites", 4, 0.7, 1.25, 280], ["hook_crane", 1.6, 0.9, 1.2, 150], ["work_lamps", 4, 0.9, 1.3, 120]], "pillars": ["vein_pillar"], "steady": true, "things": [
 		["wheel_miner", 0.7, 0.85, 1.05, 330], ["ore_smelter", 1, 0.8, 1.2, 280], ["vein_pillar", 2.2, 0.85, 1.05, 260], ["crew_modules", 3, 0.8, 1.2, 220],
-		["belt_trestle", 3.5, 0.8, 1.2, 240], ["drill_crawler", 4, 0.8, 1.2, 200], ["ore_wagons", 8, 0.9, 1.3, 150], ["ore_heap", 36, 0.6, 1.5, 280]]},
+		["belt_trestle", 3.5, 0.8, 1.2, 240], ["drill_crawler", 4, 0.8, 1.2, 200], ["ore_wagons", 8, 0.9, 1.3, 150], ["ore_heap", 12, 0.6, 1.5, 280]]},
 	"asteroid_pit": {"name": "Open pit", "gravity": 0.7, "of": "asteroid", "ground": [Color("7d4a3c"), Color("4f3145"), Color("965a40")], "over": [["ore_train_bridge", 1.5], ["ore_conveyor", 0.7]], "edge": [["survey_pylon", 13], ["cut_tooth", 7]], "own": true, "face": ["ore_launcher", "pit_dragline", "airlock_domes", "ore_hauler", "wheel_miner"], "groves": true, "airless": true, "apart": 1, "things": [
 		["ore_launcher", 0.2, 0.4, 0.5, 1900], ["wheel_miner", 0.4, 0.45, 0.65, 1300], ["pit_terrace", 2, 0.55, 0.85, 900], ["pit_dragline", 2, 0.7, 1, 650],
 		["belt_trestle", 1.2, 0.7, 1, 340], ["drill_crawler", 1.4, 0.6, 0.9, 340], ["airlock_domes", 1.6, 0.9, 1.2, 210], ["ore_hauler", 4.5, 0.8, 1.2, 380],
@@ -82,8 +82,8 @@ const KINDS := {
 		["moisture_tower", 5, 0.7, 1.1, 340], ["sand_arch", 3, 0.7, 1.4, 420], ["wind_ribs", 8, 0.7, 1.4, 340], ["nomad_tents", 12, 0.9, 1.4, 160],
 		["hull_scrap", 14, 0.7, 1.6, 260], ["thorn_bush", 48, 0.7, 1.4, 280]]},
 	"glow": {"name": "Glowing forest", "ground": [Color("0d2730"), Color("1b1540"), Color("1c5a50")], "over": [["vine_gate", 1.3], ["twin_trunks", 1.1]], "edge": [["glow_stalk", 11], ["vine_post", 9]], "groves": true, "things": [
-		["elder_cap", 0.9, 0.7, 1.2, 1200], ["shelf_tree", 14, 0.7, 1.4, 460], ["bonnet_cap", 14, 0.6, 1.5, 400], ["lantern_tree", 24, 0.7, 1.4, 440],
-		["vine_arch", 4, 0.7, 1.2, 260], ["puffballs", 26, 0.7, 1.7, 220], ["spore_pods", 26, 0.7, 1.7, 200], ["giant_fern", 56, 0.7, 1.6, 320]]},
+		["elder_cap", 1.2, 0.7, 1.2, 1200], ["shelf_tree", 8, 0.7, 1.4, 460], ["bonnet_cap", 14, 0.6, 1.5, 400], ["lantern_tree", 16, 0.7, 1.4, 440],
+		["vine_arch", 3, 0.7, 1.2, 260], ["puffballs", 16, 0.7, 1.4, 220], ["giant_fern", 28, 0.7, 1.6, 320]]},
 	"gorge": {"name": "Canyon and cliff faces", "ground": [Color("5b647f"), Color("6e4465"), Color("3a7f7c")], "over": [["gorge_bridge", 1.2], ["gorge_chockstone", 0.8]], "edge": [["gorge_buttress", 14], ["gorge_lamp", 8]], "row": [[["gorge_wall", 2.4], ["gorge_wall_high", 1.6], ["gorge_overhang", 1], ["gorge_falls", 0.9], ["cliff_dwellings", 0.9]], 175], "groves": true, "things": [
 		["gorge_span", 0.7, 0.8, 1.2, 700], ["stacked_pillars", 6, 0.7, 1.4, 300], ["wedged_boulder", 4, 0.7, 1.2, 280], ["cable_pylons", 12, 0.9, 1.4, 180],
 		["gorge_talus", 40, 0.6, 1.6, 260]]},
@@ -91,10 +91,10 @@ const KINDS := {
 		["ice_geyser", 0.7, 0.8, 1.2, 1700], ["seracs", 2.2, 0.8, 1.4, 1200], ["ice_arch", 2.5, 0.8, 1.3, 420], ["ice_cave", 2.5, 0.9, 1.5, 380],
 		["frozen_ship", 1.2, 0.9, 1.2, 450], ["ice_outpost", 2, 0.9, 1.2, 420], ["lake_plates", 14, 0.8, 1.8, 260], ["pressure_ridge", 30, 0.8, 1.9, 360],
 		["shelf_blocks", 28, 0.7, 1.7, 320], ["rime_rocks", 20, 0.8, 1.7, 420]]},
-	"moon": {"name": "Airless moon", "gravity": 0.7, "ground": [Color("8a8a8a"), Color("5a5a5a"), Color("b4b4b4")], "over": [["moon_gate", 1.2], ["moon_ore_bridge", 0.8]], "edge": [["moon_marker", 12], ["moon_needle", 8]], "groves": true, "airless": true, "things": [
-		["moon_drill", 0.7, 0.8, 1.2, 1700], ["moon_arch", 1.4, 0.8, 1.4, 900], ["moon_wall", 7, 0.9, 1.9, 420], ["moon_spires", 9, 0.7, 1.5, 450],
-		["moon_crater", 7, 0.7, 1.6, 380], ["moon_domes", 3, 0.9, 1.3, 320], ["moon_lander", 4, 0.9, 1.3, 260], ["moon_dish", 6, 0.9, 1.5, 240],
-		["moon_panels", 14, 0.9, 1.4, 180], ["moon_boulders", 60, 0.6, 1.8, 420]]},
+	"moon": {"name": "Airless moon", "gravity": 0.7, "ground": [Color("60626c"), Color("44464e"), Color("9a9ca4")], "over": [["moon_gate", 1.2], ["moon_ore_bridge", 0.8]], "edge": [["moon_marker", 12], ["moon_needle", 5]], "groves": true, "airless": true, "things": [
+		["moon_drill", 0.7, 0.8, 1.2, 1700], ["moon_arch", 1.4, 0.8, 1.4, 900], ["moon_wall", 4, 0.9, 1.9, 420], ["moon_spires", 5, 0.7, 1.5, 450],
+		["moon_crater", 7, 0.7, 1.6, 380], ["moon_domes", 3, 0.9, 1.3, 320], ["moon_lander", 3, 0.9, 1.3, 260], ["moon_dish", 4, 0.9, 1.5, 240],
+		["moon_panels", 9, 0.9, 1.4, 180], ["moon_boulders", 30, 0.6, 1.8, 420]]},
 	"reef": {"name": "Underwater", "ground": [Color("4f8c88"), Color("1f4f60"), Color("a3b48e")], "over": [["coral_vault", 1], ["titan_ribs", 1]], "edge": [["coral_pole", 11], ["kelp_mast", 9]], "groves": true, "airless": true, "things": [
 		["shipwreck", 0.7, 0.8, 1.1, 900], ["coral_tower", 6, 0.6, 1.3, 340], ["kelp", 12, 0.8, 1.4, 380], ["fan_coral", 9, 0.6, 1.3, 240],
 		["vent", 5, 0.7, 1.4, 300], ["giant_clam", 7, 0.7, 1.3, 220], ["brain_coral", 26, 0.7, 1.7, 220], ["anemone", 32, 0.8, 1.7, 180],
@@ -118,9 +118,9 @@ const KINDS := {
 		["slab_tower", 2.4, 0.8, 1.2, 1500], ["antenna_spire", 0.7, 0.9, 1.2, 1900], ["slim_tower", 10, 0.9, 2, 500], ["sky_bridge", 4, 0.8, 1.3, 420],
 		["pad_tower", 5, 0.8, 1.4, 400], ["street_deck", 6, 0.9, 1.2, 260], ["big_sign", 16, 0.8, 1.5, 200]]},
 	"toxic": {"name": "Acid rain world", "ground": [Color("3e3f33"), Color("5c4a34"), Color("77702e")], "over": [["leaking_bridge", 1.2], ["fallen_stack", 0.6]], "edge": [["rust_post", 10], ["split_pipe", 8]], "wind": ["rust_stacks", "gas_vent"], "groves": true, "airless": true, "things": [
-		["outfall_pipe", 0.8, 0.8, 1.2, 900], ["rust_stacks", 2.4, 0.7, 1.2, 700], ["rot_tanks", 7, 0.8, 1.3, 320], ["pipe_bridge", 5, 0.8, 1.3, 260],
-		["fallen_gantry", 4, 0.8, 1.2, 260], ["acid_pool", 8, 0.7, 1.5, 300], ["sludge_puddle", 24, 0.7, 1.6, 200], ["petrified_tree", 50, 0.7, 1.5, 380],
-		["hazard_drums", 18, 0.8, 1.5, 150], ["gas_vent", 14, 0.8, 1.6, 260]]},
+		["outfall_pipe", 0.8, 0.8, 1.2, 900], ["rust_stacks", 1.1, 0.7, 1.2, 700], ["rot_tanks", 7, 0.8, 1.3, 320], ["pipe_bridge", 5, 0.8, 1.3, 260],
+		["fallen_gantry", 4, 0.8, 1.2, 260], ["acid_pool", 8, 0.7, 1.5, 300], ["sludge_puddle", 12, 0.7, 1.6, 200], ["petrified_tree", 50, 0.7, 1.5, 380],
+		["hazard_drums", 9, 0.8, 1.5, 150], ["gas_vent", 14, 0.8, 1.6, 260]]},
 	"volcano": {"name": "Volcano", "gravity": 1.1, "ground": [Color("2f2a31"), Color("1f1b22"), Color("4e2320")], "over": [["basalt_gate", 1], ["lava_arch", 0.8]], "edge": [["basalt_post", 10], ["lava_fang", 8]], "face": ["lava_fall"], "groves": true, "things": [
 		["crater_cone", 0.8, 0.8, 1, 1800], ["lava_fall", 2.2, 0.8, 1.3, 700], ["basalt_columns", 9, 0.7, 1.5, 320], ["smoke_vent", 8, 0.8, 1.6, 360],
 		["lava_pool", 6, 0.7, 1.3, 320], ["lava_river", 5, 0.8, 1.3, 300], ["obsidian_spikes", 30, 0.7, 1.7, 260], ["charred_tree", 40, 0.7, 1.4, 360],
@@ -145,6 +145,8 @@ const KINDS := {
 ## stars: how many. fill: light from everywhere, so that ships keep their colors in deep
 ## shadow. open: what the sky shows just below the horizon and straight down, as places in
 ## `clear`: the haze (2) where the land runs into it, the sky itself (1, 0) in space.
+## far: the script of one big thing in the sky, see FarThing. disc: 0 hides the plain sun, for one
+## that the script paints itself.
 const LOOKS := {
 	"city": {"clear": [Color("2a2460"), Color("ff9355"), Color("d0785c"), Color("ffb873")], "cloudy": [Color("23263c"), Color("70616c"), Color("5a5060"), Color("d8b8a0")], "bright": 1.5, "low": Vector2(-13, 150), "posts": Color(0.1, 0.75, 1.0), "bars": Color(1.0, 0.35, 0.75)},
 	"neon": {"clear": [Color("05030f"), Color("3d1258"), Color("2a1040"), Color("b8a0ff")], "cloudy": [Color("07050f"), Color("341050"), Color("241038"), Color("a890ff")], "bright": 0.5, "low": Vector2(-50, 120), "posts": Color(1.0, 0.08, 0.65), "bars": Color(0.05, 1.0, 0.8)},
@@ -157,7 +159,7 @@ const LOOKS := {
 	"sea": {"clear": [Color("0c3a78"), Color("9ad0e0"), Color("78a8bc"), Color("fff4e0")], "cloudy": [Color("04080f"), Color("1c3a48"), Color("14303c"), Color("90b8d0")], "bright": 1.4, "low": Vector2(-40, 170), "posts": Color(0.12, 0.3, 1.0), "bars": Color(0.85, 0.95, 1.0)},
 	"crystal": {"clear": [Color("120828"), Color("8a4ab8"), Color("5a3888"), Color("e0b8ff")], "cloudy": [Color("0e0820"), Color("4a2c70"), Color("342050"), Color("c0a0f0")], "bright": 0.9, "low": Vector2(-30, 220), "posts": Color(0.65, 0.2, 1.0), "bars": Color(0.2, 1.0, 0.7)},
 	# Worlds: from here to the next mark, written by art/scenery/worlds/put_in_game.py.
-	"asteroid": {"clear": [Color("120a0e"), Color("33232b"), Color("3b2a34"), Color("ffd2a0")], "cloudy": [Color("0c070b"), Color("281b25"), Color("33242f"), Color("d9ab80")], "bright": 1, "low": Vector2(-68, 40), "posts": Color(1, 0.62, 0.24), "bars": Color(0.06, 0.95, 0.68), "thick": 0.0004, "fill": Color("c8b0ac"), "open": [1, 0]},
+	"asteroid": {"clear": [Color("0b0d22"), Color("20234a"), Color("2f3874"), Color("f4ead8")], "cloudy": [Color("0b0d22"), Color("20234a"), Color("2f3874"), Color("f4ead8")], "bright": 1, "low": Vector2(-68, 40), "posts": Color(1, 0.62, 0.24), "bars": Color(0.06, 0.95, 0.68), "thick": 0.0004, "fill": Color("8a8aa4"), "open": [1, 0]},
 	"asteroid_pit": {"clear": [Color("000002"), Color("0d070b"), Color("120a0e"), Color("fff8f0")], "cloudy": [Color("000001"), Color("090508"), Color("0c070a"), Color("d8ccc4")], "bright": 2, "low": Vector2(-30, 65), "posts": Color(0.7, 0.92, 1), "bars": Color(1, 0.55, 0.12), "thick": 0, "fill": Color("8a6a68"), "open": [1, 0], "stars": 1300, "sky": [["Ochre", 40, 20, -110], ["galaxy", 30, 46, 60, 0.5]]},
 	"canopy": {"clear": [Color("4fb0a8"), Color("ffe8a6"), Color("cdeccb"), Color("ffd48c")], "cloudy": [Color("3d6f6c"), Color("bcd0ae"), Color("a2c2b0"), Color("f0d8a4")], "bright": 1.6, "low": Vector2(-17, 110), "posts": Color(0.35, 1, 0.72), "bars": Color(1, 0.6, 0.14), "thick": 0.0004, "fill": Color("9aa890"), "open": [2, 2]},
 	"canopy_floor": {"clear": [Color("07191e"), Color("1c4a46"), Color("163f3b"), Color("bdf0d0")], "cloudy": [Color("040f12"), Color("12302d"), Color("0e2826"), Color("7fb79c")], "bright": 0.55, "low": Vector2(-68, 40), "posts": Color(1, 0.58, 0.14), "bars": Color(0.35, 1, 0.6), "thick": 0.0014, "fill": Color("5f8a7a"), "open": [2, 2]},
@@ -166,7 +168,7 @@ const LOOKS := {
 	"glow": {"clear": [Color("040414"), Color("1c1a58"), Color("121038"), Color("8ea0ff")], "cloudy": [Color("03030c"), Color("110f38"), Color("0b0a26"), Color("6c7ac4")], "bright": 0.45, "low": Vector2(-35, 200), "posts": Color(0.7, 1, 0.2), "bars": Color(1, 0.25, 0.85), "fill": Color("7080c8"), "stars": 600, "sky": [["grey_moon", 14, 32, 110], ["small_moon", 9, 24, 80]]},
 	"gorge": {"clear": [Color("2f4a9e"), Color("c9b3dc"), Color("9a93bc"), Color("ffe6d8")], "cloudy": [Color("3a4058"), Color("858aa6"), Color("6d728c"), Color("c4c8dc")], "bright": 1.3, "low": Vector2(-56, 35), "posts": Color(0.1, 0.95, 0.78), "bars": Color(1, 0.3, 0.5), "open": [2, 2]},
 	"icemoon": {"clear": [Color("04102e"), Color("1e6f86"), Color("3a7f96"), Color("cfe9ff")], "cloudy": [Color("3a4c60"), Color("a9bccb"), Color("a4b8c8"), Color("dfeaf4")], "bright": 0.9, "low": Vector2(-20, 205), "posts": Color(0.25, 1, 0.9), "bars": Color(1, 0.55, 0.15), "fill": Color("80a8c8"), "stars": 450, "sky": [["gas_giant", 34, 24, 95]]},
-	"moon": {"clear": [Color("000000"), Color("0b0b0b"), Color("0e0e0e"), Color("ffffff")], "cloudy": [Color("000000"), Color("070707"), Color("0a0a0a"), Color("d8d8d8")], "bright": 2.2, "low": Vector2(-24, 130), "posts": Color(1, 0.62, 0.15), "bars": Color(0.3, 0.9, 1), "thick": 0, "fill": Color("8a8a8a"), "open": [1, 0], "stars": 1100, "sky": [["grey_moon", 14, 30, -75]]},
+	"moon": {"clear": [Color("000000"), Color("0b0b0b"), Color("0e0e0e"), Color("fffaf2")], "cloudy": [Color("000000"), Color("070707"), Color("0a0a0a"), Color("d8d8d8")], "bright": 1.9, "low": Vector2(-33, 95), "posts": Color(1, 0.62, 0.15), "bars": Color(0.3, 0.9, 1), "thick": 0.0, "fill": Color("5f7fb5"), "open": [1, 0], "stars": 1100, "far": "res://scripts/zephyr_sky.gd", "disc": 0.0, "sky": [["grey_moon", 14, 31, -97]]},
 	"reef": {"clear": [Color("3cb8bc"), Color("0f6070"), Color("0d5566"), Color("d2fff0")], "cloudy": [Color("1c6a78"), Color("0a3e4e"), Color("093542"), Color("90d2cc")], "bright": 1.2, "low": Vector2(-72, 160), "posts": Color(1, 0.3, 0.55), "bars": Color(0.35, 1, 0.9), "thick": 0.0014, "fill": Color("8fb0b0"), "open": [2, 2]},
 	"rigs": {"clear": [Color("0c1a1f"), Color("64867e"), Color("3c5753"), Color("d2e8de")], "cloudy": [Color("05090b"), Color("283d3c"), Color("1d2e2d"), Color("93b4ae")], "bright": 1, "low": Vector2(-24, 150), "posts": Color(1, 0.62, 0.1), "bars": Color(0.8, 0.94, 1), "thick": 0.0014, "fill": Color("7f9f9a"), "open": [2, 2]},
 	"rigs_ice": {"clear": [Color("040a1c"), Color("1f8a8c"), Color("1c4f5c"), Color("cfe4ff")], "cloudy": [Color("0a1830"), Color("2c6a74"), Color("23505c"), Color("b4d2ea")], "bright": 0.6, "low": Vector2(-22, 215), "posts": Color(0.72, 0.92, 1), "bars": Color(1, 0.62, 0.2), "thick": 0.0005, "fill": Color("7090b0"), "open": [2, 2], "stars": 700, "sky": [["grey_moon", 12, 30, 120]]},
@@ -300,6 +302,10 @@ var _has_sea := false
 var _cave := []
 var _roofs := PackedFloat32Array()
 var _hall := {}
+## Where the mother lode stands, which has another hall for itself, see MotherLode.
+var _lode := {}
+## Where the giant night flower stands and is looked at from, if there is one, see NightFlower.
+var _flower := {}
 var _cell := CELL
 var _placed := PackedVector3Array()
 ## The same places by square, and how many of them are in there, see _taken.
@@ -442,6 +448,8 @@ func build(new_layout: TrackLayout) -> void:
 	_trace_road()
 	if kinds.size() == 1 and KINDS[kinds[0]].has("cave"):
 		_cave = KINDS[kinds[0]].cave
+		for paint in paints():
+			paint.set_shader_parameter("cool", 1.0)
 		_cell = 44.0
 	var rough := 1.0
 	for id: String in kinds:
@@ -475,6 +483,10 @@ func build(new_layout: TrackLayout) -> void:
 	_find_stands()
 	_keep_venue_clear()
 	_keep_falls_clear()
+	_keep_lode_clear()
+	_keep_pools_clear()
+	if Weather.kind_of(layout.lap().weather).has("flower"):
+		_flower = NightFlower.place_of(layout.lap())
 	_find_homes()
 	if _cave:
 		_find_hall()
@@ -491,6 +503,17 @@ func build(new_layout: TrackLayout) -> void:
 		var falls := GreatFalls.new()
 		add_child(falls)
 		falls.build(layout.lap(), material)
+	if _lode:
+		var stands := _lode.duplicate()
+		if not _cave:
+			# In the open there is no ridge for it to stand on, so its foot is in the land itself.
+			stands.at.y = maxf(ground_at(_lode.at.x, _lode.at.z), _lode.at.y - MotherLode.MOUND) - MotherLode.MOUND
+		var lode := MotherLode.new()
+		add_child(lode)
+		lode.build(stands, layout.lap().look().clear[2], material)
+		# The ore all round it is gold as well.
+		for paint in paints():
+			paint.set_shader_parameter("lode", Vector4(_lode.at.x, _lode.at.y, _lode.at.z, MotherLode.TURNS_GOLD))
 	_find_flyways()
 	var by_hand := layout.props != null
 	Spectators.find_places(self)
@@ -742,6 +765,8 @@ func _inside(here: Dictionary, x: float, z: float) -> float:
 	var room: float = lerpf(_cave[0], _cave[1], _open(x, z)) * (1.0 + 0.12 * _bumps(x, z, 110.0)) - here.away
 	if _hall:
 		room = maxf(room, _hall.reach - Vector2(_hall.at.x - x, _hall.at.z - z).length())
+	if _lode:
+		room = maxf(room, MotherLode.room(_lode, x, z))
 	return room
 
 
@@ -749,6 +774,8 @@ func _roof_height(here: Dictionary, x: float, z: float) -> float:
 	var high: float = here.level + lerpf(_cave[2], _cave[3], _open(x, z)) + _bumps(z, x, 95.0) * 13.0 + _bumps(x, z, 260.0) * 18.0
 	if _hall:
 		high = lerpf(high, maxf(high, _hall.at.y + _hall.high), 1.0 - smoothstep(_hall.reach * 0.75, _hall.reach * 1.3, Vector2(_hall.at.x - x, _hall.at.z - z).length()))
+	if _lode:
+		high = maxf(high, MotherLode.roof(_lode, x, z) + _bumps(x, z, 260.0) * 30.0 + _bumps(z, x, 95.0) * 16.0)
 	return maxf(high, here.roof)
 
 
@@ -770,6 +797,12 @@ func _find_hall() -> void:
 ## How high the ceiling is over a spot.
 func _roof_at(x: float, z: float) -> float:
 	return _on_grid(_roofs, x, z) if _cave and not _roofs.is_empty() else INF
+
+
+## No two faces of the rock are quite as bright, as there is no sun in there to tell them apart.
+static func _facet(color: Color, at: Vector3) -> Color:
+	var dice := fposmod(sin(at.x * 12.9898 + at.z * 78.233) * 437.585, 1.0) - 0.5
+	return color.lightened(dice * 0.16) if dice > 0.0 else color.darkened(-dice * 0.34)
 
 
 ## The ceiling, seen from below. It ends where the walls have reached it.
@@ -795,7 +828,7 @@ func _add_roof() -> void:
 			var r := Vector3(_xs[k % wide], _roofs[k], _zs[k / wide])
 			var normal := (r - p).cross(q - p).normalized()
 			var middle := (p + q + r) / 3.0
-			var color := (ground[1] as Color).lerp(ground[0], _bumps(middle.z, middle.x, 120.0) * 0.5 + 0.5).srgb_to_linear()
+			var color := _facet((ground[1] as Color).lerp(ground[0], _bumps(middle.z, middle.x, 120.0) * 0.5 + 0.5), middle).srgb_to_linear()
 			verts.append(p)
 			verts.append(q)
 			verts.append(r)
@@ -839,6 +872,9 @@ func _add_hanging(id: String) -> void:
 				var off := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.0, thing[4] * BIGGER)
 				var at := Vector2(from.x + off.x, from.z + off.y)
 				var here := _look(at.x, at.y)
+				# The hall of the mother lode is too high for it, and stays calm.
+				if _lode and MotherLode.roof(_lode, at.x, at.y) > here.level + _cave[3]:
+					continue
 				var roof := minf(minf(_roof_at(at.x + around, at.y), _roof_at(at.x - around, at.y)), minf(_roof_at(at.x, at.y + around), minf(_roof_at(at.x, at.y - around), _roof_at(at.x, at.y))))
 				var low := roof + box.position.y * size
 				if _inside(here, at.x, at.y) < around or here.away < ROAD_EDGE + around and low < here.roof - _cave[2] + 42.0 or low < ground_at(at.x, at.y) + 12.0:
@@ -991,6 +1027,8 @@ func _axis(from: float, to: float) -> PackedFloat32Array:
 ## The ground, as flat-shaded squares cut in two, kept clear of the road.
 func _add_land() -> void:
 	var area := _bounds.grow(MARGIN if not _cave else 620.0)
+	if _lode:
+		area = area.merge(Rect2(Vector2(_lode.at.x, _lode.at.z), Vector2.ZERO).grow(MotherLode.WIDE.y * 1.2))
 	_xs = _axis(area.position.x, area.end.x)
 	_zs = _axis(area.position.y, area.end.y)
 	var wide := _xs.size()
@@ -1051,6 +1089,8 @@ func _add_land() -> void:
 	uvs.resize(most)
 	var made := 0
 	var wet := _sea_at + 0.01
+	# In a stormy sea, what comes up under a high road is a swell of it and no hill.
+	var stormy := kinds.find_custom(func(id: String) -> bool: return KINDS[id].has("swell"))
 	for a in (_zs.size() - 1) * wide:
 		if a % wide == wide - 1:
 			continue
@@ -1074,13 +1114,15 @@ func _add_land() -> void:
 					if _shares[a][kind] > 0.5:
 						color = (KINDS[kinds[kind]].pond[1] as Color).lightened(0.06 * (_bumps(middle.x, middle.z, 90.0) + 1.0))
 				does = 0.75
-			elif p.y <= wet and q.y <= wet and r.y <= wet and waves[i] + waves[j] + waves[k] > 0.0:
+			elif p.y <= wet and q.y <= wet and r.y <= wet and waves[i] + waves[j] + waves[k] > 0.0 or stormy >= 0 and _shares[a][stormy] > 0.5:
 				color = deep.lerp(shallow, _bumps(middle.x, middle.z, 90.0) * 0.5 + 0.5)
 				does = 0.75
 			else:
 				var patch := _bumps(middle.z, middle.x, 150.0) * 0.5 + 0.5
 				for kind in kinds.size():
 					color += _color_of(kinds[kind], middle.y, normal.y, patch) * _shares[a][kind]
+			if _cave:
+				color = _facet(color, middle)
 			color = color.srgb_to_linear()
 			color.a = 1.0
 			verts[made] = p
@@ -1327,6 +1369,28 @@ func _keep_falls_clear() -> void:
 			_reserved.append(_placed[-1])
 
 
+## Nothing else stands where the mother lode is.
+func _keep_lode_clear() -> void:
+	_lode = layout.lap().lode().duplicate()
+	if _lode:
+		if not _cave:
+			# Nothing there for pillars to hold up.
+			_lode.pillars = PackedVector3Array()
+		_placed.append(Vector3(_lode.at.x, _lode.at.z, MotherLode.MOUND_OUT))
+		_reserved.append(_placed[-1])
+		for pillar: Vector3 in _lode.pillars:
+			_placed.append(Vector3(pillar.x, pillar.z, pillar.y * 2.0))
+
+
+## Nor where the mountains of acid pools are.
+func _keep_pools_clear() -> void:
+	for one in layout.lap().pools():
+		for at in AcidPools.ground_of(one):
+			_venue.append(Vector3(at.x, at.y, AcidPools.PART * 0.5))
+			_placed.append(Vector3(at.x, at.y, AcidPools.PART * 0.7))
+			_reserved.append(_placed[-1])
+
+
 ## Nothing stands in the way of a roller coaster, see CoasterWay.
 func _keep_rail_clear() -> void:
 	var way := layout.coaster()
@@ -1547,6 +1611,8 @@ func _land_height(here: Dictionary, x: float, z: float) -> float:
 	if _needs_level:
 		var up: float = here.level - (_sea_at - SEA if _has_sea else 0.0)
 		height += clampf((up - HIGH_UP) * 3.0, 0.0, maxf(up, 0.0))
+	if _lode:
+		height = minf(height, MotherLode.ground(_lode, x, z, _bumps(x, z, 190.0)))
 	return minf(height, here.ceiling)
 
 
@@ -1732,9 +1798,15 @@ func _add_roadside() -> void:
 	var spanned: Array[Vector2] = []
 	if screen >= 0.0:
 		spanned.append(Vector2(screen - 20.0, screen + 20.0))
+	# And those that nothing may hang over, as they look at the mother lode.
+	var kept: Array[Vector2] = []
 	for what: String in ["over", "edge"]:
 		if what == "edge":
-			_add_overheads(spanned)
+			if _lode:
+				for i in int(layout.length / 50.0):
+					if MotherLode.is_ahead(_lode, layout.point(i * 50.0, 0.0, 0.0)):
+						kept.append(Vector2(i * 50.0, i * 50.0 + 50.0))
+			_add_overheads(spanned, kept)
 		var owed := {}
 		var s := OPEN_START.x if what == "over" else 0.0
 		while s < layout.length - (OPEN_START.y if what == "over" else 0.0):
@@ -1772,6 +1844,8 @@ func _add_roadside() -> void:
 			# A little further on, if there is no room right here.
 			for attempt in 8:
 				var at := s + attempt * step * 0.08
+				if _lode and MotherLode.is_ahead(_lode, layout.point(at, 0.0, 0.0)):
+					continue
 				if at < layout.length - OPEN_START.y and _has_room(at, 0, size, deep):
 					spots[next].append(_across_road(at))
 					passes.append(Vector3(at, 0.0, 1.0))
@@ -1804,9 +1878,9 @@ func _add_roadside() -> void:
 
 ## What passes close over the road, a few in a row, see Overheads. Their stretches are added to
 ## those that something spans.
-func _add_overheads(spanned: Array[Vector2]) -> void:
+func _add_overheads(spanned: Array[Vector2], kept: Array[Vector2] = []) -> void:
 	var spots := {}
-	for one in Overheads.places(self, spanned):
+	for one in Overheads.places(self, spanned + kept):
 		var spot := _across_road(one.s)
 		spot.origin += spot.basis.y * float(one.up)
 		if one.turned:
@@ -2273,6 +2347,8 @@ func _add_things(id: String) -> void:
 				var away := _away(at.x, at.y)
 				if away < KEEP_OUT + around:
 					continue
+				if _lode and not MotherLode.may_stand(_lode, at.x, at.y, away - around, _rng.randf()):
+					continue
 				# How much wider and how much taller.
 				var grown := Vector2.ONE
 				if floats:
@@ -2297,6 +2373,8 @@ func _add_things(id: String) -> void:
 					return [there]
 				var ground := ground_at(at.x, at.y)
 				if ground + top * size * grown.y > _headroom(at.x, at.y, wide):
+					continue
+				if _flower and NightFlower.hidden_by(_flower, at, wide, ground + top * size * grown.y):
 					continue
 				if _cave and (_inside({"away": away}, at.x, at.y) < wide * 0.7 or thing[0] not in KINDS[id].get("pillars", []) and ground + top * size * grown.y > _roof_at(at.x, at.y) - 6.0):
 					continue

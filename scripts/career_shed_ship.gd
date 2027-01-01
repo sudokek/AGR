@@ -35,6 +35,8 @@ static var _bone_lock := Mutex.new()
 
 
 func _init() -> void:
+	# The pilot stands beside it and goes round with it, so there is no rush.
+	swings_back = 2.2
 	super()
 	high = 1.24
 	homemade = true

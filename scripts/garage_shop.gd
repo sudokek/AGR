@@ -223,6 +223,8 @@ func roll(way: int) -> void:
 
 ## Hangs this part or shows this color, at the stop where the player is.
 func show_value(id: Variant) -> void:
+	if now_at() in COLORS:
+		trial = ShipPaint.under_can(trial, now_at())
 	trial[now_at()] = id
 	_hang(true)
 	# Another engine position can be at the other end of the ship.
@@ -299,6 +301,10 @@ func select() -> void:
 	if is_fitted():
 		return
 	var id: Variant = trial[at]
+	if at in COLORS:
+		fitted = ShipPaint.under_can(fitted, at)
+	if _is_part():
+		trial.logos = ship.settled()
 	if take.is_valid():
 		if not take.call(at, id, trial):
 			return
@@ -309,6 +315,7 @@ func select() -> void:
 	else:
 		fitted[at] = id
 	if _is_part():
+		fitted.logos = trial.logos
 		_put_on()
 	elif wall:
 		wall.show_parts(fitted, owned)
@@ -323,6 +330,35 @@ func _put_on() -> void:
 	_lifting = look.create_tween()
 	_lifting.tween_method(_lift, 1.0, 0.0, GOES).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	_lifting.tween_callback(func() -> void: _hang(false))
+
+
+# --- Painting by hand ---
+
+func can_paint() -> bool:
+	return now_at() in COLORS
+
+
+func asked(what: String) -> void:
+	if what == "hand" and can_paint():
+		_by_hand()
+
+
+## Part by part, and with logos, as ShipPainter does it. Back leads to the colors here again.
+func _by_hand() -> void:
+	var painter := ShipPainter.new(ship)
+	painter.view = _view_by_hand()
+	painter.painted.connect(func(now: Dictionary) -> void:
+		for what: String in ["coats", "logos"]:
+			if not take.is_valid() or take.call(what, now[what], now):
+				fitted[what] = now[what]
+		took.emit("coats", fitted.coats))
+	painter.leave = func() -> void: look.take(self)
+	painter.open(look, _whole(trial))
+
+
+## Where the camera stands for that, as a Callable, or none for where it always does.
+func _view_by_hand() -> Callable:
+	return Callable()
 
 
 func cost() -> int:
@@ -409,6 +445,8 @@ func _title() -> String:
 func _tell_acts(note: Node) -> void:
 	if not is_fitted():
 		look.notes.act(note, "select", _what_select_does(), "select", can_pay())
+	if can_paint():
+		look.notes.act(note, "third", "Paint by hand", "hand")
 
 
 func _tell_price(note: Node) -> void:

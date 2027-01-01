@@ -10,6 +10,12 @@ uniform vec3 accent_from : source_color = vec3(0.0);
 uniform vec3 accent_to : source_color = vec3(0.0);
 uniform vec3 glass_from : source_color = vec3(0.0);
 uniform vec3 glass_to : source_color = vec3(0.0);
+// What the three become on each part, if the parts differ. Every part lies four pictures further
+// down than the one before, see ShipRows.
+uniform bool by_row = false;
+uniform vec3 main_rows[9] : source_color;
+uniform vec3 accent_rows[9] : source_color;
+uniform vec3 glass_rows[9] : source_color;
 // Off for our own models, whose picture already has the right colors.
 uniform bool swap = false;
 // The hover gear under a bought ship isn't in its picture. Its places lie two pictures further
@@ -18,6 +24,27 @@ uniform vec3 tones[8] : source_color;
 uniform float tones_shine[8];
 uniform float roughness = 0.6;
 uniform float metallic = 0.0;
+// Another finish than that, for the places with a color: how rough and how metallic. Our own
+// models have one for each part, whose rows lie under each other in the picture.
+uniform bool finished = false;
+uniform vec2 finishes[9];
+// The logos on it, each laid onto the ship from outside. Three rows each turn a place on the ship
+// into one on the logo: to its right, down and out of the ship. ShipLogos says all of this.
+uniform int logos = 0;
+uniform vec4 logo_x[16];
+uniform vec4 logo_y[16];
+uniform vec4 logo_z[16];
+uniform int logo_layers[16];
+// Which parts each of them goes on, one bit for each row, so that none spills onto its neighbours.
+uniform int logo_parts[16];
+// What stands out of the ship or into it by less than this is covered on its sides too, so that a
+// logo over a small vent stays in one piece.
+const float SMALL = 0.08;
+uniform sampler2DArray logo_art : filter_linear_mipmap_anisotropic, repeat_disable;
+// Where this piece belongs on the whole ship, for a part in the garage and a piece of a wreck.
+instance uniform vec4 piece_x = vec4(1.0, 0.0, 0.0, 0.0);
+instance uniform vec4 piece_y = vec4(0.0, 1.0, 0.0, 0.0);
+instance uniform vec4 piece_z = vec4(0.0, 0.0, 1.0, 0.0);
 // How hard the engines work: 0 is letting go, 1 full throttle and 2 a boost.
 instance uniform float heat = 1.0;
 // How much faster than sound it is, 0 to 1: what meets the air first glows from it.
@@ -28,10 +55,14 @@ instance uniform float rush = 0.0;
 varying vec3 ahead;
 varying vec3 world;
 varying vec3 world_normal;
+varying vec3 on_ship;
+varying vec3 on_ship_normal;
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	on_ship = vec3(dot(piece_x, vec4(VERTEX, 1.0)), dot(piece_y, vec4(VERTEX, 1.0)), dot(piece_z, vec4(VERTEX, 1.0)));
+	on_ship_normal = vec3(dot(piece_x.xyz, NORMAL), dot(piece_y.xyz, NORMAL), dot(piece_z.xyz, NORMAL));
 	ahead = normalize((MODELVIEW_MATRIX * vec4(0.0, 0.0, -1.0, 0.0)).xyz);
 }
 
@@ -42,9 +73,12 @@ vec3 swapped(vec3 color, vec3 from, vec3 to) {
 	return mix(color, to * amount, 1.0 - smoothstep(0.05, 0.16, off));
 }
 
-vec3 painted(vec3 color) {
+vec3 painted(vec3 color, int row) {
 	if (!swap) {
 		return color;
+	}
+	if (row >= 0) {
+		return max(swapped(color, main_from, main_rows[row]) + swapped(color, accent_from, accent_rows[row]) + swapped(color, glass_from, glass_rows[row]) - color * 2.0, vec3(0.0));
 	}
 	return max(swapped(color, main_from, main_to) + swapped(color, accent_from, accent_to) + swapped(color, glass_from, glass_to) - color * 2.0, vec3(0.0));
 }
@@ -74,10 +108,37 @@ float lamps(vec3 from, vec3 to) {
 	return wall + over;
 }
 
+// The logos on a spot, one over the other, with how much of them shows. Their pictures have their
+// colors times that, as it was drawn.
+vec4 logo_on(vec3 at, vec3 normal, int part) {
+	vec3 to_right = dFdx(at);
+	vec3 to_below = dFdy(at);
+	vec4 seen = vec4(0.0);
+	for (int i = 0; i < logos; i++) {
+		vec3 spot = vec3(dot(logo_x[i], vec4(at, 1.0)), dot(logo_y[i], vec4(at, 1.0)), dot(logo_z[i], vec4(at, 1.0)));
+		if (abs(spot.x) >= 0.5 || abs(spot.y) >= 0.5 || abs(spot.z) >= 1.0 || (logo_parts[i] >> part & 1) == 0) {
+			continue;
+		}
+		float long = length(logo_z[i].xyz);
+		float faces = dot(normal, logo_z[i].xyz) / long;
+		if (faces > 0.2 || faces > -0.35 && abs(spot.z) < SMALL * long) {
+			vec4 art = textureGrad(logo_art, vec3(spot.xy + 0.5, float(logo_layers[i])), vec2(dot(logo_x[i].xyz, to_right), dot(logo_y[i].xyz, to_right)), vec2(dot(logo_x[i].xyz, to_below), dot(logo_y[i].xyz, to_below)));
+			if (art.a > 0.002) {
+				vec3 color = art.rgb / art.a;
+				color = mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
+				seen = vec4(color * art.a + seen.rgb * (1.0 - art.a), art.a + seen.a * (1.0 - art.a));
+			}
+		}
+	}
+	return seen;
+}
+
 void fragment() {
-	vec3 own = texture(paint, UV).rgb;
-	ALBEDO = painted(own);
-	vec3 shine = painted(texture(glow, UV).rgb);
+	int row = by_row ? clamp(int(floor(UV.y / 4.0)), 0, 8) : -1;
+	vec2 on_picture = vec2(UV.x, UV.y - 4.0 * float(max(row, 0)));
+	vec3 own = texture(paint, on_picture).rgb;
+	ALBEDO = painted(own, row);
+	vec3 shine = painted(texture(glow, on_picture).rgb, row);
 	// The sixth of our own models' eight tones is the inside of the engines. In a bought
 	// model's picture nothing tells that from what else glows.
 	bool hot = swap || UV.x > 0.625 && UV.x < 0.75;
@@ -91,6 +152,9 @@ void fragment() {
 		float most = max(shine.r, max(shine.g, shine.b));
 		shine = mix(shine, vec3(most), 0.22 * heat) * (0.35 + 0.9 * heat);
 	}
+	vec4 logo = logos > 0 ? logo_on(on_ship, normalize(on_ship_normal), swap ? max(row, 0) : clamp(int(UV.y * 9.0), 0, 8)) : vec4(0.0);
+	ALBEDO = ALBEDO * (1.0 - logo.a) + logo.rgb;
+	shine *= 1.0 - logo.a;
 	// Where the hull faces the way it flies, and thinner along its rims.
 	float front = pow(clamp(dot(normalize(NORMAL), ahead), 0.0, 1.0), 2.0);
 	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
@@ -98,9 +162,17 @@ void fragment() {
 	EMISSION = shine + ALBEDO * bounced_on_ship(world, normalize(world_normal));
 	ROUGHNESS = roughness;
 	METALLIC = metallic;
+	if (finished) {
+		int tone = int(UV.x * 8.0) - (swap ? 16 : 0);
+		if (tone < 0 || tone < 4 && tone != 2 || tone == 7) {
+			vec2 finish = finishes[swap ? (row >= 0 ? row : 4) : clamp(int(UV.y * 9.0), 0, 8)];
+			ROUGHNESS = finish.x;
+			METALLIC = finish.y;
+		}
+	}
 	// The glass of the cockpit mirrors what is ahead of it: the sky and whatever is on the screen
 	// come from the engine, the lamps passing over it from here, as they are mostly out of sight.
-	float glass = gloss.w > 0.0 ? glassy(UV, own) * COCKPITS : 0.0;
+	float glass = gloss.w > 0.0 ? glassy(UV, own) * COCKPITS * (1.0 - logo.a) : 0.0;
 	if (glass > 0.0) {
 		vec3 forward = normalize((MODEL_MATRIX * vec4(0.0, 0.0, -1.0, 0.0)).xyz);
 		vec3 right = normalize((MODEL_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz);

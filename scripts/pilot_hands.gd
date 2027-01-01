@@ -70,11 +70,17 @@ var _burn_left := 0.6
 ## Whether they are putting the welding mask on, and how long that takes.
 var _dons := false
 const DONS := 1.35
+## What somebody brings along who walks for a PilotFigure, see carry_on(): for each hand where it is
+## before the chest, how it is turned and where the elbow is, or nothing, and what they have between
+## their lips.
+var _carried: Array = [null, null]
+var _lips := MeshInstance3D.new()
+var _lips_in := Transform3D.IDENTITY
 
 
 func _init(who: PilotPerson) -> void:
 	p = who
-	for node: MeshInstance3D in [_tool, _stick]:
+	for node: MeshInstance3D in [_tool, _stick, _lips]:
 		node.material_override = GarageKit.paint()
 		node.hide()
 		add_child(node)
@@ -242,6 +248,39 @@ func _keep(by: int, wrist: Vector3, turn: Basis, at: Transform3D) -> Transform3D
 	return Transform3D(turn, wrist).affine_inverse() * at
 
 
+## Brings along what a PilotFigure has in its hands and between its lips, with the arms as they are.
+func carry_on(other: PilotFigure) -> void:
+	_carried = [null, null]
+	does = ""
+	thing = null
+	_stick.hide()
+	_tool.visible = other._does != "" and other._held != null and other._tool.visible
+	if _tool.visible:
+		does = "carry"
+		thing = other._held
+		_tool.mesh = other._tool.mesh
+		var chest := Transform3D(Basis(p._gq[B.UPPER_CHEST]), p._gp[B.UPPER_CHEST]).affine_inverse()
+		for side in 2:
+			if other._held_by < 0 or other._held_by == side:
+				var arm := B.ARM_L + side * PilotRig.ARM
+				_carried[side] = [chest * p._gp[arm + 2], (chest.basis * Basis(p._gq[arm + 2])).get_rotation_quaternion(), chest.basis * (p._gp[arm + 1] - (p._gp[arm] + p._gp[arm + 2]) * 0.5)]
+		_tool_by = maxi(other._held_by, 0)
+		var hand := B.HAND_L + _tool_by * PilotRig.ARM
+		_tool_in = Transform3D(Basis(p._gq[hand]), p._gp[hand]).affine_inverse() * (Transform3D(Basis(Vector3.UP, other._body.rotation.y)) * other._tool.transform)
+	_lips.visible = other._from_lips and other._second != null
+	if _lips.visible:
+		_lips.mesh = other._second.mesh
+		_lips_in = other._face.transform.orthonormalized().affine_inverse() * other._second.transform
+
+
+func _carry() -> void:
+	var chest := Transform3D(Basis(p._gq[B.UPPER_CHEST]), p._gp[B.UPPER_CHEST])
+	for side in 2:
+		if _carried[side]:
+			_fists[side] = "grip"
+			p.bend_arm(side, chest * (_carried[side][0] as Vector3), chest.basis.get_rotation_quaternion() * (_carried[side][1] as Quaternion), chest.basis * (_carried[side][2] as Vector3))
+
+
 ## Says where both hands are now. The body is where it will be already.
 func reach(delta: float) -> void:
 	_time += delta
@@ -249,8 +288,9 @@ func reach(delta: float) -> void:
 	_fists = ["easy", "easy"]
 	# On the way they only carry it: a cup before them, and everything else at their side.
 	var goes := p._walk != null
-	if not goes or does in ["sip", "write", "read", "tablet", "cover"]:
+	if not goes or does in ["sip", "write", "read", "tablet", "cover", "carry", "lift"]:
 		match does:
+			"carry": _carry()
 			"sip": _sip(delta)
 			"write": _write(delta)
 			"read": _read()
@@ -261,6 +301,7 @@ func reach(delta: float) -> void:
 			"lift": _lift()
 			"put": _put()
 			"cover": _put_cover()
+			_: _also(delta)
 	elif _tool.visible:
 		_fists[1] = "grip"
 	for side in 2:
@@ -268,6 +309,11 @@ func reach(delta: float) -> void:
 		for i in 6:
 			_closed[side][i] = lerpf(_closed[side][i], want[i], 1.0 if p._snaps else 1.0 - exp(-7.0 * delta))
 		_close(side, _closed[side])
+
+
+## More that hands can do, see GarageHands.
+func _also(_delta: float) -> void:
+	pass
 
 
 ## Bends the fingers of a hand.
@@ -582,10 +628,10 @@ func _put_over(t: float, place: Transform3D, by: Vector3) -> void:
 	var box := _tool.mesh.get_aabb() if _tool.mesh else AABB(Vector3.ONE * -0.12, Vector3.ONE * 0.24)
 	var from := _front() * Vector3(0.0, 0.1, -0.34) - place.basis * box.get_center()
 	var at := place
-	at.origin = from.lerp(place.origin + by, _during(t, 0.12, 0.66)).lerp(place.origin, _during(t, 0.55, 0.97))
+	at.origin = from.lerp(place.origin + by, _during(t, 0.3, 0.74)).lerp(place.origin, _during(t, 0.62, 0.98))
 	_tool.transform = at
 	# It is in their hands, so there is none to see before those are there.
-	_tool.visible = t > 0.3
+	_tool.visible = t > 0.42
 	var middle := at * box.get_center()
 	for side in 2:
 		var out := -1.0 if side == 0 else 1.0
@@ -612,6 +658,8 @@ func show_things(delta: float) -> void:
 		elif does != "cover" and not _dons:
 			_tool.transform = Transform3D(Basis(p._gq[B.HAND_L + _tool_by * PilotRig.ARM]), p._gp[B.HAND_L + _tool_by * PilotRig.ARM]) * _tool_in
 			_stick.transform = hand * _stick_in
+	if _lips.visible:
+		_lips.transform = p.head_at().orthonormalized() * _lips_in
 	_fire(delta, still)
 
 

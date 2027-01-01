@@ -33,8 +33,14 @@ float ripple_net(vec2 at, float time) {
 
 vec3 rippled(vec3 place, vec3 facing, float time) {
 	vec2 at = place.xz + place.y * vec2(0.5, 0.35);
-	at += 2.0 * sin(at.yx * 0.11 + time * vec2(0.5, 0.37));
-	float lines = ripple_net(at / 7.0, time * 1.3) * 0.65 + ripple_net(at / 4.2 + 3.0, time * 1.7) * 0.35;
+	// Far off the lines are finer than a dot of the picture and would sparkle. What stays there is
+	// their light, spread evenly (0.2 is how much of it they have).
+	float far_off = smoothstep(0.5, 1.6, max(length(dFdx(place)), length(dFdy(place))));
+	float lines = 0.2;
+	if (far_off < 1.0) {
+		at += 2.0 * sin(at.yx * 0.11 + time * vec2(0.5, 0.37));
+		lines = mix(ripple_net(at / 7.0, time * 1.3) * 0.65 + ripple_net(at / 4.2 + 3.0, time * 1.7) * 0.35, 0.2, far_off);
+	}
 	return vec3(0.35, 0.95, 1.0) * lines * (0.35 + 0.65 * max(facing.y, 0.0)) * ripples;
 }
 

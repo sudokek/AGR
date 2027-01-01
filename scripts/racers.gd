@@ -98,6 +98,9 @@ const WAKE_FROM := 0.5
 const WAKE_FULL := 0.9
 ## Ticks between two looks at who is in whose wake. The ships take turns.
 const TOW_EVERY := 4
+## Metres from the camera, with a field of view of 90 degrees, from where nobody can see whether
+## the flames of a ship flicker at every step.
+const FAR_AWAY := 300.0
 ## The share of its length that counts when a ship touches another one.
 const LONG := 0.95
 const HEIGHT := 2.2
@@ -138,7 +141,6 @@ var taken_out := 0
 var running := false
 ## The same ships in the order they are around the lap, whatever lap they are on.
 var _ring: Array[Ship] = []
-var _at := {}
 var _line: RaceLine
 var _sort_wait := 0.0
 ## Seconds on the clock when two ships last met on a crossing.
@@ -345,9 +347,11 @@ func _physics_process(delta: float) -> void:
 func _time(delta: float) -> void:
 	for ship in order:
 		if ship.alive:
-			if not _paces.has(ship):
-				_paces[ship] = Pace.new()
-			_paces[ship].note(ship.raced(), clock - delta if ship.get_parent() == self else clock)
+			var pace: Pace = _paces.get(ship)
+			if not pace:
+				pace = Pace.new()
+				_paces[ship] = pace
+			pace.note(ship.raced(), clock - delta if ship.get_parent() == self else clock)
 
 
 ## Seconds one ship was behind another one at the end of a lap. NAN when nobody can say.
@@ -550,13 +554,12 @@ static func asks_of(road: TrackLayout) -> Dictionary:
 
 ## Ships hardly ever swap places, so putting them back in order is quick.
 func _circle() -> void:
-	_at.clear()
 	for ship in _ring:
-		_at[ship] = ship.lap_s()
+		ship.around = ship.lap_s()
 	for i in range(1, _ring.size()):
 		var ship := _ring[i]
 		var k := i - 1
-		while k >= 0 and _at[_ring[k]] > _at[ship]:
+		while k >= 0 and _ring[k].around > ship.around:
 			_ring[k + 1] = _ring[k]
 			k -= 1
 		_ring[k + 1] = ship
@@ -568,18 +571,20 @@ func near(ship: Ship, sight: float) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var here := _ring.find(ship)
 	# Before the first step of a race nobody has a place on the lap yet.
-	if here < 0 or not _at.has(ship):
+	if here < 0 or is_nan(ship.around):
 		return found
+	var count := _ring.size()
+	var flat := ship.layout.is_flat()
 	for way: int in [1, -1]:
 		var seen := 0
-		for step in range(1, _ring.size()):
-			var other := _ring[posmod(here + step * way, _ring.size())]
-			var gap: float = wrapf(_at[other] - _at[ship], -lap.length * 0.5, lap.length * 0.5) / lap.big
+		for step in range(1, count):
+			var other := _ring[posmod(here + step * way, count)]
+			var gap := wrapf(other.around - ship.around, -lap.length * 0.5, lap.length * 0.5) / lap.big
 			if gap * way < 0.0 or absf(gap) > sight or seen >= 7:
 				break
 			if not other.alive:
 				continue
-			var x := ship.x + ship.layout.across(ship.s, ship.x, other.x)
+			var x := ship.x + (other.x - ship.x if flat else ship.layout.across(ship.s, ship.x, other.x))
 			if other.layout != ship.layout:
 				# On another path. Only near where the two run together does it matter.
 				var offset := other.position - ship.position
@@ -628,7 +633,7 @@ func _bump() -> void:
 			continue
 		for step in range(1, count):
 			var other := _ring[(i + step) % count]
-			if fposmod(_at[other] - _at[ship], lap.length) > Ship.BOX_LONG.y + 6.0:
+			if fposmod(other.around - ship.around, lap.length) > Ship.BOX_LONG.y + 6.0:
 				break
 			if other.alive and other != ship:
 				_touch(ship, other)
@@ -636,8 +641,11 @@ func _bump() -> void:
 
 ## Lets two ships collide if they overlap. How far each is thrown is up to both ships' armor.
 func _touch(a: Ship, b: Ship) -> void:
-	var road := a.layout.on_road(a.s, a.x).basis
 	var offset := b.position - a.position
+	# Too far apart, whichever way they point.
+	if offset.length_squared() > pow(a.half_wide + b.half_wide, 2.0) + pow((a.long + b.long) * 0.5 + absf(a.middle) + absf(b.middle), 2.0) + HEIGHT * HEIGHT + 1.0:
+		return
+	var road := a.layout.on_road(a.s, a.x).basis
 	var side := offset.dot(road.x)
 	var ahead := -offset.dot(road.z)
 	# The middle of a ship is a little ahead of where it is.
@@ -713,15 +721,23 @@ func _touch(a: Ship, b: Ship) -> void:
 ## Finds the best wake for each ship to be in.
 func _draft(delta: float) -> void:
 	_tow_turn = (_tow_turn + 1) % TOW_EVERY
-	for i in range(_tow_turn, _ring.size(), TOW_EVERY):
+	var camera := get_viewport().get_camera_3d()
+	var count := _ring.size()
+	for i in range(_tow_turn, count, TOW_EVERY):
 		var ship := _ring[i]
+		# The more it is zoomed in, the further away that is.
+		ship.far_away = camera != null and ship.position.distance_to(camera.global_position) * tan(deg_to_rad(camera.fov * 0.5)) > FAR_AWAY
 		var most := 0.0
 		var by: Ship = null
-		for step in range(1, _ring.size()):
-			var other := _ring[(i + step) % _ring.size()]
-			var gap := (fposmod(_at[other] - _at[ship], lap.length) - (ship.long + other.long) * 0.5) / lap.big
+		var flat := ship.layout.is_flat()
+		for step in range(1, count):
+			var other := _ring[(i + step) % count]
+			var gap := (fposmod(other.around - ship.around, lap.length) - (ship.long + other.long) * 0.5) / lap.big
 			if gap > ship.stats.tow_far or not ship.alive:
 				break
+			# Most are not in front of it at all.
+			if gap < 0.0 or flat and other.layout == ship.layout and absf(other.x - ship.x) >= ship.stats.tow_side:
+				continue
 			var gives := tow_from(other, ship, gap)
 			if gives > most:
 				most = gives

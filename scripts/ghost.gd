@@ -426,7 +426,8 @@ func next_lap(time: float) -> void:
 
 
 func _keep(time: float) -> void:
-	var look := ShipBuild.load_choice()
+	# It flies without its logos, and its file doesn't get bigger by them.
+	var look := ShipBuild.plain(ShipBuild.load_choice())
 	var on := Time.get_datetime_string_from_system(false, true)
 	var who := Net.my_name()
 	var path := write(_track, _shape, _kind, who, time, on, Updater.version() if Updater.version() else PROJECT, {"look": look, "every": EVERY, "notes": _notes, "drives": DRIVE, "drive": _drive}.merged({"hazards": hazards.record(_began)} if hazards else {}))

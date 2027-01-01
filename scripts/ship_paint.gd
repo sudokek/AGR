@@ -24,6 +24,21 @@ const FLAMES := {
 ## What can be colored, each with its choices.
 const SLOTS := {"main": COLORS, "accent": COLORS, "glass": COLORS, "flame": FLAMES}
 const FLAME := Color(0.3, 0.75, 1.0)
+## What the painted places feel like: [name, how rough, how metallic]. Standard is what each ship
+## comes with.
+const FINISHES := {OWN: ["Standard", 0.55, 0.1], "matte": ["Matte", 0.95, 0.0], "gloss": ["Gloss", 0.16, 0.05], "metal": ["Metal", 0.34, 0.85]}
+## What a player can paint by hand: all of it, and each part of a ship that is built from parts. What
+## is painted by hand lies in `coats` of a ship, as {part: {main, accent, glass, finish}}, over the
+## colors of the whole ship. Any color goes there, as "#" and its number.
+const WHOLE := "ship"
+const PARTS: Array[String] = ["nose", "cockpit", "engine", "mount", "body", "wings", "extra"]
+## Our own models have a row for each part in their paint if the parts differ. The fifth is the
+## middle of it, where everything lies that doesn't say, such as the hover gear under the body.
+const ROWS := 9
+## How far apart the parts of a bought ship lie on its picture, in pictures. Our own ships have
+## theirs in the rows.
+const APART := 4.0
+const BY_HAND: Array[String] = ["main", "accent", "glass"]
 
 ## Our own models have eight tones side by side in their paint: body, shade,
 ## dark, accent, glass, glow, metal and light.
@@ -39,8 +54,66 @@ const GLOW := 5
 
 ## The picked color, or `own` if there is none.
 static func color(picked: Dictionary, slot: String, own: Color) -> Color:
-	var id: String = picked.get(slot, OWN)
+	var id: String = picked.get("coats", {}).get(WHOLE, {}).get(slot, picked.get(slot, OWN))
+	if id.begins_with("#"):
+		return Color(id)
 	return own if id == OWN or not SLOTS[slot].has(id) else SLOTS[slot][id][1]
+
+
+## What was painted by hand, with nothing in it that makes no sense.
+static func clean_coats(from: Variant, ready_made: bool) -> Dictionary:
+	var kept := {}
+	if not from is Dictionary:
+		return kept
+	for part: String in [WHOLE] + (ShipRows.PARTS if ready_made else PARTS):
+		if not from.get(part) is Dictionary:
+			continue
+		var coat := {}
+		for slot in BY_HAND:
+			var id := str(from[part].get(slot, ""))
+			if id.length() == 7 and id.begins_with("#") and id.is_valid_html_color():
+				coat[slot] = id.to_lower()
+		if from[part].get("finish") is String and FINISHES.has(from[part].finish) and from[part].finish != OWN:
+			coat.finish = from[part].finish
+		if coat:
+			kept[part] = coat
+	return kept
+
+
+## Whether its parts have to be told apart: they differ from each other, or there is a logo, which
+## only goes on its own part.
+static func is_by_part(choice: Dictionary) -> bool:
+	if choice.get("logos"):
+		return true
+	return choice.get("coats", {}).keys().any(func(part: String) -> bool: return part != WHOLE)
+
+
+## The ship's colors as one part of it has them.
+static func on_part(choice: Dictionary, part: String) -> Dictionary:
+	var coats: Dictionary = choice.get("coats", {})
+	if not is_by_part(choice):
+		return choice
+	return choice.merged({"coats": {WHOLE: coats.get(WHOLE, {}).merged(coats.get(part, {}) if part != WHOLE else {}, true)}}, true)
+
+
+## A can paints the whole ship. What was mixed by hand for all of it goes, single parts keep theirs.
+static func under_can(choice: Dictionary, slot: String) -> Dictionary:
+	var coats: Dictionary = choice.get("coats", {})
+	if not coats.get(WHOLE, {}).has(slot):
+		return choice
+	coats = coats.duplicate(true)
+	coats[WHOLE].erase(slot)
+	if coats[WHOLE].is_empty():
+		coats.erase(WHOLE)
+	return choice.merged({"coats": coats}, true)
+
+
+static func finish_of(choice: Dictionary, part := WHOLE) -> String:
+	return on_part(choice, part).get("coats", {}).get(WHOLE, {}).get("finish", OWN)
+
+
+static func row_of(part: String) -> float:
+	return (PARTS.find(part) + 0.5) / ROWS
 
 
 ## The main color of a ship as ShipBuild describes it, light enough to be seen as a dot.
@@ -49,12 +122,28 @@ static func main_of(choice: Dictionary) -> Color:
 	if Fleet.has(choice.get("ship", "")):
 		var ship: Dictionary = Fleet.all()[choice.ship]
 		own = Color(ship.paint[BODY] if ship.has("paint") else ship.to[0])
-	var shown := color(choice, "main", own)
+	var shown := color(on_part(choice, "body"), "main", own)
 	return shown.lightened(0.35) if shown.get_luminance() < 0.12 else shown
 
 
 ## For our own models: their eight tones with the player's colors put in.
 static func from_tones(tones: Array, picked: Dictionary) -> ShaderMaterial:
+	var by_part := is_by_part(picked)
+	var paint := Image.create(tones.size(), ROWS if by_part else 1, false, Image.FORMAT_RGB8)
+	var glow := Image.create(tones.size(), ROWS if by_part else 1, false, Image.FORMAT_RGB8)
+	for row in paint.get_height():
+		var colors := _toned(tones, on_part(picked, PARTS[mini(row, PARTS.size() - 1)]) if by_part else picked)
+		for i in colors.size():
+			paint.set_pixel(i, row, colors[i])
+			glow.set_pixel(i, row, colors[i] * SHINE[i])
+	var material := _material(ImageTexture.create_from_image(paint), ImageTexture.create_from_image(glow))
+	material.set_shader_parameter("roughness", 0.55)
+	material.set_shader_parameter("metallic", 0.1)
+	_finish(material, picked, Vector2(0.55, 0.1))
+	return material
+
+
+static func _toned(tones: Array, picked: Dictionary) -> Array:
 	var colors := tones.map(func(tone: String) -> Color: return Color(tone))
 	var body: Color = color(picked, "main", colors[BODY])
 	if body != colors[BODY]:
@@ -65,15 +154,18 @@ static func from_tones(tones: Array, picked: Dictionary) -> ShaderMaterial:
 	colors[ACCENT] = color(picked, "accent", colors[ACCENT])
 	colors[GLASS] = color(picked, "glass", colors[GLASS])
 	colors[GLOW] = color(picked, "flame", colors[GLOW])
-	var paint := Image.create(colors.size(), 1, false, Image.FORMAT_RGB8)
-	var glow := Image.create(colors.size(), 1, false, Image.FORMAT_RGB8)
-	for i in colors.size():
-		paint.set_pixel(i, 0, colors[i])
-		glow.set_pixel(i, 0, colors[i] * SHINE[i])
-	var material := _material(ImageTexture.create_from_image(paint), ImageTexture.create_from_image(glow))
-	material.set_shader_parameter("roughness", 0.55)
-	material.set_shader_parameter("metallic", 0.1)
-	return material
+	return colors
+
+
+## Gives the painted places their finish, if any has another than it came with.
+static func _finish(material: ShaderMaterial, picked: Dictionary, own: Vector2) -> void:
+	var all := PackedVector2Array()
+	for row in ROWS:
+		var id := finish_of(picked, PARTS[mini(row, PARTS.size() - 1)])
+		all.append(own if id == OWN else Vector2(FINISHES[id][1], FINISHES[id][2]))
+	if all.count(own) < ROWS:
+		material.set_shader_parameter("finished", true)
+		material.set_shader_parameter("finishes", all)
 
 
 ## For a bought model: its pictures (its colors, then what glows), with its main
@@ -85,15 +177,23 @@ static func from_picture(pictures: Array, own: Dictionary, picked: Dictionary) -
 		var slot: String = ["main", "accent", "glass"][i]
 		material.set_shader_parameter(slot + "_from", Color(own.from[i]))
 		material.set_shader_parameter(slot + "_to", color(picked, slot, Color(own.to[i])))
+		if is_by_part(picked):
+			var rows := PackedColorArray()
+			for row in ROWS:
+				rows.append(color(on_part(picked, PARTS[mini(row, PARTS.size() - 1)]), slot, Color(own.to[i])))
+			material.set_shader_parameter(slot + "_rows", rows)
+	material.set_shader_parameter("by_row", is_by_part(picked))
 	# What the hover gear is painted with, as the picture has no place for it.
+	var on_gear := on_part(picked, "body")
 	var tones := PackedColorArray(PARTS_PAINT.map(func(tone: String) -> Color: return Color(tone)))
-	tones[BODY] = color(picked, "main", Color(own.to[0]))
+	tones[BODY] = color(on_gear, "main", Color(own.to[0]))
 	tones[SHADE] = tones[BODY].darkened(0.36)
-	tones[ACCENT] = color(picked, "accent", Color(own.to[1]))
-	tones[GLASS] = color(picked, "glass", Color(own.to[2]))
+	tones[ACCENT] = color(on_gear, "accent", Color(own.to[1]))
+	tones[GLASS] = color(on_gear, "glass", Color(own.to[2]))
 	tones[GLOW] = color(picked, "flame", Color(own.flame))
 	material.set_shader_parameter("tones", tones)
 	material.set_shader_parameter("tones_shine", PackedFloat32Array(SHINE))
+	_finish(material, picked, Vector2(0.6, 0.0))
 	return material
 
 

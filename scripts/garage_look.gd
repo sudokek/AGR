@@ -16,6 +16,10 @@ const BY_MOUSE := 0.008
 const BY_STICK := 3.0
 ## The mouse has to move this far with its button down before that is a pull and not a click.
 const PULL := 7.0
+## How far the mouse goes in one move at least to take over from a controller (pixels).
+const NUDGE := 5.0
+## A node with more meshes than this is a whole place and no thing in it.
+const MOST_LIT := 90
 ## Swinging the camera round the ship, in spots with `swing`: how fast it comes closer where
 ## something is in the way and goes back where there is room (m each second), how near to the
 ## ship it gets (m), how fast it rises over things (radians each second), and how low and how high it goes (radians above the ship).
@@ -63,6 +67,16 @@ var by_hand := true
 ## Turned off while something else has the buttons, such as a page over the place.
 var active := true
 var hand: GarageHand
+## The places next to each other along the top while there are real buttons, see CareerBar. Left
+## and right go along them then.
+var row: Array[String] = []
+## Goes to one of those places, as (spot, index), where it takes more than go().
+var visit := Callable()
+## Whether what the player does is surely meant, as with a click on a button that says it.
+var sure := false
+## What is lit as the mouse is on it.
+var _glowing: Node3D
+var _glow: StandardMaterial3D
 ## What the camera bumps into while it is swung. Without it, it can't be.
 var bumps: GarageBumps
 ## The view of the whole ship, as a Callable that gives its pose, and whether it is on.
@@ -113,6 +127,7 @@ func start(new_camera: Camera3D, where: Node3D, new_notes: GarageNotes) -> void:
 	_pose = _pose_of_camera()
 	notes.start(camera, space)
 	notes.clicked.connect(_on_clicked)
+	notes.pointed_at.connect(_on_pointed_at)
 	# Not at once: the press that changed the device may be for a button of the note.
 	Prompts.device_changed.connect(retell, CONNECT_DEFERRED)
 	Settings.changed.connect(_follow)
@@ -123,6 +138,7 @@ func start(new_camera: Camera3D, where: Node3D, new_notes: GarageNotes) -> void:
 func stop(put_back := false) -> void:
 	if hand:
 		give_back(true)
+	_leave_thing()
 	notes.clear()
 	notes.set_names([])
 	camera.attributes = _before.attributes
@@ -132,6 +148,7 @@ func stop(put_back := false) -> void:
 		camera.fov = _before.fov
 		camera.global_transform = _before.at
 	notes.clicked.disconnect(_on_clicked)
+	notes.pointed_at.disconnect(_on_pointed_at)
 	Prompts.device_changed.disconnect(retell)
 	Settings.changed.disconnect(_follow)
 	active = false
@@ -161,6 +178,14 @@ func _follow(_id: String) -> void:
 ##   pose    a Callable (index) for a Dictionary with another eye, aim and so on for a thing
 ##   tell    a Callable (index) that writes the note with `notes`
 ##   select, extra, third  a Callable (index) for the first button, the second and the third
+##   free    with real buttons: a Callable (index) for whether a click on the thing itself does it
+##           at once, with -1 for the spot as a whole. Otherwise that click only shows it. Nothing
+##           that costs money is free
+##   hovers  with real buttons: true if a thing is picked as soon as the mouse is on it
+##   beside  with real buttons: a Callable (index) for what a thing is called, where the others can't
+##           be seen from one. Then the one before and the one after are buttons with an arrow
+##   hung    with real buttons: a Callable for buttons right on the things, as GarageNotes.hang()
+##           takes them. Their word is "at" with the thing's index, as in "at 2"
 ##   back    the spot back leads to, or a Callable. Otherwise `home`
 ##   strip   false to hide the line along the top there
 ##   spin    true if the ship may turn by itself there, for those who have that on (garage_spin)
@@ -188,6 +213,7 @@ func add_thing(spot: String, thing: int, node: Node3D, box: AABB, frame: Node3D 
 
 func clear_things(spot: String) -> void:
 	_things = _things.filter(func(thing: Dictionary) -> bool: return thing.spot != spot)
+	_light(null)
 	for id: String in _frames.keys():
 		if id.begins_with(spot + " "):
 			_frames.erase(id)
@@ -215,6 +241,7 @@ func go(spot: String, thing := 0, at_once := false) -> void:
 		_let_go()
 	at = spot
 	index = thing
+	_leave_thing()
 	_travel(_pose_for(spot), at_once)
 	_mark()
 	_tell(at_once)
@@ -270,6 +297,7 @@ func take(new_hand: GarageHand) -> void:
 		_let_go()
 	hand = new_hand
 	_is_whole = false
+	_leave_thing()
 	hand.look = self
 	_mark()
 	hand.begin()
@@ -348,6 +376,9 @@ func _process(delta: float) -> void:
 			_close = 1.0
 	if _t > 0.62:
 		notes.arrive()
+	# A button, or anything else over the place, has the mouse now.
+	if notes.pointed and get_viewport().gui_get_hovered_control():
+		_leave_thing()
 	_zoomed = lerpf(_zoomed, _zoom, 1.0 - exp(-ZOOM_FOLLOWS * delta))
 	_stand()
 	if not is_busy():
@@ -423,7 +454,7 @@ func _stand() -> void:
 
 ## Whether the player may zoom here.
 func can_zoom() -> bool:
-	return hand != null and bool(_to.get("zooms", 0.0))
+	return hand != null and not hand.holds() and bool(_to.get("zooms", 0.0))
 
 
 ## Further out by this much of the usual distance, or closer.
@@ -562,6 +593,8 @@ func _tell(stay: bool) -> void:
 	elif at != "":
 		_call("tell")
 		notes.set_names(_names())
+		if notes.has_buttons() and spots[at].has("hung"):
+			notes.hang(_of(at, "hung", []))
 	notes.show_strip(hand != null or bool(_of(at, "strip", true)))
 	if stay and _t >= 1.0:
 		notes.arrive(true)
@@ -569,6 +602,11 @@ func _tell(stay: bool) -> void:
 
 func _names() -> Array[Dictionary]:
 	var names: Array[Dictionary] = []
+	if notes.has_buttons():
+		for step: int in [-1, 1] if spots[at].has("beside") else []:
+			if index + step >= 0 and index + step < int(_of(at, "count", 1)):
+				names.append({"spot": "left" if step < 0 else "right", "text": spots[at].beside.call(index + step), "way": "left" if step < 0 else "right", "at": Vector3.DOWN * 500.0})
+		return names
 	for way: String in WAYS.values():
 		var to: String = spots[at].get(way, "")
 		if spots.has(to):
@@ -588,6 +626,11 @@ func _mark(pointed := "") -> void:
 
 
 # --- What the player does ---
+
+func _exit_tree() -> void:
+	if notes and notes.buttons:
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+
 
 ## Whether something else has the buttons now: a question, or a name being typed.
 func is_busy() -> bool:
@@ -612,9 +655,15 @@ func move(way: Vector2i) -> void:
 		_tell(not goes)
 		moved.emit(at, index)
 		return
-	var to: String = spots[at].get(WAYS[way], "")
+	var to: String = _beside(way) if notes.has_buttons() else spots[at].get(WAYS[way], "")
 	if spots.has(to):
 		go(to, _first(to, way))
+
+
+## The place next to this one in the row along the top.
+func _beside(way: Vector2i) -> String:
+	var to := row.find(at) + way.x
+	return row[to] if way.x and at in row and to >= 0 and to < row.size() else ""
 
 
 func _next_thing(way: Vector2i) -> int:
@@ -663,6 +712,17 @@ func back() -> void:
 func _on_clicked(what: String) -> void:
 	if is_busy():
 		return
+	sure = notes.has_buttons()
+	_do(what)
+	sure = false
+
+
+func _do(what: String) -> void:
+	if what.begins_with("at "):
+		index = int(what.trim_prefix("at "))
+		_mark()
+		select()
+		return
 	match what:
 		"select":
 			select()
@@ -702,6 +762,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		reset_view()
 	elif hand and hand.deletes() and (pad and pad.pressed and pad.button_index == JOY_BUTTON_Y or key and key.pressed and not key.echo and key.keycode == KEY_DELETE):
 		hand.asked("delete")
+	elif hand and (pad and pad.pressed and pad.button_index == JOY_BUTTON_Y or key and key.pressed and not key.echo and key.physical_keycode == KEY_E) and hand.can_paint():
+		hand.asked("hand")
 	elif hand and hand.randomizes() and (pad and pad.pressed and pad.button_index == JOY_BUTTON_RIGHT_STICK or key and key.pressed and not key.echo and key.physical_keycode == KEY_R):
 		hand.asked("random")
 	elif pad and pad.pressed and pad.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER] or key and key.pressed and not key.echo and key.physical_keycode == KEY_M:
@@ -710,6 +772,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		Settings.set_value("garage_spin", not Settings.of("garage_spin"))
 		ship.spins = Settings.of("garage_spin")
 	elif event is InputEventMouse:
+		# Whoever moves the mouse wants the buttons. A desk that shakes doesn't.
+		if notes.buttons and event is InputEventMouseMotion and (event as InputEventMouseMotion).relative.length() > NUDGE:
+			Prompts._use("keys")
 		_mouse(event)
 		return
 	else:
@@ -759,7 +824,7 @@ func _turn_by_stick(delta: float) -> void:
 	var push := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if push and _can_swing():
 		_swing_or_tilt(Vector2(-push.x, push.y) * BY_STICK * 0.7 * delta, push.y * BY_STICK * delta, delta)
-	elif push and ship and by_hand:
+	elif push and ship and by_hand and not (hand and hand.holds()):
 		ship.turn_by(push * BY_STICK * delta)
 
 
@@ -804,6 +869,9 @@ func _mouse(event: InputEventMouse) -> void:
 
 ## Lights up what the mouse is on.
 func _point(spot: Vector2) -> void:
+	if notes.has_buttons():
+		_point_at_thing(spot)
+		return
 	notes.hover = notes.name_at(spot)
 	if hand:
 		hand.point(spot)
@@ -818,11 +886,99 @@ func _point(spot: Vector2) -> void:
 		_mark("%s %d" % [hit.spot, hit.index])
 
 
+## With real buttons: the thing under the mouse is lit and says what it is, as it can be clicked.
+func _point_at_thing(spot: Vector2) -> void:
+	notes.hover = notes.name_at(spot)
+	if hand:
+		hand.point(spot)
+		return
+	var hit := thing_at(spot)
+	if hit.is_empty():
+		_leave_thing()
+		_mark()
+		return
+	var is_far: bool = hit.spot != at
+	notes.pointed = {"text": str(_of(hit.spot, "name", hit.spot)), "at": spot} if is_far else {}
+	if not is_far and hit.index >= 0:
+		_pick_by_mouse(hit.index)
+	_mark("%s %d" % [hit.spot, hit.index])
+	var does: bool = is_far or hit.index >= 0 and hit.index != index or _is_free(hit.index)
+	_light(hit.node if is_far else null)
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if does else Input.CURSOR_ARROW)
+
+
+## The same on the button that hangs on a thing.
+func _on_pointed_at(what: String) -> void:
+	_pick_by_mouse(int(what.trim_prefix("at ")))
+
+
+func _pick_by_mouse(thing: int) -> void:
+	if not is_busy() and hand == null and thing != index and spots[at].get("hovers", false):
+		index = thing
+		_mark()
+		_tell.call_deferred(true)
+
+
+func _is_free(thing: int) -> bool:
+	var free: Variant = spots[at].get("free")
+	return free is Callable and (free as Callable).call(thing)
+
+
+## Nothing is under the mouse any more.
+func _leave_thing() -> void:
+	if notes.pointed or _glowing or notes.buttons:
+		notes.pointed = {}
+		_light(null)
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+
+
+## Makes a thing a little brighter, and the one before as it was.
+func _light(node: Node3D) -> void:
+	# A thing that is part of the walls has no body of its own.
+	if node and node.find_children("*", "MeshInstance3D", true, false).size() > MOST_LIT:
+		node = null
+	if _glowing == node:
+		return
+	if _glow == null:
+		_glow = StandardMaterial3D.new()
+		_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_glow.albedo_color = Color(1.0, 0.9, 0.6, 0.1)
+	for one: Node3D in [_glowing, node]:
+		if is_instance_valid(one):
+			for mesh: MeshInstance3D in one.find_children("*", "MeshInstance3D", true, false):
+				if one == node and mesh.material_overlay == null:
+					mesh.material_overlay = _glow
+				elif one != node and mesh.material_overlay == _glow:
+					mesh.material_overlay = null
+	_glowing = node
+
+
+## With real buttons: one click goes to a thing, or does at once what is free.
+func _click_thing(hit: Dictionary) -> void:
+	if hit.spot != at:
+		var thing: int = hit.index if hit.index >= 0 else _first(hit.spot, Vector2i.ZERO)
+		if visit.is_valid():
+			visit.call(hit.spot, thing)
+		else:
+			go(hit.spot, thing)
+	elif _is_free(hit.index):
+		if hit.index >= 0:
+			index = hit.index
+		_mark()
+		sure = true
+		select()
+		sure = false
+	elif hit.index >= 0 and hit.index != index:
+		go(at, hit.index)
+
+
 ## A click goes to a thing, and on the thing that is picked already it does what it is for.
 func _click(spot: Vector2) -> void:
 	var named := notes.name_at(spot)
 	if named != "":
-		if hand:
+		if hand or named in WAYS.values():
 			move(WAYS.find_key(named) if named in WAYS.values() else Vector2i(int(named), 0))
 		else:
 			go(named, _first(named, Vector2i.ZERO))
@@ -833,20 +989,31 @@ func _click(spot: Vector2) -> void:
 	var hit := thing_at(spot)
 	if hit.is_empty():
 		return
+	if notes.has_buttons():
+		_click_thing(hit)
+		return
 	if hit.spot == at and (hit.index == index or hit.index < 0):
 		select()
 	else:
 		go(hit.spot, hit.index if hit.index >= 0 else _first(hit.spot, Vector2i.ZERO))
 
 
-## The nearest thing under a point of the screen, as {spot, index, node, box}, or {}.
+## The nearest thing under a point of the screen, as {spot, index, node, box}, or {}. Where that
+## is a spot as a whole, it is the one in it that is under the point, if there is one.
 func thing_at(spot: Vector2) -> Dictionary:
 	var from := camera.project_ray_origin(spot)
 	var way := camera.project_ray_normal(spot)
+	var best := _nearest(from, way)
+	var inside := _nearest(from, way, best.spot) if best and best.index < 0 else {}
+	return inside if inside else best
+
+
+## The nearest thing along a line of sight, or of only those in one spot.
+func _nearest(from: Vector3, way: Vector3, only := "") -> Dictionary:
 	var best := {}
 	var near := INF
 	for thing in _things:
-		if not is_instance_valid(thing.node) or not spots.has(thing.spot):
+		if not is_instance_valid(thing.node) or not spots.has(thing.spot) or only and (thing.spot != only or thing.index < 0):
 			continue
 		var far := ray_to(thing.node, thing.box, from, way) - (0.6 if thing.index >= 0 else 0.0)
 		if far < near:

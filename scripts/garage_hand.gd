@@ -65,6 +65,16 @@ func deletes() -> bool:
 	return false
 
 
+## Whether triangle, Y or the E key opens painting by hand right now, see asked().
+func can_paint() -> bool:
+	return false
+
+
+## Whether the sticks and triggers move something in the player's hand right now, and not the view.
+func holds() -> bool:
+	return false
+
+
 ## Where the camera should be, as in GarageLook.spots.
 func pose() -> Dictionary:
 	return {}

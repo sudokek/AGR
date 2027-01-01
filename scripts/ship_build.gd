@@ -374,7 +374,7 @@ static func ships() -> Dictionary:
 			if SLOTS[slot].has(kept[id].get(slot, "")):
 				ship[slot] = kept[id][slot]
 		ship.gear = _gear_in(kept[id])
-		ship.merge(_colors(kept[id]), true)
+		ship.merge(_colors(kept[id], true), true)
 		found[str(id)] = ship
 	return found
 
@@ -451,22 +451,22 @@ static func plate(of: int) -> String:
 static func paint(id: String, colors: Dictionary) -> void:
 	if not Fleet.has(id):
 		var ship: Dictionary = ships()[id]
-		ship.merge(_colors(colors), true)
+		ship.merge(_colors(colors, true), true)
 		ship.pilot = Portraits.pilot_of(colors)
 		save_ship(ship, id)
 		return
 	var all: Dictionary = _read("colors", {})
-	all[id] = _colors(colors)
+	all[id] = _colors(colors, true)
 	_write("colors", all)
 
 
 ## A ship as another player's computer describes it, with nothing in it that this game
 ## doesn't know.
-static func clean(choice: Variant) -> Dictionary:
+static func clean(choice: Variant, mine := false) -> Dictionary:
 	var from: Dictionary = choice if choice is Dictionary else {}
 	var id := str(from.get("ship", ""))
 	if Fleet.has(id):
-		return {"ship": id, "name": Fleet.all()[id].name, "gear": _gear_in(from)}.merged(_colors(from))
+		return {"ship": id, "name": Fleet.all()[id].name, "gear": _gear_in(from)}.merged(_colors(from, mine))
 	var ship := START.duplicate()
 	ship.ship = "custom"
 	ship.name = str(from.get("name", "Ship")).left(16)
@@ -475,7 +475,7 @@ static func clean(choice: Variant) -> Dictionary:
 		if SLOTS[slot].has(str(from.get(slot, ""))):
 			ship[slot] = str(from[slot])
 	ship.gear = _gear_in(from)
-	ship.merge(_colors(from), true)
+	ship.merge(_colors(from, mine), true)
 	return ship
 
 
@@ -495,11 +495,21 @@ static func in_own_colors(choice: Dictionary) -> Dictionary:
 	return choice.merged(_colors({}), true)
 
 
-static func _colors(from: Dictionary) -> Dictionary:
+## The same ship without what was painted by hand and without logos, for where nobody sees them.
+static func plain(choice: Dictionary) -> Dictionary:
+	return choice.merged({"coats": {}, "logos": []}, true)
+
+
+## Everything about how a ship is painted. `mine` keeps what only matters on this computer.
+static func _colors(from: Dictionary, mine := false) -> Dictionary:
 	var colors := {}
 	for slot: String in ShipPaint.SLOTS:
 		var id := str(from.get(slot, ShipPaint.OWN))
 		colors[slot] = id if ShipPaint.SLOTS[slot].has(id) else ShipPaint.OWN
+	colors.coats = ShipPaint.clean_coats(from.get("coats"), Fleet.has(str(from.get("ship", ""))))
+	colors.logos = ShipLogos.clean(from.get("logos"), mine)
+	if mine:
+		colors.logos = ShipLogos.follow(colors.logos)
 	return colors
 
 
@@ -528,7 +538,7 @@ static func choice_of(id: String) -> Dictionary:
 		return Career.now.ship
 	if Fleet.has(id):
 		var kept: Dictionary = _read("colors", {})
-		return {"ship": id, "name": Fleet.all()[id].name}.merged(_colors(kept.get(id, {})))
+		return {"ship": id, "name": Fleet.all()[id].name}.merged(_colors(kept.get(id, {}).merged({"ship": id}, true), true))
 	return ships()[id].merged({"ship": "custom"})
 
 
@@ -538,12 +548,13 @@ static func model(choice: Dictionary) -> Node3D:
 	var paint: Material
 	if Fleet.has(choice.ship):
 		var ship: Dictionary = Fleet.all()[choice.ship]
-		mesh = _fleet_mesh(choice.ship, ShipGear.of(choice))
+		mesh = _fleet_mesh(choice.ship, ShipGear.of(choice), ShipPaint.is_by_part(choice))
 		paint = ShipPaint.from_tones(ship.paint, choice) if ship.has("paint") else ShipPaint.from_picture(_pictures(ship.file), ship, choice)
 	else:
 		var pieces := _pieces(choice)
 		mesh = _mesh(ShipGear.fit(_joined(pieces), ShipGear.of(choice), _hull_of(pieces)))
 		paint = ShipPaint.from_tones(ShipPaint.PARTS_PAINT, choice)
+	ShipLogos.dress(paint, choice, ShipLogos.FEWER if choice.has("owner") else ShipLogos.DOTS)
 	var body := MeshInstance3D.new()
 	body.mesh = mesh
 	body.set_surface_override_material(0, paint)
@@ -560,13 +571,24 @@ static func _mesh(arrays: Array) -> ArrayMesh:
 
 ## A ready-made ship's mesh, with its own hover gear unless it is another. Every ship of its kind
 ## shares it.
-static func _fleet_mesh(id: String, gear := id) -> ArrayMesh:
+static func _fleet_mesh(id: String, gear := id, by_part := false) -> ArrayMesh:
+	if by_part:
+		return _keep(_meshes, id + " " + gear + " by part", func() -> ArrayMesh:
+			return _mesh(_by_part(id, _fleet_mesh(id, gear).surface_get_arrays(0), gear)))
 	return _keep(_meshes, id + " " + gear, func() -> ArrayMesh:
 		var written := ShipGear.ready_made(id, Fleet.all()[id].file) if gear == id else null
 		if written:
 			return _mesh(written.arrays())
 		var arrays := _arrays(Fleet.all()[id].file)
 		return _mesh(ShipGear.fit(arrays, gear, [], arrays, not Fleet.all()[id].has("paint"))))
+
+
+## A ready-made ship's triangles, those of every part with a paint of their own.
+static func _by_part(id: String, arrays: Array, gear := "") -> Array:
+	var told := ShipRows.of(id, gear, arrays)
+	if Fleet.all()[id].has("paint"):
+		return ShipRows.laid_out(told[0], told[1], 1.0 / ShipPaint.ROWS, 0.5 / ShipPaint.ROWS)
+	return ShipRows.laid_out(told[0], told[1], ShipPaint.APART)
 
 
 ## The body alone of a ship built from parts: what its hover gear goes into.
@@ -673,13 +695,16 @@ static func make_ahead(id: String) -> void:
 ## ShipParts.
 static func wreck_parts(choice: Dictionary, stats: ShipStats) -> Array[Dictionary]:
 	if Fleet.has(choice.ship):
-		return _keep(_wrecks, choice.ship, func() -> Array[Dictionary]: return ShipParts.resized(_break_up(choice, stats), Ship.SIZE))
+		return _keep(_wrecks, choice.ship + (" by part" if ShipPaint.is_by_part(choice) else ""), func() -> Array[Dictionary]: return ShipParts.resized(_break_up(choice, stats), Ship.SIZE))
 	return ShipParts.resized(_break_up(choice, stats), Ship.SIZE)
 
 
 static func _break_up(choice: Dictionary, stats: ShipStats) -> Array[Dictionary]:
 	if Fleet.has(choice.ship):
 		var arrays := _arrays(Fleet.all()[choice.ship].file)
+		if ShipPaint.is_by_part(choice):
+			arrays = _by_part(choice.ship, arrays)
+			arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(range(arrays[Mesh.ARRAY_VERTEX].size()))
 		var ahead := INF
 		var behind := -INF
 		for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
@@ -692,7 +717,11 @@ static func _break_up(choice: Dictionary, stats: ShipStats) -> Array[Dictionary]
 	var parts: Array[Dictionary] = []
 	for piece in _pieces(choice):
 		if piece.kind == "body":
-			parts.append_array(ShipParts.split(_arrays(DIR + "body_%s.glb" % choice.body), stats.wing_line, BODY_BREAKS))
+			var arrays := _arrays(DIR + "body_%s.glb" % choice.body).duplicate()
+			if ShipPaint.is_by_part(choice):
+				var row := ShipPaint.row_of("body")
+				arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array(Array(arrays[Mesh.ARRAY_TEX_UV]).map(func(at: Vector2) -> Vector2: return Vector2(at.x, row)))
+			parts.append_array(ShipParts.split(arrays, stats.wing_line, BODY_BREAKS))
 		else:
 			parts.append(ShipParts._finish(piece.tris, piece.caps, piece.kind))
 	return parts
@@ -785,9 +814,9 @@ static func _engines(choice: Dictionary) -> Array:
 static func _pieces(choice: Dictionary) -> Array:
 	var body: Dictionary = BODIES[choice.body]
 	var pieces := [
-		{kind = "hull", tris = ShipFit.nose(choice), caps = []},
-		{kind = "body", tris = ShipFit.body(choice), caps = []},
-		{kind = "extra", tris = ShipFit.cockpit(choice), caps = []}]
+		{kind = "hull", tris = _in_row(choice, "nose", ShipFit.nose(choice)), caps = []},
+		{kind = "body", tris = _in_row(choice, "body", ShipFit.body(choice)), caps = []},
+		{kind = "extra", tris = _in_row(choice, "cockpit", ShipFit.cockpit(choice)), caps = []}]
 	var strut := "mount_" + str(choice.mount)
 	var arms := {tris = [], caps = []}
 	if ResourceLoader.exists(DIR + strut + ".glb"):
@@ -798,16 +827,25 @@ static func _pieces(choice: Dictionary) -> Array:
 					corner[0].y += body.back
 	elif choice.mount in BESIDE or choice.mount == "wingtips":
 		arms.tris = ShipFit.struts(choice)
+	arms.tris = _in_row(choice, "mount", arms.tris)
 	var sides := ShipParts._slice(arms, Plane(Vector3.RIGHT, 0.0))
 	for engine: Array in _engines(choice):
 		var radius: float = engine[4] / MODEL_RADIUS
 		var length: float = engine[3] / MODEL_LENGTH
 		var place := Transform3D(Basis.from_scale(Vector3(radius, radius, length)), Vector3(engine[0], engine[1], engine[2] + engine[3] * 0.5))
 		var arm: Dictionary = arms if engine[0] == 0.0 else sides[0 if engine[0] > 0.0 else 1]
-		pieces.append({kind = "engine", tris = _tris("engine_" + str(choice.engine), place) + arm.tris, caps = [] if engine[0] == 0.0 else arm.caps})
-	for side in ShipParts._slice({tris = ShipFit.wings(choice, _tris("wings_" + str(choice.wings))) + ShipFit.extra(choice), caps = []}, Plane(Vector3.RIGHT, 0.0)):
+		pieces.append({kind = "engine", tris = _in_row(choice, "engine", _tris("engine_" + str(choice.engine), place)) + arm.tris, caps = [] if engine[0] == 0.0 else arm.caps})
+	for side in ShipParts._slice({tris = _in_row(choice, "wings", ShipFit.wings(choice, _tris("wings_" + str(choice.wings)))) + _in_row(choice, "extra", ShipFit.extra(choice)), caps = []}, Plane(Vector3.RIGHT, 0.0)):
 		pieces.append({kind = "wing", tris = side.tris, caps = side.caps})
 	return pieces
+
+
+## Where the parts of a ship are painted differently, each has its own row of the paint.
+static func _in_row(choice: Dictionary, part: String, tris: Array) -> Array:
+	if not ShipPaint.is_by_part(choice):
+		return tris
+	var row := ShipPaint.row_of(part)
+	return tris.map(func(tri: Array) -> Array: return tri.map(func(corner: Array) -> Array: return [corner[0], corner[1], Vector2(corner[2].x, row)]))
 
 
 static func _joined(pieces: Array) -> Array:

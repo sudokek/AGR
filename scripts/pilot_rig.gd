@@ -140,6 +140,16 @@ static func dressed(woman: bool, crew: bool, tones: PackedColorArray) -> Array:
 	return _skins[whole]
 
 
+## The same for one of the racers, out of the pieces RacerBody has made for them in their colors.
+static func racer(pieces: Array[ArrayMesh], body: PilotBody.Bones) -> Array:
+	var shapes := pieces.map(func(piece: ArrayMesh) -> Array: return piece.surface_get_arrays(0))
+	var at := joints(body)
+	var made := []
+	for some: Array in [ON.keys(), [PilotBody.Piece.NECK], [PilotBody.Piece.COVERED_NECK]]:
+		made.append(_sewn(shapes, some, at, _held(shapes, some, body), []))
+	return made
+
+
 static func _place(piece: int) -> int:
 	return ON.get(piece, Bone.NECK)
 
@@ -159,7 +169,7 @@ static func _sewn(shapes: Array, pieces: Array, at: PackedVector3Array, holds: A
 	all.resize(Mesh.ARRAY_MAX)
 	all[Mesh.ARRAY_VERTEX] = points
 	all[Mesh.ARRAY_NORMAL] = ways
-	all[Mesh.ARRAY_COLOR] = PilotBody.colored(numbers, tones)
+	all[Mesh.ARRAY_COLOR] = PilotBody.colored(numbers, tones) if not tones.is_empty() else numbers
 	all[Mesh.ARRAY_TEX_UV] = looks
 	all[Mesh.ARRAY_BONES] = holds[0]
 	all[Mesh.ARRAY_WEIGHTS] = holds[1]

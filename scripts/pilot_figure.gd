@@ -154,6 +154,11 @@ var _foot_yaw: Array[float] = [0.0, 0.0]
 var _yaw_from: Array[float] = [0.0, 0.0]
 var _lifted: Array[float] = [1.0, 1.0]
 var _ahead: Array[float] = [0.0, 0.0]
+## Who walks for them, if they are one of the racers with a walk of their own, and whether they do just now.
+var _gait: PilotGait
+## Tells how high a step of some stairs is at a spot, see PilotWalk.treads.
+var treads := Callable()
+var _lent := false
 
 
 static func make(who: Dictionary) -> PilotFigure:
@@ -180,11 +185,7 @@ static func _outfit(who: Dictionary, masked: bool) -> Array:
 	var woman := _is_woman(who)
 	var tones := PackedColorArray()
 	if crew:
-		var number: int = who.get("seed", 0)
-		var color: Color = who.crew
-		var skin := PilotGear.skin_of(woman, number)
-		tones = [color, Color("2e323c"), Color("d5dade"), Color("4a4038"), Color("2b2724"), skin, PilotBody.SOLE, skin, color, PilotGear.IRON]
-		return [PilotBody.dressed(woman, true, tones), PilotGear.crew_head(woman, number, color, masked), null]
+		return [PilotBody.dressed(woman, true, crew_tones(who)), PilotGear.crew_head(woman, int(who.get("seed", 0)), who.crew, masked), null]
 	var pilot := str(who.get("pilot", Portraits.MASKED))
 	var head := str(who.get("head", ""))
 	var colors := PilotLooks.of(pilot, woman, head)
@@ -199,6 +200,13 @@ static func _outfit(who: Dictionary, masked: bool) -> Array:
 		var hair: Color = colors.hair
 		bare = PilotGear.plain_head(woman, tones[PilotBody.Tone.SKIN], hair)
 	return [PilotBody.dressed(woman, false, tones), bare, cover]
+
+
+## The colors of somebody of a crew, see PilotBody.Tone.
+static func crew_tones(who: Dictionary) -> PackedColorArray:
+	var color: Color = who.crew
+	var skin := PilotGear.skin_of(_is_woman(who), int(who.get("seed", 0)))
+	return PackedColorArray([color, Color("2e323c"), Color("d5dade"), Color("4a4038"), Color("2b2724"), skin, PilotBody.SOLE, skin, color, PilotGear.IRON])
 
 
 ## The shapes stand 1.81 and 1.71 m tall. People are as tall as they are on average: 1.75 m for
@@ -283,6 +291,9 @@ func _notification(what: int) -> void:
 ## Nobody moves whom nobody sees, unless they are on their way somewhere or have the helmet
 ## in their hands.
 func _wake() -> void:
+	if _lent:
+		set_process(false)
+		return
 	var busy := _end != FAR_AWAY or _act == "cover" and _since < COVER or _unsure > 0
 	set_process(busy or _seen.is_on_screen() and is_visible_in_tree())
 	if not is_processing() and (_since < _blend or _walk > 0.0 or _goal_yaw != INF and absf(angle_difference(rotation.y, _goal_yaw)) > 0.05):
@@ -292,7 +303,7 @@ func _wake() -> void:
 ## Whoever is out of sight gets to where they should be at once, so that nobody is ever found
 ## halfway between two things, such as standing in what they sit on.
 func _settle() -> void:
-	if is_processing() or not is_inside_tree():
+	if is_processing() or not is_inside_tree() or _lent:
 		return
 	if _goal_yaw != INF:
 		rotation.y = _goal_yaw
@@ -463,6 +474,73 @@ func walk_to(at: Vector3, then := Callable()) -> void:
 	_pace = maxf(_pace, 0.2)
 	if is_node_ready():
 		_wake()
+
+
+## Walks along these corners, and then looks that way (rad, or INF for however they come).
+func walk_along(route: Array[Vector3], face := INF, then := Callable()) -> void:
+	if PilotGait.of(look) != "":
+		if _gait == null:
+			_gait = PilotGait.new(self)
+			add_child(_gait)
+		_gait.go(route, face, then)
+	elif route.is_empty():
+		if then.is_valid():
+			then.call()
+	else:
+		walk_to(route[0], walk_along.bind(route.slice(1), face, then))
+
+
+## Whether they are done with getting from one thing to the next.
+func is_settled() -> bool:
+	return not is_processing() or _since >= _blend and _goal_yaw == INF and _end == FAR_AWAY and _walk <= 0.0
+
+
+## While a PilotPerson walks for them, nobody sees this body.
+func lend(away: bool) -> void:
+	_lent = away
+	_body.visible = not away
+	_wake()
+
+
+## Is just as that PilotPerson is now, which has walked for them, and goes on from there.
+func go_on_like(other: PilotPerson) -> void:
+	_body.rotation.y = 0.0
+	_veer = 0.0
+	_walk = 0.0
+	_flow = Vector3.ZERO
+	_on_the_way = false
+	_end = FAR_AWAY
+	_goal_yaw = INF
+	_lifted = [1.0, 1.0]
+	_was = FAR_AWAY
+	var at := other._gp
+	var turn := other._gq
+	var pose := _pose.duplicate()
+	pose[HIPS] = at[PilotRig.Bone.HIPS]
+	pose[HIPS_TURN] = Basis(turn[PilotRig.Bone.HIPS]).get_euler()
+	pose[CHEST_TURN] = Basis(turn[PilotRig.Bone.CHEST]).get_euler()
+	pose[HEAD_TURN] = Basis(turn[PilotRig.Bone.HEAD]).get_euler()
+	_gaze = Vector2(pose[HEAD_TURN].x, pose[HEAD_TURN].y)
+	for side in 2:
+		var arm := PilotRig.Bone.ARM_L + side * PilotRig.ARM
+		var leg := PilotRig.Bone.THIGH_L + side * PilotRig.LEG
+		pose[HAND_L + side] = at[arm + 2]
+		pose[POINT_L + side] = turn[arm + 2] * Vector3.DOWN
+		pose[THUMB_L + side] = turn[arm + 2] * Vector3.FORWARD
+		pose[ELBOW_L + side] = at[arm + 1] - (at[arm] + at[arm + 2]) * 0.5 + turn[arm + 1] * Vector3.BACK * 0.02
+		pose[FOOT_L + side] = (at[leg + 2] - Vector3(0.0, _bones.ankle, 0.0)) * Vector3(1.0, 0.0, 1.0)
+		pose[FOOT_TURN_L + side] = Basis(turn[leg + 2]).get_euler()
+		pose[KNEE_L + side] = at[leg + 1] - (at[leg] + at[leg + 2]) * 0.5 + turn[leg] * Vector3.FORWARD * 0.05
+	_pose = pose
+	_goal = pose.duplicate()
+	_shown = pose.duplicate()
+	_from = pose.duplicate()
+	_since = 0.0
+	_blend = 0.6
+	if is_inside_tree():
+		var now := _to_ground()
+		_was = now.origin
+		_set_down(now)
 
 
 func _go_over(time: float) -> void:

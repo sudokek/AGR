@@ -18,9 +18,12 @@ const TOP := 4.3
 const SHAPES := 4
 
 var _rng := RandomNumberGenerator.new()
+var _only_on := ""
 
 
-func build(lap: TrackLayout, track: Track) -> void:
+## only_on: the kind of scenery that has it, if not all of the lap.
+func build(lap: TrackLayout, track: Track, only_on := "") -> void:
+	_only_on = only_on
 	_rng.seed = 23
 	var paint := ShaderMaterial.new()
 	paint.shader = PAINT
@@ -37,7 +40,7 @@ func build(lap: TrackLayout, track: Track) -> void:
 			var s := (i + 0.5) * lap.length / count
 			# 0 where a row of them begins, more in the middle of it.
 			var deep := rows.get_noise_2d(i, side * 90.0) * 0.5 + 0.5 - (1.0 - SHARE)
-			if deep < 0.0 or not _has_railing(lap, track, s, side):
+			if deep < 0.0 or not _has_railing(lap, track, s, side) or not _snows(lap, s):
 				continue
 			# The same drift is turned round for the other side.
 			var turned := Basis() if side > 0 else Basis(Vector3.UP, PI)
@@ -45,14 +48,17 @@ func build(lap: TrackLayout, track: Track) -> void:
 			drifts[_rng.randi() % SHAPES].append(lap.frame_at(s) * Transform3D(turned * Basis.from_scale(large), Vector3(side * Track._across(BEHIND), TOP, 0.0)))
 	for i in SHAPES:
 		_put(_drift(), paint, drifts[i])
-	_put(_frost(), paint, _posts(lap, track))
+	# Its shadow would fall where the posts throw theirs.
+	_put(_frost(), paint, _posts(lap, track), false)
 
 
-func _put(mesh: ArrayMesh, paint: ShaderMaterial, spots: Array) -> void:
+func _put(mesh: ArrayMesh, paint: ShaderMaterial, spots: Array, shadow := true) -> void:
 	if spots.is_empty():
 		return
 	mesh.surface_set_material(0, paint)
 	Scenery.scatter(self, mesh, spots)
+	if not shadow:
+		(get_child(-1) as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _has_railing(lap: TrackLayout, track: Track, s: float, side: int) -> bool:
@@ -62,13 +68,17 @@ func _has_railing(lap: TrackLayout, track: Track, s: float, side: int) -> bool:
 	return lap.frame_at(s).basis.y.y > 0.93 and track._wall(s, side) == Track.Wall.FULL
 
 
+func _snows(lap: TrackLayout, s: float) -> bool:
+	return not _only_on or Scenery.kind_on(lap, s) == _only_on
+
+
 ## The light posts, as Track puts them up.
 func _posts(lap: TrackLayout, track: Track) -> Array[Transform3D]:
 	var spots: Array[Transform3D] = []
 	var count := int(lap.length / Track.POST_SPACING)
 	for i in count:
 		var s := (i + 0.5) * lap.length / count
-		if lap.piece_at(s).get("tunnel", false) or track._missing(s):
+		if lap.piece_at(s).get("tunnel", false) or track._missing(s) or not _snows(lap, s):
 			continue
 		for side: int in [-1, 1]:
 			if track._wall(s, side) == Track.Wall.FULL:

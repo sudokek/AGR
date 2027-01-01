@@ -252,6 +252,11 @@ func in_corner(road: TrackLayout, s: float) -> bool:
 	return _value(_bends, road, s) > 0.0
 
 
+## Whether there is any corner at all. On a fast and wide lap there may be none.
+func has_corners(road: TrackLayout) -> bool:
+	return 1 in (_bends[road] as PackedByteArray)
+
+
 ## Whether the corner a spot is in, or the next one, has no wall somewhere.
 func open_corner(road: TrackLayout, s: float) -> bool:
 	if road.parent and s >= road.length:
@@ -337,6 +342,16 @@ func _sort_paths(paths: Array) -> Array[float]:
 ## ship that stays where it is on the road, up to one right on the racing line (1).
 ## That line can be drawn towards a player's path: which one, and by how much, 0 to 1.
 func fastest_at(road: TrackLayout, s: float, on_line := 0.0, path := -1, drawn := 0.0) -> float:
+	if not road.parent:
+		# The same as below, with the spot looked up once.
+		var i := int(fposmod(s, road.length) / _step)
+		var most: PackedFloat32Array = _line_fastest[road]
+		var quickest := most[mini(i, most.size() - 1)]
+		if path >= 0:
+			most = _paths[path].fastest[road]
+			quickest = 1.0 / lerpf(1.0 / maxf(quickest, 1.0), 1.0 / maxf(most[mini(i, most.size() - 1)], 1.0), drawn)
+		most = _fastest[road]
+		return lerpf(most[mini(i, most.size() - 1)], quickest, on_line)
 	var fastest := _value(_line_fastest, road, s)
 	if path >= 0:
 		# Between two lines the bend is in between as well.
@@ -347,6 +362,15 @@ func fastest_at(road: TrackLayout, s: float, on_line := 0.0, path := -1, drawn :
 ## Where across the road to go: just to the inside of the corners, up to the racing
 ## line (1).
 func best_x(road: TrackLayout, s: float, on_line := 0.0, path := -1, drawn := 0.0) -> float:
+	if not road.parent:
+		var i := int(fposmod(s, road.length) / _step)
+		var places: PackedFloat32Array = _line_x[road]
+		var to := places[mini(i, places.size() - 1)]
+		if path >= 0:
+			places = _paths[path].x[road]
+			to = lerpf(to, places[mini(i, places.size() - 1)], drawn)
+		places = _best[road]
+		return lerpf(places[mini(i, places.size() - 1)] * 0.5, to, on_line)
 	var x := _value(_line_x, road, s)
 	if path >= 0:
 		x = lerpf(x, _value(_paths[path].x, road, s), drawn)
@@ -357,7 +381,8 @@ func _value(of: Dictionary, road: TrackLayout, s: float) -> float:
 	if road.parent and (s < 0.0 or s >= road.length):
 		s = road.from_s + s if s < 0.0 else road.to_s + s - road.length
 		road = road.parent
-	return of[road][mini(int((s if road.parent else fposmod(s, road.length)) / _step), of[road].size() - 1)]
+	var values: Variant = of[road]
+	return values[mini(int((s if road.parent else fposmod(s, road.length)) / _step), values.size() - 1)]
 
 
 ## The split that is just ahead or being left, or -1.

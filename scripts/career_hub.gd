@@ -29,6 +29,8 @@ var _moving := false
 var _shop_waits := false
 ## A new ship that isn't paid for yet.
 var _draft := {}
+## The place to go to once the shop is left, if not the one it was opened from.
+var _wanted := ""
 
 
 func _ready() -> void:
@@ -92,10 +94,12 @@ func _build() -> void:
 	look = place.look
 	words = CareerWords.new(place)
 	words.next = next
+	words.garage = garage
 	Loader.hurry(Career.track_path(next.track) if next.get("track") else "")
 	words.earned = Career.earned
 	Career.earned = 0
 	_add_spots()
+	_add_bar()
 	place.gone.connect(_show_picture)
 	look.left.connect(func() -> void: look.go("exit"))
 	look.moved.connect(func(spot: String, _i: int) -> void: _shade.visible = look.spots[spot].get("strip", true))
@@ -119,16 +123,56 @@ func _add_spots() -> void:
 	var spots := {
 		"door": {"tell": words.race, "select": _start, "extra": _mend_quickly},
 		"parts": {"tell": words.parts, "select": _open_shop.unbind(1), "name": func() -> String: return "Colors" if racer.call() else "Parts"},
-		"ship": {"tell": words.ship, "select": _tend_ship, "extra": _tend_ship_too, "name": func() -> String: return "Repairs" if Career.repair_price() else "Your ship", "news": func() -> bool: return Career.now.wrecked},
-		"bench": {"tell": words.upgrade, "select": _add_step},
+		"ship": {"tell": words.ship, "select": _tend_ship, "extra": _tend_ship_too, "free": func(_i: int) -> bool: return Career.repair_price() == 0, "name": func() -> String: return "Repairs" if Career.repair_price() else "Your ship", "news": func() -> bool: return Career.now.wrecked},
+		"bench": {"tell": words.upgrade, "select": _add_step, "hovers": true, "hung": words.upgrade_prices},
 		"call": {"tell": words.call_from, "select": _take_duel, "extra": _refuse_duel, "third": _change_bet, "name": func() -> String: return "Duel offer" if Career.now.duel else "Calls", "news": func() -> bool: return not Career.now.duel.is_empty()},
-		"board": {"tell": words.cup, "select": _pick_cup},
-		"exit": {"tell": words.way_out, "select": _use_exit},
+		"board": {"tell": words.cup, "select": _pick_cup, "free": _is_free_cup},
+		"exit": {"tell": words.way_out, "select": _use_exit, "hovers": true, "free": func(i: int) -> bool: return i >= 0, "hung": words.ways_out},
 		"screen": {"tell": words.table, "select": func(_i: int) -> void: look.go("door")},
-		"hangar": {"tell": words.other_ship, "select": _use_hangar},
+		"hangar": {"tell": words.other_ship, "select": _use_hangar, "name": func() -> String: return "Other ships" if place.notes.has_buttons() else "Your ships", "free": func(i: int) -> bool: return i >= 0 and i == look.index,
+			"beside": func(i: int) -> String: return Career.now.hangar[i].ship.name if i < Career.now.hangar.size() else "Get another ship"},
 	}
 	for id: String in spots:
 		look.add_spot(id, spots[id])
+
+
+## With the mouse every place is one click away, see CareerBar.
+func _add_bar() -> void:
+	place.notes.buttons = true
+	var bar := CareerBar.make(look, [
+		{"id": "door", "words": ["Next race"]}, {"id": "board", "words": ["Cups"]}, {"id": "ship", "words": ["Your ship", "Repairs"]}, {"id": "parts", "words": ["Parts", "Colors"]}, {"id": "bench", "words": ["Upgrades"]},
+		{"id": "hangar", "words": ["Other ships"]}, {"id": "call", "words": ["Calls", "Duel offer"]}, {"id": "screen", "words": ["Standings"]}, {"id": "exit", "words": ["Way out"]}])
+	bar.visit = func(id: String) -> void: _visit(id, look._first(id, Vector2i.ZERO))
+	bar.here = func() -> String: return "parts" if look.hand is GarageShop else "hangar" if look.hand is CareerShips else look.at
+	bar.open = func() -> bool: return not place.is_leaving()
+	bar.out = func() -> void: _go_to(MENU_SCENE)
+	look.visit = _visit
+
+
+## Goes to a place from wherever the player is. The shop is open at once, and so are the ships
+## that can be had where the player has no other one.
+func _visit(spot: String, index: int) -> void:
+	if _moving:
+		return
+	var buys: bool = spot == "hangar" and Career.now.hangar.is_empty()
+	var stays := spot == "parts" or buys
+	if look.hand:
+		if spot == "parts" and look.hand is CareerShop and not look.hand.building or buys and look.hand is CareerShips:
+			return
+		_wanted = look.at if stays else spot
+		look.back()
+		if look.hand:
+			look.give_back(true)
+		_wanted = ""
+	if stays:
+		_shop_waits = spot == "parts" and _moving
+		if not _moving:
+			if buys:
+				_go_through_ships()
+			else:
+				_open_shop()
+	elif not _moving and (look.at != spot or look.index != index):
+		look.go(spot, index)
 
 
 ## Shows what changed. Where the hall itself is another one now, or another world waits at its
@@ -214,7 +258,7 @@ func _refuse_duel(index: int) -> void:
 
 func _pick_cup(index: int) -> void:
 	# A press that was meant for the way here enters nothing.
-	if not look.arrived():
+	if not look.arrived() and not look.sure:
 		return
 	if index >= Career.CUPS.size():
 		if index - Career.CUPS.size() <= Career.now.runts:
@@ -225,6 +269,11 @@ func _pick_cup(index: int) -> void:
 		look.go("door")
 	elif Career.enter(cup.id):
 		_refresh("door")
+
+
+## Whether a click on a plate of the cups does it at once: nothing is entered that way.
+func _is_free_cup(index: int) -> bool:
+	return index >= 0 and (Career.CUPS[index].id == Career.now.cup if index < Career.CUPS.size() else index - Career.CUPS.size() <= Career.now.runts)
 
 
 ## While the ship flies out, back brings it home again and anything else goes right to the race.
@@ -329,11 +378,16 @@ func _open_shop(first := "") -> void:
 		words.strip())
 	shop.leave = func() -> void:
 		look.give_back(true)
-		_refresh(look.at, look.index)
+		_refresh_wanted()
 	var racer := Career.is_racer_ship(Career.now.ship)
 	shop.open(look, Career.now.ship, "" if racer else first)
 	if racer and first == "number":
 		shop._go_to("number")
+
+
+func _refresh_wanted() -> void:
+	var to := _wanted if _wanted else look.at
+	_refresh(to, look.index if to == look.at else look._first(to, Vector2i.ZERO))
 
 
 # --- The other ships ---
@@ -368,7 +422,10 @@ func _build_ship() -> void:
 		_draft = shop.fitted
 		look.give_back(true)
 		garage.refresh()
-		_go_through_ships()
+		if _wanted:
+			look.go(_wanted, look.index if _wanted == look.at else look._first(_wanted, Vector2i.ZERO))
+		else:
+			_go_through_ships()
 	shop.built = func() -> void:
 		look.give_back(true)
 		_refresh("door")

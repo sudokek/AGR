@@ -36,6 +36,9 @@ const SLIPS := {
 }
 ## How much of the speed for the corner it then goes for.
 const SLIP_SPEED := {"early": 0.84, "late": 1.2, "wide": 1.08, "greedy": 1.0}
+## On a lap without a single corner that needs the brakes, the bends count as corners, from this
+## much on (1/radius). Braking too soon is then doing it for one that needs none.
+const SLIGHT := 0.002
 ## Turning in too late: by how many seconds, and how long it then pulls to make up.
 const TOO_LATE := 0.6
 const SCRAMBLE := 0.9
@@ -120,6 +123,14 @@ const ROUND := 1.3
 const ROUND_BY := 55.0
 const LIFTS := 0.45
 const LIFTS_BY := 110.0
+## At a flat crossing only the few with the habit `looks_across` look out, the rest just fly through.
+## How many seconds before it the worst and the best look over to the other road,
+## by about how many seconds they misjudge who will be there first, how many they want between
+## themselves and the other one, and the least share of their speed they ever lift to for it.
+const LOOKS_ACROSS := Vector2(1.1, 1.9)
+const MISJUDGES := Vector2(0.06, 0.02)
+const CROSS_GAP := 0.1
+const CROSS_LEAST := 0.8
 const REELING_SOON := 0.4
 ## Two who can't stand each other, and a player who rammed somebody so often and at least this
 ## hard (m/s).
@@ -153,6 +164,8 @@ const PLAIN := {
 	daydream = 0.0, unseen = 0.0, cares = 0.0, finisher = 0.0, edges_only = 0.0, trap = 0.0,
 	# Nothing gets to it: it never cracks, and no track and no day is a bad one.
 	cold = 0.0,
+	# Looks over to the other road where the lap crosses itself. Most don't.
+	looks_across = 0.0,
 	stubborn = 0.0, respect = 0.0, hunts = 0.0, studies = 0.0, all_in = 0.0, wild = 0.0, show_jumps = 0.0, long_jumps = 0.0,
 	weather = {}, friends = [], rivals = [],
 }
@@ -189,6 +202,15 @@ var _boost := false
 var _match := INF
 ## Whether that one is so close that half the brakes won't do.
 var _brakes_hard := false
+## The flat crossing it is coming to, as the place on the lap and the lap it is on, whether it looks
+## out there, by how many seconds it is wrong about the others, and how fast it came.
+var _crossing := Vector2(-1.0, -1.0)
+var _looks_across := false
+var _across_off := 0.0
+var _across_from := 0.0
+## Whether it lifts for somebody there. That takes the brakes, as letting go of the gas alone
+## hardly slows a ship down.
+var _lets_through := false
 ## Strafing over instead of steering, as there is no time.
 var _quick := false
 var _margin := 1.0
@@ -210,6 +232,9 @@ var _slip_due := false
 ## How much of the wait for the next one is left.
 var _slips_in := 1.0
 var _slip_x := 0.0
+## How fast it was when that began, and whether this lap has nothing but bends.
+var _slip_from := 0.0
+var _only_bends := false
 var _wander := 0.0
 var _wander_left := 0.0
 var _foe: Ship
@@ -374,6 +399,8 @@ func get_ready() -> void:
 	_slip = ""
 	_slip_left = 0.0
 	_slip_due = false
+	_only_bends = not _line.has_corners(_race.lap)
+	_crossing = Vector2(-1.0, -1.0)
 	_wander = 0.0
 	_foe = null
 	_calm = randf_range(5.0, 9.0)
@@ -432,7 +459,9 @@ func fly(delta: float) -> void:
 		fastest *= OVERDOES_BY.y if ship.energy < ship.stats.max_energy * OVERDONE else OVERDOES_BY.x
 	else:
 		fastest *= SLIP_SPEED.get(_slip, 1.0)
-	hold.brake = 1.0 if v > fastest else (1.0 if _brakes_hard else 0.5) if v > _match + 12.0 else 0.0
+		if _only_bends and _slip == "early":
+			fastest = minf(fastest, _slip_from * SLIP_SPEED.early)
+	hold.brake = 1.0 if v > fastest else (1.0 if _brakes_hard else 0.5) if v > _match + (3.0 if _lets_through else 12.0) else 0.0
 	hold.throttle = 0.0 if hold.brake > 0.0 or v > _match or _dazed > 0.0 and not _hurries else _throttle
 	hold.boost = _boost and hold.brake == 0.0 and _dazed <= 0.0
 	if ship.airborne:
@@ -479,6 +508,7 @@ func _decide(v: float) -> void:
 	var road := ship.layout
 	_edge = _line.room_at(road, ship.s + v * ship.layout.big * 0.3, traits.nerve)
 	_match = INF
+	_lets_through = false
 	_brakes_hard = false
 	_quick = false
 	_feel(road)
@@ -514,6 +544,9 @@ func _decide(v: float) -> void:
 		want = _cover(want)
 		_want_x = _lane(want, v)
 		_match = minf(_match, _in_front(road, v))
+		var lets := _across(road, v)
+		_lets_through = lets < _match
+		_match = minf(_match, lets)
 		if _hurries:
 			# Better into somebody than into the gap.
 			_match = maxf(_match, _jump_asks * JUMP_SPARE)
@@ -628,6 +661,7 @@ func _feel(road: TrackLayout) -> void:
 			_slip_due = false
 			_slip = "late" if _overdoes > 0.0 else _what_goes_wrong()
 			_slip_left = GREEDY_FOR if _slip == "greedy" else randf_range(1.6, 2.2)
+			_slip_from = ship.velocity.x
 			if _slip == "wide":
 				_slip_x = -signf(_bend_ahead(road)) * randf_range(TOO_WIDE.x, TOO_WIDE.y)
 		elif randf() < traits.daydream / 60.0 * THINK and ship.lap > 1:
@@ -675,6 +709,8 @@ func _bend_ahead(road: TrackLayout) -> float:
 func _corner_comes(road: TrackLayout) -> bool:
 	var v := maxf(ship.velocity.x, 1.0)
 	var there := ship.s + v * ship.layout.big * 0.7
+	if _only_bends:
+		return not ship.airborne and absf(road.turn_curve(ship.s) * road.big) < SLIGHT and absf(_bend_ahead(road)) > SLIGHT and not road.open_at(there)
 	return not ship.airborne and not _line.in_corner(road, ship.s) and _line.in_corner(road, there) and not road.open_at(there)
 
 
@@ -1029,6 +1065,45 @@ func _in_front(road: TrackLayout, v: float) -> float:
 			_brakes_hard = closing * closing / ship.stats.brake_force > other.gap - _long(other.ship)
 			return maxf(other.ship.velocity.x, 10.0)
 	return INF
+
+
+## The speed to keep to so that somebody on the other road of a flat crossing is through there
+## first, or INF. Whoever would get there later lifts a bit. For a player, who can't look over
+## while racing, they also do it when they would be there only just before them.
+func _across(road: TrackLayout, v: float) -> float:
+	if traits.looks_across <= 0.0 or road.flats.is_empty() or road != _race.lap or ship.airborne:
+		return INF
+	var skill := clampf(_skill, 0.0, 1.0)
+	var keep := INF
+	for flat in road.flats:
+		for mine: bool in [true, false]:
+			var here: float = flat.a if mine else flat.b
+			var there: float = flat.b if mine else flat.a
+			var turn: float = flat.turn if mine else -flat.turn
+			var left := wrapf(here - ship.s, -road.length * 0.5, road.length * 0.5)
+			if left <= 0.0 or left / (v * road.big) > lerpf(LOOKS_ACROSS.x, LOOKS_ACROSS.y, skill) * _sight:
+				continue
+			if _crossing != Vector2(here, ship.lap):
+				_crossing = Vector2(here, ship.lap)
+				_looks_across = randf() < lerpf(SPOTS.x, SPOTS.y, skill) and _slip != "dreaming" and _slip != "asleep"
+				_across_off = randfn(0.0, lerpf(MISJUDGES.x, MISJUDGES.y, skill))
+				_across_from = v
+			if not _looks_across:
+				continue
+			for other in _race.order:
+				if other == ship or not other.alive or other.layout != road or other.velocity.x < 20.0:
+					continue
+				var to := wrapf(there - other.s, -road.length * 0.5, road.length * 0.5)
+				if to <= 0.0:
+					continue
+				# Where their two lines meet, as both are somewhere across their road.
+				var along := (ship.x * cos(turn) - other.x) / sin(turn)
+				var theirs := (to + ship.x * sin(turn) + along * cos(turn)) / (other.velocity.x * road.big) + _across_off
+				var behind := (left + along) / (v * road.big) - theirs
+				var person := other.pilot == null or other == _race.player
+				if behind < CROSS_GAP and behind > (-CROSS_GAP * 0.6 if person else 0.0):
+					keep = minf(keep, (left + along) / (maxf(theirs, 0.0) + CROSS_GAP) / road.big)
+	return maxf(keep, _across_from * CROSS_LEAST)
 
 
 func _wants_boost(road: TrackLayout, v: float) -> bool:

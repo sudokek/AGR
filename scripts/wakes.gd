@@ -10,6 +10,8 @@ const STREAKS := 20
 ## Metres between two rings, and how far ahead wakes show.
 const APART := 4.6
 const REACH := 190.0
+## Nobody further than this from the player needs to have their way kept.
+const KEEPS := 280.0
 const MOST := 6
 ## How well a wake shows that the player gets nothing from.
 const FAINT := 0.12
@@ -71,8 +73,13 @@ static func _streaks() -> ArrayMesh:
 
 ## Keeps the way every ship came.
 func _physics_process(_delta: float) -> void:
-	for ship in racers.everybody():
+	var me := racers.player
+	for ship in racers.order:
 		var place := ship.transform
+		if me and place.origin.distance_squared_to(me.position) > KEEPS * KEEPS:
+			# Its way is long known again by the time it gets close.
+			_trails.erase(ship)
+			continue
 		var trail: Dictionary = _trails.get(ship, {})
 		if trail and trail.last.distance_to(place.origin) > 40.0:
 			# Put somewhere else.

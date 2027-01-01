@@ -36,7 +36,7 @@ const SKINS := {
 	"forest": ["trunk", "9a6a40", "805634", "5a4630", "48643a", "c89058", "e8ff8a"],
 	"swamp": ["trunk", "5a4a36", "48392a", "3a3426", "46522a", "7a6a44", "c8ff4a"],
 	"glow": ["trunk", "3a3468", "2c2752", "2a2a5e", "1f4a5a", "5a4a9a", "5af0ff"],
-	"asteroid": ["rock", "4a3448", "382638", "3a2838", "2c1e2e", "e0a82a", "ffc870"],
+	"asteroid": ["rock", "485080", "3a406a", "363b62", "2a2e50", "e0a82a", "ffc870"],
 	"asteroid_pit": ["rock", "6e4a42", "573a36", "7c5548", "5e4038", "e0a82a", "bff4ff"],
 	"canyon": ["rock", "8f4527", "a85a30", "b05c30", "c97a42", "6a4a34", "ffb45a"],
 	"dunes": ["rock", "b08048", "98693a", "d0a060", "b88a50", "7a5432", "2ff0d8"],

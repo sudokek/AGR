@@ -28,16 +28,33 @@ const WORD_PAD := 15.0
 ## How far such a button stays from the edges of the screen, and from its top but for BY_STRIP.
 const RIM := Vector2(36, 28)
 const BELOW_STRIP := 78.0
+## With real buttons: how much bigger the names with arrows are, where the line along the top is
+## then, below the row of places, and how high a note may reach.
+const BIGGER := 1.35
+const STRIP_LOW := 78.0
+const NOTE_LOW := 122.0
+## How far the name of a thing is from the mouse that is on it.
+const BY_MOUSE := Vector2(20, 26)
+## Seconds until a button that is held down goes on by itself, and between two steps then.
+const HOLD_WAIT := 0.35
+const HOLD_STEP := 0.07
 
 ## Somebody clicked on a line that says what a button does: "select", "extra", "back", "up",
 ## "down", or whatever word act() was given.
 signal clicked(what: String)
+## The mouse is on one of the buttons that hang on things, see hang().
+signal pointed_at(what: String)
 
 ## The name under the mouse, by its spot.
 var hover := ""
 ## Pictures of what there is to pick from, along the bottom. Nothing is shown there until
 ## somebody fills it.
 var tray := GarageTray.new()
+## Whether what can be done here are real buttons, as long as the mouse and the keyboard are in
+## use. The campaign has that. With a controller there are lines with the button to press.
+var buttons := false
+## What the mouse is on, as {text, at}, if that has a name to show.
+var pointed := {}
 var _root := Control.new()
 var _strip := HBoxContainer.new()
 var _tags := Control.new()
@@ -55,6 +72,13 @@ var _names: Array[Dictionary] = []
 var _shown := 0.0
 var _coming := false
 var _plans: Array[Control] = []
+## The buttons right on things, each with its `at`.
+var _hung: Array[Dictionary] = []
+var _bar: Control
+## By how much the row of places is less high than usual, where the screen is narrow.
+var bar_saves := 0.0
+var _holding := ""
+var _hold := 0.0
 ## Draws every rounded shape of the buttons, one after the other.
 var _box := StyleBoxFlat.new()
 
@@ -106,6 +130,17 @@ func start(camera: Camera3D, space: Node3D) -> void:
 	_space = space
 
 
+## Whether there are real buttons now.
+func has_buttons() -> bool:
+	return buttons and Prompts.style == "keys"
+
+
+## Puts the row of places along the top.
+func add_bar(bar: Control) -> void:
+	_bar = bar
+	_root.add_child(bar)
+
+
 # --- The line along the top ---
 
 ## Fills it anew. Each piece is [text], [text, size] or [text, size, color], small and soft if it
@@ -120,6 +155,8 @@ func strip(pieces: Array) -> void:
 
 
 func show_strip(shown: bool) -> void:
+	_strip.position.y = STRIP_LOW - bar_saves if has_buttons() else 34.0
+	_above.offset_bottom = 150.0 if has_buttons() else 120.0
 	_strip.visible = shown
 	_above.visible = shown and _strip.get_child_count() > 0
 
@@ -144,7 +181,7 @@ func begin(at: Variant = null, side := -1) -> VBoxContainer:
 	_at = at
 	_side = side
 	_note = VBoxContainer.new()
-	_note.add_theme_constant_override("separation", 5)
+	_note.add_theme_constant_override("separation", 8 if has_buttons() else 5)
 	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_note.modulate.a = 0.0
 	_root.add_child(_note)
@@ -153,6 +190,7 @@ func begin(at: Variant = null, side := -1) -> VBoxContainer:
 
 func clear() -> void:
 	_plans.clear()
+	hang([])
 	if _note:
 		_root.remove_child(_note)
 		_note.queue_free()
@@ -264,6 +302,8 @@ func redraw_plans() -> void:
 ## What a button does here, with its icon: `hint` is one of Prompts', such as "select", "stats"
 ## or "back". Clicking on it emits clicked(what). Without `can` it is dim.
 func act(parent: Node, hint: String, words: String, what: String, can := true, high := MID) -> HBoxContainer:
+	if has_buttons():
+		return _button(parent, hint, words, what, can, 46.0 if high >= MID else 38.0, 23 if high >= MID else SMALL, "first" if hint == "select" else "more")
 	var made := _clickable(parent, what, 9)
 	for icon: Variant in Prompts.icons(hint) if hint else []:
 		if icon is Texture2D:
@@ -282,8 +322,59 @@ func act(parent: Node, hint: String, words: String, what: String, can := true, h
 	return made
 
 
+## The way to the race. It stands out from everything else there is to do.
+func go(parent: Node, words: String, what: String, can := true) -> HBoxContainer:
+	return _button(parent, "select", words, what, can, 74.0, 38, "go") if has_buttons() else act(parent, "select", words, what, can)
+
+
+func _button(parent: Node, hint: String, words: String, what: String, can: bool, high: float, type: int, looks: String) -> GarageButton:
+	var made := GarageButton.make(words, high, type, looks, Prompts.icons(hint) if hint else [], can)
+	made.pressed.connect(_on_button.bind(what))
+	parent.add_child(made)
+	return made
+
+
+## Not before it can be seen: that press was meant for something else.
+func _on_button(what: String) -> void:
+	if _shown > 0.5:
+		clicked.emit(what)
+
+
+## Buttons right on things, instead of the ones before. Each is {at, words, what}, and more if
+## wanted: `above` small words over it, `color` theirs, `can`, `look`, and `hint` for a key. `at` is
+## a spot in the world.
+func hang(all: Array) -> void:
+	for old in _hung:
+		old.box.queue_free()
+	_hung.clear()
+	for one: Dictionary in all:
+		var box := column(_root, 2)
+		box.modulate.a = 0.0
+		if one.get("above"):
+			var words := text(box, one.above, SMALL, one.get("color", Color.WHITE))
+			words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var made := _button(box, one.get("hint", ""), one.words, one.what, one.get("can", true), 44.0, 22, one.get("look", "more"))
+		made.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		made.custom_minimum_size.x = one.get("wide", 0.0)
+		made.mouse_entered.connect(func() -> void: pointed_at.emit(one.what))
+		_hung.append({"box": box, "button": made, "at": one.at, "what": one.what})
+
+
+func _place_hung() -> void:
+	for one in _hung:
+		var box: Control = one.box
+		box.reset_size()
+		box.modulate.a = _shown
+		box.position = (_screen_spot(one.at) - Vector2(box.size.x * 0.5, 0.0)).clamp(Vector2(RIM.x, NOTE_LOW), _root.size - box.size - RIM).round()
+
+
 ## Two things to choose from side by side, the one that is on in full. The button changes it.
 func either(parent: Node, hint: String, first: String, second: String, second_on: bool, what: String) -> void:
+	if has_buttons():
+		var line := row(parent, 8)
+		for i in 2:
+			_button(line, hint if (i == 1) != second_on else "", second if i else first, what, (i == 1) != second_on, 46.0, 23, "more" if (i == 1) != second_on else "here").modulate.a = 1.0
+		return
 	var made := act(parent, hint, first, what)
 	made.get_child(-1).modulate.a = 0.45 if second_on else 1.0
 	text(made, "/", MID, SOFT).size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -307,14 +398,39 @@ func _clickable(parent: Node, what: String, gap: int) -> HBoxContainer:
 
 ## What up and down lead to, in one line.
 func steps(parent: Node, above: String, below: String) -> void:
-	var line := row(parent, 26)
+	var line := row(parent, 10 if has_buttons() else 26)
 	for i in 2:
+		if has_buttons():
+			var button := _button(line, "", above if i == 0 else below, "up" if i == 0 else "down", true, 52.0, 26, "more")
+			button.custom_minimum_size.x = 112.0
+			button.add_arrow(i == 0)
+			button.pressed.connect(_hold_down.bind("up" if i == 0 else "down"))
+			continue
 		var made := _clickable(line, "up" if i == 0 else "down", 8)
 		var arrow := _blank(made, Vector2(12, 24))
 		arrow.draw.connect(func() -> void:
 			var way := -1.0 if i == 0 else 1.0
 			arrow.draw_colored_polygon([Vector2(6, 13 + way * 5), Vector2(0, 13 - way * 4), Vector2(12, 13 - way * 4)], Color.WHITE))
 		text(made, above if i == 0 else below, SMALL, Color(1, 1, 1, 0.85))
+
+
+## The button goes on by itself while it is held, though each step writes the note anew.
+func _hold_down(what: String) -> void:
+	if _holding == "":
+		_holding = what
+		_hold = HOLD_WAIT
+
+
+func _go_on(delta: float) -> void:
+	if _holding == "":
+		return
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_holding = ""
+		return
+	_hold -= delta
+	if _hold <= 0.0:
+		_hold = HOLD_STEP
+		clicked.emit(_holding)
 
 
 ## The six stats of a ship, before and after a change with the changed ones in color. For one
@@ -386,6 +502,16 @@ func field(parent: Node, words: String, most: int, done: Callable) -> LineEdit:
 	return made
 
 
+## A click anywhere but on the line is the end of typing, and does what it is for right after.
+func _input(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if not buttons or button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var typing := get_viewport().gui_get_focus_owner() as LineEdit
+	if typing and _root.is_ancestor_of(typing) and not typing.get_global_rect().has_point(button.position):
+		typing.release_focus()
+
+
 # --- The names of what lies in each direction ---
 
 ## Each is {spot, text, at, way}: `way` is "left", "right", "up", "down", or "" for a name right
@@ -423,9 +549,10 @@ func _draw_tags() -> void:
 		taken.append(_note.get_rect().grow(6.0))
 	if tray.visible:
 		taken.append(tray.get_rect().grow(6.0))
+	var big := BIGGER if has_buttons() else 1.0
 	for one in _names:
 		var long := font.get_string_size(one.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x
-		var half := Vector2(long * 0.5 + 26.0, 20.0) if one.way == "" else Vector2(KEY_PAD * 2.0 + KEY + long + WORD_PAD, BUTTON) * 0.5
+		var half := Vector2(long * 0.5 + 26.0, 20.0) if one.way == "" else Vector2(KEY_PAD * 2.0 + KEY + long + WORD_PAD, BUTTON) * 0.5 * big
 		var at := _tag_spot(one, half)
 		# Off whatever is there already, but not off the screen.
 		for go in 14:
@@ -438,7 +565,18 @@ func _draw_tags() -> void:
 		if one.way == "":
 			_draw_name(one, at + Vector2(-long * 0.5, 5), font)
 		else:
-			_draw_button(one, font)
+			_draw_button(one, font, big)
+	if pointed and has_buttons():
+		_draw_pointed(font)
+
+
+## The name of the thing the mouse is on, next to it.
+func _draw_pointed(font: Font) -> void:
+	var long := font.get_string_size(pointed.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	var size := Vector2(long + 28.0, 38.0)
+	var from := ((pointed.at as Vector2) + BY_MOUSE).min(_root.size - size - RIM).round()
+	_draw_box(Rect2(from, size), Color(DARK, 0.9), GarageButton.RADIUS, YOU, 2.0)
+	_tags.draw_string(font, from + Vector2(14.0, 27.0), pointed.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, YOU)
 
 
 func _draw_name(one: Dictionary, from: Vector2, font: Font) -> void:
@@ -449,16 +587,18 @@ func _draw_name(one: Dictionary, from: Vector2, font: Font) -> void:
 
 ## A dark button with a light edge and its arrow on a key, left of the word if it leads left.
 ## Its shapes are drawn in the screen's own pixels, so that they are sharp at every UI size.
-func _draw_button(one: Dictionary, font: Font) -> void:
+func _draw_button(one: Dictionary, font: Font, big: float) -> void:
 	var px := _tags.get_viewport().get_stretch_transform().get_scale().x
+	var dot := px
+	px *= big
 	var gold: bool = hover == one.spot or one.get("news", false)
-	var from: Vector2 = ((one.area as Rect2).position * px).round()
-	var size: Vector2 = ((one.area as Rect2).size * px).round()
+	var from: Vector2 = ((one.area as Rect2).position * dot).round()
+	var size: Vector2 = ((one.area as Rect2).size * dot).round()
 	var inset := roundf((BUTTON - KEY) * 0.5 * px)
 	var side := size.y - inset * 2.0
 	var pad := roundf(KEY_PAD * px)
 	var key := Rect2(from + Vector2(pad if one.way == "left" else size.x - pad - side, inset), Vector2(side, side))
-	_tags.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / px)
+	_tags.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / dot)
 	_draw_box(Rect2(from, size), Color(DARK, 0.86), size.y * 0.5, YOU if gold else Color(1, 1, 1, 0.6), 1.5 * px)
 	_draw_box(key, Color(0.93, 0.94, 0.97), 5.0 * px)
 	var way: Vector2 = {"left": Vector2.LEFT, "right": Vector2.RIGHT, "up": Vector2.UP, "down": Vector2.DOWN}[one.way]
@@ -471,7 +611,7 @@ func _draw_button(one: Dictionary, font: Font) -> void:
 	_tags.draw_set_transform(Vector2.ZERO)
 	# Capitals are 0.72 of the type size high, and those should be in the middle.
 	var word := from + Vector2((KEY_PAD * 2.0 + KEY if one.way == "left" else WORD_PAD) * px, roundf(size.y * 0.5 + SMALL * 0.36 * px))
-	_tags.draw_string(font, word / px, one.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, YOU if gold else Color.WHITE)
+	_tags.draw_string(font, word / dot, one.text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(SMALL * big), YOU if gold else Color.WHITE)
 
 
 func _draw_box(area: Rect2, color: Color, radius: float, edge := Color.WHITE, wide := 0.0) -> void:
@@ -528,19 +668,23 @@ func _process(delta: float) -> void:
 	_shown = minf(_shown + delta * 6.0, 1.0) if _coming else 0.0
 	_tags.modulate.a = _shown
 	_tags.queue_redraw()
+	_go_on(delta)
+	if _camera:
+		_place_hung()
 	if _note == null or _camera == null:
 		return
 	_note.modulate.a = _shown
 	_note.reset_size()
 	var size := _note.size
 	var full := _root.size
-	var at := Vector2(EDGE if _side < 0 else full.x - EDGE - size.x, full.y - 52.0 - size.y)
+	var at := Vector2(EDGE if _side < 0 else full.x - EDGE - size.x, full.y - (64.0 if has_buttons() else 52.0) - size.y)
 	if _at is Vector3:
 		at = _screen_spot(_at) - Vector2(0.0 if _side > 0 else size.x, size.y * 0.5)
 	elif _at is Vector2:
 		at = full * (_at as Vector2)
 	at.x = clampf(at.x, EDGE, maxf(full.x - EDGE - size.x, EDGE))
-	at.y = clampf(at.y, 86.0, maxf(full.y - maxf(46.0, tray.room()) - size.y, 86.0))
+	var top := NOTE_LOW - bar_saves if has_buttons() else 86.0
+	at.y = clampf(at.y, top, maxf(full.y - maxf(46.0, tray.room()) - size.y, top))
 	_note.position = at.round()
 	var grow := Vector2(150, 110)
 	var at_side: bool = _at is Vector2 and at.x > full.x * 0.5

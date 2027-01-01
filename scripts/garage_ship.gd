@@ -37,6 +37,10 @@ static var _lock := Mutex.new()
 static var _soot: ImageTexture
 static var _rim: ShaderMaterial
 static var _grime: StandardMaterial3D
+## By the mesh's number: what a line of sight can meet, and which colors there are on it.
+static var _solids := {}
+static var _toned := {}
+static var _mark: ShaderMaterial
 
 
 ## Whether it is still a ship put together in a corner, each part in its own color.
@@ -81,12 +85,18 @@ var lift := 0.0:
 	set(value):
 		lift = value
 		_held.position = _way_up(held_slot) * lift
+## The paint that is on it, one for all of it or one for each part.
+var paints: Array[ShaderMaterial] = []
 var _held := Node3D.new()
 ## What the held part hangs in, see slings(), and which part that was worked out for.
 var _slings: Array[Dictionary] = []
 var _slings_of := []
 var _rest := Node3D.new()
 var _marks := Node3D.new()
+## Set while it is painted by hand. A ready-made ship then has its parts apart, so that each can be hit.
+var painting := false
+## The edges of one part of a ready-made ship.
+var _lit := MeshInstance3D.new()
 var _flames: Array[MeshInstance3D] = []
 var _skins: Array[Array] = []
 var _shape_shown := ""
@@ -98,6 +108,8 @@ var _yaw := 0.0
 var _tilt := 0.0
 var _spin := 0.0
 var _wait := 0.0
+## How fast it swings back at most (radians a second), see settle().
+var swings_back := 1000.0
 var _back := false
 var _harm := Vector2.ZERO
 
@@ -107,7 +119,8 @@ func _init() -> void:
 	add_child(table)
 	table.add_child(body)
 	body.scale = Vector3.ONE * SIZE
-	for node: Node3D in [_rest, _held, _marks]:
+	_lit.material_override = _mark_paint()
+	for node: Node3D in [_rest, _held, _marks, _lit]:
 		body.add_child(node)
 
 
@@ -121,7 +134,7 @@ static func is_ready_made(ship: Dictionary) -> bool:
 ## over its place, see `lift`.
 func show_ship(ship: Dictionary, slot := "") -> void:
 	choice = ship.duplicate()
-	var shape := _name_of(ship, slot)
+	var shape := _name_of(ship, slot) + (" by part" if is_ready_made(ship) and (painting or ShipPaint.is_by_part(ship)) else "")
 	if shape != _shape_shown:
 		_shape_shown = shape
 		held_slot = slot
@@ -163,7 +176,7 @@ func _build() -> void:
 	_skins.clear()
 	spots.clear()
 	if is_ready_made(choice):
-		_add("ship", ShipBuild._fleet_mesh(choice.ship, ShipGear.of(choice)), Transform3D.IDENTITY)
+		_add("ship", ShipBuild._fleet_mesh(choice.ship, ShipGear.of(choice), painting or ShipPaint.is_by_part(choice)), Transform3D.IDENTITY)
 		_skins.append([ShipBuild._arrays(Fleet.all()[choice.ship].file), Transform3D.IDENTITY])
 	else:
 		_build_parts()
@@ -219,6 +232,9 @@ func _add(slot: String, mesh: Mesh, at: Transform3D) -> void:
 	if up and (held_slot != "body" or slot == "body"):
 		made.material_overlay = _rim_paint()
 	(_held if up else _rest).add_child(made)
+	# Where this part is on the ship, for the logos on it.
+	for i in 3:
+		made.set_instance_shader_parameter(["piece_x", "piece_y", "piece_z"][i], Vector4(at.basis.x[i], at.basis.y[i], at.basis.z[i], at.origin[i]))
 	if not _slots.has(slot):
 		_slots[slot] = []
 	_slots[slot].append(made)
@@ -226,20 +242,31 @@ func _add(slot: String, mesh: Mesh, at: Transform3D) -> void:
 
 ## Colors and fire, which change without anything being built again.
 func _paint_all() -> void:
+	paints.clear()
 	if _slots.has("ship"):
 		var ship: Dictionary = Fleet.all()[choice.ship]
 		var paint := ShipPaint.from_tones(ship.paint, choice) if ship.has("paint") else ShipPaint.from_picture(ShipBuild._pictures(ship.file), ship, choice)
+		ShipLogos.dress(paint, choice)
+		paints.append(paint)
 		_slots.ship[0].set_surface_override_material(0, paint)
 	else:
 		var old: bool = homemade and choice.main == ""
-		var one := ShipPaint.from_tones(ShipPaint.PARTS_PAINT, choice)
+		var by_part := ShipPaint.is_by_part(choice)
+		var one: ShaderMaterial
 		for slot: String in _slots:
-			var paint := one
-			if old:
-				var id := str(choice["engine" if slot == "mount" else slot])
-				paint = ShipPaint.from_tones(OLD_PAINT[absi(hash(id + slot)) % OLD_PAINT.size()], choice)
+			# Each part is a model of its own here, and so is its paint if it has its own.
+			if one == null or old or by_part:
+				var tones: Array = ShipPaint.PARTS_PAINT
+				if old:
+					var id := str(choice["engine" if slot == "mount" else slot])
+					tones = OLD_PAINT[absi(hash(id + slot)) % OLD_PAINT.size()]
+				one = ShipPaint.from_tones(tones, ShipPaint.on_part(choice, slot))
+				if by_part:
+					one.set_meta("part", slot)
+				ShipLogos.dress(one, choice)
+				paints.append(one)
 			for piece: MeshInstance3D in _slots[slot]:
-				piece.set_surface_override_material(0, paint)
+				piece.set_surface_override_material(0, one)
 				# What is held up has its rim there.
 				if piece.material_overlay == null or piece.material_overlay == _grime:
 
@@ -262,6 +289,13 @@ static func _rim_paint() -> ShaderMaterial:
 	return _rim
 
 
+static func _mark_paint() -> ShaderMaterial:
+	if _mark == null:
+		_mark = _rim_paint().duplicate()
+		_mark.set_shader_parameter("fill", 0.13)
+	return _mark
+
+
 ## Used parts have lost their shine: a coat of dust over whatever color they are.
 static func _grime_paint() -> StandardMaterial3D:
 	if _grime == null:
@@ -277,6 +311,163 @@ func burn(power: float, long: float) -> void:
 	for flame in _flames:
 		ShipBuild.fire_up(flame, power)
 		flame.scale.y = long
+
+
+# --- Painting it by hand ---
+
+## Moves its logos without painting anything again, while one of them is dragged.
+func move_logos(ship: Dictionary) -> void:
+	choice = ship.duplicate()
+	for paint in paints:
+		ShipLogos.move(paint, ship)
+
+
+## What a line of sight meets first on the ship, as {slot, at, out}, both in the ship's own space,
+## or {} if it goes past.
+func hit(from: Vector3, way: Vector3) -> Dictionary:
+	var best := {}
+	var near := INF
+	for slot: String in _slots:
+		for piece: MeshInstance3D in _slots[slot]:
+			var into := piece.global_transform.affine_inverse()
+			var found := _solid(piece.mesh).intersect_ray(into * from, (into.basis * way).normalized())
+			if found.is_empty():
+				continue
+			var at: Vector3 = piece.global_transform * (found.position as Vector3)
+			if from.distance_to(at) < near:
+				near = from.distance_to(at)
+				var out: Vector3 = (piece.transform.basis.inverse().transposed() * (found.normal as Vector3)).normalized()
+				best = {"slot": _part_of(slot, found.face_index), "at": piece.transform * (found.position as Vector3), "out": out}
+	if best:
+		# Seen from outside, whichever way round the triangle is.
+		var seen := (body.global_basis.inverse() * way).normalized()
+		if best.out.dot(seen) > 0.0:
+			best.out = -best.out
+	return best
+
+
+## The same from a place in the ship's own space, as if no part was held up. With `only`, all other
+## parts of a ship made of parts are looked through.
+func hit_from(from: Vector3, way: Vector3, only := "") -> Dictionary:
+	var best := {}
+	var near := INF
+	for slot: String in _slots:
+		if only and slot != only and slot != "ship":
+			continue
+		for piece: MeshInstance3D in _slots[slot]:
+			var into := piece.transform.affine_inverse()
+			var found := _solid(piece.mesh).intersect_ray(into * from, (into.basis * way).normalized())
+			if found.is_empty():
+				continue
+			var at: Vector3 = piece.transform * (found.position as Vector3)
+			if from.distance_to(at) < near:
+				near = from.distance_to(at)
+				var out: Vector3 = (into.basis.transposed() * (found.normal as Vector3)).normalized()
+				best = {"slot": _part_of(slot, found.face_index), "at": at, "out": out if out.dot(way) < 0.0 else -out}
+	return best
+
+
+## All of its parts for LogoSpots, which looks at them on another thread.
+func solids() -> Array[Dictionary]:
+	var all: Array[Dictionary] = []
+	for slot: String in _slots:
+		for piece: MeshInstance3D in _slots[slot]:
+			var arrays := piece.mesh.surface_get_arrays(0)
+			var one := {"slot": slot, "slots": null, "solid": _solid(piece.mesh), "at": piece.transform, "into": piece.transform.affine_inverse(), "box": piece.transform * piece.get_aabb(), "uvs": arrays[Mesh.ARRAY_TEX_UV], "points": arrays[Mesh.ARRAY_VERTEX], "corners": arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] else PackedInt32Array()}
+			if slot == "ship" and painting:
+				one.slots = Array(_told(choice)[1]).map(func(part: int) -> String: return ShipPaint.PARTS[part])
+			all.append(one)
+	return all
+
+
+## The logos of this ship, set onto the parts it has now.
+func settled() -> Array:
+	var all: Array = choice.get("logos", [])
+	if all:
+		choice.logos = ShipLogos.settle(all, hit_from)
+		move_logos(choice)
+		return choice.logos
+	return all
+
+
+## The part a triangle belongs to. A ready-made ship is one piece, and ShipRows tells its parts apart.
+func _part_of(slot: String, face: int) -> String:
+	return ShipPaint.PARTS[_told(choice)[1][face]] if slot == "ship" and painting else slot
+
+
+static func _told(ship: Dictionary) -> Array:
+	var gear := ShipGear.of(ship)
+	ShipBuild._fleet_mesh(ship.ship, gear, true)
+	return ShipRows.of(ship.ship, gear, [])
+
+
+## Everything that is one part of the ship, in its own space.
+func box_of(slot: String) -> AABB:
+	var whole := AABB()
+	if _slots.has("ship"):
+		return _alone(choice, slot).get_aabb() if ShipRows.PARTS.has(slot) else whole
+	for piece: MeshInstance3D in _slots.get(slot, []):
+		var box := piece.transform * piece.get_aabb()
+		whole = box if whole.size == Vector3.ZERO else whole.merge(box)
+	return whole
+
+
+## One part of a ready-made ship alone, as a mesh.
+static func _alone(ship: Dictionary, slot: String) -> ArrayMesh:
+	return ShipBuild._keep(ShipBuild._meshes, "%s %s alone %s" % [ship.ship, ShipGear.of(ship), slot], func() -> ArrayMesh:
+		var told := _told(ship)
+		var arrays := ShipRows.only(told[0], told[1], ShipPaint.PARTS.find(slot))
+		return ArrayMesh.new() if arrays[Mesh.ARRAY_VERTEX].is_empty() else ShipBuild._mesh(arrays))
+
+
+## What painting a ready-made ship part by part needs, worked out while the camera is on its way.
+static func prepare_to_paint(ship: Dictionary) -> void:
+	if is_ready_made(ship):
+		WorkerThreadPool.add_task(func() -> void:
+			for slot in ShipRows.PARTS:
+				_alone(ship, slot), false, "Parts of a ship")
+
+
+## Lights up the edges of a part, or of none. The ship is not painted again for that.
+func mark(slot: String) -> void:
+	if _slots.has("ship"):
+		_lit.mesh = _alone(choice, slot) if ShipRows.PARTS.has(slot) else null
+		return
+	for one: String in _slots:
+		for piece: MeshInstance3D in _slots[one]:
+			piece.material_overlay = _mark_paint() if one == slot else _grime_paint() if not is_ready_made(choice) and ShipTune.is_used(choice, one) else null
+
+
+static func _solid(mesh: Mesh) -> TriangleMesh:
+	var id := mesh.get_instance_id()
+	if not _solids.has(id):
+		if _solids.size() > MOST_KEPT:
+			_solids.clear()
+		_solids[id] = mesh.generate_triangle_mesh()
+	return _solids[id]
+
+
+## Whether a part has places with this color to paint.
+func has_tone(slot: String, tone: int) -> bool:
+	if _slots.has("ship"):
+		var ship: Dictionary = Fleet.all()[choice.ship]
+		var id := [choice.ship, slot, tone]
+		if not _toned.has(id):
+			var mesh := _alone(choice, slot)
+			if mesh.get_surface_count() == 0:
+				_toned[id] = false
+			elif ship.has("paint"):
+				_toned[id] = Array(mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]).any(func(at: Vector2) -> bool: return int(at.x * 8.0) == tone)
+			else:
+				_toned[id] = {ShipPaint.BODY: "main", ShipPaint.ACCENT: "accent", ShipPaint.GLASS: "glass"}.get(tone, "") in ShipRows.colors_of(ship, mesh.surface_get_arrays(0))
+		return _toned[id]
+	for piece: MeshInstance3D in _slots.get(slot, []):
+		var key := [piece.mesh.get_instance_id(), tone]
+		if not _toned.has(key):
+			_toned[key] = Array(piece.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]).any(func(at: Vector2) -> bool: return int(at.x * 8.0) == tone)
+		if _toned[key]:
+			return true
+	return false
 
 
 # --- Shapes that are kept ---
@@ -366,7 +557,7 @@ static var _asked := 0
 ## The slow part of showing a ship. Works on any thread.
 static func ready_ship(ship: Dictionary) -> void:
 	if is_ready_made(ship):
-		ShipBuild._fleet_mesh(ship.ship, ShipGear.of(ship))
+		ShipBuild._fleet_mesh(ship.ship, ShipGear.of(ship), ShipPaint.is_by_part(ship))
 		return
 	for slot: String in ["nose", "body", "cockpit", "engine"]:
 		part("%s_%s" % [slot, ship[slot]])
@@ -405,7 +596,7 @@ func _process(delta: float) -> void:
 	_wait = maxf(_wait - delta, 0.0)
 	if _back:
 		var fade := exp(-9.0 * delta)
-		_yaw *= fade
+		_yaw = move_toward(_yaw, _yaw * fade, swings_back * delta)
 		_tilt *= fade
 		_spin = 0.0
 		if is_settled():

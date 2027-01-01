@@ -178,6 +178,11 @@ static func open() -> bool:
 			# From before careers drew their maps. Kept at once, so that they stay the same.
 			if not data.has("maps"):
 				save()
+	# A logo that was changed in the Logo Designer changes on the ships too.
+	if now:
+		for ship: Dictionary in [now.ship] + now.hangar.map(func(one: Dictionary) -> Dictionary: return one.ship):
+			if ship.get("logos"):
+				ship.logos = ShipLogos.follow(ship.logos)
 	return not now.is_empty()
 
 
@@ -646,7 +651,7 @@ static func grounded() -> String:
 ## A ship as the career keeps it, with the player's own pilot in it, whoever's ship it was. All
 ## of them share the list of which parts are used, as they share the parts.
 static func _manned(ship: Dictionary) -> Dictionary:
-	return ShipBuild.clean(ship).merged({"pilot": now.pilot, "used": now.used, "grades": now.grades}, true)
+	return ShipBuild.clean(ship, true).merged({"pilot": now.pilot, "used": now.used, "grades": now.grades}, true)
 
 
 # --- Repairs ---

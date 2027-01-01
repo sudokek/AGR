@@ -117,8 +117,8 @@ func _ready() -> void:
 	place.look.moved.connect(_on_moved)
 	work = GarageWork.make(place)
 	add_child(work)
-	add_child(GarageRacers.make(place))
 	refresh()
+	add_child(GarageRacers.make(place))
 	# What flies about isn't in the way for long.
 	var loose: Array[Node] = [place.ship, work]
 	for one in place._drones:

@@ -10,6 +10,8 @@ const DOOR_NOTE := 460.0
 
 var place: GaragePlace
 var notes: GarageNotes
+## What the career has in the place, for where its things are.
+var garage: GarageCareer
 ## The race that is next, as CareerHub.next_race() gives it.
 var next := {}
 ## What the last race brought, to be shown once.
@@ -74,11 +76,11 @@ func race(_index: int) -> void:
 		_fact(facts, "In the cup", Hud.nth(Career.cup_standing()))
 	notes.space(note, 6)
 	var acts := notes.row(note, 30)
-	notes.act(acts, "select", "Race", "select")
+	notes.go(acts, "RACE" if notes.has_buttons() else "Race", "select")
 	var price := Career.repair_price()
 	if price > 0:
 		notes.act(acts, "stats", "Repair for %s" % Career.count(price) if Career.now.money >= price else "Repair now, pay later", "extra")
-		notes.text(acts, "Energy %d%%" % roundi(Career.energy() * 100.0), GarageNotes.MID, GarageNotes.BAD)
+		notes.text(acts, "Energy %d%%" % roundi(Career.energy() * 100.0), GarageNotes.MID, GarageNotes.BAD).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
 func _say_no_race(note: Node) -> void:
@@ -163,7 +165,9 @@ func parts(_index: int) -> void:
 
 func upgrade(index: int) -> void:
 	var stat: String = ShipTune.STATS.keys()[index]
-	var note := notes.begin(Vector2(0.035, 0.735))
+	# With a price on each of them there is nothing to press here.
+	var hung := notes.has_buttons()
+	var note := notes.begin(Vector2(0.17, 0.2) if hung else Vector2(0.035, 0.735))
 	var has: int = Career.now.upgrades[stat]
 	var price := Career.step_price(stat)
 	notes.text(note, "Upgrade, %d of %d" % [has, Career.STEPS], GarageNotes.SMALL, GarageNotes.SOFT)
@@ -172,9 +176,24 @@ func upgrade(index: int) -> void:
 		notes.text(note, "Nothing left to add", GarageNotes.MID, GarageNotes.GOOD)
 		return
 	notes.text(note, Career.STEP_WORDS[stat], GarageNotes.MID, GarageNotes.GOOD)
+	if hung:
+		return
 	var short: int = price - int(Career.now.money)
 	notes.space(note, 4)
 	notes.act(note, "select", "Add it for %s" % Career.count(price) if short <= 0 else "%s credits, %s short" % [Career.count(price), Career.count(short)], "select", short <= 0)
+
+
+## The price of each upgrade, right under it.
+func upgrade_prices() -> Array:
+	var all := []
+	var bench := garage._bench
+	for i in bench.size():
+		var stat: String = ShipTune.STATS.keys()[i]
+		var price := Career.step_price(stat)
+		var can: bool = price > 0 and price <= int(Career.now.money)
+		all.append({"at": place.to_local(bench[i].to_global(Vector3(0, -0.34, 0.62))), "above": ShipTune.STATS[stat], "words": Career.count(price) if price else "Full", "what": "at %d" % i, "can": can, "wide": 110.0,
+			"look": "first" if i == place.look.index else "more", "hint": "select" if i == place.look.index and can else ""})
+	return all
 
 
 # --- Calls ---
@@ -231,7 +250,7 @@ func call_from(index: int) -> void:
 		notes.text(note, "Not while you fly their ship", GarageNotes.SMALL, GarageNotes.BAD)
 	notes.space(note, 4)
 	var acts := notes.row(note, 26)
-	notes.act(acts, "select", "Race", "select", can_duel())
+	notes.go(acts, "RACE" if notes.has_buttons() else "Race", "select", can_duel())
 	notes.act(acts, "third", "Change the bet", "third", bets[0] <= int(Career.now.money))
 	notes.act(acts, "stats", "Turn it down", "extra")
 
@@ -295,7 +314,7 @@ func _small_race(index: int) -> void:
 	_fact(note, "First place", Career.count(runt.prize), GarageNotes.YOU)
 	notes.space(note, 4)
 	if open:
-		notes.act(note, "select", "Race", "select")
+		notes.go(note, "RACE" if notes.has_buttons() else "Race", "select")
 	else:
 		notes.text(note, "After %s" % Career.RUNTS[index - 1].name, GarageNotes.MID, GarageNotes.SOFT)
 
@@ -311,6 +330,9 @@ func _map_line(note: Node, track: String) -> void:
 # --- The way out ---
 
 func way_out(index: int) -> void:
+	if notes.has_buttons():
+		notes.begin()
+		return
 	var beside: float = [2.3, -0.95, -2.35][index]
 	var note := notes.begin(GarageExit.at(place.kind) + Vector3(beside, 1.5, 0), -1 if index == GarageCareer.PAPERS else 1)
 	match index:
@@ -323,6 +345,15 @@ func way_out(index: int) -> void:
 			notes.act(note, "select", "Change it", "select")
 		GarageCareer.PAPERS:
 			notes.act(note, "select", "Start over", "select")
+
+
+## All there is at the way out, each right at its thing.
+func ways_out() -> Array:
+	var all := []
+	for i in 3:
+		all.append({"at": GarageExit.at(place.kind) + Vector3([3.3, 0.0, -3.4][i], 0.72 if i == GarageCareer.LEVEL else 1.1, -0.3), "what": "at %d" % i, "wide": 170.0, "above": "Difficulty" if i == GarageCareer.LEVEL else "",
+			"words": ["Main menu", Settings.text("difficulty"), "Start over"][i], "look": "first" if i == place.look.index else "more", "hint": "select" if i == place.look.index else ""})
+	return all
 
 
 # --- The other ships ---

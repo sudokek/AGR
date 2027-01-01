@@ -111,6 +111,12 @@ void fragment() {
 	color = mix(color, red, floor((1.0 - smoothstep(-0.2 * rim, rim, (on.x - 1.0) * seam)) * 3.0 + 0.5) / 3.0 * 0.7);
 	// Open lava is in flat faces too. Only a narrow line in the middle of a seam is nearly white.
 	vec3 open = orange * mix(0.7, 1.35, floor(fract(on.z * 7.0) * 3.0) / 2.0);
+	// Right beside the road a seam fills a good part of the picture, so there its faces are smaller.
+	float near = 1.0 - smoothstep(0.6, 2.4, covers);
+	if (near > 0.0 && on.x < 1.0) {
+		vec3 face = plates((at + TIME * vec2(2.4, 1.4)) / 19.0, 0.05);
+		open = mix(open, mix(red * 1.3, orange * 1.45, floor(fract(face.z * 5.0) * 4.0) / 3.0), near);
+	}
 	// Where it is wide and near, small rafts of crust drift on it, so that it is no flat bright area.
 	float rafts = smoothstep(12.0, 20.0, seam) * (1.0 - smoothstep(raft * 0.12, raft * 0.4, covers));
 	if (rafts > 0.0 && on.x < 1.0) {

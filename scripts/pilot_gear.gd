@@ -11,7 +11,7 @@ const IRON := Color("9aa3ad")
 const BLACK := Color("1c1e24")
 ## The welding mask turns round here, in the head's space, and this far when it is pushed up.
 const HINGE := Vector3(0.0, 0.03, 0.01)
-const PUSHED_UP := 1.28
+const PUSHED_UP := 2.0
 ## Where the tools end.
 const TORCH_TIP := Vector3(0.0, -0.17, -0.055)
 const WRENCH_TIP := Vector3(0.0, 0.0, -0.185)

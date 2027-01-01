@@ -128,6 +128,7 @@ func _begin() -> void:
 	super()
 	# Drawn the same way as in a race, so that the graphics card knows all of it already.
 	msaa_3d = get_window().msaa_3d
+	screen_space_aa = get_window().screen_space_aa
 	_seats = CrowdSeats.new(_map)
 
 

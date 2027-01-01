@@ -165,6 +165,7 @@ func asked(what: String) -> void:
 	var at := now_at()
 	var on := is_fitted()
 	if what != "third":
+		super(what)
 		return
 	if _grade_price():
 		if Career.buy_grade(at, trial[at]):
@@ -174,8 +175,9 @@ func asked(what: String) -> void:
 	if not (Career.buy_rare(at, trial[at]) if _rare() else _used_price() > 0 and Career.buy_used(at, trial[at])):
 		return
 	tried.erase(at)
-	Career.fit(fitted.merged({at: trial[at]}, true))
 	fitted[at] = trial[at]
+	fitted.logos = ship.settled()
+	Career.fit(fitted)
 	if on:
 		_start_stop()
 	else:
@@ -224,6 +226,9 @@ func _price_tag(at: String, id: Variant) -> Dictionary:
 	if rare:
 		var needs := Career.rare_price(at, id)
 		return {"less": "%s %s" % [Career.GRADES[rare], Career.count(needs)], "less_color": GarageNotes.GOOD if needs <= int(Career.now.money) else GarageNotes.BAD}
+	var used := 0 if building or not look.notes.has_buttons() else Career.used_price(at, id)
+	if used:
+		return {"less": "Used %s" % Career.count(used), "less_color": GarageNotes.YOU if used <= int(Career.now.money) else GarageNotes.BAD}
 	if Career.owns(at, id) and Career.grade_of(at, id):
 		tag.less = Career.GRADES[Career.grade_of(at, id)]
 	return tag
@@ -251,6 +256,9 @@ func _tell_act_third(line: Node) -> void:
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		picture.custom_minimum_size = Vector2.ONE * GarageNotes.ICON
 		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if made is GarageButton:
+			(made as GarageButton).add_icon(picture.texture, 28.0)
+			return
 		made.add_child(picture)
 		made.move_child(picture, 0)
 

@@ -1,3 +1,41 @@
+SCRAMJET 0.30
+
+NEW
+- Paint your ship by hand: click any part, give it its own colors and finish, and put your logos on it wherever you like, up to eight a ship. Others see it online. You can turn other players' logos off in Settings, and a host can hide somebody's.
+- The campaign works with the mouse now: every place is one click away in a row along the top, with real buttons, a big RACE and a Back that is always there. With a controller all is as before.
+- The engines of all racers light up the road in their own colors, not only yours.
+
+BETTER
+- Highbough: a clear morning under a turquoise sky, and two scarlet trees as high as mountains, one at each end of the lap.
+- Night Bloom: a giant night flower now stands open behind the forest, straight ahead of the start, in a calmer blue night.
+- Fire and Ice now has two skies: fire on one side, a frozen night on the other, and a wall of cloud between them that you race straight at.
+- Undertow is now a bright blue sea by day: the sunlit surface ripples high above the reef, and a giant swims across it as a dark shape.
+- Meltdown is now a black night with one cold light in it: a giant reactor has burst open and sends a beam up through the clouds.
+- Dead Quiet now lies right under the ringed planet Zephyr: its rings span the whole sky, and the massive jump flies straight at it.
+- Rootbound now lies under a dark roof of leaves, and enormous shafts of golden sun fall through its holes onto the forest and the road.
+- Thunderhead now races at the edge of one giant storm cloud in the last light, with lightning inside it, and the sea mirrors it when you fly upside down.
+- Breakwater is now a bright, windy day on an emerald sea, behind a white sea wall a kilometre high with surf bursting over its rim.
+- Force Twelve is now a hurricane: waves as high as mountains roll along the horizon, and the massive jump goes straight at the greatest of them.
+- Motherlode: you find the mother lode, a mountain of golden crystal in a hall of its own.
+- Caustic now lies under a violet storm sky, with giant mountains of glowing acid pools at the end of its long straights.
+- Whiteout is now a blinding white winter day: you climb blind through thick fog and come out under a giant ring of light round the sun.
+- Racers in the race hall walk like real people now, each in their own way.
+- Feet stay where they step. Nobody slides over the floor anymore when they walk.
+- Everybody in the race hall sits, stands, talks and works like a real person now: the racers, their crews, your crew and you.
+- Races with 32 ships run smoother.
+- Ships no longer have jagged edges, in the garage, the race hall, the shed and in races.
+
+FIXED
+- Nobody in the race hall stands inside a ship or its wings anymore.
+- Your crew no longer floats above the floor in your own transport ship.
+- Campaign: a click on a cup picks that cup, and "Done" after typing your name works with the mouse.
+- The Liner: ships and palms mirrored in the glass road look much cleaner now, with hardly any frayed stripes.
+- Caldera: the lava right beside the road is no longer one flat orange area.
+- Overgrowth, Downpour and Whiteout: a handful of careful racers now look out where the road crosses itself. Everybody else still flies straight through, so keep your eyes open there.
+- On the Liner the racers never made a mistake, so it was too hard, most of all on Easy. Now they make some there too.
+- Your pilot in the shed pushes the welding mask all the way up, so you see their face again.
+- Turn your ship in the shed and look away: it swings back calmly now and doesn't drag your pilot around with it.
+
 SCRAMJET 0.29.1
 
 NEW

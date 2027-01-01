@@ -6,6 +6,8 @@ extends Node3D
 
 ## What the track is in, for those that lay something over its road or land.
 var scene: Node
+## Which way the lightning strikes, by compass, if it strikes in this thing alone ("strikes_at").
+var struck := 0.0
 
 
 ## `kind` is the entry that names it. `sun` is the way to where the sun is seen.

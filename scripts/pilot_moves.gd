@@ -8,6 +8,8 @@ const PATH := "res://data/moves.res"
 const HIPS := PilotRig.COUNT
 const ANKLE_L := HIPS + 1
 const GOES := HIPS + 3
+## The other ways to walk. Each has moves of its own, such as walk_runway, start_runway and stop_runway.
+const GAITS: Array[String] = ["feminine", "runway", "swagger", "upright", "heavy"]
 ## Each bone's counterpart on the other side.
 static var other := PackedInt32Array()
 
@@ -17,6 +19,9 @@ static var _lock := Mutex.new()
 
 ## Reads them in, on any thread.
 static func make_ahead() -> void:
+	# Not inside the lock: a thread that loads something may need the main one for it, which could be
+	# waiting for this lock.
+	var read: AnimationLibrary = load(PATH) if _all == null else null
 	_lock.lock()
 	if _all == null:
 		for bone in PilotRig.COUNT:
@@ -26,7 +31,7 @@ static func make_ahead() -> void:
 			elif bone >= PilotRig.Bone.SHOULDER_L:
 				to = bone + PilotRig.ARM if bone < PilotRig.Bone.SHOULDER_R else bone - PilotRig.ARM
 			other.append(to)
-		_all = load(PATH)
+		_all = read
 	_lock.unlock()
 
 

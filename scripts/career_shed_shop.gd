@@ -183,6 +183,7 @@ func _put_next() -> void:
 	var one: Array = _rest.pop_front()
 	fitted[one[0]] = one[1]
 	ship.show_ship(fitted)
+	fitted.logos = ship.settled()
 	took.emit(one[0], one[1])
 
 
@@ -196,6 +197,15 @@ func _put_rest() -> void:
 func back() -> void:
 	_stop_going_on()
 	super()
+
+
+## The roof is low there.
+func _view_by_hand() -> Callable:
+	return func() -> Dictionary:
+		var there := _spot_of("body")
+		var eye := there + _stand().basis * Vector3(-6.6, 1.5, -2.6) * reach
+		eye.y = minf(eye.y, UNDER_ROOF)
+		return {"eye": eye, "aim": there, "fov": 50.0, "turn": 0.0, "soft": 14.0, "about": there, "zooms": true}
 
 
 # --- What is said ---

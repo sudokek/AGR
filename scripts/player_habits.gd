@@ -4,7 +4,7 @@ class_name PlayerHabits
 ## wear their helmet or mask there, so there is nothing to drink.
 
 ## [how often, body, hands, what they hold, what they sit on], as in GarageHabits.OF. The body is
-## an act of PilotFigure, or one of these, which GarageWork sees to:
+## one of those of GaragePerson.begin(), or one of these, which GarageWork sees to:
 ##   help   at the ship along with the crew
 ##   talk   with somebody from the crew who isn't busy
 const OF := {
@@ -24,6 +24,8 @@ const RESTS := 0.4
 const SCRATCHES := 20.0
 ## What they can do on a break of their own, with nobody else there.
 const ALONE: Array[String] = ["rest", "sit", "easy", "tablet", "think", "stand"]
+## What is done on the crate.
+const SEATED: Array[String] = ["rest", "sit"]
 
 
 static func mood() -> String:
@@ -35,10 +37,11 @@ static func mood() -> String:
 	return "ready"
 
 
-## What they do this time, other than `last`.
-static func pick(last: String, alone: bool) -> Dictionary:
+## What they do this time, other than `last`. Nobody walks over to the crate to sit down: they sit
+## there when the player comes in, or not at all.
+static func pick(last: String, alone: bool, may_sit := true) -> Dictionary:
 	var how := mood()
-	var rows: Array = (OF[how] as Array).filter(func(row: Array) -> bool: return _name(row) != last and (not alone or row[1] in ALONE))
+	var rows: Array = (OF[how] as Array).filter(func(row: Array) -> bool: return _name(row) != last and (not alone or row[1] in ALONE) and (may_sit or row[1] not in SEATED))
 	var all := 0
 	for row: Array in rows:
 		all += int(row[0])

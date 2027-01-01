@@ -82,6 +82,9 @@ const OUTS: Array[float] = [0.0, 0.15, 0.3, 0.45]
 ## engine itself so much, and so much of all of it of everything else.
 const CORE := 0.6
 const FOOT_CORE := 0.25
+## By engine and wings: this engine is a thin shaft between its cylinders and its nozzle, so the foot of
+## the rockets goes further in to reach it.
+const THIN_CORE := {"pan_01 medusa_01": 0.2}
 ## Wings with big rings lying flat at their ends: where the middle of the front and of the rear one is
 ## and how big each is, front to back. They get smaller evenly, to no less than ROUND_LEAST.
 const ROUND := {"aeolus_01": [-1.32, 1.05, 1.4, 0.97]}
@@ -620,7 +623,7 @@ static func _find_room(choice: Dictionary, engines: Array, reach: Dictionary, at
 					if some[0] == held:
 						# Their foot is meant to be in it, only not up to its middle.
 						var foot := engine.duplicate()
-						foot[4] *= FOOT_CORE
+						foot[4] *= THIN_CORE.get("%s %s" % [choice.engine, choice.wings], FOOT_CORE)
 						clear = clear and hits(foot, seen.slice(0, 2), choice.engine, reach, 0.0) == 0
 						seen[0] = PackedVector2Array()
 						seen[1] = PackedVector2Array()

@@ -73,6 +73,10 @@ class Controls:
 const BOTH_DRIFT := 0.08
 ## The models are built this much larger than the ships are.
 const SIZE := 0.6
+## A ship far off only has new flames every so many steps, and a flame's strength is only passed on
+## once it has changed by this much.
+const FAR_FLAMES := 3
+const LEAST_CHANGE := 0.004
 ## A ship lives this much faster than the world around it: every second of its own clock takes
 ## 1 / RUSH of a real one. All the numbers in ShipStats, `velocity` and everything the racers
 ## go by are in the ship's own seconds, so corners, jumps and hits stay as they are however fast
@@ -87,6 +91,13 @@ const BOX_LONG := Vector2(4.5, 8.0)
 ## Everything drawn on the ship also sits on this layer, so the 1st person view
 ## can leave it out.
 const LAYER := 1 << 9
+## All the others are on this one, so that their flames light up the road and not their neighbors.
+const OTHERS := 1 << 11
+## How much brighter their light is, as they are further away, and how far it goes (m).
+const OTHERS_SHINE := 2.8
+const OTHERS_REACH := 13.0
+## m. From here on it fades, and so much further on it is gone.
+const SHINE_FADES := Vector2(150.0, 60.0)
 ## Seconds of burning and spinning between the fatal hit and the explosion.
 const SPIN_TIME := 0.55
 ## How far a wingtip may dip into a wall before that counts as a hit.
@@ -240,6 +251,8 @@ var _hull_box := BoxShape3D.new()
 var half_wide := HALF_WIDTH
 var long := LENGTH
 var middle := 0.0
+## Where on the lap it was at the last step of a race, NAN before the first: see Racers.
+var around := NAN
 ## How far the ship has lost its hold in a hard turn: 0 is none at all, from
 ## SLIDES_FROM on it slides, and at 1 it can't slide any further.
 var strain := 0.0
@@ -340,6 +353,14 @@ var _model: Node3D
 var _body: MeshInstance3D
 var _low_points: PackedVector3Array
 var _flames: Array[MeshInstance3D] = []
+## What each of them keeps: the side it is on, and how wide and high it is.
+var _flame_kinds := PackedVector3Array()
+## So far off that its flames may take turns with flickering, see Racers.
+var far_away := false
+var _step := get_instance_id() % FAR_FLAMES
+var _glow := -1.0
+var _rush := -1.0
+static var _flicker := RandomNumberGenerator.new()
 ## Where each flame starts, front to back.
 var _power := 0.0
 ## What the power was meant to be a tick ago, and how much of a burst is left.
@@ -347,8 +368,9 @@ var _wanted_power := 0.0
 var _burst := 0.0
 ## How hard the engines burn at least. Only looks, and only at the start of a race: see RaceStart.
 var spool := 0.0
-## The light the player's own flames throw on the road.
+## The light its flames throw on the road.
 var _shine: OmniLight3D
+var _brighter := 1.0
 
 
 func _ready() -> void:
@@ -370,19 +392,32 @@ func _ready() -> void:
 	for flame in ShipBuild.flames(choice):
 		_model.add_child(flame)
 		_flames.append(flame)
+		_flame_kinds.append(Vector3(signf(flame.position.x), flame.scale.x, flame.scale.z))
 	_make_smoke("smoke")
 	Settings.changed.connect(_make_smoke)
 	_fire = ShipWreck._particles(Color(1.0, 0.5, 0.12, 0.9), 90, 0.4, 0.6, 3.0, 10.0, false)
 	_fire.emitting = false
 	add_child(_fire)
-	if pilot == null and not remote:
-		_shine = OmniLight3D.new()
-		_shine.light_color = ShipBuild.fire_color(choice)
-		_shine.omni_range = 11.0
-		_shine.position = Vector3(0.0, 1.0, LENGTH * 0.5 + 1.0)
-		add_child(_shine)
-		for part: VisualInstance3D in find_children("*", "VisualInstance3D", true, false):
-			part.layers = LAYER
+	var others := pilot != null or remote
+	_shine = OmniLight3D.new()
+	_shine.light_color = ShipBuild.fire_color(choice)
+	_shine.omni_range = 11.0
+	_shine.position = Vector3(0.0, 1.0, LENGTH * 0.5 + 1.0)
+	if others:
+		_brighter = OTHERS_SHINE
+		_shine.light_cull_mask = 1
+		_shine.omni_range = OTHERS_REACH
+		# A wet road would show a dot for each. It mirrors the flames anyway.
+		_shine.light_specular = 0.0
+		_shine.distance_fade_enabled = true
+		_shine.distance_fade_begin = SHINE_FADES.x
+		_shine.distance_fade_length = SHINE_FADES.y
+		_light_up("bounce")
+		Settings.changed.connect(_light_up)
+	add_child(_shine)
+	for part: VisualInstance3D in find_children("*", "VisualInstance3D", true, false):
+		if not part is Light3D:
+			part.layers = OTHERS if others else LAYER
 	parts = ShipBuild.wreck_parts(choice, stats)
 
 
@@ -1539,6 +1574,12 @@ func dust_color() -> Color:
 	return _dust_tint
 
 
+## The others light up the road only where other colored light is on too.
+func _light_up(changed: String) -> void:
+	if changed == "bounce":
+		_shine.visible = Settings.of("bounce") != "off"
+
+
 func _make_smoke(changed: String) -> void:
 	if changed != "smoke":
 		return
@@ -1578,7 +1619,8 @@ func refill() -> void:
 func _update_energy(delta: float) -> void:
 	if not alive:
 		return
-	var side := layout.recharge_side(s)
+	var piece := layout.piece_at(s)
+	var side := layout.recharge_of(piece)
 	# A wing over the strip is enough.
 	recharging = side != 0 and x * side > Track.ENERGY.x - half_wide and x * side < Track.ENERGY.y + half_wide and lift < WALL_TOP
 	recharging = recharging or layout.on_roof_strip(s, x, half_wide)
@@ -1587,10 +1629,10 @@ func _update_energy(delta: float) -> void:
 		critical = false
 	# Embers and the like that rain on this part of the lap. Like scraping a wall,
 	# they wear the ship down but can't kill it, and they can make boosting cost more.
-	var over := layout.zone_at(s)
+	var over := layout.zone_of(piece)
 	if boosting:
 		energy = maxf(energy - stats.boost_drain * Weather.boost_cost_of(over) * delta, minf(energy, EMPTY))
-	var harm := Weather.harm_of(over)
+	var harm := Weather.harm_of(over) if over else 0.0
 	if harm > 0.0 and not finished:
 		energy = maxf(energy - harm * delta, minf(energy, EMPTY))
 		harmed += harm * delta
@@ -1610,31 +1652,36 @@ func _hover(delta: float) -> void:
 func _place(delta: float) -> void:
 	transform = layout.under(s, x) * Transform3D(Basis(Vector3.UP, -heading), Vector3(0.0, h + lift, 0.0))
 	_lean = lerpf(_lean, turn_input, 1.0 - exp(-16.0 * delta))
-	_model.rotation = Vector3(clampf(_climb * 0.015, -0.15, 0.15) + nose_tilt + _trim * deg_to_rad(stats.trim_angle), -_lean * (0.12 + _drift * 0.3), -_lean * (0.5 + _drift * 0.15) - _strafe / stats.strafe_speed * 0.35
+	var turned := Vector3(clampf(_climb * 0.015, -0.15, 0.15) + nose_tilt + _trim * deg_to_rad(stats.trim_angle), -_lean * (0.12 + _drift * 0.3), -_lean * (0.5 + _drift * 0.15) - _strafe / stats.strafe_speed * 0.35
 			- signf(x * cos(heading)) * 0.6 * minf(_off_edge / stats.edge_grace, 1.0))
 	# Turned too hard, the ship lies right over into the turn, before it even slides,
 	# and shivers with its tail out.
 	_tail = lerpf(_tail, minf(strain * 1.8, 1.0) * signf(_yaw_rate), 1.0 - exp(-12.0 * delta))
-	_model.rotation.z -= _tail * deg_to_rad(stats.slide_bank) + randf_range(-0.03, 0.03) * absf(_tail)
-	_model.rotation.y -= _tail * 0.22
+	turned.z -= _tail * deg_to_rad(stats.slide_bank) + randf_range(-0.03, 0.03) * absf(_tail)
+	turned.y -= _tail * 0.22
 	if _loose > 0.0:
-		_model.rotation.y -= _loose_way * TAU * smoothstep(0.0, 1.0, 1.0 - _loose / stats.spin_time)
-	_clear_road()
+		turned.y -= _loose_way * TAU * smoothstep(0.0, 1.0, 1.0 - _loose / stats.spin_time)
+	# All at once, as every change goes through all of its parts.
+	var leans := Basis.from_euler(turned).scaled(Vector3.ONE * SIZE)
+	_model.transform = Transform3D(leans, Vector3(0.0, _off_road(leans), 0.0))
 
 
 ## Leaning far over, the ship rises just enough that no engine or wing goes into the
 ## road. Only how it looks: it drives at the height it had.
 func _clear_road() -> void:
+	_model.position.y = _off_road(_model.basis)
+
+
+func _off_road(leans: Basis) -> float:
 	if airborne and lift < 0.0 and layout.gap_at(s) != Vector2.ZERO:
 		# Nor under its line over a gap.
-		_model.position.y = 0.0
-		return
-	var up := _model.basis.transposed().y
+		return 0.0
+	var up := leans.transposed().y
 	var lowest := 0.0
 	for at in _low_points:
 		lowest = minf(lowest, at.dot(up))
 	# Past the edge there is no road to stay clear of.
-	_model.position.y = maxf(CLEAR - h - lift - lowest, 0.0) * (1.0 - minf(_off_edge / stats.edge_grace, 1.0))
+	return maxf(CLEAR - h - lift - lowest, 0.0) * (1.0 - minf(_off_edge / stats.edge_grace, 1.0))
 
 
 ## They shoot up when more is asked of the engines, die down slower, and push the ship
@@ -1645,12 +1692,23 @@ func _animate_flames(throttle: float, delta: float) -> void:
 	_wanted_power = wanted
 	_power = lerpf(_power, wanted, 1.0 - exp(-(18.0 if wanted > _power else 5.0) * delta))
 	var length := 0.5 + 3.8 * minf(_power, 1.0) + 6.5 * maxf(_power - 1.0, 0.0) + 2.5 * _burst
-	for flame in _flames:
-		var outer := -turn_input * signf(flame.position.x)
-		flame.scale.y = length * (1.0 + 0.3 * outer) * randf_range(0.93, 1.07)
-		flame.rotation.y = -turn_input * 0.16 - _strafe / stats.strafe_speed * 0.12
-		ShipBuild.fire_up(flame, _power + 0.4 * _burst)
-	_body.set_instance_shader_parameter("heat", _power + 0.4 * _burst)
-	_body.set_instance_shader_parameter("rush", smoothstep(SoundBarrier.SPEED, SoundBarrier.SPEED * SoundBarrier.LAST, real_speed()))
-	if _shine:
-		_shine.light_energy = 0.4 + 2.2 * _power + 1.5 * _burst
+	_step += 1
+	if far_away and _step % FAR_FLAMES:
+		return
+	var swing := Basis.from_euler(Vector3(PI / 2.0, -turn_input * 0.16 - _strafe / stats.strafe_speed * 0.12, 0.0))
+	for i in _flames.size():
+		# Its side, and how wide and high it is.
+		var kind := _flame_kinds[i]
+		_flames[i].basis = swing * Basis.from_scale(Vector3(kind.y, length * (1.0 - 0.3 * turn_input * kind.x) * _flicker.randf_range(0.93, 1.07), kind.z))
+	# Each ship sets these for itself, and only when they change.
+	var glow := _power + 0.4 * _burst
+	if absf(glow - _glow) > LEAST_CHANGE:
+		_glow = glow
+		for flame in _flames:
+			ShipBuild.fire_up(flame, glow)
+		_body.set_instance_shader_parameter("heat", glow)
+		_shine.light_energy = (0.4 + 2.2 * _power + 1.5 * _burst) * _brighter
+	var rush := smoothstep(SoundBarrier.SPEED, SoundBarrier.SPEED * SoundBarrier.LAST, real_speed())
+	if absf(rush - _rush) > LEAST_CHANGE or rush != _rush and (rush == 0.0 or rush == 1.0):
+		_rush = rush
+		_body.set_instance_shader_parameter("rush", rush)

@@ -334,6 +334,11 @@ func _make_chunk(parts: Array, ship: Transform3D) -> Dictionary:
 		var look := MeshInstance3D.new()
 		look.mesh = _part_mesh(part)
 		look.position = part.centre - centre
+		# Its logos stay where they were on the whole ship.
+		for i in 3:
+			var row := Vector4(0.0, 0.0, 0.0, part.centre[i] / Ship.SIZE)
+			row[i] = 1.0 / Ship.SIZE
+			look.set_instance_shader_parameter(["piece_x", "piece_y", "piece_z"][i], row)
 		var hull := ConvexPolygonShape3D.new()
 		hull.points = part.points
 		var shape := CollisionShape3D.new()

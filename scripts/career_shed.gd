@@ -76,6 +76,7 @@ func _ready() -> void:
 	_add_spots()
 	look.start(camera, self, notes)
 	look.walls = AABB(Vector3(CareerShedPlace.LEFT + 0.35, 0.3, CareerShedPlace.FRONT + 0.4), Vector3(CareerShedPlace.RIGHT - CareerShedPlace.LEFT - 0.7, 3.4, CareerShedPlace.BACK - CareerShedPlace.FRONT - 0.8))
+	_add_bar()
 	refresh()
 	if not Career.is_signed():
 		_sign_up()
@@ -222,6 +223,32 @@ func _add_spots() -> void:
 	look.add_thing("gate", -1, place, AABB(Vector3(-CareerShedPlace.GATE.x, 0, CareerShedPlace.FRONT - 0.3), Vector3(CareerShedPlace.GATE.x * 2.0, CareerShedPlace.GATE.y, 0.2)))
 
 
+## With the mouse every place is one click away, see CareerBar. The shop opens with a click on the
+## ship too, so left and right don't go there.
+func _add_bar() -> void:
+	notes.buttons = true
+	var bar := CareerBar.make(look, [{"id": "frame", "words": ["Your ship", "The frame"]}, {"id": "parts", "words": ["Parts"], "mouse": true}, {"id": "plate", "words": ["Racing number"]}, {"id": "screen", "words": ["The grand final"]}, {"id": "gate", "words": ["Way out"]}])
+	bar.visit = func(id: String) -> void: _visit(id, look._first(id, Vector2i.ZERO))
+	bar.here = func() -> String: return "parts" if look.hand is CareerShedShop else look.at
+	bar.open = func() -> bool: return not _leaving and not look.hand is CareerShedSign and look.at not in ["mirror", "watch"]
+	bar.out = _leave_for_menu
+	look.visit = _visit
+
+
+func _visit(spot: String, index: int) -> void:
+	if look.at == "watch":
+		look.go("frame")
+		return
+	if look.hand is CareerShedShop:
+		if spot == "parts":
+			return
+		look.back()
+	if spot == "parts":
+		_change(index == 1)
+	elif look.at != spot:
+		look.go(spot, index)
+
+
 func _marker(at: Transform3D) -> Node3D:
 	var made := Node3D.new()
 	made.transform = at
@@ -267,15 +294,16 @@ func _tell_frame(_index: int) -> void:
 		notes.text(note, "Your first ship", GarageNotes.BIG)
 		notes.text(note, "%d of %d parts on" % [on, CareerShedShop.ORDER.size()] if on else "The last of your credits goes into this", GarageNotes.MID, GarageNotes.SOFT)
 		notes.space(note, 6)
-		notes.act(note, "select", "Go on" if on else "Build it", "select")
+		notes.go(note, "Go on" if on else "Build it", "select")
 		return
 	notes.text(note, "Your first ship", GarageNotes.SMALL, GarageNotes.SOFT)
 	notes.text(note, _ship_name(), GarageNotes.BIG)
 	var points := ShipTune.points_of(ship.choice)
 	notes.stats(note, points, points)
 	notes.space(note, 8)
-	var acts := notes.row(note, 30)
-	notes.act(acts, "select", "Fly to the race hall", "select")
+	# Under each other they leave the ship in sight.
+	var acts: Node = note if notes.has_buttons() else notes.row(note, 30)
+	notes.go(acts, "Fly to the race hall", "select")
 	notes.act(acts, "stats", "Change parts", "extra")
 
 
@@ -358,7 +386,7 @@ func _named(words: String) -> void:
 func _tell_gate(_index: int) -> void:
 	var note := notes.begin()
 	if is_ready():
-		notes.act(note, "select", "Fly to the race hall", "select")
+		notes.go(note, "Fly to the race hall", "select")
 	else:
 		notes.text(note, "Nothing here flies yet", GarageNotes.MID, GarageNotes.SOFT)
 

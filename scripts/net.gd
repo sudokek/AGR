@@ -41,6 +41,8 @@ const LONGEST_SENT := 15000
 const MOST_PARTS := 10
 ## Seconds before a track goes out, so that those who want it all get it at once.
 const GATHER := 0.5
+## Seconds between two parts of logos that are sent to the others, so that nothing else has to wait.
+const LOGO_EVERY := 0.25
 ## Goes up whenever games before and after a change can't race each other any more.
 const VERSION := 1
 const MOST_PLAYERS := Racers.PLACES
@@ -101,6 +103,13 @@ var needs_newest := false
 var _asked := ""
 var _to_send := ""
 var _send_in := 0.0
+## The names of the player's own logos that the others still need, and seconds until the next part.
+var _logos_to_send: Array[String] = []
+var _logo_parts: Array[Dictionary] = []
+var _logo_in := 0.0
+## Logos that others were asked for, and what came of them so far, by name.
+var _logos_asked := {}
+var _logos_coming := {}
 ## What has come so far of a track that somebody sends.
 var _parts := ""
 ## Whether the player says they are ready.
@@ -131,6 +140,7 @@ var _upload_gone := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Settings.changed.connect(_on_setting)
 	Music.started.connect(func(_title: String, _artist: String) -> void: _music_in = 0.0)
 	get_tree().create_timer(5.0).timeout.connect(Updater.tidy)
 
@@ -151,6 +161,11 @@ func _process(delta: float) -> void:
 		_send_in -= delta
 		if _send_in <= 0.0:
 			_send_track()
+	if (_logos_to_send or _logo_parts) and link:
+		_logo_in -= delta
+		if _logo_in <= 0.0:
+			_logo_in = LOGO_EVERY
+			_send_logo()
 	_music_in -= delta
 	if _music_in <= 0.0 and me and music_from() == me and players.size() > 1:
 		_music_in = MUSIC_EVERY
@@ -375,6 +390,10 @@ func _forget() -> void:
 	in_front = false
 	_asked = ""
 	_to_send = ""
+	_logos_to_send.clear()
+	_logo_parts.clear()
+	_logos_asked.clear()
+	_logos_coming.clear()
 	away = {}
 	_stop_getting_back()
 
@@ -460,6 +479,9 @@ func _keep_picked() -> void:
 ## Takes in what a player says about themselves, as far as it makes sense.
 func _meet(id: int, about: Dictionary) -> void:
 	players[id] = {"name": clean_name(str(about.get("name", ""))), "look": ShipBuild.clean(about.get("look")), "number": ShipBuild._as_number(about.get("number")), "ready": bool(about.get("ready", false)), "has": str(about.get("has", "")), "takes": bool(about.get("takes", true)), "sync": bool(about.get("sync", false))}
+	if id != me and players[id].look.logos:
+		players[id].look.owner = id
+		_ask_for_logos(id)
 
 
 func _on_told(id: int, about: Dictionary) -> void:
@@ -584,12 +606,15 @@ func change(what: String, value: Variant) -> void:
 	players[me].has = _what_i_have()
 	link.set_settings(settings)
 	link.tell(about_me())
+	if what == "no_logos":
+		ShipLogos.look_again()
 	Loader.hurry(file_of(settings.track, settings.print))
 	changed.emit()
 
 
 func _on_settings(picked: Dictionary) -> void:
-	settings = {"track": str(picked.get("track", "")), "bots": bool(picked.get("bots", true)), "difficulty": str(picked.get("difficulty", "medium")), "print": _clean_print(picked.get("print")), "name": str(picked.get("name", "")).left(60), "from": int(picked.get("from", 0)), "song": str(picked.get("song", "")).left(60), "wild": bool(picked.get("wild", false)), "hazards": bool(picked.get("hazards", true))}
+	settings = {"track": str(picked.get("track", "")), "bots": bool(picked.get("bots", true)), "difficulty": str(picked.get("difficulty", "medium")), "print": _clean_print(picked.get("print")), "name": str(picked.get("name", "")).left(60), "from": int(picked.get("from", 0)), "song": str(picked.get("song", "")).left(60), "wild": bool(picked.get("wild", false)), "hazards": bool(picked.get("hazards", true)), "no_logos": _numbers_in(picked.get("no_logos"))}
+	ShipLogos.look_again()
 	players[me].has = _what_i_have()
 	link.tell(about_me())
 	Loader.hurry(file_of(settings.track, settings.print))
@@ -641,6 +666,85 @@ func _song_for_race() -> String:
 ## The song a race starts with, if somebody else says so.
 func race_song() -> String:
 	return race.get("song", "") if racing and (hears_others() or music_from() == me) else ""
+
+
+# --- Logos on ships ---
+
+## The players whose logos the host has hidden.
+func hidden_logos() -> Array:
+	return settings.get("no_logos", []) if is_on() else []
+
+
+## For the host: nobody sees this player's logos any more, or everybody does again.
+func hide_logos(id: int, hide: bool) -> void:
+	var others := hidden_logos().filter(func(one: int) -> bool: return one != id)
+	change("no_logos", others + [id] if hide else others)
+
+
+static func _numbers_in(from: Variant) -> Array:
+	var found := []
+	for one: Variant in from if from is Array else []:
+		if (one is float or one is int) and found.size() < MOST_PLAYERS:
+			found.append(int(one))
+	return found
+
+
+## The player wants to see them again, or doesn't.
+func _on_setting(id: String) -> void:
+	if id == "others_logos":
+		ShipLogos.look_again()
+		for one: int in players:
+			_ask_for_logos(one)
+
+
+## Asks a player for the logos on their ship that this computer doesn't know. Only the list of
+## shapes is sent, and the server only hands it on.
+func _ask_for_logos(id: int) -> void:
+	if id == me or not Settings.of("others_logos"):
+		return
+	for name: String in ShipLogos.missing(players[id].look):
+		if not _logos_asked.has(name):
+			_logos_asked[name] = true
+			say({"want_logo": name}, id)
+
+
+## The next part of a logo somebody asked for, to everybody at once.
+func _send_logo() -> void:
+	if _logo_parts.is_empty():
+		var name: String = _logos_to_send.pop_front()
+		var packed := Marshalls.raw_to_base64(ShipLogos.packed(name))
+		for at in range(0, packed.length(), LONGEST_SENT):
+			_logo_parts.append({"logo": name, "data": packed.substr(at, LONGEST_SENT), "at": at, "all": packed.length()})
+	if _logo_parts:
+		say(_logo_parts.pop_front())
+
+
+func _on_logo_wanted(name: String) -> void:
+	# Only what is on the player's own ship.
+	if name in _logos_to_send or not players[me].look.logos.any(func(one: Dictionary) -> bool: return one.logo == name) or not ShipLogos.has(name):
+		return
+	if _logos_to_send.is_empty() and _logo_parts.is_empty():
+		_logo_in = GATHER
+	_logos_to_send.append(name)
+
+
+## A part of a logo that is on the ship of whoever sent it.
+func _take_logo(from: int, what: Dictionary) -> void:
+	var name := str(what.logo)
+	if not players.has(from) or not name in ShipLogos.missing(players[from].look):
+		return
+	var at := int(what.get("at", 0))
+	if at == 0:
+		_logos_coming[name] = ""
+	var so_far: String = _logos_coming.get(name, "")
+	if at != so_far.length() or at > Logos.LONGEST * 2:
+		return
+	so_far += str(what.get("data", "")).left(LONGEST_SENT)
+	_logos_coming[name] = so_far
+	if so_far.length() < int(what.get("all", 0)):
+		return
+	_logos_coming.erase(name)
+	ShipLogos.take(name, Marshalls.base64_to_raw(so_far))
 
 
 # --- Tracks from others ---
@@ -846,6 +950,12 @@ func _on_said(from: int, what: Dictionary) -> void:
 		return
 	if what.get("track") is String:
 		_take_track(what)
+		return
+	if what.get("want_logo") is String:
+		_on_logo_wanted(what.want_logo)
+		return
+	if what.get("logo") is String:
+		_take_logo(from, what)
 		return
 	if racing and heard.get_connections().is_empty():
 		early.append([from, what, Time.get_ticks_msec()])

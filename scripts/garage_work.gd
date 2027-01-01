@@ -51,17 +51,27 @@ const VIEWS: Array[String] = ["door", "ship"]
 const CLEAR := Vector2(0.05, 0.66)
 ## Where each upgrade goes on a ship made of parts.
 const GOES_ON := {"speed": "engine", "accel": "engine", "boost": "body", "handling": "nose", "strafe": "wings", "armor": "body"}
-const WALK := 1.35
+## How much faster than they walk for themselves: to work, out of the way while the ship is tilted,
+## and away from it when it sets off.
+const STROLLS := 1.15
+const MARCHES := 1.5
+const HURRIES := 1.9
 ## How near somebody walks past somebody else at least, and how big a square of the floor is (m)
 ## and how many of them there are each way from the middle.
 const PASSES := 0.8
 ## How much further from the ship somebody crouches than they kneel (m).
 const CROUCH := 0.14
 const SQUARE := 0.4
+const NEAR := 1.0
 const GROUND := 28
-const RUN := 3.6
-## Seconds until the player is in the cockpit when the ship sets off.
-const BOARD := 0.5
+## Seconds until the player is in the cockpit when the ship sets off, how much faster than usual they
+## climb in for that, and how far under its middle they sit there (m).
+const BOARD := 0.6
+const LEAPS := 1.8
+const SEATED := 0.55
+## How far a step under somebody's feet goes, and the half one behind it, which only high ones have (m).
+const PERCH := Vector2(0.33, 0.58)
+const LOW_PERCH := 0.4
 ## How far the ship is tilted by hand before they step back from it (radians).
 const TILT := 0.14
 const IRON := Color("4a4d52")
@@ -76,8 +86,9 @@ var ship: GarageShip
 var _step := 0
 var _here := {}
 var _mode := Mode.WORK
-## Everybody, the player first: {node, way, pace, speed, job, holds}. A job is {act, stand, at,
-## rides, holds}: what they do, where they stand and what they do it to.
+## Everybody, the player first: {node, job, holds, has, perch, left}. A job is {act, stand, at, rides,
+## holds}: what they do, where they stand and what they do it to. "has" is what they hold, "perch" the
+## step they stand on and "left" the one they come from, see _perch_of().
 var _people: Array[Dictionary] = []
 var _jobs: Array[Dictionary] = []
 var _crew_color := Color.WHITE
@@ -90,6 +101,10 @@ var _shape := ""
 var _boxes := {}
 var _middle := 2.0
 var _wide := 4.0
+## How far out the ship gets in the way of somebody who stands there: when it turns, and when it is
+## tilted by hand any way (m).
+var _turns := 0.0
+var _swings := 0.0
 ## Where the player looks from in VIEWS, and which way in the last one.
 var _eyes: Array[Vector3] = []
 var _view := Basis.IDENTITY
@@ -112,6 +127,19 @@ var _bumps_turn := 0.0
 ## What the player's own pilot is up to (see PlayerHabits), and who of the crew they talk to.
 var _habit := {}
 var _talks_to := -1
+## Who says something when, see GaragePerson.take_turns().
+var _talk := {}
+## Whether they take a break in the corner.
+var _rests := false
+
+
+## Makes the clothes of the player and of everybody who could be in their crew, on any thread.
+static func make_ahead() -> void:
+	var people: Array[Dictionary] = [_player()]
+	var women: Array = PLACES[-1].crew
+	for i in women.size():
+		people.append({"crew": GarageKit.color_of(Career.now.ship), "woman": women[i], "seed": i + 3})
+	PilotPerson.make_ahead(people)
 
 
 static func make(at: GaragePlace) -> GarageWork:
@@ -125,11 +153,14 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_step = mini(GaragePlace.LOOKS.keys().find(place.kind), 2)
 	_here = PLACES[_step]
+	if GaragePlace.LOOKS[place.kind].stand == "turntable" and _step == 2:
+		# The transport: as many people as in the middle, but the ship stands as low as in the bay.
+		_here = _here.merged({"floors": PLACES[1].floors, "rides": PLACES[1].rides}, true)
 	add_child(_on_floor)
 	ship.table.add_child(_on_stand)
 	ship.body.add_child(_on_ship)
 	for i in 1 + (_here.crew as Array).size():
-		_people.append({"node": null, "way": [] as Array[Vector3], "pace": 0.0, "speed": WALK, "job": {}, "holds": null})
+		_people.append({"node": null, "job": {}, "holds": null, "has": "", "perch": {}, "left": {}})
 
 
 # --- Who it is ---
@@ -144,9 +175,10 @@ func _dress() -> void:
 	_crew_color = place.color
 	for i in _people.size():
 		var who := _player() if i == 0 else {"crew": _crew_color, "woman": _here.crew[i - 1], "seed": i + 3}
-		var node: PilotFigure = _people[i].node
+		var node: GaragePerson = _people[i].node
 		if node == null:
-			node = PilotFigure.make(who)
+			node = GaragePerson.of(who)
+			node.treads = _tread.bind(_people[i])
 			_people[i].node = node
 			add_child(node)
 		elif i == 0 and (node.look.pilot != who.pilot or node.look.woman != who.woman) or i > 0 and changed:
@@ -189,6 +221,7 @@ func _measure() -> void:
 		_eyes.append(turn * ((view.eye as Vector3) - ship.position))
 		_view = turn * Basis.looking_at((view.aim as Vector3) - (view.eye as Vector3))
 		_view_wide = tan(deg_to_rad(float(view.fov) * 0.5)) * 16.0 / 9.0
+	_find_reach()
 	_find_spots()
 	_draw_ground()
 
@@ -209,15 +242,61 @@ func _floor_at(far: float) -> float:
 func _is_free(stand: Vector3, high: float) -> bool:
 	if _step == 0 and (absf(stand.x) < 1.55 and absf(stand.z) < 3.1 or absf(stand.x + 0.5) < 1.1 and stand.z > 0.0 and stand.z < 4.1):
 		return false
+	return fits(_hull, stand, high)
+
+
+## Whether somebody this tall can be there with no part of that ship going through them.
+static func fits(hull: TriangleMesh, stand: Vector3, high: float) -> bool:
+	var hits := func(from: Vector3, till: Vector3) -> bool: return not hull.intersect_segment(from, till).is_empty()
 	for k in 9:
 		var out := Vector3(cos(k * PI / 4.0), 0, sin(k * PI / 4.0)) * HALF if k else Vector3.ZERO
-		if _hits(stand + out + Vector3.UP * 0.05, stand + out + Vector3.UP * high):
+		if hits.call(stand + out + Vector3.UP * 0.05, stand + out + Vector3.UP * high):
 			return false
 	for share: float in [0.35, 0.65, 0.92]:
 		var at := stand + Vector3.UP * high * share
-		if _hits(at - Vector3(HALF, 0, 0), at + Vector3(HALF, 0, 0)) or _hits(at - Vector3(0, 0, HALF), at + Vector3(0, 0, HALF)):
+		if hits.call(at - Vector3(HALF, 0, 0), at + Vector3(HALF, 0, 0)) or hits.call(at - Vector3(0, 0, HALF), at + Vector3(0, 0, HALF)):
 			return false
 	return true
+
+
+## Finds out how far the ship reaches where people stand, however it is turned or tilted.
+func _find_reach() -> void:
+	var points := {}
+	for at in _hull.get_faces():
+		points[(at * 6.0).round()] = at
+	_turns = 0.0
+	_swings = 0.0
+	var into := _rest().affine_inverse()
+	var ways: Array[Transform3D] = []
+	for k in 8:
+		for tilt: float in [0.5, GarageShip.MOST_TILT]:
+			var turn := Basis(Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 8.0), tilt)
+			# Its lowest corner stays where its belly is otherwise, see GarageShip._place().
+			var low := INF
+			for box: AABB in ship._boxes:
+				for i in 8:
+					low = minf(low, (turn * box.get_endpoint(i)).y)
+			ways.append(Transform3D(turn.scaled(Vector3.ONE * GarageShip.SIZE), Vector3(0, ship.high - low * GarageShip.SIZE, 0)) * into)
+	for at: Vector3 in points.values():
+		var far := Vector2(at.x, at.z).length()
+		if far > _turns and at.y < _floor_at(far) + TALL:
+			_turns = far
+		for way in ways:
+			var there := way * at
+			far = Vector2(there.x, there.z).length()
+			if far > _swings and there.y < _floor_at(far) + TALL:
+				_swings = far
+
+
+## That place, or as far out from it as the ship doesn't get when it turns.
+func _outside(at: Vector2) -> Vector2:
+	return at * maxf((_turns + HALF + 0.1) / at.length(), 1.0)
+
+
+## Where the player's crate stands, as x, z and which way it is turned.
+func _crate() -> Vector3:
+	var at := _outside(Vector2(_here.rest.x, _here.rest.y))
+	return Vector3(at.x, at.y, _here.rest.z)
 
 
 ## How much of the ship somebody there hides, and how much of them the ship hides: 0 to 1 each,
@@ -530,7 +609,7 @@ func _plan() -> void:
 	for job in _jobs:
 		if job.rides and job.step > 0.0:
 			_draw_step(job)
-	var crate: Vector3 = _here.rest
+	var crate := _crate()
 	_floor_kit.to = Transform3D(Basis(Vector3.UP, crate.z), Vector3(crate.x, _floor_at(Vector2(crate.x, crate.y).length()), crate.y))
 	PilotProps._draw(_floor_kit, "crate")
 	_floor_kit.to = Transform3D.IDENTITY
@@ -661,6 +740,7 @@ func _add_idle() -> void:
 
 ## Standing on the floor there and looking at the ship.
 func _beside(at: Vector2, act: String) -> Dictionary:
+	at = _outside(at)
 	return {"act": act, "stand": Vector3(at.x, _floor_at(at.length()), at.y), "at": Vector3(0, _middle, 0), "rides": false}
 
 
@@ -675,10 +755,14 @@ func _watch(number: int) -> Dictionary:
 ## ship is only `back_level`, the player goes on with what they are doing.
 func _all_to_work(at_once := false, back_level := false) -> void:
 	var watch: int = (_here.watch as Array).size()
+	# Who has a break goes on with it, unless they had to get up.
+	_rests = _rests and back_level
+	# So do two who talk, if nothing has happened that they have to see to.
+	var chats: bool = not at_once and not _talk.is_empty() and _habit.get("mood", "") == PlayerHabits.mood()
 	var free: Array[int] = []
 	for i in _people.size():
 		if i < watch:
-			if i > 0:
+			if i > 0 and not (chats and i == _talks_to):
 				_send(i, _watch(i), at_once)
 		else:
 			free.append(i)
@@ -689,13 +773,25 @@ func _all_to_work(at_once := false, back_level := false) -> void:
 			if (_people[i].node as Node3D).global_position.distance_to(there) < (_people[best].node as Node3D).global_position.distance_to(there):
 				best = i
 		free.erase(best)
-		_send(best, job, at_once)
+		if chats and best == _talks_to:
+			if job.get("idle", false):
+				_people[best].job = job
+				continue
+			chats = false
+		if best > 0 or not _rests:
+			_send(best, job, at_once)
+	if chats:
+		_tell_bumps()
+		return
 	_stop_talking()
 	if watch:
 		if not back_level:
 			_take_up_habit(at_once)
+	elif _rests:
+		pass
 	elif at_once and _step == 0 and not Career.now.wrecked and randf() < PlayerHabits.RESTS:
 		_take_up_habit(true)
+		_rests = true
 	_tell_bumps()
 
 
@@ -710,10 +806,13 @@ func _take_up_habit(at_once := false, tilted := false) -> void:
 	var job := {}
 	if not tilted and _habit.get("mood", "") == PlayerHabits.mood():
 		job = _job_of(_habit)
+	# Nobody walks over to the crate only to sit down.
+	if not at_once and job and _habit.body in PlayerHabits.SEATED and (job.stand as Vector3).distance_to(_people[0].job.get("stand", Vector3.INF)) > 0.1:
+		job = {}
 	for k in 6:
 		if job:
 			break
-		_habit = PlayerHabits.pick(_habit.get("name", ""), alone or tilted)
+		_habit = PlayerHabits.pick(_habit.get("name", ""), alone or tilted, at_once)
 		job = _job_of(_habit)
 	if job.is_empty():
 		job = _watch(0) if _here.watch else _beside(_here.idle[0], "stand")
@@ -737,12 +836,13 @@ func _job_of(habit: Dictionary) -> Dictionary:
 			var other: Vector3 = _people[_talks_to].job.stand
 			var way := (Vector3(own.x, 0, own.y) - other) * Vector3(1, 0, 1)
 			var stand := other + (way.normalized() if way.length() > 0.3 else Vector3.BACK) * 1.05
-			stand.y = _floor_at(Vector2(stand.x, stand.z).length())
+			var clear := _outside(Vector2(stand.x, stand.z))
+			stand = Vector3(clear.x, _floor_at(clear.length()), clear.y)
 			job = {"act": "easy", "stand": stand, "at": other + Vector3.UP * 1.6, "rides": false}
 		"sit", "rest":
-			var crate: Vector3 = _here.rest
+			var crate := _crate()
 			job = _beside(Vector2(crate.x, crate.y), habit.body)
-			job.at = (job.stand as Vector3) - Basis(Vector3.UP, crate.z).z * 4.0
+			job.at = (job.stand as Vector3) - Basis(Vector3.UP, crate.z).z * 4.0 + Vector3.UP * 0.9
 		_:
 			job = _beside(own, habit.body)
 	if not job.has("stand") or job.get("step", 0.0) > _here.step or _step == 0 and job.rides:
@@ -754,16 +854,39 @@ func _job_of(habit: Dictionary) -> Dictionary:
 func _who_listens() -> int:
 	for i in range(1, _people.size()):
 		var job: Dictionary = _people[i].job
-		if (job.get("idle", false) or i < (_here.watch as Array).size()) and (_people[i].way as Array).is_empty():
+		if (job.get("idle", false) or i < (_here.watch as Array).size()) and not (_people[i].node as GaragePerson).is_going():
 			return i
 	return -1
 
 
+## They stand face to face from now on, and say something by turns.
+func _start_talking() -> void:
+	var own: GaragePerson = _people[0].node
+	var other: GaragePerson = _people[_talks_to].node
+	var way := own.position - other.position
+	var yaw := atan2(-way.x, -way.z)
+	var listens := other.begin.bind("stand", own.position + Vector3.UP * 1.6, Vector3.ZERO, "talk")
+	if own._snaps:
+		other.be_at(other.position, yaw)
+		listens.call()
+	else:
+		other.turn_to(yaw, listens)
+	for who: GaragePerson in [own, other]:
+		who.led = true
+		who.says = false
+	_talk = {"who": [own, other], "left": randf_range(0.5, 2.5), "next": randi() % 2}
+
+
 ## Whoever listened goes on with what they did.
 func _stop_talking() -> void:
-	if _talks_to > 0:
-		var one := _people[_talks_to]
-		(one.node as PilotFigure).act(one.job.act, one.job.at)
+	if _talk:
+		for who: GaragePerson in _talk.who:
+			who.led = false
+			who.says = false
+		_talk = {}
+		var node: GaragePerson = _people[_talks_to].node
+		if not node.is_going():
+			node.turn_to(_facing(_people[_talks_to].job), _arrive.bind(_talks_to))
 	_talks_to = -1
 
 
@@ -799,9 +922,9 @@ func _process(delta: float) -> void:
 					_send(i, _beside(_here.back[i], ["stand", "tablet", "think"][i % 3]), false)
 			Mode.LEAVING:
 				_set_off()
-	ship.waits = _people.any(func(one: Dictionary) -> bool: return not (one.way as Array).is_empty())
-	for i in _people.size():
-		_move(_people[i], delta)
+	ship.waits = _people.any(func(one: Dictionary) -> bool: return (one.node as GaragePerson).is_going())
+	if _talk:
+		GaragePerson.take_turns(_talk, delta)
 	if mode == Mode.LEAVING:
 		_climb_in(delta)
 	if _bumps.is_empty() and place.look.bumps and place.look.bumps.is_whole:
@@ -814,41 +937,133 @@ func _process(delta: float) -> void:
 
 
 ## Sends one of them to a job: on foot, or `at_once`.
-func _send(number: int, job: Dictionary, at_once: bool, speed := WALK) -> void:
+func _send(number: int, job: Dictionary, at_once: bool, hurry := STROLLS) -> void:
 	var one := _people[number]
-	var node: PilotFigure = one.node
-	var under: Node3D = ship.table if job.rides else self as Node3D
-	if node.get_parent() != under:
-		node.reparent(under)
+	var node: GaragePerson = one.node
+	_put_under(one, ship.table if job.rides else self as Node3D)
 	node.show()
 	one.job = job
-	one.speed = speed
-	one.way = [] as Array[Vector3]
-	_hold(one, "")
-	if at_once or node.position.distance_to(job.stand) < 0.12:
-		_arrive(one)
-	else:
-		one.way = _way_to(node.position, job.stand, job.rides)
-		node.act("stand")
-		node.hold("")
-
-
-func _arrive(one: Dictionary) -> void:
-	var node: PilotFigure = one.node
-	var job: Dictionary = one.job
-	node.position = job.stand
-	one.pace = 0.0
-	node.stand_on(ship.table if job.rides else null)
-	node.surface = _surface_at(job)
-	node.act(job.act, job.at)
-	if is_same(one, _people[0]):
-		if job.get("hands", "") == "point":
-			node._look_at_ship = Transform3D(Basis(Vector3.UP, atan2(job.stand.x - job.at.x, job.stand.z - job.at.z)), job.stand).affine_inverse() * Vector3(0, _middle, 0)
-		var prop: String = job.get("prop", "")
-		node.hold(job.get("hands", ""), PilotProps.mesh(prop) if prop else null)
-		if _talks_to > 0:
-			(_people[_talks_to].node as PilotFigure).act("stand", (job.stand as Vector3) + Vector3.UP * 1.6)
+	one.left = one.perch
+	one.perch = _perch_of(job)
 	_hold(one, job.get("holds", ""))
+	var yaw := _facing(job)
+	if at_once:
+		node.be_at(job.stand, yaw)
+		_arrive(number)
+	elif node.position.distance_to(job.stand) < 0.12:
+		node.turn_to(yaw, _arrive.bind(number))
+	else:
+		# Nobody puts their tablet away only to get it out again.
+		if one.has:
+			node.use("lift")
+		elif node.hands.does != job.get("hands", "") and node.hands.does != job.act:
+			node.use("")
+		node.go(_route(one), yaw, hurry, _arrive.bind(number))
+
+
+func _arrive(number: int) -> void:
+	var one := _people[number]
+	var node: GaragePerson = one.node
+	var job: Dictionary = one.job
+	one.left = {}
+	node.begin(job.act, job.at, _surface_at(job), "lift" if one.has else job.get("hands", ""), job.get("prop", ""))
+	if job.get("hands", "") == "point":
+		(node.hands as GarageHands).shows = Vector3(0, _middle, 0)
+	if number == 0 and _talks_to > 0 and _talk.is_empty():
+		_start_talking()
+
+
+## Puts them under the ship's stand, which turns, or under the floor, right where they are.
+func _put_under(one: Dictionary, under: Node3D) -> void:
+	var node: GaragePerson = one.node
+	var old: Node3D = node.get_parent()
+	if old == under:
+		return
+	var by := under.global_transform.affine_inverse() * old.global_transform
+	node.reparent(under)
+	node.moved(by)
+	# Whether anybody sees them has to be found out again.
+	node._unsure = maxi(node._unsure, 4)
+	if one.perch:
+		one.perch = {"stand": by * (one.perch.stand as Vector3), "out": by.basis * (one.perch.out as Vector3), "high": one.perch.high}
+
+
+static func _facing(job: Dictionary) -> float:
+	var way: Vector3 = job.at - job.stand
+	return atan2(-way.x, -way.z)
+
+
+## The step under somebody's feet at a job: {stand, out, high}, or {} if they stand on the floor.
+static func _perch_of(job: Dictionary) -> Dictionary:
+	if job.get("step", 0.0) <= 0.0:
+		return {}
+	return {"stand": job.stand, "out": ((job.stand - job.at) * Vector3(1, 0, 1)).normalized(), "high": job.step}
+
+
+## How high what somebody treads on is there: the floor or a step under it, see PilotWalk.treads.
+func _tread(spot: Vector3, one: Dictionary) -> float:
+	for perch: Dictionary in [one.perch, one.left]:
+		if perch:
+			var off := (spot - (perch.stand as Vector3)) * Vector3(1, 0, 1)
+			var far := off.dot(perch.out)
+			if absf(off.dot((perch.out as Vector3).cross(Vector3.UP))) < 0.5 and far > -PERCH.x:
+				if far < PERCH.x:
+					return perch.stand.y
+				if far < PERCH.y and perch.high > LOW_PERCH:
+					return perch.stand.y - perch.high * 0.5
+	return _floor_at(Vector2(spot.x, spot.z).length())
+
+
+## Where the way up to a step begins and where it ends.
+static func _up_to(perch: Dictionary) -> Array[Vector3]:
+	var high: float = perch.high
+	var ends := Vector2(0.72, 0.18) if high > LOW_PERCH else Vector2(0.5, 0.16)
+	var stand: Vector3 = perch.stand
+	return [stand + (perch.out as Vector3) * ends.x + Vector3.DOWN * high, stand + (perch.out as Vector3) * ends.y]
+
+
+## The whole way to a job, with the floor as high as it is everywhere.
+func _route(one: Dictionary) -> Array[Vector3]:
+	var job: Dictionary = one.job
+	var route: Array[Vector3] = []
+	var from := (one.node as GaragePerson).position
+	if one.node._act == "sit":
+		from = (one.node as GaragePerson).up_at()
+	if one.left and from.distance_to(one.left.stand) < 0.3:
+		var down := _up_to(one.left)
+		route.append_array([down[1], down[0]])
+		from = down[0]
+	var till: Vector3 = job.stand
+	var up: Array[Vector3] = []
+	if one.perch:
+		up = _up_to(one.perch)
+		till = up[0]
+	route.append_array(_over_edges(from, _way_to(from, till, job.rides)))
+	if up:
+		route.append_array([up[1], job.stand])
+	return route
+
+
+## A way with the edges of the floor in it, as steep as they are.
+func _over_edges(from: Vector3, way: Array[Vector3]) -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	var last := from * Vector3(1, 0, 1)
+	var high := _floor_at(last.length())
+	for corner in way:
+		var next := corner * Vector3(1, 0, 1)
+		var long := last.distance_to(next)
+		var steps := ceili(long / 0.05)
+		for k in range(1, steps + 1):
+			var there := _floor_at(last.lerp(next, float(k) / steps).length())
+			if there != high:
+				var half := absf(there - high) * 0.6 / long
+				var at := (k - 0.5) / steps
+				found.append(last.lerp(next, maxf(at - half, 0.0)) + Vector3.UP * high)
+				found.append(last.lerp(next, minf(at + half, 1.0)) + Vector3.UP * there)
+				high = there
+		found.append(next + Vector3.UP * high)
+		last = next
+	return found
 
 
 ## Which way the ship faces where somebody works at it, or ZERO if it isn't there.
@@ -864,20 +1079,23 @@ func _surface_at(job: Dictionary) -> Vector3:
 
 ## Puts a plate in their hands, or takes it away.
 func _hold(one: Dictionary, what: String) -> void:
+	if one.has == what:
+		return
 	if one.holds:
 		(one.holds as Node).queue_free()
 		one.holds = null
+	one.has = what
+	var hands: GarageHands = (one.node as GaragePerson).hands
+	hands.carried = null
 	if what == "":
 		return
-	var job: Dictionary = one.job
 	var kit := PlaceKit.new()
-	var far := Vector2(job.at.x - job.stand.x, job.at.z - job.stand.z).length()
-	kit.to = Transform3D(Basis.IDENTITY, Vector3(0, job.at.y - job.stand.y, -far))
 	if what == "plate":
 		_new_plate(kit, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.14, -0.03)), Vector2(0.66, 0.46))
 	else:
 		_torn_plate(kit, Transform3D(Basis(Vector3.RIGHT, 1.2), Vector3(0, 0.05, -0.04)), 0.3)
-	one.holds = GarageKit.put(kit, one.node)
+	one.holds = GarageKit.put(kit, hands)
+	hands.carried = one.holds
 
 
 ## The way there, round the ship and past everybody and everything that stands about.
@@ -890,15 +1108,20 @@ func _way_to(from: Vector3, till: Vector3, rides: bool) -> Array[Vector3]:
 	var extra := _in_the_way(from)
 	var a := _open_square(start)
 	var b := _open_square(end)
-	if not _is_straight(start, end):
-		var squares := _ground.get_id_path(a, b)
-		var last := start
-		for i in squares.size():
-			var next := end if i + 1 == squares.size() else _middle_of(squares[i + 1])
-			# Only the corners of it.
-			if i == 0 or not _is_straight(last, next):
-				last = _middle_of(squares[i])
-				way.append(turned.affine_inverse() * last)
+	if not _is_open(start, end, start, end):
+		var spots: Array[Vector3] = [start]
+		for square in _ground.get_id_path(a, b):
+			spots.append(_middle_of(square))
+		spots.append(end)
+		# Only the corners of it, as far apart as they can be.
+		var at := 0
+		while at < spots.size() - 1:
+			var next := spots.size() - 1
+			while next > at + 1 and not _is_open(spots[at], spots[next], start, end):
+				next -= 1
+			at = next
+			if at < spots.size() - 1:
+				way.append(turned.affine_inverse() * spots[at])
 	for square in extra:
 		_ground.set_point_solid(square, false)
 	way.append(till)
@@ -966,7 +1189,7 @@ func _in_the_way(from: Vector3) -> Array[Vector2i]:
 		things.append(Vector3(stand.x, PASSES, stand.z))
 	for at: Vector3 in _here.aside:
 		things.append(into * Vector3(at.x, 0, at.y) * Vector3(1, 0, 1) + Vector3.UP * 0.85)
-	var crate: Vector3 = _here.rest
+	var crate := _crate()
 	things.append(into * Vector3(crate.x, 0, crate.y) * Vector3(1, 0, 1) + Vector3.UP * 0.6)
 	var closed: Array[Vector2i] = []
 	for at in things:
@@ -993,35 +1216,20 @@ func _open_square(at: Vector3) -> Vector2i:
 	return best
 
 
-## Whether there are only open squares on the straight way.
-func _is_straight(from: Vector3, till: Vector3) -> bool:
+## Whether somebody can walk straight on there on their way from `start` to `end`. Those can be
+## close to the ship, where no square is open.
+func _is_open(from: Vector3, till: Vector3, start: Vector3, end: Vector3) -> bool:
 	var steps := ceili(Vector2(till.x - from.x, till.z - from.z).length() / (SQUARE * 0.5))
 	for k in steps + 1:
-		if _ground.is_point_solid(_square(from.lerp(till, float(k) / maxi(steps, 1)))):
+		var at := from.lerp(till, float(k) / maxi(steps, 1)) * Vector3(1, 0, 1)
+		if not _ground.is_point_solid(_square(at)):
+			continue
+		if minf(at.distance_to(start * Vector3(1, 0, 1)), at.distance_to(end * Vector3(1, 0, 1))) > NEAR:
+			return false
+		at.y = _floor_at(at.length())
+		if not _is_free(at, TALL):
 			return false
 	return true
-
-
-func _move(one: Dictionary, delta: float) -> void:
-	var way: Array[Vector3] = one.way
-	if way.is_empty():
-		return
-	var node: PilotFigure = one.node
-	var left := way[0] - node.position
-	left.y = 0.0
-	var far := left.length()
-	var last := way.size() == 1
-	var most: float = minf(one.speed, sqrt(8.0 * far) + 0.1) if last else one.speed
-	one.pace = move_toward(one.pace, most * node.readiness(), (4.0 if one.speed <= WALK else 14.0) * delta)
-	var step: float = one.pace * delta
-	if far <= maxf(step, 0.01 if last else 0.3):
-		way.remove_at(0)
-		if last:
-			_arrive(one)
-		return
-	node.position += left / far * step
-	var high: float = one.job.stand.y if last and far < 0.5 else _floor_at(Vector2(node.position.x, node.position.z).length())
-	node.position.y = move_toward(node.position.y, high, 3.0 * delta)
 
 
 ## Whoever stands beside the ship steps back while it is tilted by hand, and it swings freely.
@@ -1031,51 +1239,56 @@ func _step_back() -> void:
 		if not one.job.rides:
 			continue
 		var out := (one.job.stand as Vector3) * Vector3(1, 0, 1)
-		out = out.normalized() * (maxf(out.length(), 2.6) + 1.3)
-		var job := {"act": "stand", "stand": out + Vector3.UP * _floor_at(out.length()), "at": Vector3(0, _middle, 0), "rides": true}
-		_send(i, job, false, 2.4)
+		var far := maxf(out.length() + 0.5, _swings + HALF + 0.1)
+		out = out.normalized() * far
+		var rides: bool = far < _here.rides
+		if not rides:
+			# That is past what turns along with the ship.
+			out = ship.table.transform.basis * out
+		_send(i, {"act": "stand", "stand": out + Vector3.UP * _floor_at(far), "at": Vector3(0, _middle, 0), "rides": rides, "holds": one.has}, false, MARCHES)
 	# The player last, who goes past where the others are by then.
-	if _people[0].job.rides or _step == 0:
+	if _people[0].job.rides:
 		_take_up_habit(false, true)
 
 
-## Everybody runs out of the way of the ship, and looks after it. The player gets in.
+## Everybody gets out of the way of the ship, and looks after it. The player gets in.
 func _set_off() -> void:
 	_stop_talking()
-	var own: PilotFigure = _people[0].node
-	own.hold("")
-	own.act("stand")
 	var way := (place.hall.from_hall(Vector3.ZERO) - ship.position) * Vector3(1, 0, 1)
 	way = way.normalized()
 	var across := way.cross(Vector3.UP)
 	for i in range(1, _people.size()):
-		var node: PilotFigure = _people[i].node
-		if node.get_parent() != self:
-			node.reparent(self)
-		var at := node.position * Vector3(1, 0, 1)
+		_put_under(_people[i], self)
+		var at := (_people[i].node as GaragePerson).position * Vector3(1, 0, 1)
 		var aside := at.dot(across)
 		var stand := at + across * (maxf(absf(aside), 4.2 + 0.35 * (i % 3)) * (1.0 if aside > 0.0 else -1.0) - aside)
 		stand.y = _floor_at(stand.length())
-		_send(i, {"act": ["wave", "stand", "wave"][i % 3], "stand": stand, "at": way * 60.0 + Vector3.UP * 6.0, "rides": false}, false, RUN)
-		node.act("stand", way * 60.0)
+		_send(i, {"act": ["wave", "stand", "wave"][i % 3], "stand": stand, "at": way * 60.0 + Vector3.UP * 6.0, "rides": false}, false, HURRIES)
+	var own: GaragePerson = _people[0].node
+	_put_under(_people[0], self)
+	_hold(_people[0], "")
+	own.use("")
+	own.climb(_seat(), _seat_yaw())
 
 
-## The player jumps into the cockpit, and is gone once the ship flies.
+## Where the player sits in the cockpit, and which way the ship looks.
+func _seat() -> Vector3:
+	return to_local(ship.body.to_global(ship.spots.get("cockpit", Vector3.ZERO))) + Vector3.DOWN * SEATED
+
+
+func _seat_yaw() -> float:
+	return (global_basis.inverse() * ship.body.global_basis.orthonormalized()).get_euler().y
+
+
+## The player climbs into the cockpit, and is gone once they sit there.
 func _climb_in(delta: float) -> void:
-	var one := _people[0]
-	var node: PilotFigure = one.node
-	if not node.visible:
-		return
-	if node.get_parent() != self:
-		node.reparent(self)
-	one.way.clear()
-	var left: float = BOARD - place._leaving
-	var seat := to_local(ship.body.to_global(ship.spots.get("cockpit", Vector3.ZERO))) - Vector3.UP * 0.9
-	if left <= delta:
-		node.hide()
-		return
-	node.position = node.position.lerp(seat, delta / left)
-	node.position.y += delta * 2.4 * clampf(left / BOARD, 0.0, 1.0)
+	var node: GaragePerson = _people[0].node
+	if node.visible and node._up:
+		node._up[1] = _seat()
+		node._up[2] = _seat_yaw()
+		node._since += delta * (LEAPS - 1.0)
+		if place._leaving > BOARD:
+			node.hide()
 
 
 ## Shows what lies about for the work, or only the ship as it is.

@@ -72,6 +72,7 @@ func _to_row(to: int) -> void:
 
 
 func _take(color: String) -> void:
+	choice = ShipPaint.under_can(choice, slot())
 	choice[slot()] = color
 	_put_on()
 
@@ -87,8 +88,24 @@ func randomizes() -> bool:
 	return true
 
 
+func can_paint() -> bool:
+	return true
+
+
+## Part by part, and with logos. Back leads to the cans again.
+func _by_hand() -> void:
+	var painter := ShipPainter.new(ship)
+	painter.painted.connect(func(now: Dictionary) -> void:
+		choice = now
+		painted.emit(choice))
+	painter.leave = func() -> void: look.take(self)
+	painter.open(look, choice)
+
+
 func asked(what: String) -> void:
-	if what == "random":
+	if what == "hand":
+		_by_hand()
+	elif what == "random":
 		ShipRandom.ask(look, free.get("colors", {}) == ShipRandom.only(choice, GarageArcadeRack.ROWS), func() -> void:
 			choice = ShipRandom.colors(choice)
 			free["colors"] = ShipRandom.only(choice, GarageArcadeRack.ROWS)
@@ -146,6 +163,7 @@ func tell() -> void:
 	var above: String = NAMES[GarageArcadeRack.ROWS[row - 1]] if row > 0 else str(choice.name)
 	var below: String = NAMES[GarageArcadeRack.ROWS[row + 1]] if row < GarageArcadeRack.ROWS.size() - 1 else beyond_words
 	notes.act(note, "select", "Done", "select")
+	notes.act(note, "third", "Paint by hand", "hand")
 	notes.act(note, "random", "Randomize colors", "random", true, GarageNotes.SMALL)
 	if ShipBuild.is_repainted(choice):
 		notes.act(note, "stats", "Revert", "extra", true, GarageNotes.SMALL)

@@ -601,6 +601,7 @@ func _make_garages() -> void:
 		CareerShedTrip.make_ahead()
 		_halls_made = true
 	if not Career.now.is_empty():
+		GarageWork.make_ahead()
 		for id in GarageCareer.first_racers():
 			if _is_paused():
 				return

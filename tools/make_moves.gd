@@ -96,7 +96,41 @@ const LIST := {
 	"rise": ["m", "sitting-exit", "", 0.0, -1.0, "rise", false],
 	"climb": ["m", "climbup-1m-rm", "", 0.03, 0.47, "climb", false],
 	"fold": ["m", "idle-foldarms", "", 0.0, -1.0, "stay", true],
+	# What people do in the race hall, see GaragePerson.
+	"pockets": ["s", "HandsInPockets_ID", "", 10.0, 24.0, "stay", true],
+	"folded": ["s", "ArmsFolded_ID", "", 9.0, 23.0, "stay", true],
+	"stout": ["s", "Heavyset_ID", "", 9.5, 23.5, "stay", true],
+	"hip": ["m", "idle-listening", "", 0.0, -1.0, "stay", true],
+	"talk": ["m", "idle-talking", "", 0.0, -1.0, "stay", true],
+	"phone": ["m", "idle-talkingphone", "", 0.0, -1.0, "stay", true],
+	"sit_talk": ["m", "sitting-talking", "", 0.0, -1.0, "stay", true],
+	"sit_nod": ["q", "", "Sitting_Nodding_Loop", 0.0, -1.0, "stay", true],
+	"ground": ["q", "", "GroundSit_Idle_Loop", 0.0, -1.0, "stay", true],
+	"ground_back": ["m", "sit-ground-idle", "", 0.0, -1.0, "stay", true],
+	"cross": ["m", "meditate", "", 0.0, -1.0, "stay", true],
+	"lie": ["m", "sleeping", "", 0.0, -1.0, "stay", true],
+	"crouch": ["m", "crouch-idle", "", 0.0, -1.0, "stay", true],
+	"kneel": ["m", "fixing-kneeling", "", 1.3, 4.8, "stay", true],
 }
+## The other ways to walk, see PilotMoves.GAITS. They start and stop as everybody does, but with
+## their own back, shoulders and arms.
+const GAITS := {
+	"feminine": ["m", "walk-female", "", 0.0, -1.0, "line", true],
+	"runway": ["s", "CrossOver_FW", "", 12.933, 14.5, "line", true],
+	"swagger": ["s", "SwingShoulders_FW", "", 10.467, 11.933, "line", true],
+	"upright": ["s", "Proud_FW", "", 11.467, 12.7, "line", true],
+	"heavy": ["s", "Heavyset_FW", "", 13.733, 15.033, "line", true],
+}
+## Some were played up for the recording. How much of their own back, arms and hips those keep, as
+## the rest is from "walk", how far the chest turns and dips against the hips on top of that
+## (degrees), how much the head goes along, and how long the steps are.
+const CALMED := {
+	"swagger": [0.34, 0.32, 0.5, 0.0, 0.0, 0.35, 1.0],
+	"upright": [0.9, 0.3, 1.0, 11.0, 2.5, 0.4, 0.92],
+	"heavy": [1.0, 0.68, 1.0, 0.0, 0.0, 0.6, 1.0],
+}
+## How long their first and last steps are beside everybody's, so that those aren't wider than the rest.
+const GAIT_STEPS := {"feminine": 0.88, "runway": 0.8, "swagger": 1.0, "upright": 1.0, "heavy": 1.0}
 ## Seconds over which the way of the body is evened out.
 const EVEN := 0.3
 ## How far the ankles are behind the hips of somebody who stands, in legs.
@@ -107,6 +141,16 @@ func _initialize() -> void:
 	var library := AnimationLibrary.new()
 	for move: String in LIST:
 		library.add_animation(move, callv("bake", LIST[move]))
+	for gait: String in GAITS:
+		var walk: Animation = callv("bake", GAITS[gait])
+		library.add_animation("walk_" + gait, callv("calmed", [walk, library.get_animation("walk")] + CALMED[gait]) if gait in CALMED else walk)
+		for move: String in ["start", "stop"]:
+			library.add_animation(move + "_" + gait, shortened(library.get_animation(move), GAIT_STEPS[gait]))
+		join(library, "start_" + gait, "walk_" + gait, 1.2, true)
+		join(library, "stop_" + gait, "walk_" + gait, 0.9, false)
+		for move: String in ["start_", "stop_"]:
+			swing(library.get_animation(move + gait), library.get_animation("walk_" + gait), library.get_animation("stand"), move == "start_", true)
+		library.get_animation("start_" + gait).set_meta("short", short(library.get_animation("start_" + gait), library.get_animation("stop_" + gait)))
 	join(library, "start", "walk", 1.2, true)
 	for stop: String in ["stop", "stop_long"]:
 		join(library, stop, "walk", 0.9, false)
@@ -114,7 +158,7 @@ func _initialize() -> void:
 		swing(library.get_animation(move), library.get_animation("walk"), library.get_animation("stand"), move == "start")
 	library.get_animation("start").set_meta("short", short(library.get_animation("start"), library.get_animation("stop")))
 	ResourceSaver.save(library, "res://data/moves.res", ResourceSaver.FLAG_COMPRESS)
-	for move in LIST:
+	for move in library.get_animation_list():
 		var made := library.get_animation(move)
 		print("MOVE %s %.2f s, goes %s legs, down %s %s %s" % [move, made.length, made.get_meta("goes"), made.get_meta("down")[0], made.get_meta("down")[1], made.get_meta("joins", "")])
 	quit()
@@ -170,8 +214,10 @@ static func bake(pack: String, file: String, clip: String, from: float, till: fl
 		for k in n:
 			var side := 0 if minf(feet[0][k].y, balls[0][k].y) + minf(feet[0][k + 1].y, balls[0][k + 1].y) < minf(feet[1][k].y, balls[1][k].y) + minf(feet[1][k + 1].y, balls[1][k + 1].y) else 1
 			speeds.append(balls[side][k + 1].z - balls[side][k].z)
-		speeds.sort()
-		var each := speeds[speeds.size() * 2 / 3]
+		# As fast as the feet on the floor go back on the whole, so that they don't have to slip.
+		var each := 0.0
+		for speed in speeds:
+			each += speed / speeds.size()
 		for k in n + 1:
 			slid[k] = -each * k
 			hips[k].z += slid[k]
@@ -280,7 +326,7 @@ static func bake(pack: String, file: String, clip: String, from: float, till: fl
 			made.position_track_insert_key(PilotRig.COUNT + what, k / FPS, spots[k][what])
 		made.position_track_insert_key(PilotRig.COUNT + 3, k / FPS, goes[k] if how != "rise" else Vector3.ZERO)
 	made.set_meta("goes", goes[n])
-	made.set_meta("down", [_down(feet[0], balls[0], round_), _down(feet[1], balls[1], round_)])
+	made.set_meta("down", [_down(feet[0], balls[0], how == "line"), _down(feet[1], balls[1], how == "line")])
 	return made
 
 
@@ -290,7 +336,7 @@ static func _pose(src: MoveSource, pack: String, clip: String, from: float, till
 
 
 ## From when till when a foot is on the floor, with its heel or its ball: pairs of seconds.
-static func _down(heel: PackedVector3Array, ball: PackedVector3Array, round_: bool) -> PackedVector2Array:
+static func _down(heel: PackedVector3Array, ball: PackedVector3Array, walks: bool) -> PackedVector2Array:
 	var on: Array[bool] = []
 	var low := [INF, INF]
 	for k in heel.size():
@@ -304,7 +350,9 @@ static func _down(heel: PackedVector3Array, ball: PackedVector3Array, round_: bo
 		var which := 0
 		for part: PackedVector3Array in [heel, ball]:
 			var speed := (part[b] - part[a]) / long
-			stands = stands or part[k].y < low[which] + 0.045 and Vector2(speed.x, speed.z).length() < 0.32
+			# What is as low as it gets is on the floor in a walk, even if the recording lets it slip a little.
+			var slips := Vector2(speed.x, speed.z).length()
+			stands = stands or part[k].y < low[which] + 0.045 and slips < 0.32 or walks and part[k].y < low[which] + 0.02 and slips < 0.95
 			which += 1
 		on.append(stands)
 	var found := PackedVector2Array()
@@ -351,8 +399,9 @@ static func join(library: AnimationLibrary, move: String, walk: String, least: f
 
 
 ## Whoever was recorded holds their arms out to the sides before they start and after they stop, for
-## the cameras. Here they hang, and swing as in the walk, more and more or less and less.
-static func swing(move: Animation, walk: Animation, stand: Animation, starts: bool) -> void:
+## the cameras. Here they hang, and swing as in the walk, more and more or less and less. With
+## `back`, their back and shoulders go over to those of the walk in the same way.
+static func swing(move: Animation, walk: Animation, stand: Animation, starts: bool, back := false) -> void:
 	var joins: Array = move.get_meta("joins")[0]
 	var k := 0
 	while k / FPS <= move.length + 0.001:
@@ -362,7 +411,86 @@ static func swing(move: Animation, walk: Animation, stand: Animation, starts: bo
 		for bone in range(B.SHOULDER_L, B.THIGH_L):
 			var hangs := stand.rotation_track_interpolate(bone, fposmod(t, stand.length))
 			move.track_set_key_value(bone, k, hangs.slerp(walk.rotation_track_interpolate(bone, phase), much))
+		for bone in range(B.SPINE, B.SHOULDER_L) if back else []:
+			var own: Quaternion = move.track_get_key_value(bone, k)
+			move.track_set_key_value(bone, k, own.slerp(walk.rotation_track_interpolate(bone, phase), much))
 		k += 1
+
+
+## How far the left ankle is behind the right one.
+static func _apart(walk: Animation, t: float) -> float:
+	return walk.position_track_interpolate(PilotRig.COUNT + 1, t).z - walk.position_track_interpolate(PilotRig.COUNT + 2, t).z
+
+
+## When the left foot is furthest ahead.
+static func _ahead(walk: Animation) -> float:
+	var best := 0
+	for k in int(walk.length * FPS * 2.0):
+		if _apart(walk, k / FPS * 0.5) < _apart(walk, best / FPS * 0.5):
+			best = k
+	return best / FPS * 0.5
+
+
+## A walk mixed with the easy one at the same point of the step, see CALMED.
+static func calmed(walk: Animation, easy: Animation, back: float, arms: float, hips: float, turn: float, dip: float, head: float, steps: float) -> Animation:
+	var made: Animation = walk.duplicate(true)
+	var from := _ahead(walk)
+	var to := _ahead(easy)
+	for bone in range(0, B.THIGH_L):
+		var much := hips if bone == B.HIPS else back if bone < B.SHOULDER_L else arms
+		for k in made.track_get_key_count(bone):
+			var at := fposmod(to + (made.track_get_key_time(bone, k) - from) / walk.length * easy.length, easy.length)
+			made.track_set_key_value(bone, k, easy.rotation_track_interpolate(bone, at).slerp(made.track_get_key_value(bone, k), much))
+	var n := made.track_get_key_count(B.CHEST)
+	# The shoulder across from the foot that is ahead comes forward.
+	var far := PackedFloat32Array()
+	var most := 0.0
+	for k in n:
+		far.append(_apart(walk, k / FPS))
+		most = maxf(most, absf(far[-1]))
+	for k in n:
+		var v := 0.0
+		for i in range(-2, 3):
+			v -= far[posmod(k + i, n - 1)] / most / 5.0
+		for part: Array in [[B.SPINE, 0.35], [B.CHEST, 0.35], [B.UPPER_CHEST, 0.3]]:
+			var by := Quaternion(Vector3.UP, v * deg_to_rad(turn) * part[1]) * Quaternion(Vector3.BACK, v * deg_to_rad(dip) * part[1])
+			made.track_set_key_value(part[0], k, by * (made.track_get_key_value(part[0], k) as Quaternion))
+	# The head stays calm over it, and the neck goes half the way.
+	var chests: Array[Quaternion] = []
+	var necks: Array[Quaternion] = []
+	var heads: Array[Quaternion] = []
+	for k in n:
+		var q := Quaternion.IDENTITY
+		for bone: int in [B.HIPS, B.SPINE, B.CHEST, B.UPPER_CHEST]:
+			q *= made.track_get_key_value(bone, k) as Quaternion
+		chests.append(q)
+		necks.append(q * (made.track_get_key_value(B.NECK, k) as Quaternion))
+		heads.append(necks[k] * (made.track_get_key_value(B.HEAD, k) as Quaternion))
+	var neck := _middle(necks)
+	var middle := _middle(heads)
+	for k in n:
+		var at_neck := neck.slerp(necks[k], (1.0 + head) * 0.5)
+		made.track_set_key_value(B.NECK, k, chests[k].inverse() * at_neck)
+		made.track_set_key_value(B.HEAD, k, at_neck.inverse() * middle.slerp(heads[k], head))
+	return shortened(made, steps)
+
+
+static func _middle(turns: Array[Quaternion]) -> Quaternion:
+	var all := Vector4.ZERO
+	for q in turns:
+		all += Vector4(q.x, q.y, q.z, q.w) * signf(q.dot(turns[0]))
+	all = all.normalized()
+	return Quaternion(all.x, all.y, all.z, all.w)
+
+
+## The same move with steps that many times as long.
+static func shortened(move: Animation, much: float) -> Animation:
+	var made: Animation = move.duplicate(true)
+	for track in range(PilotRig.COUNT + 1, PilotRig.COUNT + 4):
+		for k in made.track_get_key_count(track):
+			made.track_set_key_value(track, k, (made.track_get_key_value(track, k) as Vector3) * Vector3(1.0, 1.0, much))
+	made.set_meta("goes", (move.get_meta("goes") as Vector3) * Vector3(1.0, 1.0, much))
+	return made
 
 
 ## Ways to go from a start right to a stop, for when it isn't far: [how unlike they are there, when

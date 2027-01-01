@@ -91,6 +91,7 @@ const PAGES := {
 		["garage_spin", "Ship spins in the garage", true, ON_OFF],
 		["upload", "Send laps, ghosts and crash logs to the server", true, ON_OFF],
 		["steam_name", "Use my Steam name until I type one", true, ON_OFF],
+		["others_logos", "Other players' logos", true, ON_OFF],
 		["menu_show", "Behind the main menu", "all", [["all", "Tracks and my ghosts"], ["ghosts", "Only my ghosts"], ["tracks", "Tracks"], ["off", "Nothing"]]],
 		["units", "Speed shown in", "km/h", [["km/h", "km/h"], ["mph", "mph"]]],
 		["hints", "Show controls on the race screen", false, ON_OFF],
@@ -301,7 +302,9 @@ func _apply(id: String) -> void:
 			var full: bool = of("render") >= 100
 			window.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if value == "fsr2" and of("render") <= 100 else Viewport.SCALING_3D_MODE_FSR if value == "fsr1" and not full else Viewport.SCALING_3D_MODE_BILINEAR
 		"smoothing":
-			window.screen_space_aa = {"fxaa": Viewport.SCREEN_SPACE_AA_FXAA, "smaa": Viewport.SCREEN_SPACE_AA_SMAA}.get(value, Viewport.SCREEN_SPACE_AA_DISABLED)
+			# MSAA mixes the edges before the picture is brought down to what a screen can show, so a
+			# bright edge before something dark keeps its steps. SMAA goes over those at the very end.
+			window.screen_space_aa = {"fxaa": Viewport.SCREEN_SPACE_AA_FXAA, "smaa": Viewport.SCREEN_SPACE_AA_SMAA, "msaa4": Viewport.SCREEN_SPACE_AA_SMAA, "msaa8": Viewport.SCREEN_SPACE_AA_SMAA}.get(value, Viewport.SCREEN_SPACE_AA_DISABLED)
 			window.msaa_3d = {"msaa2": Viewport.MSAA_2X, "msaa4": Viewport.MSAA_4X, "msaa8": Viewport.MSAA_8X}.get(value, Viewport.MSAA_DISABLED)
 		"shadows":
 			if value > 0:

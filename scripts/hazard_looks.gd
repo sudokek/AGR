@@ -12,7 +12,7 @@ const GLOWS := 0.0
 ## that glow in it, and how wide those are. The rest use the first.
 const ROCKS := {
 	"": ["boulder", ["6f6a68", "57524f", "8a8480"]],
-	"asteroid": ["boulder", ["6a4640", "4a3032", "7d5548"], "24d8bc", 0.05],
+	"asteroid": ["boulder", ["4c5280", "363a62", "5c6394"], "24d8bc", 0.05],
 	"asteroid_pit": ["boulder", ["8a5342", "5c394a", "a0664a"], "24d8bc", 0.04],
 	"canopy": ["nut", ["8a3a34", "5c2338", "d89a50"]],
 	"canopy_floor": ["nut", ["7a3430", "4f2034", "c98a48"]],
@@ -42,7 +42,7 @@ const LUMPS := {
 }
 ## The dust each scenery makes.
 const DUST := {
-	"asteroid": "7d5a50", "asteroid_pit": "9a6652", "canopy": "d8e6cc", "canopy_floor": "5c523c", "canyon": "d29a66",
+	"asteroid": "5c6394", "asteroid_pit": "9a6652", "canopy": "d8e6cc", "canopy_floor": "5c523c", "canyon": "d29a66",
 	"city": "9a8f8c", "clouds": "fff4ea", "crystal": "7a64a4", "dunes": "e2c890", "forest": "a0a078", "glow": "4a6c7c",
 	"gorge": "9a96b0", "icemoon": "b8def6", "moon": "a8a8a8", "neon": "6a5a80", "peaks": "b4d8f2", "reef": "6faaa6",
 	"refinery": "8a6a56", "rigs": "a8bcb6", "rigs_ice": "b4d6f0", "ruins": "9a9a78", "sea": "cfe6ec", "station": "a8b0c0",

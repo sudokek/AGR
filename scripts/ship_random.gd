@@ -24,6 +24,8 @@ static func parts(choice: Dictionary) -> Dictionary:
 ## The same ship in random colors.
 static func colors(choice: Dictionary) -> Dictionary:
 	var made := choice.duplicate()
+	for slot in ShipPaint.BY_HAND:
+		made = ShipPaint.under_can(made, slot)
 	while true:
 		for slot: String in ShipPaint.SLOTS:
 			made[slot] = (ShipPaint.SLOTS[slot] as Dictionary).keys().filter(func(id: String) -> bool: return id != ShipPaint.OWN).pick_random()

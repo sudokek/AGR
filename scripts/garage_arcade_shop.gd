@@ -68,7 +68,7 @@ func open_ship(with: GarageLook, which := NEW, first := "") -> void:
 
 ## Back from the paint with these colors on.
 func wear_colors(choice: Dictionary) -> void:
-	for slot in COLORS:
+	for slot: String in COLORS + ["coats", "logos"]:
 		fitted[slot] = choice[slot]
 
 
@@ -145,6 +145,9 @@ func _randomize(kind: String) -> void:
 	# Left, or changed by hand meanwhile.
 	if fitted != from or look.hand != self:
 		return
+	if kind == "parts":
+		ship.show_ship(made)
+		made.logos = ship.settled()
 	fitted = made
 	free[kind] = ShipRandom.only(fitted, COLORS if kind == "colors" else PARTS)
 	if _lifting:
@@ -281,6 +284,8 @@ func tell() -> void:
 		there.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	else:
 		notes.act(note, "select", _what_select_does(), "select")
+	if can_paint():
+		notes.act(note, "third", "Paint by hand", "hand")
 	if randomizes():
 		_tell_random(note)
 
@@ -299,6 +304,7 @@ func _tell_paint(note: Node) -> void:
 		look.notes.text(line, word(slot, fitted[slot]))
 	look.notes.space(note, 4)
 	look.notes.act(note, "select", own_stops.paint.act, "select")
+	look.notes.act(note, "third", "Paint by hand", "hand")
 	_tell_random(note)
 
 
@@ -326,6 +332,10 @@ func _end_typing(event: InputEvent, line: LineEdit) -> void:
 		line.release_focus.call_deferred()
 
 
+func can_paint() -> bool:
+	return now_at() == "paint" or super()
+
+
 func asked(what: String) -> void:
 	if what == "typed" and is_instance_valid(_typing):
 		_typing.release_focus.call_deferred()
@@ -333,3 +343,5 @@ func asked(what: String) -> void:
 		_ask_delete()
 	elif what == "random" and randomizes():
 		_ask_random()
+	else:
+		super(what)

@@ -63,7 +63,7 @@
 		"person": "The track doctor, who started racing to be first at every crash.",
 		"on_the_track": "Gives damaged ships room and slows down near wrecks. Loses places by caring.",
 		"knows": {"hades_01": "one saves them, one buries them, and they have lunch together"},
-		"habits": {"skill": 0.5, "cares": 0.2, "friends": ["hades_01"]}
+		"habits": {"looks_across": 1, "skill": 0.5, "cares": 0.2, "friends": ["hades_01"]}
 	},
 	"hephaestus": {
 		"driver": "",
@@ -99,7 +99,7 @@
 		"person": "The youngest here. Learned it all in a simulator, so real crashes still scare them.",
 		"on_the_track": "Perfect in tight corners. After a hit they drive wide and nervous for a while.",
 		"knows": {"atlas_01": "looks out for the kid"},
-		"habits": {"skill": 0.7, "shaken": 8, "friends": ["atlas_01"]}
+		"habits": {"looks_across": 1, "skill": 0.7, "shaken": 8, "friends": ["atlas_01"]}
 	},
 	"zeus_01": {
 		"driver": "",
@@ -153,7 +153,7 @@
 		"person": "A coach who got tired of being ignored. Has a notebook on everybody.",
 		"on_the_track": "Watches where you're weak for two laps, then passes you right there.",
 		"knows": {"ares_01": "plans against fists"},
-		"habits": {"skill": 0.8, "studies": 1, "rivals": ["ares_01"]}
+		"habits": {"looks_across": 1, "skill": 0.8, "studies": 1, "rivals": ["ares_01"]}
 	},
 	"atlas_01": {
 		"driver": "",
@@ -180,7 +180,7 @@
 		"person": "The oldest racer. Repairs clocks and knows every lap record by heart.",
 		"on_the_track": "Every lap within a tenth of the last. Wins when everyone else makes mistakes.",
 		"knows": {"eos_01": "the oldest and the biggest dreamer, up early together"},
-		"habits": {"skill": 0.78, "steady": 1.0, "shaken": 4, "friends": ["eos_01"]}
+		"habits": {"looks_across": 1, "skill": 0.78, "steady": 1.0, "shaken": 4, "friends": ["eos_01"]}
 	},
 	"demeter_01": {
 		"driver": "",
@@ -189,7 +189,7 @@
 		"person": "Races to keep the family farm. The prize money goes into seed and repairs.",
 		"on_the_track": "Takes no risks with a ship they can't replace. Bully them and they push right back.",
 		"knows": {"hades_01": "Abaddon wants to buy the farm"},
-		"habits": {"skill": 0.56, "grudge": 6, "rivals": ["hades_01"]}
+		"habits": {"looks_across": 1, "skill": 0.56, "grudge": 6, "rivals": ["hades_01"]}
 	},
 	"dionysus_01": {
 		"driver": "",
@@ -324,7 +324,7 @@
 		"person": "Spent years alone on the sea floor. Crowds make them nervous.",
 		"on_the_track": "Only wants empty road, so they keep the whole pack behind them.",
 		"knows": {"poseidon_01": "once the same crew"},
-		"habits": {"skill": 0.56, "block": 1.0, "crowd": -0.08, "rivals": ["poseidon_01"]}
+		"habits": {"looks_across": 1, "skill": 0.56, "block": 1.0, "crowd": -0.08, "rivals": ["poseidon_01"]}
 	},
 	"asterion_01": {
 		"driver": "",

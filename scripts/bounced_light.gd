@@ -19,6 +19,8 @@ const FROM_GLOW := 0.5
 const FROM_SUN := 0.3
 ## The color of all that glows in a moonlit swamp, between teal and violet.
 const NIGHT_GLOW := Vector3(0.14, 0.36, 0.72)
+## And in the forest of the giant night flower.
+const FOREST_GLOW := Vector3(0.15, 0.3, 0.42)
 
 ## What one copy of a model sends out, by the model: [light, where its middle is].
 static var _models := {}
@@ -47,6 +49,8 @@ static func make(track: Track) -> void:
 	var falls := _of(sun) * float(look.bright) * maxf(sin(deg_to_rad(-look.low.x)), 0.0) + _of(fill) * 0.5
 	# Whatever glows turns teal and violet in that weather, see shaders/moonlit.gdshaderinc.
 	var by_moon: bool = Weather.kind_of(Weather.plan_of(layout)[1]).has("moonlit")
+	# And blue in this one, see shaders/flower_light.gdshaderinc.
+	var by_flower: bool = Weather.kind_of(Weather.plan_of(layout)[1]).has("flower")
 	_add_land(light, scenery, corner, dot, falls)
 	for node: MultiMeshInstance3D in track.find_children("*", "MultiMeshInstance3D", true, false):
 		var spots: Array = node.get_meta("spots", [])
@@ -56,6 +60,8 @@ static func make(track: Track) -> void:
 		var own: Vector3 = one[0] * FROM_GLOW / (dot * dot)
 		if by_moon:
 			own = NIGHT_GLOW * own.length()
+		elif by_flower:
+			own = FOREST_GLOW * own.length()
 		var back: Vector3 = one[1] * falls * FROM_SUN / (dot * dot)
 		for spot: Transform3D in spots:
 			var at := spot * (one[2] as Vector3)

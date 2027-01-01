@@ -17,14 +17,20 @@ extends Node3D
 ## - sun_shows: the sun is out, with gleam: how much of its spot is left on the road, and disc: how
 ##   wide the light round it is (degrees).
 ## - over: what it changes in Scenery.LOOKS, such as low (where the sun stands), stars, sky (what
-##   hangs there), fill and by_sky. That counts for the whole race, by the weather of the first lap.
+##   hangs there), fill and by_sky, or shade: how dark the shadows are, 0 to 1. That counts for the
+##   whole race, by the weather of the first lap.
 ## - far: the script of one big thing on the horizon or in the sky, see FarThing.
+## - strikes_at: its lightning is that far thing's alone: which way it strikes, how wide round that
+##   (degrees), and how far off (m). The sky overhead hardly flashes then.
 ## - spindrift: how much snow the wind blows low across the land, 0 to 1, see Spindrift. In `fall`,
 ##   "gusts": how much less falls between the gusts, 0 to 1, and "nearest": how close to the
 ##   camera a flake can be, and where it is seen in full (m). "longest": no streak gets longer (m),
 ##   so that they don't fill the picture at speed.
 ## - banks: snow piled up against the railings and frost on the light posts, see SnowBanks.
+## - snow_on: the one kind of scenery of the lap that has these two, if not all of it.
 ## - mist: it lies in the valleys, [how far below the road it begins, how thick it is].
+## - sunlit: 1 for an open sea with white crests and a path of glints toward the sun, see
+##   shaders/sunlit_sea.gdshaderinc.
 ## - like: the older kind it is to those who race, as some are better in the rain than others.
 const KINDS := {
 	"clear": {"name": "Clear"},
@@ -85,25 +91,47 @@ const KINDS := {
 	# A big moon low over still water, see Moonrise and shaders/moonlit.gdshaderinc. moon: how wide it
 	# is, in degrees. The light comes from it.
 	"moonrise": {"name": "Moonrise", "haze": 0.0007, "sun": 1.1, "moon": 32.0, "over": {"low": Vector2(-20, 195)}, "moonlit": 1.0, "curve": 0.2, "sky": [Color("0c0f3a"), Color("3f989c"), Color("1e4f5e"), Color("ffe2bc")], "fall": {"count": 260, "speed": Vector3(0.8, 0.4, 0.6), "width": 0.12, "shutter": 0.004, "color": Color(0.95, 0.95, 0.45, 0.8), "round": 1, "flutter": 1.8, "shine": 1.8}},
-	# For caustic:
-	# For breakwater:
-	# For motherlode:
-	# For force_twelve:
+	# A storm that lets in a thin line of light under it. The mountains of acid pools stand in the
+	# land, see AcidPools, and stay with weather off.
+	"sulphur_rain": {"name": "Sulphur rain", "like": "acid_rain", "pools": true, "far": "res://scripts/storm_slit.gd", "haze": 0.0006, "sun": 0.5, "sun_shows": true, "gleam": 0.12, "disc": 0.0, "over": {"low": Vector2(-9, 205), "fill": Color("6355a2"), "sky": [["red_sun", 14, 8, -25]]}, "sky": [Color("2a1c56"), Color("6e3f78"), Color("3b2a68"), Color("c79ac4")], "fall": {"count": 1200, "nearest": Vector2(8, 18), "longest": 1.6, "speed": Vector3(5, -30, 2), "width": 0.035, "shutter": 0.024, "color": Color(0.55, 1, 0.45, 0.5), "round": 0, "flutter": 0, "shine": 1.6}},
+	# Calm air in a cave, lit from the far end by the mother lode, see MotherLode. That stands in the rock
+	# and stays with weather off.
+	"gold_dust": {"name": "Gold dust", "like": "ore_dust", "lode": true, "haze": 0.0005, "sun": 0.5, "fall": {"count": 900, "nearest": Vector2(6, 15), "longest": 1.6, "speed": Vector3(0.7, -0.5, 0.4), "width": 0.08, "shutter": 0.004, "color": Color(1, 0.76, 0.34, 0.8), "round": 1, "flutter": 0.7, "shine": 2}},
+	# Waves as high as mountains all along the horizon, see GreatWaves. The light comes from a tear in
+	# the clouds behind the greatest of them.
+	"hurricane": {"name": "Hurricane", "like": "storm", "far": "res://scripts/great_waves.gd", "wet": 1.0, "rain_sound": 0.2, "wind_sound": 0.09, "lightning": true, "haze": 0.0008, "sun": 0.65, "sun_shows": true, "gleam": 0.04, "over": {"low": Vector2(-15, 54), "fill": Color("5f8f92"), "by_sky": 0.3}, "water": [Color("0b2c30"), Color("1d5552")], "sky": [Color("0a0f1c"), Color("2f5f5e"), Color("1c4244"), Color("ffd596")], "fall": {"count": 2600, "gusts": 0.3, "nearest": Vector2(10, 20), "longest": 2.2, "speed": Vector3(14, -38, 6), "width": 0.03, "shutter": 0.026, "color": Color(0.72, 0.82, 1.0, 0.4)}},
+	# Open sea on a bright, windy day, in the shelter of a breakwater a kilometre high: see SeaWall.
+	"bright_gale": {"name": "Bright gale", "like": "high_wind", "far": "res://scripts/sea_wall.gd", "sunlit": 1.0, "wind_sound": 0.13, "haze": 0.00019, "sun": 1.7, "sun_shows": true, "gleam": 0.035, "disc": 24.0, "curve": 0.2, "water": [Color("0a8a78"), Color("17a58e")], "over": {"low": Vector2(-22, 15), "fill": Color("a3bfe4"), "by_sky": 0.25}, "sky": [Color("0f4fb0"), Color("a4ece0"), Color("66cdbd"), Color("ffe9c4")], "under": [Color("62c8b8"), Color("38ad9d")], "fall": {"count": 500, "speed": Vector3(34, -2, 12), "width": 0.035, "longest": 1.6, "nearest": Vector2(6, 15), "shutter": 0.03, "color": Color(1, 1, 1, 0.4), "round": 0, "flutter": 0.3, "shine": 1.2}},
+	# One storm cloud in the west with the last sun beside it, see StormCloud. The storm is there and
+	# not over the track, so its lightning stays there too.
+	"thunderhead": {"name": "Edge of the storm", "like": "storm", "far": "res://scripts/storm_cloud.gd", "water": [Color("0c3350"), Color("17566e")], "wet": 1.0, "rain_sound": 0.2, "wind_sound": 0.09, "lightning": true, "strikes_at": [270.0, 60.0, 5200.0], "haze": 0.0006, "sun": 1.9, "sun_shows": true, "gleam": 0.0, "disc": 24.0, "curve": 0.16, "over": {"low": Vector2(-9, -15), "fill": Color("8272b8"), "by_sky": 0.25}, "sky": [Color("10183f"), Color("8fd0d8"), Color("437f93"), Color("ffb078")], "under": [Color("437f93"), Color("1f4a5e")], "fall": {"count": 1400, "nearest": Vector2(6, 15), "longest": 1.6, "speed": Vector3(14, -38, 6), "width": 0.028, "shutter": 0.024, "color": Color(0.8, 0.88, 1.0, 0.4)}},
 	# The last sun on the snow under a cobalt sky, and the avalanche at the end of the valley: see SnowSlide.
 	"last_light": {"name": "Last light", "like": "blizzard", "far": "res://scripts/snow_slide.gd", "wind_sound": 0.13, "snow": 1, "spindrift": 1.0, "banks": true, "haze": 0.0003, "sun": 1.5, "sun_shows": true, "gleam": 0.3, "disc": 17.0, "over": {"low": Vector2(-23, 230), "fill": Color("46609c"), "by_sky": 0.05}, "curve": 0.32, "sky": [Color("0b2f78"), Color("96c2ee"), Color("7ea6dc"), Color("f4f6ff")], "fall": {"count": 5200, "gusts": 0.5, "nearest": Vector2(6, 15), "longest": 1.6, "speed": Vector3(46, -6, 16), "width": 0.075, "shutter": 0.018, "color": Color(0.97, 0.98, 1.0, 0.75), "round": 0.4, "flutter": 0.5, "shine": 1.1}},
 	# Night over a lake of lava, which is all the light there is: see LavaLake. Its lower sky is where
 	# the far end of the lake fades out.
 	"lava_lake": {"name": "Lava lake", "like": "ash", "far": "res://scripts/lava_lake.gd", "haze": 0.0005, "sun": 0.5, "over": {"low": Vector2(-50, 205), "fill": Color("5a6080"), "by_sky": 0.3, "stars": 900, "sky": []}, "curve": 0.03, "sky": [Color("060b22"), Color("b8401c"), Color("34161a"), Color("a8baf0")], "under": [Color("8c3018"), Color("160808")], "fall": {"count": 500, "speed": Vector3(1.6, 1.8, 1), "width": 0.08, "shutter": 0.0025, "color": Color(1, 0.48, 0.12, 0.9), "round": 1, "flutter": 1.4, "shine": 1.9}},
-	# For thunderhead:
-	# For meltdown:
+	# A black night with one light in it: a burst reactor, see Reactor. All light comes from there. The
+	# road is as baked as in the heat, but the air is still.
+	"reactor": {"name": "Meltdown", "like": "heat", "far": "res://scripts/reactor.gd", "heat": 1.0, "shimmer": 0.0, "haze": 0.0005, "sun": 1.0, "sun_shows": true, "gleam": 1.6, "disc": 0.0, "over": {"low": Vector2(-15, 181), "fill": Color("4a6066"), "by_sky": 0.2}, "sky": [Color("0f0d10"), Color("2a2428"), Color("2a2428"), Color("b0eaf6")], "fall": {"count": 300, "nearest": Vector2(6, 15), "longest": 1.0, "speed": Vector3(0.8, 0.9, 0.5), "width": 0.07, "shutter": 0.004, "color": Color(0.72, 0.95, 1.0, 0.8), "round": 1, "flutter": 1.2, "shine": 1.8}},
 	# A hot, clear evening. The giant sun and its sky are painted by GreatSun, and the light comes from there.
 	"great_sun": {"name": "Giant sunset", "like": "heat", "far": "res://scripts/great_sun.gd", "heat": 1.0, "shimmer": 0.5, "haze": 0.0004, "sun": 2.0, "sun_shows": true, "gleam": 0.5, "disc": 50.0, "over": {"low": Vector2(-20, 12), "fill": Color("884a62"), "by_sky": 0.3}, "sky": [Color("4a0f24"), Color("ffcf5a"), Color("b8432e"), Color("ff9450")], "bank": [Color("b8432e"), Color("b8432e"), Color("b8432e"), Color("ff9450")], "fall": {"count": 500, "speed": Vector3(9, 1.5, 4), "width": 0.07, "shutter": 0.006, "color": Color(1.0, 0.5, 0.15, 0.9), "round": 1.0, "flutter": 1.2, "shine": 2.2}},
-	# For whiteout:
-	# For rootbound:
-	# For fire_and_ice:
-	# For undertow:
-	# For highbough:
-	# For night_bloom:
+	# A white day in air full of ice crystals, and the giant ring of light they make round a low sun:
+	# see HaloSky. The fog bank on the road is as white as the day.
+	"ice_halo": {"name": "Ice halo", "like": "snow", "far": "res://scripts/halo_sky.gd", "snow": 1.0, "spindrift": 0.6, "banks": true, "haze": 0.0005, "sun": 1.6, "sun_shows": true, "gleam": 0.4, "disc": 20.0, "over": {"low": Vector2(-18, -12), "fill": Color("84b0ea"), "by_sky": 0.15}, "curve": 0.15, "sky": [Color("4b86b4"), Color("f0f5fa"), Color("a2c8ee"), Color("f4f8ff")], "bank": [Color("dfeaf4"), Color("eef4f9"), Color("e6eff7"), Color("f4f8ff")], "fall": {"count": 1300, "nearest": Vector2(6, 15), "longest": 0.5, "speed": Vector3(2.5, -1.6, 1.5), "width": 0.065, "shutter": 0.006, "color": Color(0.95, 0.98, 1.0, 0.85), "round": 1.0, "flutter": 1.2, "shine": 1.2, "glint": 2.5}},
+	# The sun falls through the holes of a dark roof of leaves, see SunShafts. Its haze is lighter than
+	# the trunks, so that one row of giants stands out from the next.
+	"sun_shafts": {"name": "Shafts of sun", "like": "leaf_fall", "far": "res://scripts/sun_shafts.gd", "haze": 0.0005, "sun": 0.6, "over": {"low": Vector2(-52, 135), "fill": Color("3f7f78"), "by_sky": 0.3}, "curve": 0.12, "sky": [Color("06211d"), Color("4fa97c"), Color("19594c"), Color("d4ecc4")], "under": [Color("19594c"), Color("06211d")], "fall": {"count": 160, "nearest": Vector2(6, 15), "longest": 1.6, "speed": Vector3(1.4, -1.8, 0.8), "width": 0.28, "shutter": 0.004, "color": Color(0.72, 0.62, 0.3, 0.85), "round": 0.7, "flutter": 2, "shine": 1.0}},
+	# Fire in the east, ice in the west, and the seam over the start line, see SplitSky. The light is white
+	# and comes from the side of the moon, so that snow is white and only the fire itself is red.
+	"split_sky": {"name": "Split sky", "like": "clear", "far": "res://scripts/split_sky.gd", "haze": 0.00028, "sun": 0.7, "sun_shows": true, "gleam": 0.3, "over": {"low": Vector2(-33, 219), "fill": Color("8499d0"), "by_sky": 0.05, "sky": [["red_sun", 22, 27, 34]]}, "snow_on": "icemoon", "spindrift": 0.8, "banks": true, "curve": 0.2, "sky": [Color("160e30"), Color("4a4a80"), Color("2a2440"), Color("e8ecff")], "bank": [Color("94bfe6"), Color("bcdcf4"), Color("a6cbee"), Color("e8f2ff")]},
+	# Clear blue water by day. The surface is seen from below, far above the reef, with the sun on it: see
+	# SeaLight. All the light comes down through that.
+	"sunlit_sea": {"name": "Sunlit sea", "like": "bubbles", "far": "res://scripts/sea_light.gd", "haze": 0.0011, "sun": 1.4, "sun_shows": true, "gleam": 0.1, "disc": 0.0, "over": {"low": Vector2(-33, 150), "fill": Color("94b8e6"), "by_sky": 0.3, "shade": 0.6, "stars": 0, "sky": []}, "sky": [Color("1f9fd8"), Color("0c3fa0"), Color("0c3fa0"), Color("e6fff6")], "under": [Color("0c3fa0"), Color("08286c")], "fall": {"count": 300, "nearest": Vector2(6, 15), "longest": 0.5, "speed": Vector3(0.8, 5, 0.5), "width": 0.26, "shutter": 0.004, "color": Color(0.8, 1, 0.98, 0.6), "round": 1, "flutter": 1, "shine": 1.3}},
+	# A blue night that is lit by one flower as high as a mountain, see NightFlower. The light comes from there.
+	"still_night": {"name": "Still night", "like": "spores", "flower": true, "far": "res://scripts/night_flower.gd", "haze": 0.0007, "sun": 0.4, "sun_shows": true, "gleam": 0.25, "disc": 0.0, "over": {"low": Vector2(-25, 187), "fill": Color("5666c0"), "by_sky": 0.3, "sky": []}, "curve": 0.2, "sky": [Color("050722"), Color("2b3aa8"), Color("1a2468"), Color("c0a8ff")], "fall": {"count": 550, "nearest": Vector2(8, 20), "longest": 0.8, "speed": Vector3(0.8, 0.9, 0.5), "width": 0.14, "shutter": 0.004, "color": Color(1, 0.55, 0.78, 0.9), "round": 1, "flutter": 1.4, "shine": 2.0}},
+	# A clear morning, the mother tree in front of the sun, and her daughter at the other end of the lap:
+	# see MotherTree. A few of their red leaves drift over the whole lap.
+	"scarlet_morning": {"name": "Scarlet morning", "like": "clear", "far": "res://scripts/mother_tree.gd", "haze": 0.0003, "sun": 1.7, "sun_shows": true, "gleam": 0.4, "disc": 24.0, "over": {"low": Vector2(-25, -8), "fill": Color("7fa8ac"), "by_sky": 0.3}, "curve": 0.14, "sky": [Color("1584a2"), Color("dff8ee"), Color("86c6c2"), Color("ffe2cc")]},
 	# For viridian_speedway:
 	# For track_01:
 	# For prism:
@@ -131,7 +159,7 @@ const STRIKES := Vector2(4.0, 11.0)
 const JUMP := 600.0
 
 ## What the weather does to the road and the land. Their shaders have a number for each.
-const STATES := ["wet", "snow", "heat", "moonlit"]
+const STATES := ["wet", "snow", "heat", "moonlit", "sunlit"]
 
 ## Seconds it takes for one kind of weather to fade into another.
 const FADE := 15.0
@@ -302,6 +330,8 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 	_sky.fog_enabled = true
 	if air.has("far"):
 		_far = _add_far(air)
+	elif _ship.layout.lap().pools():
+		_far = _add_far({"far": "res://scripts/acid_pools.gd"})
 	for id: String in plan.values():
 		if not _share.has(id):
 			_share[id] = 0.0
@@ -317,6 +347,7 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 func _take_air(air: Dictionary) -> void:
 	_air = air
 	_sun.rotation_degrees = Vector3(air.low.x, air.low.y, 0.0)
+	_sun.shadow_opacity = air.get("shade", 1.0)
 	_sky.ambient_light_color = air.get("fill", _plain_fill[0])
 	_sky.ambient_light_sky_contribution = air.get("by_sky", 0.5) if air.has("fill") else _plain_fill[1]
 
@@ -386,7 +417,7 @@ func follow_settings() -> void:
 	_sky.ssil_enabled = Settings.world.ssil_enabled
 	_sky.volumetric_fog_enabled = Settings.world.volumetric_fog_enabled
 	# Some worlds have air of their own: none on a moon, a lot under water.
-	_clear.thick = _air.get("thick", Settings.world.fog_density if Settings.world.fog_enabled else 0.0)
+	_clear.thick = float(_air.get("thick", Settings.world.fog_density if Settings.world.fog_enabled else 0.0))
 	_show_look()
 
 
@@ -435,14 +466,14 @@ func _add_kind(id: String) -> void:
 		_things[id].append(devils)
 	if kind.has("spindrift"):
 		var blown := Spindrift.new()
-		blown.build(_ship.layout.lap(), kind.spindrift)
+		blown.build(_ship.layout.lap(), kind.spindrift, kind.get("snow_on", ""))
 		add_child(blown)
 		_things[id].append(blown)
 	if kind.has("banks"):
 		for track: Track in get_parent().find_children("*", "Track", true, false):
 			if track.layout == _ship.layout.lap():
 				var banks := SnowBanks.new()
-				banks.build(_ship.layout.lap(), track)
+				banks.build(_ship.layout.lap(), track, kind.get("snow_on", ""))
 				add_child(banks)
 				_things[id].append(banks)
 	if kind.has("far"):
@@ -515,14 +546,15 @@ func _show_mist() -> void:
 	_sky.fog_height_density = thick * minf(haze, 1.0)
 
 
-## How it looks with nothing falling: the scenery's own colors.
+## How it looks with nothing falling: the scenery's own colors. Its numbers can be whole ones, which
+## don't fade into others.
 func _read_look() -> Dictionary:
 	var paint: ProceduralSkyMaterial = _sky.sky.sky_material
 	return {
 		"top": _air.clear[0], "horizon": _air.clear[1], "land": _air.clear[_air.open[0]] if _air.has("open") else _air.clear[1].darkened(0.3), "below": _air.clear[_air.open[1]] if _air.has("open") else _air.clear[0].darkened(0.5),
 		"curve": paint.sky_curve, "haze": _air.clear[2], "thick": _air.get("thick", _sky.fog_density if _sky.fog_enabled else 0.0), "over_sky": _sky.fog_sky_affect,
-		"sun": _air.clear[3], "bright": _air.bright, "shine": _sun.light_specular, "disc": _air.get("disc", paint.sun_angle_max),
-		"wet": 0.0, "snow": 0.0, "heat": 0.0, "moonlit": 0.0, "shimmer": 0.0,
+		"sun": _air.clear[3], "bright": float(_air.bright), "shine": _sun.light_specular, "disc": _air.get("disc", paint.sun_angle_max),
+		"wet": 0.0, "snow": 0.0, "heat": 0.0, "moonlit": 0.0, "sunlit": 0.0, "shimmer": 0.0,
 	}
 
 
@@ -550,7 +582,7 @@ func _look_of(id: String) -> Dictionary:
 		"top": top, "horizon": horizon, "land": under[0], "below": under[1],
 		"curve": kind.get("curve", _clear.curve), "haze": glow, "thick": kind.haze, "over_sky": 0.0 if kind.has("sky") else clampf(kind.haze * 200.0, 0.0, 0.9),
 		"sun": shines, "bright": kind.sun, "shine": _clear.shine * kind.get("gleam", 1.0) if out else 0.0, "disc": kind.get("disc", _clear.disc) if out else 0.0,
-		"wet": kind.get("wet", 0.0), "snow": kind.get("snow", 0.0), "heat": kind.get("heat", 0.0), "moonlit": kind.get("moonlit", 0.0),
+		"wet": kind.get("wet", 0.0), "snow": kind.get("snow", 0.0), "heat": kind.get("heat", 0.0), "moonlit": kind.get("moonlit", 0.0), "sunlit": kind.get("sunlit", 0.0),
 		"shimmer": kind.get("shimmer", kind.get("heat", 0.0)),
 	}
 
@@ -795,12 +827,19 @@ func _storm(delta: float) -> void:
 			if not silent:
 				_thunder.play()
 	var bright := _flash * Settings.share("flash")
-	_sky.background_energy_multiplier = 1.0 + bright * 9.0
-	_sky.fog_light_energy = 1.0 + bright * 4.0
-	_flash_light.light_energy = bright * 1.6
+	# Lightning far off leaves the sky overhead as it is, and lights the land only a little.
+	var near := 0.06 if kind_of(now).has("strikes_at") else 1.0
+	_sky.background_energy_multiplier = 1.0 + bright * 9.0 * near
+	_sky.fog_light_energy = 1.0 + bright * 4.0 * near
+	_flash_light.light_energy = bright * lerpf(0.4, 1.6, near)
 	_flash_light.visible = bright > 0.01
 	_bolt.visible = bright > 0.01
 	_bolt.material_override.albedo_color.a = minf(bright * 1.5, 1.0)
+	if near < 1.0 and _bolt.visible:
+		# So far off that it goes along with whoever looks.
+		var seen_from := get_viewport().get_camera_3d()
+		if seen_from:
+			_bolt.position = seen_from.get_global_transform_interpolated().origin * Vector3(1, 0, 1)
 	for thing: Node3D in _things[now]:
 		if thing is FarThing:
 			thing.flash(bright)
@@ -832,24 +871,37 @@ func _draw_bolt() -> void:
 	var ahead := -seen.basis.z
 	ahead.y = 0.0
 	ahead = (ahead.normalized() if ahead.length() > 0.1 else Vector3.FORWARD).rotated(Vector3.UP, randf_range(-0.6, 0.6))
-	var side := ahead.cross(Vector3.UP)
 	var ground := seen.origin + ahead * randf_range(900.0, 1800.0)
+	var high := 1000.0
+	var thick := 1.0
+	var far: Array = kind_of(now).get("strikes_at", [])
+	if far:
+		var compass: float = far[0] + randf_range(-0.5, 0.5) * far[1]
+		for thing: Node3D in _things[now]:
+			if thing is FarThing:
+				thing.struck = compass
+		ahead = FarThing.way_to(compass)
+		ground = ahead * far[2]
+		high = far[2] * 0.3
+		thick = far[2] / 450.0
+	var side := ahead.cross(Vector3.UP)
 	ground.y = Scenery.CITY_GROUND
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var at := ground + Vector3.UP * 1000.0
+	var at := ground + Vector3.UP * high
 	while at.y > ground.y:
 		var next := at + Vector3.DOWN * randf_range(35.0, 80.0) + side * randf_range(-45.0, 45.0)
-		_add_stroke(mesh, at, next, side * 4.0)
+		_add_stroke(mesh, at, next, side * 4.0 * thick)
 		if randf() < 0.3:
 			var lean := side * randf_range(25.0, 60.0) * (1.0 if randf() < 0.5 else -1.0)
 			var tip := next
 			for i in 3:
 				var on := tip + lean * randf_range(0.6, 1.4) + Vector3.DOWN * randf_range(20.0, 60.0)
-				_add_stroke(mesh, tip, on, side * (2.2 - i * 0.6))
+				_add_stroke(mesh, tip, on, side * (2.2 - i * 0.6) * thick)
 				tip = on
 		at = next
 	_bolt.mesh = mesh.commit()
+	_bolt.position = Vector3.ZERO
 	_flash_light.basis = Basis.looking_at(Vector3.DOWN * 0.9 - ahead * 0.5, ahead)
 
 

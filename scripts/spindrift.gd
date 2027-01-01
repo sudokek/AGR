@@ -21,7 +21,8 @@ const WIND := Vector2(0.944, 0.33)
 var _road := PackedVector2Array()
 
 
-func build(lap: TrackLayout, much: float) -> void:
+## only_on: the kind of scenery it blows over, if not over all of the lap.
+func build(lap: TrackLayout, much: float, only_on := "") -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var spots: Array[Transform3D] = []
@@ -29,6 +30,8 @@ func build(lap: TrackLayout, much: float) -> void:
 		var spot := lap.point(i * 50.0, 0.0, 0.0)
 		_road.append(Vector2(spot.x, spot.z))
 	for i in int(lap.length / STEP):
+		if only_on and Scenery.kind_on(lap, i * STEP) != only_on:
+			continue
 		for side: float in [-1.0, 1.0]:
 			# More of them near the road, where they pass by.
 			var out := lerpf(BESIDE.x, BESIDE.y, pow(rng.randf(), 1.8))

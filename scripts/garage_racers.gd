@@ -38,8 +38,12 @@ const AWAY := Vector2(35.0, 90.0)
 const GETS_TO_WORK := 0.4
 const SMOKES := Vector2(40.0, 120.0)
 const TAKES_ALONG := 0.5
+## Who is down on the floor or on their back stays there for the whole visit.
+const LOW: Array[String] = ["lounge", "nap", "ground", "cross", "crouch", "kneel"]
 ## Beside the stairs up to a ship, and at their top: how far from the stand's middle (m).
 const STAIRS := Vector2(5.5, 3.65)
+## How far from the middle of the stand there still is something to stand on at the top (m).
+const ROOM := 3.4
 
 var _place: GaragePlace
 var _spots: Array[Dictionary] = []
@@ -110,33 +114,40 @@ func _busy_with(habit: Dictionary, team: Dictionary, side: float, near: float) -
 	var at: Vector3 = team.at
 	var stand := at + Vector3(side * BESIDE.x, BESIDE.y, BESIDE.z * near)
 	var out := Vector3(side, 0, 0).rotated(Vector3.UP, _rng.randf_range(-1.1, 1.1))
-	var one := {"racer": team.racer, "stand": stand, "act": habit.body, "hands": habit.hands, "prop": habit.prop, "seat": habit.seat, "at": PilotFigure.FAR_AWAY, "out": out, "side": side, "middle": at, "own": team.ship}
+	var one := {"racer": team.racer, "stand": stand, "act": habit.body, "hands": habit.hands, "prop": habit.prop, "seat": habit.seat, "at": PilotPerson.FAR_AWAY, "out": out, "side": side, "middle": at, "own": team.ship}
 	match habit.body:
+		"easy":
+			one.act = "stand"
 		"work":
-			one.act = "think"
+			one.act = "folded"
 			one.at = at + Vector3(0, 3.6, 0)
 			one.ship = team.ship
 			one.on_top = _rng.randf() < 0.4
 		"touch", "under":
 			one.job = "touch" if habit.body == "touch" else "crouch"
-			one.act = "think"
+			one.act = "folded"
 			one.at = at + Vector3(0, 3.6, 0)
 			one.ship = team.ship
 			one.on_top = false
 		"watch":
-			one.act = "easy" if habit.hands else "stand"
+			one.act = "stand"
 			one.watches = true
 		"ship":
-			one.act = "easy" if habit.hands else ["think", "stand", "tablet"][_rng.randi() % 3]
+			one.act = "stand" if habit.hands else ["folded", "stand"][_rng.randi() % 2]
 			one.at = at + Vector3(0, 3.6, 0)
 		"talk":
-			one.act = "easy" if habit.hands else "stand"
+			one.act = "stand"
+			if not habit.hands:
+				one.hands = "talk"
 			one.mate = {"crew": GarageHall.team_color(team.racer), "woman": _rng.randf() < 0.5, "seed": int(team.number) + 3}
 			one.mate_stand = at + Vector3(side * (BESIDE.x - 0.25), BESIDE.y, (BESIDE.z + 1.05) * near)
 			one.at = one.mate_stand + Vector3(0, 1.6, 0)
 		"pace":
-			one.act = "easy" if habit.hands else "think"
+			one.act = "stand"
 			one.pace = [stand + Vector3(0, 0, -0.8 * near), stand + Vector3(0, 0, 1.2 * near)]
+		"tablet", "stretch":
+			one.act = "stand"
+			one.hands = habit.body
 		"lean":
 			one.stand.x = at.x + side * WALL
 			one.out = Vector3(side, 0, 0)
@@ -146,6 +157,9 @@ func _busy_with(habit: Dictionary, team: Dictionary, side: float, near: float) -
 		"lounge", "sit", "floor":
 			one.stand.x = at.x + side * (LIES - 0.1)
 			one.out = Vector3(side, 0, 0).rotated(Vector3.UP, _rng.randf_range(-0.6, 0.6))
+	if habit.body == "floor":
+		# Whoever has something to do there, or sits there to get calm, has their legs crossed.
+		one.act = "cross" if habit.hands or team.racer == "kanthaka_01" else "ground"
 	if habit.prop == "wine":
 		# Along the stand, for a good view of the men at work.
 		one.stand.x = at.x + side * LIES
@@ -168,11 +182,12 @@ static func _dress(ids: Array, mates: Array, stop: Array[bool]) -> void:
 	crew.assign(mates.filter(func(mate: Dictionary) -> bool: return mate.has("crew")))
 	ids = ids + mates.filter(func(mate: Dictionary) -> bool: return mate.has("racer")).map(func(mate: Dictionary) -> String: return mate.racer)
 	PilotFigure.make_ahead(crew)
+	PilotPerson.make_ahead(crew)
 	for id: String in ids:
 		if stop[0]:
 			return
-		RacerLooks.outfit(id)
 		GarageHabits.make_ahead(id)
+		PilotPerson.make_ahead([{"racer": id}])
 
 
 # --- The way out ---
@@ -229,25 +244,50 @@ func _find_work(one: Dictionary) -> bool:
 			for aside: float in [0.0, 0.35, -0.35, 0.7, -0.7]:
 				var spot := middle - ahead * back + across * aside
 				var feet := _top_at(hull, spot)
-				var hands := _top_at(hull, spot + ahead * 0.5)
+				var hands := maxf(_top_at(hull, spot + ahead * 0.5), maxf(_top_at(hull, spot + ahead * 0.5 + across * 0.17), _top_at(hull, spot + ahead * 0.5 - across * 0.17)))
 				var knee := _top_at(hull, spot - ahead * 0.35)
-				if minf(feet, minf(hands, knee)) > TOP + 0.4 and maxf(absf(feet - hands), absf(feet - knee)) < 0.09:
+				if minf(feet, minf(hands, knee)) > TOP + 0.4 and maxf(absf(feet - hands), absf(feet - knee)) < 0.09 and GarageWork.fits(hull, Vector3(spot.x, maxf(feet, knee) + 0.08, spot.z), GarageWork.KNEELING):
 					one.stand = Vector3(spot.x, maxf(feet, knee), spot.z)
 					one.at = Vector3(spot.x, hands, spot.z) + ahead * 0.5
 					one.act = "kneel"
 					return true
-	for turn: float in [0.0, 0.5, -0.5, 1.0, -1.0]:
-		var out := Vector3(one.side, 0, 0).rotated(Vector3.UP, turn)
-		for high: float in [1.05, 1.25, 0.9]:
-			var from := middle + Vector3(0, TOP + high, 0) + out * 3.4
-			var hit := hull.intersect_segment(from, from - out * 3.0)
-			if hit.is_empty() or (hit.position - from).length() < 0.75:
-				continue
-			one.at = hit.position
-			one.stand = Vector3(hit.position.x, middle.y + TOP, hit.position.z) + out * 0.6
-			one.act = one.get("job", "wrench" if _rng.randf() < 0.5 else "wipe")
-			return true
+	# Right beside it on the side of the lane if they can, and nobody stands in a wing for it.
+	for along: float in [0.0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8, -2.8]:
+		for turn: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]:
+			var out := Vector3(one.side, 0, 0).rotated(Vector3.UP, turn)
+			for high: float in [1.05, 1.25, 0.9]:
+				var from := middle + Vector3(0, TOP + high, 0) + out * 3.4 + Vector3(0, 0, along)
+				var hit := hull.intersect_segment(from, from - out * 3.4)
+				if hit.is_empty():
+					continue
+				for far: float in [0.6, 0.72]:
+					var stand := Vector3(hit.position.x, middle.y + TOP, hit.position.z) + out * far
+					if _can_work(hull, stand, hit.position, middle) and (not one.get("walks", false) or _can_get_to(hull, stand, middle, one.side)):
+						one.at = hit.position
+						one.stand = stand
+						one.act = one.get("job", "wrench" if _rng.randf() < 0.5 else "wipe")
+						return true
 	return false
+
+
+## Whether there is room for all of them there, and for their arms.
+static func _can_work(hull: TriangleMesh, stand: Vector3, at: Vector3, middle: Vector3) -> bool:
+	if Vector2(stand.x - middle.x, stand.z - middle.z).length() > ROOM or not GarageWork.fits(hull, stand, GarageWork.TALL):
+		return false
+	var chest := Vector3(stand.x, clampf(at.y, stand.y + 1.0, stand.y + 1.45), stand.z)
+	return hull.intersect_segment(chest, at + (chest - at).normalized() * 0.07).is_empty()
+
+
+## Whether they can get there from the foot of the stairs without walking through the ship.
+static func _can_get_to(hull: TriangleMesh, stand: Vector3, middle: Vector3, side: float) -> bool:
+	var top := Vector3(middle.x + side * STAIRS.y, middle.y + TOP, middle.z)
+	for leg: Array in [[Vector3(middle.x + side * STAIRS.x, 0, middle.z), top], [top, stand]]:
+		for k in 13:
+			var at := (leg[0] as Vector3).lerp(leg[1], k / 12.0)
+			at.y = _tread(at, middle, side)
+			if not GarageWork.fits(hull, at, GarageWork.TALL):
+				return false
+	return true
 
 
 static func _top_at(hull: TriangleMesh, spot: Vector3) -> float:
@@ -268,18 +308,14 @@ func _process(delta: float) -> void:
 		_add(_spots.pop_front())
 		return
 	for talk in _talks:
-		talk.left -= delta
-		if talk.left <= 0.0:
-			talk.left = _rng.randf_range(15.0, 35.0)
-			var speaker: PilotFigure = talk.who[_rng.randi() % 2]
-			if (_walker.is_empty() or _walker.figure != talk.who[0]) and speaker._does == "":
-				speaker.act("think" if speaker._act == "stand" else "stand", speaker._at)
+		if _walker.is_empty() or _walker.figure != talk.who[0]:
+			GaragePerson.take_turns(talk, delta)
 	for one in _pacers:
 		one.left -= delta
 		if one.left <= 0.0 and one != _walker:
-			one.left = _rng.randf_range(12.0, 30.0)
+			one.left = _rng.randf_range(18.0, 45.0)
 			one.turn = 1 - int(one.turn)
-			one.figure.walk_to(one.pace[one.turn])
+			one.figure.go([one.pace[one.turn]] as Array[Vector3], _yaw(one.out))
 	_smokes -= delta
 	if _smokes <= 0.0:
 		_smokes = INF
@@ -296,7 +332,7 @@ func _process(delta: float) -> void:
 
 ## Whether anybody goes anywhere this time.
 func _plan() -> void:
-	_free.assign(_spots.filter(func(one: Dictionary) -> bool: return not one.way.is_empty() and not one.act in PilotPoses.LOW and (not one.has("ship") or one.has("helper"))))
+	_free.assign(_spots.filter(func(one: Dictionary) -> bool: return not one.way.is_empty() and not one.act in LOW and (not one.has("ship") or one.has("helper"))))
 	var races := int(Career.now.get("races", 0))
 	var back := _races >= 0 and races > _races
 	_races = races
@@ -329,7 +365,7 @@ func _add(one: Dictionary) -> void:
 		var seat := PlaceKit.show(self, PilotProps.mesh(one.seat), GarageKit.paint(), false)
 		seat.position = one.stand
 		seat.rotation.y = _yaw(one.out)
-	one.figure = _put({"racer": one.racer, "covered": false}, one.stand, one.act, one.at)
+	one.figure = _put({"racer": one.racer, "covered": false}, one.stand, one.act, one.at, _faces(one))
 	_settle(one)
 	if one.has("pace"):
 		one.turn = 0
@@ -337,7 +373,10 @@ func _add(one: Dictionary) -> void:
 		_pacers.append(one)
 	if one.has("mate"):
 		var mate := _put(one.mate, one.mate_stand, "stand", one.stand + Vector3(0, 1.6, 0))
-		_talks.append({"who": [one.figure, mate], "left": _rng.randf_range(1.0, 8.0)})
+		mate.use("talk")
+		mate.led = true
+		one.figure.led = true
+		_talks.append({"who": [one.figure, mate], "left": _rng.randf_range(0.5, 5.0), "next": _rng.randi() % 2})
 	if one == _walker:
 		# Some way in already, or the player would be gone before they are seen.
 		_come_in(_rng.randi_range(2, 3))
@@ -349,32 +388,34 @@ static func _yaw(way: Vector3) -> float:
 
 ## Goes about what they do here, once they are at their spot.
 func _settle(one: Dictionary) -> void:
-	var figure: PilotFigure = one.figure
-	figure.act(one.act, one.at)
-	if one.hands == "lips":
-		figure.light_up(PilotProps.mesh(one.prop))
-	elif one.hands:
-		if one.hands == "point":
-			figure._look_at_ship = (Transform3D(Basis(Vector3.UP, _yaw(one.at - one.stand)), one.stand).affine_inverse() * ((one.middle as Vector3) + Vector3(0, 3.2, 0)))
-		figure.hold(one.hands, null if one.prop == "" else PilotGear.wrench() if one.prop == "wrench" else PilotProps.mesh(one.prop))
-	if one.at == PilotFigure.FAR_AWAY:
-		if one == _walker:
-			figure._goal_yaw = _yaw(one.out)
-		else:
-			figure.rotation.y = _yaw(one.out)
-	if one.has("watched"):
-		figure._look_at_ship = Transform3D(Basis(Vector3.UP, _yaw(one.out)), one.stand).affine_inverse() * (one.watched as Vector3)
+	var figure: GaragePerson = one.figure
+	var lips: bool = one.hands == "lips"
+	if one.hands == "point":
+		(figure.hands as GarageHands).shows = (one.middle as Vector3) + Vector3(0, 3.2, 0)
+	figure.begin(one.act, one.at if one.at != PilotPerson.FAR_AWAY else one.get("watched", PilotPerson.FAR_AWAY), Vector3.ZERO, "" if lips else one.hands, "" if lips else one.prop)
+	if lips:
+		(figure.hands as GarageHands).light_up(PilotProps.mesh(one.prop))
+	_in_the_dark(figure)
 
 
-func _put(who: Dictionary, stand: Vector3, what: String, at: Vector3) -> PilotFigure:
-	var figure := PilotFigure.make(who)
-	figure.position = stand
-	figure.act(what, at)
+## Which way somebody looks there.
+func _faces(one: Dictionary) -> float:
+	return _yaw(one.out) if one.at == PilotPerson.FAR_AWAY else _yaw(one.at - one.stand)
+
+
+func _put(who: Dictionary, stand: Vector3, what: String, at: Vector3, yaw := INF) -> GaragePerson:
+	var figure := GaragePerson.of(who)
+	figure.begin(what, at)
+	figure.be_at(stand, yaw if yaw != INF else _yaw(at - stand))
 	add_child(figure)
-	# Nobody can make out their shadows from the player's place.
-	for part: MeshInstance3D in figure.find_children("*", "MeshInstance3D", true, false):
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_in_the_dark(figure)
 	return figure
+
+
+## Nobody can make out their shadows from the player's place.
+func _in_the_dark(figure: GaragePerson) -> void:
+	for part: GeometryInstance3D in figure.find_children("*", "GeometryInstance3D", true, false):
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Up the stairs to their ship, with the smoke between their lips or without it. They stay there.
@@ -382,25 +423,38 @@ func _get_to_work(one: Dictionary) -> void:
 	var job := one.duplicate()
 	job.ship = one.own
 	job.on_top = false
+	job.walks = true
 	if not _find_work(job):
 		return
-	var figure: PilotFigure = one.figure
+	var figure: GaragePerson = one.figure
 	var middle: Vector3 = one.middle
 	var stand: Vector3 = one.stand
 	figure.act("stand")
 	figure.hold("")
 	if _rng.randf() < TAKES_ALONG:
-		figure.light_up(PilotProps.mesh(one.prop))
+		(figure.hands as GarageHands).light_up(PilotProps.mesh(one.prop))
 	var foot := middle.x + float(one.side) * STAIRS.x
 	var way: Array[Vector3] = [Vector3(foot, stand.y, stand.z), Vector3(foot, stand.y, middle.z), Vector3(middle.x + float(one.side) * STAIRS.y, middle.y + TOP, middle.z), job.stand]
-	_go(figure, way, figure.act.bind(job.act, job.at))
+	figure.treads = _tread.bind(middle, float(one.side))
+	figure.go(way, _yaw(job.at - job.stand), 1.0, figure.begin.bind(job.act, job.at))
+
+
+## How high the steps of the stairs to a ship are at a spot, see GarageHall._draw_stand().
+static func _tread(spot: Vector3, middle: Vector3, side: float) -> float:
+	var out := (spot.x - middle.x) * side / GarageHall.TEAM_SIZE
+	var high := BESIDE.y
+	if out < 6.0:
+		high = TOP
+	elif out < 9.05:
+		high = (1.45 + 0.38 * clampf(floorf((9.05 - out) / 0.45), 0.0, 5.0)) * GarageHall.TEAM_SIZE
+	return middle.y + high
 
 
 func _leave(one: Dictionary) -> void:
 	_walker = one
 	one.figure.act("stand")
 	one.figure.hold("")
-	_go(one.figure, one.way, func() -> void:
+	one.figure.go(one.way, INF, 1.0, func() -> void:
 		one.figure.hide()
 		_wait = _rng.randf_range(AWAY.x, AWAY.y))
 
@@ -413,18 +467,11 @@ func _come_in(from: int) -> void:
 	way.append(one.stand)
 	one.figure.act("stand")
 	one.figure.hold("")
-	one.figure.position = way[from]
+	one.figure.be_at(way[from], _yaw(way[from + 1] - way[from]))
 	one.figure.show()
-	_go(one.figure, way.slice(from + 1), func() -> void:
+	one.figure.go(way.slice(from + 1), _faces(one), 1.0, func() -> void:
 		_settle(one)
 		_walker = {})
-
-
-func _go(figure: PilotFigure, way: Array[Vector3], then: Callable) -> void:
-	if way.is_empty():
-		then.call()
-		return
-	figure.walk_to(way[0], _go.bind(figure, way.slice(1), then))
 
 
 func _exit_tree() -> void:

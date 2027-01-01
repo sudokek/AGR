@@ -18,6 +18,10 @@ const OFF := 0.07
 const OFF_TURN := 0.3
 const STEP := 0.46
 const STEP_HIGH := 0.045
+## How high a sole is over the floor at least in the middle of a step (m), and for how long before
+## it comes down and after it has left it isn't yet or no longer that high (s).
+const CLEARS := 0.02
+const CLEARS_IN := 0.11
 ## How far they can look up, down and aside without turning their body (rad).
 const LOOKS_UP := 0.55
 const LOOKS_DOWN := 0.64
@@ -37,12 +41,14 @@ signal cover_changed
 
 var look := {}
 var rig := PilotRig.new()
-var hands := PilotHands.new(self)
+var hands := _hands()
 ## Which way the ship faces at the spot they work at, or ZERO if it is a wall before them.
 var surface := Vector3.ZERO
 var bones := PilotBody.bones(false)
 ## How much bigger or smaller they are than the shapes.
 var size := 1.0
+## How they walk, one of PilotMoves.GAITS, or "" for easy.
+var gait := ""
 ## The length of a leg as it is drawn, in the space of the body.
 var leg := 0.83
 
@@ -53,6 +59,8 @@ var _mask := MeshInstance3D.new()
 var _band := MeshInstance3D.new()
 var _loose := MeshInstance3D.new()
 var _seen: VisibleOnScreenNotifier3D
+## Frames until that one can know it after they have been shown again.
+var _unsure := 0
 
 # What they do
 var _act := "stand"
@@ -83,6 +91,8 @@ var _snaps := true
 var _blend := PackedFloat32Array([9.0, 9.0, 9.0, 9.0])
 var _blend_long := PackedFloat32Array([0.3, 0.3, 0.3, 0.3])
 var _from: Array[Quaternion] = []
+## Where each bone is going while it goes over, so that none turns back to go round the other way.
+var _goal: Array[Quaternion] = []
 var _from_speed := PackedVector3Array()
 var _from_hips := Vector3.ZERO
 var _from_hips_speed := Vector3.ZERO
@@ -105,8 +115,17 @@ var _foot_turn: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 var _foot_off := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 var _foot_yaw := PackedFloat32Array([0.0, 0.0])
 var _foot_lock := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
-var _foot_floor := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+## How high the floor is under each foot, and the same on the way, where a step of some stairs
+## doesn't come at once.
+var _ground: Array[float] = [0.0, 0.0]
+var _rise: Array[float] = [0.0, 0.0]
+## Tells how high a step is, see PilotWalk.treads.
+var treads := Callable()
 var _foot_face := PackedFloat32Array([0.0, 0.0])
+## How a foot that stands was turned in the world a moment ago, and how high one in the air has to be.
+var _foot_rolls: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+var _foot_clear := PackedFloat32Array([0.0, 0.0])
+var _foot_since := PackedFloat32Array([0.0, 0.0])
 var _foot_left := PackedFloat32Array([0.0, 0.0])
 var _foot_fix := PackedFloat32Array([0.0, 0.0])
 var _foot_high := PackedFloat32Array([0.0, 0.0])
@@ -136,13 +155,22 @@ static func make_ahead(people: Array[Dictionary] = []) -> void:
 
 ## Their skins (see PilotRig.dressed), their bare head and their helmet or mask.
 static func _outfit(who: Dictionary, masked: bool) -> Array:
+	if who.has("racer"):
+		return [RacerLooks.skin(str(who.racer)), RacerLooks.bare(str(who.racer)), RacerLooks.cover(str(who.racer))]
 	var made := PilotFigure._outfit(who, masked)
 	var woman := PilotFigure._is_woman(who)
+	if who.has("crew"):
+		return [PilotRig.dressed(woman, true, PilotFigure.crew_tones(who)), made[1], made[2]]
 	var colors := PilotLooks.of(str(who.get("pilot", Portraits.MASKED)), woman, str(who.get("head", "")))
 	var tones := PackedColorArray()
 	for part: String in ["suit", "second", "trim", "gloves", "boots", "skin", "", "neck", "sleeves", "metal"]:
 		tones.append(colors[part] if part != "" else PilotBody.SOLE)
 	return [PilotRig.dressed(woman, false, tones), made[1], made[2]]
+
+
+## What they can do with their hands, see GaragePerson for more of it.
+func _hands() -> PilotHands:
+	return PilotHands.new(self)
 
 
 func _init() -> void:
@@ -154,7 +182,7 @@ func _init() -> void:
 		node.hide()
 		_body.add_child(node)
 	_loose.top_level = false
-	for list: Array in [_new, _shown, _before, _gq, _from]:
+	for list: Array in [_new, _shown, _before, _gq, _from, _goal]:
 		list.resize(PilotRig.COUNT)
 		list.fill(Quaternion.IDENTITY)
 	_gp.resize(PilotRig.COUNT)
@@ -183,7 +211,7 @@ func _ready() -> void:
 
 
 func is_seen() -> bool:
-	return _seen.is_on_screen() and is_visible_in_tree()
+	return (_unsure > 0 or _seen.is_on_screen()) and is_visible_in_tree()
 
 
 # --- Who it is ---
@@ -197,6 +225,9 @@ func wear(who: Dictionary) -> void:
 		_snaps = true
 	bones = PilotBody.bones(woman)
 	size = PilotFigure._tall(woman)
+	if who.has("racer"):
+		bones = RacerBody.bones(str(who.racer))
+		size *= RacerBody.build(str(who.racer), "tall")
 	leg = bones.thigh + bones.shin
 	_body.scale = Vector3.ONE * size
 	rig.wear(bones, outfit[0])
@@ -210,7 +241,7 @@ func wear(who: Dictionary) -> void:
 
 
 func is_covered() -> bool:
-	return look.get("covered", true)
+	return look.get("covered", true) and not look.has("crew")
 
 
 func _show_head() -> void:
@@ -280,7 +311,8 @@ func hold(what: String, thing: Mesh = null) -> void:
 func go(route: Array[Vector3], face := INF, hurry := 1.0, then := Callable()) -> void:
 	# Who turned the other way just now takes a moment.
 	var turned := _walk != null and _walk.bit().turn != 0.0
-	_walk = PilotWalk.new(position, rotation.y, route, face, leg * size, hurry, _act == "sit", _steps())
+	_walk = PilotWalk.new(position, rotation.y, route, face, leg * size, hurry, _act == "sit", _steps(), gait)
+	_walk.treads = treads
 	_then = then
 	_act = "stand"
 	_at = FAR_AWAY
@@ -299,13 +331,13 @@ func go(route: Array[Vector3], face := INF, hurry := 1.0, then := Callable()) ->
 
 ## How long it would take them to get there along these corners, if they went right now.
 func takes(route: Array[Vector3], hurry: float) -> float:
-	return PilotWalk.new(position, rotation.y, route, INF, leg * size, hurry, _act == "sit", _steps()).arrives()
+	return PilotWalk.new(position, rotation.y, route, INF, leg * size, hurry, _act == "sit", _steps(), gait).arrives()
 
 
 ## Where in the recorded walk they are now: [the time in it, whether it is mirrored], or nothing if
 ## they aren't walking along.
 func _steps() -> Array:
-	if _walk and _walk.bit().id == "walk":
+	if _walk and _walk.bit().goes_on():
 		return [fposmod(_walk.at(), _walk.bit().move.length), _walk.bit().mirrored]
 	return []
 
@@ -336,6 +368,74 @@ func be_at(at: Vector3, yaw: float) -> void:
 	_snaps = true
 
 
+## Is where a PilotFigure is, just as that one looks now, and goes on from there.
+func begin_like(other: PilotFigure) -> void:
+	var parts := other._parts
+	var into_body := Transform3D(Basis(Vector3.UP, other._body.rotation.y))
+	var whole: Array[Quaternion] = []
+	whole.resize(PilotRig.COUNT)
+	var of := func(part: Node3D) -> Quaternion: return (into_body.basis * part.transform.basis.orthonormalized()).get_rotation_quaternion()
+	var chest: Quaternion = of.call(parts[PilotBody.Piece.CHEST])
+	var move := PilotMoves.of("stand")
+	_hips = into_body * parts[PilotBody.Piece.HIPS].transform.origin
+	for bone in PilotRig.COUNT:
+		var turn := chest
+		match bone:
+			B.HIPS: turn = of.call(parts[PilotBody.Piece.HIPS])
+			B.NECK: turn = of.call(parts[PilotBody.Piece.NECK])
+			B.HEAD: turn = of.call(other._face)
+			_:
+				if bone >= B.THIGH_L:
+					var side := (bone - B.THIGH_L) / PilotRig.LEG
+					var part := mini((bone - B.THIGH_L) % PilotRig.LEG, 2)
+					turn = of.call(parts[[PilotBody.Piece.THIGH_L, PilotBody.Piece.SHIN_L, PilotBody.Piece.BOOT_L][part] + side])
+				elif bone >= B.SHOULDER_L:
+					var side := (bone - B.SHOULDER_L) / PilotRig.ARM
+					var part := (bone - B.SHOULDER_L) % PilotRig.ARM
+					if part > 3:
+						turn = whole[PilotRig.PARENTS[bone]] * move.rotation_track_interpolate(bone, 0.0)
+					elif part > 0:
+						turn = of.call(other._hands[side] if part == 3 else parts[[PilotBody.Piece.ARM_L, PilotBody.Piece.FOREARM_L][part - 1] + side])
+		whole[bone] = turn
+		var parent := PilotRig.PARENTS[bone]
+		_new[bone] = turn if parent < 0 else (whole[parent].inverse() * turn).normalized()
+	_find(B.HIPS, PilotRig.COUNT - 1)
+	for bone in PilotRig.COUNT:
+		_shown[bone] = _new[bone]
+		_before[bone] = _new[bone]
+	_hips_shown = _hips
+	_hips_before = _hips
+	_lean = Vector3.ZERO
+	_lean_speed = Vector3.ZERO
+	_drop = 0.0
+	for side in 2:
+		var foot := B.FOOT_L + side * PilotRig.LEG
+		_foot[side] = transform * (_gp[foot] * size)
+		_ground[side] = position.y
+		_rise[side] = position.y
+		_foot_turn[side] = _gq[foot]
+		_raw_from[side] = _gq[foot]
+		_foot_yaw[side] = 0.0
+		_foot_off[side] = Vector3.ZERO
+		_foot_lock[side] = _foot[side]
+		_foot_face[side] = rotation.y
+		_foot_rolls[side] = Quaternion(Vector3.UP, rotation.y) * _gq[foot]
+		_foot_high[side] = 0.0
+		_foot_fix[side] = 0.0
+		_foot_clear[side] = 0.0
+		_step[side] = 1.0
+		_down[side] = true
+	_foot_bit = null
+	_act = "stand"
+	_at = FAR_AWAY
+	_floats = false
+	_snaps = false
+	_unsure = 4
+	hands.carry_on(other)
+	_put_on(0.0)
+	hands.show_things(0.0)
+
+
 ## What is all around them has been moved like this: their feet and everything else go along.
 func moved(by: Transform3D) -> void:
 	var yaw := by.basis.get_euler().y
@@ -345,6 +445,7 @@ func moved(by: Transform3D) -> void:
 		_step_from[side] = by * _step_from[side]
 		_foot_off[side] = by.basis * _foot_off[side]
 		_foot_face[side] += yaw
+		_foot_rolls[side] = Quaternion(Vector3.UP, yaw) * _foot_rolls[side]
 		_step_yaw[side] += yaw
 	if _at != FAR_AWAY:
 		_at = by * _at
@@ -372,6 +473,7 @@ func _process(delta: float) -> void:
 			_snaps = true
 		elif _since > 2.0:
 			return
+	_unsure = maxi(_unsure - 1, 0)
 	_time += delta
 	_since += delta
 	var old := transform
@@ -385,11 +487,11 @@ func _process(delta: float) -> void:
 			if _walk.now != was:
 				# Steps go on with steps, but a turn or getting up is something else.
 				var steps := _walk.bits[was].along >= 0.0 and bit.along >= 0.0
-				_ask(0.28 if steps else 0.5, 0.34 if steps else 0.55)
+				_ask((0.28 if gait == "" else 0.42) if steps else 0.5, (0.34 if gait == "" else 0.42) if steps else 0.55)
 			move = bit.move
 			at = _walk.at()
 			mirrored = bit.mirrored
-			if bit.id in PilotWalk.ROUND_AND_ROUND:
+			if bit.goes_on():
 				at = fposmod(at, move.length)
 			transform = _walk.root()
 		else:
@@ -534,7 +636,9 @@ func _look_there(delta: float) -> void:
 			var near := smoothstep(1.8, 0.7, _walk.length - far)
 			var face := Basis(Vector3.UP, _walk.end_yaw) * Vector3(0.0, 0.0, -1.4)
 			to = ahead_at + (ahead_at - position).limit_length(1.0) * 2.0
-			to = to.lerp(_walk.goal() + face, near) + Vector3.UP * 1.45 * size
+			to = to.lerp(_walk.goal() + face, near)
+			# Nobody puts their head back to go up some stairs.
+			to.y = lerpf(position.y, to.y, 0.25) + 1.45 * size
 		elif bit.turn != 0.0:
 			to = bit.at + Basis(Vector3.UP, bit.looked + bit.turn) * Vector3(0.0, 1.5 * size, -2.0)
 	else:
@@ -616,6 +720,7 @@ func _flow(delta: float, part: int) -> void:
 		_began = _began or part == 0
 		for bone in range(FIRST[part], FIRST[part + 1]):
 			_from[bone] = _shown[bone]
+			_goal[bone] = _new[bone] if _shown[bone].dot(_new[bone]) >= 0.0 else -_new[bone]
 			var by := _shown[bone] * _before[bone].inverse()
 			if by.w < 0.0:
 				by = -by
@@ -637,7 +742,10 @@ func _flow(delta: float, part: int) -> void:
 			var from := _from[bone]
 			if speed.length_squared() > 0.000001:
 				from = Quaternion(speed.normalized(), speed.length() * on) * from
-			turn = from.slerp(turn, share)
+			if turn.dot(_goal[bone]) < 0.0:
+				turn = -turn
+			_goal[bone] = turn
+			turn = from.slerpni(turn, share).normalized()
 		_before[bone] = _shown[bone]
 		_shown[bone] = turn
 		_new[bone] = turn
@@ -667,15 +775,13 @@ func _legs(move: Animation, at: float, mirrored: bool, delta: float) -> void:
 	var gone := _walk.gone() if _walk else Vector3.ZERO
 	var changed := bit != _foot_bit
 	_foot_bit = bit
-	var stretch := bit.stretch if bit and bit.along >= 0.0 else 1.0
+	var stretch := bit.stretch * _walk.short() if bit and bit.along >= 0.0 else 1.0
 	var yaw := rotation.y
 	var wanted: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	for side in 2:
 		var spot := move.position_track_interpolate(PilotMoves.ANKLE_L + (1 - side if mirrored else side), at) * leg
 		if mirrored:
 			spot.x = -spot.x
-		# Where the move itself has it, on its own floor.
-		var floor_at := (Basis(Vector3.UP, gone.y) * spot + Vector3(gone.x, 0.0, gone.z) * leg) * size
 		spot.z *= stretch
 		if _walk == null and not _floats:
 			_set[side] = hands.stance(side) if _snaps else _set[side].lerp(hands.stance(side), 1.0 - exp(-7.0 * delta))
@@ -688,64 +794,92 @@ func _legs(move: Animation, at: float, mirrored: bool, delta: float) -> void:
 			_foot_off[side] = Vector3.ZERO
 			_foot_yaw[side] = 0.0
 			_foot_lock[side] = _foot[side]
-			# Who is in the middle of a step goes on from there.
-			_foot_floor[side] = floor_at
+			_ground[side] = position.y
 			_foot_face[side] = yaw - gone.y
 			_foot_high[side] = 0.0
+			_foot_rolls[side] = Quaternion(Vector3.UP, yaw) * turn
+			_foot_clear[side] = 0.0
 			_step[side] = 1.0
 			_down[side] = true
 			_raw_from[side] = turn
 			wanted[side] = spot
 			continue
 		if changed or _began:
-			_foot_high[side] = _foot[side].y - spot.y * size
+			_foot_high[side] = _foot[side].y - _ground[side] - spot.y * size
 			_raw_from[side] = _foot_turn[side]
 		_foot_high[side] = move_toward(_foot_high[side] * exp(-9.0 * delta), 0.0, 0.01 * delta)
 		var goal := transform * (spot * size)
-		var place: Vector3
-		if _walk:
-			place = _stride(side, move, at, mirrored, goal, floor_at, gone.y, yaw, changed, delta)
-		else:
-			place = _keep(side, goal, yaw, changed, delta)
-		place.y = goal.y + _foot_high[side] + _lift(side)
-		_foot[side] = place
 		# How the foot is turned goes over from one move to the next along with the body.
 		var share := clampf(_blend[0] / _blend_long[0], 0.0, 1.0)
 		turn = _raw_from[side].slerp(turn, smoothstep(0.0, 1.0, share))
 		_foot_turn[side] = turn
+		var place: Vector3
+		if _walk:
+			place = _stride(side, move, at, mirrored, goal, turn, gone.y, yaw, changed, delta)
+		else:
+			_foot_clear[side] = 0.0
+			place = _keep(side, goal, yaw, changed, delta)
+		var tilt := Quaternion.IDENTITY
+		_ground[side] = position.y
+		if _walk and _walk.climbs and bit.along >= 0.0:
+			# Up or down a ramp or stairs: the floor is higher or lower there than under the body.
+			var there := _walk.ground(-into(place).z * size)
+			tilt = Quaternion(Vector3.RIGHT, there.y)
+			_rise[side] = lerpf(_rise[side], there.x, 1.0 - exp(-16.0 * delta)) if there.z > 0.0 else there.x
+			_ground[side] = _rise[side]
+		else:
+			_rise[side] = position.y
+		place.y = spot.y * size + _foot_high[side] + _lift(side)
+		_foot[side] = place + Vector3(0.0, _ground[side], 0.0)
 		turn = Quaternion(Vector3.UP, _foot_yaw[side]) * turn
-		wanted[side] = into(_on_floor(side, turn, place, delta))
+		var above := _on_floor(side, turn, place, delta).y
+		wanted[side] = into(Vector3(place.x, _ground[side], place.z)) + tilt * Vector3(0.0, above / size, 0.0)
+		turn = tilt * turn
 		_raw_foot[side] = turn
 	_bear(wanted, delta)
 	for side in 2:
 		_bend_leg(side, wanted[side])
 
 
-## A foot of somebody who walks. On the floor it stays where it came down, and only rolls as it
-## did in the recording. Through the air it gets to where it has to come down.
-func _stride(side: int, move: Animation, at: float, mirrored: bool, goal: Vector3, floor_at: Vector3, floor_yaw: float, yaw: float, changed: bool, delta: float) -> Vector3:
+## A foot of somebody who walks. On the floor it rolls over its heel and then over its ball, and
+## what it rolls over stays where it is. Through the air it gets to where it has to come down.
+func _stride(side: int, move: Animation, at: float, mirrored: bool, goal: Vector3, turn: Quaternion, floor_yaw: float, yaw: float, changed: bool, delta: float) -> Vector3:
 	var stands := false
-	var next := 0.35
+	var next := INF
 	for one in PilotMoves.down(move, side, mirrored):
 		if at >= one.x and at <= one.y:
 			stands = true
 		elif one.x > at:
-			next = minf(next, one.x - at) if next < 0.35 else one.x - at
-			break
+			next = minf(next, one.x - at)
+		elif move.loop_mode != Animation.LOOP_NONE:
+			next = minf(next, one.x + move.length - at)
 	if stands:
 		if not _down[side] or changed:
 			_foot_lock[side] = _foot[side]
-			_foot_floor[side] = floor_at
 			_foot_face[side] = yaw + _foot_yaw[side] - floor_yaw
+			_foot_yaw[side] = wrapf(_foot_face[side] + floor_yaw - yaw, -PI, PI)
+			_foot_rolls[side] = Quaternion(Vector3.UP, yaw + _foot_yaw[side]) * turn
+		else:
+			_foot_yaw[side] = wrapf(_foot_face[side] + floor_yaw - yaw, -PI, PI)
+			var turned := Quaternion(Vector3.UP, yaw + _foot_yaw[side]) * turn
+			var s := 0.86 if bones.woman else 1.0
+			var heel := Vector3(0.0, -bones.ankle, 0.055 * s)
+			var ball := Vector3(0.0, -bones.ankle, -PilotRig.BALL * s)
+			var on := heel if (_foot_rolls[side] * heel + turned * heel).y < (_foot_rolls[side] * ball + turned * ball).y else ball
+			_foot_lock[side] += (_foot_rolls[side] * on - turned * on) * Vector3(1.0, 0.0, 1.0) * size
+			_foot_rolls[side] = turned
 		_down[side] = true
 		_step[side] = 1.0
-		_foot_yaw[side] = wrapf(_foot_face[side] + floor_yaw - yaw, -PI, PI)
-		return _foot_lock[side] + Basis(Vector3.UP, _foot_face[side]) * (floor_at - _foot_floor[side])
+		_foot_clear[side] = 0.0
+		_foot_since[side] = 0.0
+		return _foot_lock[side]
 	if _down[side] or changed:
 		_foot_off[side] = (_foot[side] - goal) * Vector3(1.0, 0.0, 1.0)
-		_foot_left[side] = maxf(next, 0.12)
+		_foot_left[side] = clampf(next, 0.12, 0.5)
 	_down[side] = false
 	_step[side] = 1.0
+	_foot_since[side] += delta
+	_foot_clear[side] = CLEARS * smoothstep(0.0, CLEARS_IN, next) * smoothstep(0.0, CLEARS_IN, _foot_since[side])
 	# What it is off is gone a little before it comes down.
 	_foot_left[side] = maxf(_foot_left[side] - delta * 1.15, 0.0)
 	var keep := _foot_left[side] / (_foot_left[side] + delta * 1.15) if _foot_left[side] > 0.0 else 0.0
@@ -794,8 +928,8 @@ func _on_floor(side: int, turn: Quaternion, place: Vector3, delta: float) -> Vec
 	var fix := over if _down[side] and _step[side] >= 1.0 else 0.0
 	_foot_fix[side] = lerpf(_foot_fix[side], fix, 1.0 - exp(-20.0 * delta))
 	place.y -= maxf(over, 0.0) * size if fix > 0.0 and _foot_fix[side] > over else _foot_fix[side] * size
-	if place.y / size + low < 0.0:
-		place.y = -low * size
+	if place.y / size + low < _foot_clear[side]:
+		place.y = (_foot_clear[side] - low) * size
 	return place
 
 
@@ -808,7 +942,11 @@ func _bear(feet: Array[Vector3], delta: float) -> void:
 		var way := feet[side] - top
 		var flat := Vector2(way.x, way.z).length()
 		need = maxf(need, top.y - feet[side].y - sqrt(maxf(long * long - flat * flat, 0.04)))
-	_drop = need if _snaps or need > _drop else maxf(need, _drop - delta * 0.12)
+	if need > _drop and not _snaps and _walk and _walk.climbs:
+		# Down a high step nobody falls, they go down with the foot.
+		_drop = minf(need, _drop + delta * 1.3)
+	else:
+		_drop = need if _snaps or need > _drop else maxf(need, _drop - delta * 0.12)
 	if _drop > 0.0:
 		for bone in range(B.HIPS, B.SHOULDER_L):
 			_gp[bone].y -= _drop

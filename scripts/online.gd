@@ -327,6 +327,15 @@ func _show_lobby() -> void:
 			label.custom_minimum_size.x = 170 if is_packed else 235
 			label.modulate = Color(READY if player.ready and line[1] == 13 else Results.YOU if id == Net.me else Color.WHITE, line[2])
 			both.add_child(label)
+		if Net.can_host() and id != Net.me and player.look.get("logos", []):
+			var hidden: bool = id in Net.hidden_logos()
+			var hide := Button.new()
+			hide.text = "Show logos" if hidden else "Hide logos"
+			hide.add_theme_font_size_override("font_size", 13)
+			hide.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			hide.set_meta("id", "logos %d" % id)
+			hide.pressed.connect(func() -> void: Net.hide_logos(id, not hidden))
+			line_up.add_child(hide)
 		cell.custom_minimum_size = line_up.get_combined_minimum_size() + Vector2(8, 0)
 		line_up.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		line_up.offset_left = 4

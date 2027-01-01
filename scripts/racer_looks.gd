@@ -249,6 +249,17 @@ const BUILDS := {
 	"triton_01": {"tall": 1.02, "wide": 1.01, "hips": 0.97, "leg": 0.99, "way": 2},
 }
 
+## How they walk: "easy" or one of PilotMoves.GAITS. Who isn't in here walks as PilotFigure does.
+const WALKS := {
+	"apollo_02": "runway", "medusa_01": "runway", "selene_01": "runway", "roc_01": "runway", "seraph_01": "runway", "hermes_02": "runway",
+	"artemis_01": "feminine", "athena_01": "feminine", "eos_01": "feminine", "hecate_01": "feminine", "nike_01": "feminine", "pegasus_01": "feminine", "kanthaka_01": "feminine", "dionysus_01": "feminine",
+	"iris": "easy", "apollo_01": "easy", "ascelpius": "easy", "hermes_01": "easy", "aeolus_01": "easy", "chronos_01": "easy", "azathoth_01": "easy", "bayard_01": "easy", "triton_01": "easy", "sleipnir_01": "easy", "demeter_01": "easy",
+	"helios_01": "swagger", "icarus_01": "swagger", "fenrir_01": "swagger", "pan_01": "swagger", "zeus_02": "swagger",
+	"zeus_01": "upright", "ares_01": "upright", "nemesis_01": "upright", "orion_01": "upright", "gungnir_01": "upright", "hades_01": "upright", "boreas_01": "upright",
+	"yaksha_01": "heavy", "atlas_01": "heavy",
+	"hephaestus": "easy", "poseidon_01": "easy", "mjolnir_01": "easy", "asterion_01": "easy", "shoggoth_01": "easy",
+}
+
 ## Where they sit at the controls of their own ship: how far they lie back (PilotFigure.lean), and
 ## how high and how far along the ship's model their hips are. In there nothing of them comes out
 ## through the hull or the glass.
@@ -308,6 +319,11 @@ static func of(racer: String) -> Dictionary:
 ## the helmet, for PilotFigure.
 static func outfit(racer: String) -> Array:
 	return [_keep(racer + " body", func() -> Variant: return RacerBody.dressed(racer, of(racer))), bare(racer), cover(racer)]
+
+
+## Their body as one skin on the bones of a PilotRig.
+static func skin(racer: String) -> Array:
+	return _keep(racer + " skin", func() -> Variant: return PilotRig.racer(RacerBody.dressed(racer, of(racer)), RacerBody.bones(racer)))
 
 
 ## Their head with face, hair and hat.

@@ -272,6 +272,11 @@ var ground := Callable()
 ## Where its great waterfalls stand, once somebody has asked, see GreatFalls.
 var _falls: Array[Dictionary] = []
 var _falls_known := false
+var _lode := {}
+var _lode_known := false
+## The same for its mountains of acid pools, see AcidPools.
+var _pools: Array[Dictionary] = []
+var _pools_known := false
 ## The way of its roller coaster, once somebody has asked, see CoasterWay.
 var _coaster: CoasterWay
 var _coaster_known := false
@@ -455,6 +460,8 @@ func rebuild() -> void:
 	_bigs_known = false
 	_venue_known = false
 	_falls_known = false
+	_lode_known = false
+	_pools_known = false
 	_coaster_known = false
 	_tight_known = false
 	seg_length.clear()
@@ -1494,6 +1501,26 @@ func falls() -> Array[Dictionary]:
 	return _falls
 
 
+## Where its mother lode stands, see MotherLode. Empty, unless the weather of some lap has one.
+func lode() -> Dictionary:
+	if drum or not ([weather] + weather_on_lap.values()).any(func(id: String) -> bool: return Weather.kind_of(id).has("lode")):
+		return {}
+	if not _lode_known:
+		_lode = MotherLode.place_of(self)
+		_lode_known = true
+	return _lode
+
+
+## Where its mountains of acid pools stand, see AcidPools. None, unless the weather of some lap has them.
+func pools() -> Array[Dictionary]:
+	if drum or not ([weather] + weather_on_lap.values()).any(func(id: String) -> bool: return Weather.kind_of(id).has("pools")):
+		return []
+	if not _pools_known:
+		_pools = AcidPools.places(self)
+		_pools_known = true
+	return _pools
+
+
 ## The super tight turns of this road, as {from, to, way, degrees}, in the order they come.
 ## `way` is 1 for right and -1 for left, as the pilot sees it, so also on a wall or upside down.
 ## On a lap one may go on past the start line, and `to` is more than the length then.
@@ -1608,6 +1635,11 @@ func across(s: float, from: float, to: float) -> float:
 	if _pipes.is_empty() and not parent:
 		return to - from
 	return wrapf(to - from, -PI * PIPE, PI * PIPE) if goes_round(s) else to - from
+
+
+## Whether no part of it is a pipe, so that going across is the same everywhere.
+func is_flat() -> bool:
+	return _pipes.is_empty() and not parent
 
 
 ## How sharply the road turns for a ship that is `x` metres to the side, and how much
@@ -1831,7 +1863,10 @@ func open_at(s: float) -> bool:
 
 ## The weather that hangs over the road at a spot, or "". Never under a roof.
 func zone_at(s: float) -> String:
-	var seg := piece_at(s)
+	return zone_of(piece_at(s))
+
+
+func zone_of(seg: Dictionary) -> String:
 	return "" if seg.get("tunnel", false) else seg.get("weather", "")
 
 
@@ -1851,7 +1886,11 @@ func zone_kinds() -> Array[String]:
 
 ## -1 for an energy strip on the left, 1 for the right, 0 for none.
 func recharge_side(s: float) -> int:
-	match piece_at(s).get("recharge", ""):
+	return recharge_of(piece_at(s))
+
+
+func recharge_of(piece: Dictionary) -> int:
+	match piece.get("recharge", ""):
 		"left": return -1
 		"right": return 1
 	return 0
