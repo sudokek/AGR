@@ -766,6 +766,12 @@ static func racing() -> bool:
 	return not race.is_empty()
 
 
+## Whether the ship they fly has no upgrades and no better parts on it, so that its laps count
+## next to everybody else's.
+static func is_plain() -> bool:
+	return now.upgrades.values().all(func(steps: Variant) -> bool: return int(steps) == 0) and ShipBuild.SLOTS.keys().all(func(slot: String) -> bool: return grade_of(slot, now.ship.get(slot, "")) == 0)
+
+
 static func cup(id: String) -> Dictionary:
 	for one: Dictionary in CUPS:
 		if one.id == id:

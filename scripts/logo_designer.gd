@@ -239,7 +239,7 @@ func _build_left() -> void:
 	_code_row = _row(box)
 	_code_row.hide()
 	_code.max_length = CODE_LENGTH
-	_code.placeholder_text = "4 letters"
+	_code.placeholder_text = "4 letters or digits"
 	_code.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_code.size_flags_horizontal = SIZE_EXPAND_FILL
 	_code.text_submitted.connect(_fetch.unbind(1))

@@ -102,16 +102,11 @@ func start(player: Ship, track: String, shape: String, kind: Variant, alone := t
 		medal = MedalGhost.new()
 		add_sibling(medal)
 		medal.chase(self, Medals.of(track, shape, kind), best)
-	if not alone or path and race(path) or best <= 0.0 or is_off(kind):
+	if not alone or path and race(path) or best <= 0.0:
 		return
 	for run in runs_of(track, shape, kind):
 		if run.time > best - 0.002 and _take_on(run.path):
 			return
-
-
-## Whether the player wants none of that kind.
-static func is_off(kind: Variant) -> bool:
-	return Settings.of(KINDS[kind][1]) == Settings.OFF
 
 
 ## Races this one until the player leaves. Says whether that works.
@@ -431,8 +426,6 @@ func next_lap(time: float) -> void:
 
 
 func _keep(time: float) -> void:
-	if is_off(_kind):
-		return
 	var look := ShipBuild.load_choice()
 	var on := Time.get_datetime_string_from_system(false, true)
 	var who := Net.my_name()

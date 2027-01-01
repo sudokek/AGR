@@ -1,3 +1,15 @@
+SCRAMJET 0.29.1
+
+NEW
+- Your best lap is always saved and sent to the leaderboard, whatever you race: Arcade, campaign, online or Time Trial. In a race that is lap 2 or 3, as lap 1 starts from the grid. You can still turn sending off in Settings.
+- Campaign ships with upgrades or better parts don't count for best laps, to keep it fair. Used parts are fine.
+
+BETTER
+- Racers brake hard when somebody slow is right in front of them, so they run into your back a lot less.
+
+FIXED
+- The box for a logo code said "4 letters", but codes have digits too.
+
 SCRAMJET 0.29
 
 NEW

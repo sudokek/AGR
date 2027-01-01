@@ -5,9 +5,9 @@ extends Node
 
 signal changed(id: String)
 
-## How many ghosts of a map are kept. 0 is all of them, and with OFF none is saved or raced.
-const OFF := -1
-const GHOSTS := [[OFF, "Off"], [1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [7, "7"], [8, "8"], [9, "9"], [10, "10"], [20, "20"], [30, "30"], [40, "40"], [50, "50"], [60, "60"], [70, "70"], [80, "80"], [90, "90"], [100, "100"], [0, "Unlimited"]]
+## How many ghosts of a map are kept, the fastest ones, and 0 is all of them. There is no way to
+## keep none, as the best one always is.
+const GHOSTS := [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [7, "7"], [8, "8"], [9, "9"], [10, "10"], [20, "20"], [30, "30"], [40, "40"], [50, "50"], [60, "60"], [70, "70"], [80, "80"], [90, "90"], [100, "100"], [0, "Unlimited"]]
 ## How much room the replays and ghosts may take together (MB). 0 is no limit.
 const REPLAY_SPACE := [[0, "No limit"], [250, "250 MB"], [500, "500 MB"], [1000, "1 GB"], [2000, "2 GB"], [5000, "5 GB"], [10000, "10 GB"], [20000, "20 GB"], [50000, "50 GB"], [100000, "100 GB"]]
 const PATH := "user://settings.cfg"

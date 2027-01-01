@@ -187,6 +187,8 @@ var _throttle := 1.0
 var _boost := false
 ## It keeps to this speed, behind somebody.
 var _match := INF
+## Whether that one is so close that half the brakes won't do.
+var _brakes_hard := false
 ## Strafing over instead of steering, as there is no time.
 var _quick := false
 var _margin := 1.0
@@ -430,7 +432,7 @@ func fly(delta: float) -> void:
 		fastest *= OVERDOES_BY.y if ship.energy < ship.stats.max_energy * OVERDONE else OVERDOES_BY.x
 	else:
 		fastest *= SLIP_SPEED.get(_slip, 1.0)
-	hold.brake = 1.0 if v > fastest else 0.5 if v > _match + 12.0 else 0.0
+	hold.brake = 1.0 if v > fastest else (1.0 if _brakes_hard else 0.5) if v > _match + 12.0 else 0.0
 	hold.throttle = 0.0 if hold.brake > 0.0 or v > _match or _dazed > 0.0 and not _hurries else _throttle
 	hold.boost = _boost and hold.brake == 0.0 and _dazed <= 0.0
 	if ship.airborne:
@@ -477,6 +479,7 @@ func _decide(v: float) -> void:
 	var road := ship.layout
 	_edge = _line.room_at(road, ship.s + v * ship.layout.big * 0.3, traits.nerve)
 	_match = INF
+	_brakes_hard = false
 	_quick = false
 	_feel(road)
 	_judge(road, v)
@@ -1023,6 +1026,7 @@ func _in_front(road: TrackLayout, v: float) -> float:
 	for other in _near:
 		var closing: float = v - other.ship.velocity.x
 		if other.gap > 0.0 and closing > 0.0 and absf(other.x - ship.x) < _wide(other.ship) + 0.5 and (other.gap - _long(other.ship)) / closing < LIFTS + closing / LIFTS_BY + (REELING_SOON if _race.reels(other.ship) else 0.0):
+			_brakes_hard = closing * closing / ship.stats.brake_force > other.gap - _long(other.ship)
 			return maxf(other.ship.velocity.x, 10.0)
 	return INF
 

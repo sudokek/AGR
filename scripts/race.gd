@@ -48,6 +48,8 @@ var _after: AfterFinish
 var racers: Racers
 ## The best lap of a time trial, driving along.
 var ghost: Ghost
+## Online the one above is for the whole race, and this one for its laps.
+var _lap_ghost: Ghost
 var _wreck: ShipWreck
 var _wreck_goes_on := false
 var _alarm := _sound("res://assets/audio/alarm.wav", -6.0)
@@ -190,12 +192,18 @@ func _ready() -> void:
 		_recorder = RaceRecorder.new()
 		_recorder.race = self
 		add_child(_recorder)
-	# Upgrades would make the career's laps unfair, so they leave no ghosts or best times.
-	if not TrackLayout.from_editor and not Career.racing():
+	# Upgrades and better parts would make the career's laps unfair, so a ship with any leaves no
+	# ghosts or best times.
+	if not TrackLayout.from_editor and (not Career.racing() or Career.is_plain()):
 		ghost = Ghost.new()
 		add_child(ghost)
 		ghost.start(ship, TrackLayout.current_path.get_file().get_basename(), _shape(), Ghost.ONLINE if Net.racing else three, racers == null, best_lap)
 		ghost.hazards = racers.hazards if racers else null
+		if Net.racing:
+			_lap_ghost = Ghost.new()
+			add_child(_lap_ghost)
+			_lap_ghost.start(ship, TrackLayout.current_path.get_file().get_basename(), _shape(), false, false)
+			_lap_ghost.hazards = ghost.hazards
 		if not racers:
 			pause_menu.offer_ghosts(TrackLayout.current_path.get_file().get_basename(), three, _shape())
 			pause_menu.ghost_picked.connect(func(path: String) -> void:
@@ -333,8 +341,7 @@ func _add_racers(layout: TrackLayout) -> void:
 func _on_taken(on: bool) -> void:
 	_was_flown = true
 	_lap_was_flown = true
-	if ghost:
-		ghost.stop()
+	_stop_ghosts()
 	say("AUTOPILOT" if on else "YOU HAVE THE SHIP", 0.0 if on else 1.5)
 
 
@@ -420,8 +427,7 @@ func restart() -> void:
 	timing = false
 	lap_time = 0.0
 	weather.restart()
-	if ghost:
-		ghost.stop()
+	_stop_ghosts()
 	if results:
 		results.close()
 	if _after:
@@ -775,17 +781,25 @@ func _on_lap_line_crossed() -> void:
 
 ## Hands a timed run to the ghosts.
 func _end_run(time: float) -> void:
-	_news = ghost.beaten(time) if ghost else ""
+	var by := _lap_ghost if _lap_ghost else ghost
+	_news = by.beaten(time) if by else ""
 	_won = Medals.won(TrackLayout.current_path.get_file().get_basename(), _shape(), three, best_lap, time)
-	if ghost:
-		ghost.next_lap(time)
-	_saved = _run + " saved" if ghost and ghost.is_kept else ""
+	if by:
+		by.next_lap(time)
+	_saved = _run + " saved" if by and by.is_kept else ""
 
 
-## Says that the run was saved, and sends it off at once.
+func _stop_ghosts() -> void:
+	for one: Ghost in [ghost, _lap_ghost]:
+		if one:
+			one.stop()
+
+
+## Says that the run was saved, and sends it off at once. Online that waits for the finish, so
+## that nothing gets in the way of the race.
 func _send() -> void:
 	hud.show_under(_run_notes())
-	if _saved and Settings.of("upload") and Net.to_upload().ghosts:
+	if _saved and Settings.of("upload") and Net.to_upload().ghosts and (not Net.racing or ship.lap > Racers.LAPS):
 		Net.upload()
 
 
@@ -806,7 +820,8 @@ func _run_notes() -> String:
 
 
 ## Over the line in a race against others: how long that lap took, against the one before.
-## Against the AI it counts as a best lap too, from the second on: the first begins on the grid.
+## It counts as a best lap too, from the second on: the first begins on the grid. Not in a race
+## in which the autopilot had the ship.
 func _end_race_lap() -> void:
 	if ship.lap < 2 or ship.lap > Racers.LAPS + 1:
 		return
@@ -820,10 +835,10 @@ func _end_race_lap() -> void:
 		return
 	_splits.append(last_lap)
 	var best := false
-	if ghost and not Net.racing:
+	if ghost and not (Net.racing and _was_flown):
 		if ship.lap == 2 or _lap_was_wrecked:
 			_lap_was_wrecked = false
-			ghost.next_lap(0.0)
+			(_lap_ghost if _lap_ghost else ghost).next_lap(0.0)
 		else:
 			_run = "Lap %d" % (ship.lap - 1)
 			_end_run(last_lap)
@@ -873,7 +888,7 @@ func _end_split() -> void:
 
 
 func _exit_tree() -> void:
-	if not _has_looked or ghost and ghost.saved:
+	if not _has_looked or ghost and ghost.saved or _lap_ghost and _lap_ghost.saved:
 		_look_for_newer()
 
 
@@ -943,8 +958,7 @@ func _on_life_lost(left: int) -> void:
 	# A ghost can't show a ship that is gone for a while.
 	_was_wrecked = true
 	_lap_was_wrecked = true
-	if ghost:
-		ghost.stop()
+	_stop_ghosts()
 
 
 func _on_came_back(who: Ship) -> void:
@@ -1042,7 +1056,7 @@ func _on_racer_over(who: Ship) -> void:
 		if ghost:
 			if Net.racing and not _was_flown and not _was_wrecked and racers.times.has(ship):
 				ghost.next_lap(racers.times[ship])
-			ghost.stop()
+			_stop_ghosts()
 		say("")
 		_told = RaceStory.of(racers, _splits)
 		if Career.racing():
@@ -1061,9 +1075,12 @@ func _on_racer_over(who: Ship) -> void:
 ## another one, the ghosts of this run go.
 func _look_for_newer() -> void:
 	_has_looked = true
-	UpdateWatch.after_race(TrackLayout.current_path, ghost.saved if ghost else PackedStringArray())
-	if ghost:
-		ghost.saved = PackedStringArray()
+	var saved := PackedStringArray()
+	for one: Ghost in [ghost, _lap_ghost]:
+		if one:
+			saved.append_array(one.saved)
+			one.saved = PackedStringArray()
+	UpdateWatch.after_race(TrackLayout.current_path, saved)
 
 
 ## Drafts and exported tracks keep separate best times, and changing a track's

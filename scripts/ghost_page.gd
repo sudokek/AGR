@@ -189,7 +189,7 @@ func _list(runs: Array) -> void:
 		button.set_meta("path", run.path)
 	if runs.is_empty() and not _is_board:
 		var none := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
-		none.text = "%s ghosts are off" % ("3 lap" if _three else "Best lap") if Ghost.is_off(_three) else "No ghosts here yet"
+		none.text = "No ghosts here yet"
 		_runs.add_child(none)
 	_scroll.scroll_vertical = 0
 
