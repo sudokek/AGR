@@ -1,12 +1,12 @@
 shader_type spatial;
 render_mode unshaded, depth_draw_never, shadows_disabled;
 // What lies over the chimneys of an acid world under the storm sky, see StormSlit: soot, so that
-// they stand black in front of the pale mountains. What glows on them still does (UV.x as in
-// scenery.gdshader), and the side toward the slit of light keeps a little of its warmth.
+// they stand black in front of the gas. What glows on them still does (UV.x as in
+// scenery.gdshader), and the side toward the sun keeps a little of its warmth.
 uniform float there = 1.0;
 uniform vec3 sun = vec3(0.0, 0.15, -1.0);
-uniform vec3 soot : source_color = vec3(0.05, 0.033, 0.1);
-uniform vec3 warm : source_color = vec3(0.24, 0.13, 0.27);
+uniform vec3 soot : source_color = vec3(0.055, 0.059, 0.031);
+uniform vec3 warm : source_color = vec3(0.227, 0.227, 0.086);
 varying vec3 facing;
 
 void vertex() {

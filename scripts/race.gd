@@ -17,6 +17,9 @@ const FLYING_FROM := 200.0
 const FLYING_SPEED := 140.0
 ## Seconds between the ship being destroyed and the menu.
 const WRECK_PAUSE := 2.6
+## In Best lap it is shorter, and then the picture blends into the next flying start.
+const FLYING_PAUSE := 1.0
+const BLEND := 0.45
 ## The share of speed lost in a landing that sounds and shakes as hard as it gets.
 const ROUGHEST := 0.35
 ## Below this share of the energy bar the slow alarm starts.
@@ -87,6 +90,7 @@ var _waited := 0.0
 var _was_boosting := false
 var _message_left := 0.0
 var _over_left := 0.0
+var _blend := ScreenBlend.new()
 ## Whose ghost the last run beat, or that it was the best lap, and what that run is
 ## called and where it is now, in words.
 var _news := ""
@@ -172,6 +176,7 @@ func _ready() -> void:
 	_explosion.max_polyphony = 6
 	_explosion_low.max_polyphony = 3
 	pause_menu.restart_pressed.connect(restart)
+	add_child(_blend)
 	pause_menu.visibility_changed.connect(func() -> void:
 		if not pause_menu.visible and _wreck_goes_on:
 			_let_wreck_go_on(false))
@@ -219,6 +224,8 @@ func _ready() -> void:
 	if track.coaster:
 		track.coaster.follow(ship, racers)
 	hud.map.start(ship, racers, null if racers else ghost)
+	if racers:
+		add_child(SeeThrough.new(camera, racers))
 	add_child(sounds)
 	sounds.start(camera, track, racers)
 	add_child(ship_sound)
@@ -400,13 +407,16 @@ func _go_to_lobby() -> void:
 	get_tree().change_scene_to_file(Net.SCREEN)
 
 
-func restart() -> void:
+## With `at_once` there is no countdown: the ship already flies at the line, and the song and the
+## sound of the engine go on. That is only for Best lap.
+func restart(at_once := false) -> void:
 	if _recorder:
 		_recorder.end()
 	_over_left = 0.0
 	sounds.again()
-	ship_sound.again()
-	if _intro == null:
+	if not at_once:
+		ship_sound.again()
+	if _intro == null and not at_once:
 		Music.again()
 	_warned = false
 	_has_looked = false
@@ -450,9 +460,11 @@ func restart() -> void:
 		else:
 			ship.reset(lap.length - TrackLayout.GRID_FIRST, lap.grid_place(1).y)
 		# Test laps from the editor go at once.
-		ship.held = not TrackLayout.from_editor
+		ship.held = not TrackLayout.from_editor and not at_once
 		_countdown = Racers.COUNTDOWN if ship.held else 0.0
-		if not ship.held:
+		if at_once:
+			ship.velocity = Vector2(FLYING_SPEED, 0.0)
+		elif not ship.held:
 			_start_clock()
 	# A flying start has none of it, nor has a test lap from the editor. The broadcast comes first.
 	var starters: Array[Ship] = []
@@ -463,7 +475,7 @@ func restart() -> void:
 	_start.again(starters, ship)
 	hud.show_count("")
 	count_sound.stop()
-	camera.snap()
+	camera.snap(at_once)
 	ship.reset_physics_interpolation()
 	camera.reset_physics_interpolation.call_deferred()
 	say("F5 goes back to the editor" if TrackLayout.from_editor else ("WAITING FOR THE OTHERS\nThe menu has \"Start now\"" if Net.can_host() else "WAITING FOR THE OTHERS") if Net.racing else "", 3.0 if not Net.racing else 0.0)
@@ -553,7 +565,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and Settings.of("pause_away") and not Net.racing and is_node_ready() and not get_tree().paused and (ship.alive or _has_lives()) and not ship.finished and not pause_menu.visible:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and Settings.of("pause_away") and not Net.racing and is_node_ready() and not get_tree().paused and (ship.alive or _has_lives() or _starts_over()) and not ship.finished and not pause_menu.visible:
 		_open_menu()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST and _result:
 		# Closing the game on the results doesn't undo the race.
@@ -657,6 +669,12 @@ func _go_on() -> void:
 	elif _done:
 		say("")
 		results.open_laps(_done, _splits)
+	elif _starts_over():
+		if _is_flying():
+			_blend.from_here(BLEND)
+			restart(true)
+		else:
+			restart()
 	else:
 		_open_menu()
 
@@ -691,7 +709,13 @@ func _let_wreck_go_on(on: bool) -> void:
 
 ## Whether nothing but the menu comes after a wreck, and no results.
 func _is_wreck_all() -> bool:
-	return not Net.racing and not Career.racing() and _done == "" and not _has_lives()
+	return not Net.racing and not Career.racing() and _done == "" and not _has_lives() and not _starts_over()
+
+
+## Whether a wreck leads back to the start by itself: alone on the road, other than on a test
+## lap from the editor.
+func _starts_over() -> bool:
+	return racers == null and not TrackLayout.from_editor and not ship.finished
 
 
 ## Whether a wreck isn't the end of the race. The life it costs is only taken once the ship
@@ -940,7 +964,7 @@ func _on_died(speed: Vector3) -> void:
 	if racers and racers.lives_of(ship) > 1:
 		_on_life_lost(racers.lives_of(ship) - 1)
 		return
-	_over_left = WRECK_PAUSE
+	_over_left = FLYING_PAUSE if _is_flying() and _starts_over() else WRECK_PAUSE
 	if _wreck_goes_on:
 		_let_wreck_go_on(true)
 	if Career.racing():

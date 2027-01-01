@@ -91,9 +91,9 @@ const KINDS := {
 	# A big moon low over still water, see Moonrise and shaders/moonlit.gdshaderinc. moon: how wide it
 	# is, in degrees. The light comes from it.
 	"moonrise": {"name": "Moonrise", "haze": 0.0007, "sun": 1.1, "moon": 32.0, "over": {"low": Vector2(-20, 195)}, "moonlit": 1.0, "curve": 0.2, "sky": [Color("0c0f3a"), Color("3f989c"), Color("1e4f5e"), Color("ffe2bc")], "fall": {"count": 260, "speed": Vector3(0.8, 0.4, 0.6), "width": 0.12, "shutter": 0.004, "color": Color(0.95, 0.95, 0.45, 0.8), "round": 1, "flutter": 1.8, "shine": 1.8}},
-	# A storm that lets in a thin line of light under it. The mountains of acid pools stand in the
-	# land, see AcidPools, and stay with weather off.
-	"sulphur_rain": {"name": "Sulphur rain", "like": "acid_rain", "pools": true, "far": "res://scripts/storm_slit.gd", "haze": 0.0006, "sun": 0.5, "sun_shows": true, "gleam": 0.12, "disc": 0.0, "over": {"low": Vector2(-9, 205), "fill": Color("6355a2"), "sky": [["red_sun", 14, 8, -25]]}, "sky": [Color("2a1c56"), Color("6e3f78"), Color("3b2a68"), Color("c79ac4")], "fall": {"count": 1200, "nearest": Vector2(8, 18), "longest": 1.6, "speed": Vector3(5, -30, 2), "width": 0.035, "shutter": 0.024, "color": Color(0.55, 1, 0.45, 0.5), "round": 0, "flutter": 0, "shine": 1.6}},
+	# Poisoned air: smog, and heavy gas on the land, see StormSlit and PoisonGas. The mountains of acid
+	# pools stand in the land, see AcidPools, and stay with weather off.
+	"sulphur_rain": {"name": "Sulphur rain", "like": "acid_rain", "pools": true, "far": "res://scripts/storm_slit.gd", "haze": 0.00022, "sun": 0.6, "sun_shows": true, "gleam": 0.12, "disc": 0.0, "over": {"low": Vector2(-9, 205), "fill": Color("6e6448"), "sky": [["red_sun", 14, 8, -25]]}, "sky": [Color("150f1c"), Color("66601e"), Color("6e6c1c"), Color("ecc88c")], "fall": {"count": 1200, "nearest": Vector2(8, 18), "longest": 1.6, "speed": Vector3(5, -30, 2), "width": 0.035, "shutter": 0.024, "color": Color(0.8, 1, 0.3, 0.5), "round": 0, "flutter": 0, "shine": 1.5}},
 	# Calm air in a cave, lit from the far end by the mother lode, see MotherLode. That stands in the rock
 	# and stays with weather off.
 	"gold_dust": {"name": "Gold dust", "like": "ore_dust", "lode": true, "haze": 0.0005, "sun": 0.5, "fall": {"count": 900, "nearest": Vector2(6, 15), "longest": 1.6, "speed": Vector3(0.7, -0.5, 0.4), "width": 0.08, "shutter": 0.004, "color": Color(1, 0.76, 0.34, 0.8), "round": 1, "flutter": 0.7, "shine": 2}},

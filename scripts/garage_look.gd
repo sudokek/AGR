@@ -14,6 +14,14 @@ const HOLD_STEP := 0.32
 ## Turning the ship by hand, as the garage always did it.
 const BY_MOUSE := 0.008
 const BY_STICK := 3.0
+## Radians for each pixel the ship is pulled, round and up or down.
+const PULLS := Vector2(0.0055, 0.005)
+## A ship that is let go while it turns turns on as fast as in these last seconds.
+const FLING_OVER := 0.08
+## The whole ship, where it is turned on a page about a part: how far the camera goes back for it (m),
+## and where the ship's middle is then, right of the middle of the screen and below it, in heights of it.
+const STEPS_BACK := 10.5
+const STEPS_TO := Vector2(-0.3, 0.02)
 ## The mouse has to move this far with its button down before that is a pull and not a click.
 const PULL := 7.0
 ## How far the mouse goes in one move at least to take over from a controller (pixels).
@@ -34,7 +42,9 @@ const AHEAD := 0.42
 ## Zooming in and out on a part: how near and how far it goes, as shares of the usual distance,
 ## how fast that is while a button is held (each second), a step of the wheel, and how quickly the
 ## camera follows.
-const ZOOM := Vector2(0.7, 1.45)
+const ZOOM := Vector2(0.7, 2.0)
+## As far as it goes at a spot of a place, where the camera stands far off already.
+const SPOT_ZOOM := 1.5
 const ZOOMS := 0.9
 const ZOOM_STEP := 0.09
 const ZOOM_FOLLOWS := 9.0
@@ -85,6 +95,8 @@ var _is_whole := false
 ## The camera stays in here when it is zoomed or stands further off, in the space of the spots.
 ## Without a size there is no limit but what it bumps into.
 var walls := AABB()
+## Whether every spot and every page can be zoomed, and not only those that say so.
+var zooms := false
 ## How far it is zoomed out, as a share of the usual distance, and how much of that is there yet.
 var _zoom := 1.0
 var _zoomed := 1.0
@@ -107,6 +119,10 @@ var _held := Vector2i.ZERO
 var _wait := 0.0
 var _press := Vector2.INF
 var _pulling := false
+## Whether there is no room to step back while the ship is turned. -1 before that is known.
+var _tight := -1
+## The last moves of a pull, each with its time and how far it turned the ship.
+var _pulled := []
 var _lens := CameraAttributesPractical.new()
 var _before := {}
 
@@ -239,6 +255,8 @@ func go(spot: String, thing := 0, at_once := false) -> void:
 		return
 	if hand:
 		_let_go()
+	if spot != at:
+		_zoom = 1.0
 	at = spot
 	index = thing
 	_leave_thing()
@@ -260,8 +278,15 @@ func follow_hand(stay := false) -> void:
 func _hand_pose() -> Dictionary:
 	if not _is_whole:
 		return hand.pose()
-	var pose: Dictionary = whole.call() if whole.is_valid() else _pose_for("hangar" if spots.has("hangar") else home)
+	var pose := _whole_pose()
 	return pose.merged({"about": _ship_at(), "zooms": true}, true) if ship else pose
+
+
+func _whole_pose() -> Dictionary:
+	if whole.is_valid():
+		return whole.call()
+	# The player's own ship, and not one of those that are parked.
+	return _pose_with(spots.hangar) if spots.has("hangar") else _pose_for(home)
 
 
 ## Puts the camera and the ship back as they are to begin with. On a page about a part it goes to
@@ -295,6 +320,7 @@ func retell() -> void:
 func take(new_hand: GarageHand) -> void:
 	if hand:
 		_let_go()
+	_zoom = 1.0
 	hand = new_hand
 	_is_whole = false
 	_leave_thing()
@@ -345,6 +371,8 @@ func _pose_of_camera() -> Dictionary:
 func _travel(to: Dictionary, at_once: bool) -> void:
 	_from = _pose.duplicate()
 	_to = _pose_with(to)
+	if zooms:
+		_to.zooms = 1.0
 	var far := (_from.eye as Vector3).distance_to(_to.eye) + (_from.aim as Vector3).distance_to(_to.aim) * 0.6
 	_long = clampf(0.26 + far * 0.02, QUICK, SLOW)
 	_t = 1.0 if at_once or far < 0.01 else 0.0
@@ -415,9 +443,11 @@ func _stand() -> void:
 	var aim: Vector3 = _pose.aim
 	var about: Vector3 = _pose.about
 	var fov := _fov(_pose.fov)
+	var turned := 0.0
 	if hand and not _is_whole:
-		# It stays with the part that is being changed, however the ship is turned.
-		var along := hand.drift() * smoothstep(0.0, 1.0, _t)
+		turned = hand.is_turned()
+		# It stays with the part that is being changed, as long as the ship is only turned a little.
+		var along := hand.drift() * smoothstep(0.0, 1.0, _t) * (1.0 - turned)
 		for step in 8:
 			if bumps == null or not bumps.is_inside(space.to_global(eye + along)):
 				break
@@ -425,6 +455,31 @@ func _stand() -> void:
 		eye += along
 		aim += along
 		about += along
+		if turned > 0.0:
+			# Further round, the ship turns about its own middle, and the camera goes back to see all of it.
+			var middle := space.global_transform.affine_inverse() * (ship.global_transform * (ship.spot("body") * Vector3.UP))
+			var back := (eye - about).normalized() * STEPS_BACK
+			var right := Vector3.UP.cross(back).normalized()
+			var high := tan(deg_to_rad(_pose.fov * 0.5)) * 2.0 * STEPS_BACK
+			var seen_from := middle + back
+			var seen_at := middle - right * STEPS_TO.x * high + back.cross(right).normalized() * STEPS_TO.y * high
+			if _tight < 0:
+				_tight = 0 if _can_be(seen_from) else 1
+			if _tight:
+				# No room for that: from where the whole ship is looked at otherwise.
+				var other := _whole_pose()
+				seen_from = other.eye
+				seen_at = other.aim
+				fov = lerpf(fov, _fov(other.fov), turned)
+			eye = eye.lerp(seen_from, turned)
+			aim = aim.lerp(seen_at, turned)
+			about = about.lerp(middle, turned)
+			for step in 8:
+				if _can_be(eye):
+					break
+				eye = eye.lerp(about, 0.08)
+		else:
+			_tight = -1
 	if _swing or _close < 1.0:
 		var left := 1.0 - smoothstep(0.0, 1.0, _t) if _t < 1.0 else 1.0
 		eye = _swung(eye, _swing * left, lerpf(1.0, _close, left))
@@ -434,7 +489,8 @@ func _stand() -> void:
 			if not bumps.is_inside(space.to_global(eye)):
 				break
 			eye = eye.lerp(_ship_at(), 0.08)
-	var far: float = _pose.far * lerpf(1.0, _zoomed, _pose.zooms)
+	notes.stand_at(space.to_global(eye), space.to_global(aim), fov)
+	var far: float = lerpf(_pose.far, 1.0, turned) * lerpf(1.0, _zoomed, _pose.zooms)
 	if not is_equal_approx(far, 1.0):
 		var share := _room_for(about, eye, far)
 		eye = about + (eye - about) * share
@@ -443,8 +499,10 @@ func _stand() -> void:
 	camera.look_at_from_position(space.to_global(eye + sway), space.to_global(aim + sway * 0.4))
 	camera.fov = fov
 	camera.h_offset = _pose.side
-	_lens.dof_blur_far_distance = _pose.soft
-	_lens.dof_blur_far_transition = _pose.soft * 0.9
+	# What is near the ship stays sharp from further off.
+	var sharp: float = _pose.soft * maxf(1.0 + turned, lerpf(1.0, _zoomed, _pose.zooms))
+	_lens.dof_blur_far_distance = sharp
+	_lens.dof_blur_far_transition = sharp * 0.9
 	if ship:
 		ship.heading = _pose.turn
 		ship.tilt_round = (ship.global_basis.inverse() * camera.global_basis.x * Vector3(1, 0, 1)).normalized()
@@ -454,13 +512,13 @@ func _stand() -> void:
 
 ## Whether the player may zoom here.
 func can_zoom() -> bool:
-	return hand != null and not hand.holds() and bool(_to.get("zooms", 0.0))
+	return not (hand and hand.holds()) and bool(_to.get("zooms", 0.0))
 
 
 ## Further out by this much of the usual distance, or closer.
 func zoom_by(more: float) -> void:
 	if can_zoom():
-		_zoom = clampf(_zoom + more, ZOOM.x, ZOOM.y)
+		_zoom = clampf(_zoom + more, ZOOM.x, ZOOM.y if hand else SPOT_ZOOM)
 
 
 func _zoom_by_hand(delta: float) -> void:
@@ -839,7 +897,8 @@ func _mouse(event: InputEventMouse) -> void:
 			if _can_swing():
 				_swing_or_tilt(Vector2(-motion.relative.x, motion.relative.y) * BY_MOUSE * 0.6, motion.relative.y * BY_MOUSE, get_process_delta_time())
 			else:
-				ship.turn_by(motion.relative * BY_MOUSE)
+				ship.turn_by(motion.relative * PULLS)
+				_pulled.append([Time.get_ticks_msec() * 0.001, motion.relative.x * PULLS.x])
 		elif not _pulling:
 			_point(motion.position)
 		return
@@ -848,9 +907,15 @@ func _mouse(event: InputEventMouse) -> void:
 			if button.pressed:
 				_press = button.position
 				_pulling = false
+				_pulled.clear()
+				if ship and by_hand:
+					ship.glide(0.0)
 			else:
 				if _press != Vector2.INF and not _pulling:
 					_click(button.position)
+				elif _pulling and ship and by_hand:
+					var now := Time.get_ticks_msec() * 0.001
+					ship.glide(_pulled.reduce(func(all: float, one: Array) -> float: return all + (one[1] if now - one[0] < FLING_OVER else 0.0), 0.0) / FLING_OVER)
 				_press = Vector2.INF
 				_pulling = false
 		MOUSE_BUTTON_RIGHT:

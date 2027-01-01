@@ -1,7 +1,7 @@
 class_name GarageExtras
 extends HBoxContainer
 ## Two small things every garage has: the song that plays, to change it, and the way to the view
-## of the whole ship, however the camera stands. On a page about a part zooming stands there too.
+## of the whole ship, however the camera stands. Where the player can zoom that stands there too.
 
 var look: GarageLook
 var _zooms := false
@@ -33,7 +33,7 @@ static func at_the_bottom(for_look: GarageLook, under: Node) -> void:
 	made.offset_bottom = -22.0
 
 
-## Zooming is only there on a page about a part.
+## Not every page can be zoomed.
 func _process(_delta: float) -> void:
 	if look.can_zoom() != _zooms:
 		_show()

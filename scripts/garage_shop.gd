@@ -391,6 +391,10 @@ func drift() -> Vector3:
 	return _stand().basis * ship.drift(_about(now_at()).get("near", "body")) if _is_part() or now_at() in COLORS else Vector3.ZERO
 
 
+func is_turned() -> float:
+	return smoothstep(0.15, 1.1, ship.is_round()) if _is_part() or now_at() in COLORS else 0.0
+
+
 func pose() -> Dictionary:
 	var what := _about(now_at())
 	var turn := _stand().basis

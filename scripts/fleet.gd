@@ -11,8 +11,8 @@ const APOLLO := "apollo_01"
 ## in the middle are mirrored.
 const PACK := {
 	"apollo_01": {name = "Apollo 01", from = ["d22f2f", "f4f4f4", "5cace1"], to = ["d22f2f", "f4f4f4", "5cace1"], flame = "4dbfff", flames = [[0.867, -0.165, 3.2, 0.28, 0.12]]},
-	"hermes_01": {name = "Hermes", from = ["4b2c90", "fec007", "00befe"], to = ["c6f135", "4b2c90", "00befe"], flame = "b98aff", flames = [[1.4, 0.04, 3.45, 0.34, 0.5]]},
-	"hermes_02": {name = "Mammon", from = ["4b2c90", "fec007", "00befe"], to = ["e0329a", "35d0f0", "00befe"], flame = "ff6ad0", flames = [[0.7, -0.07, 3.2, 0.5, 0.4]]},
+	"hermes_01": {name = "Hermes", from = ["4b2c90", "fec007", "00befe"], to = ["c6f135", "4b2c90", "00befe"], flame = "b98aff", flames = [[1.451, 0.489, 3.5, 0.31, 0.13], [1.451, 0.039, 3.5, 0.31, 0.13], [1.451, -0.411, 3.5, 0.31, 0.13], [0.748, 0.039, 3.5, 0.12, 0.12, 0.35]]},
+	"hermes_02": {name = "Mammon", from = ["4b2c90", "fec007", "00befe"], to = ["e0329a", "35d0f0", "00befe"], flame = "ff6ad0", flames = [[0.301, 0.344, 3.28, 0.25, 0.105], [0.909, 0.344, 3.28, 0.29, 0.105], [0.316, -0.078, 3.28, 0.25, 0.105], [1.018, -0.078, 3.28, 0.25, 0.105], [0.301, -0.5, 3.28, 0.25, 0.105], [0.909, -0.5, 3.28, 0.29, 0.105]]},
 }
 
 ## What our own ships and their racers are called. The ids never change, as best times, ghosts and
@@ -36,12 +36,22 @@ const NAMES := {
 const FIRST: Array[String] = ["apollo_01", "apollo_02", "ascelpius", "hephaestus", "hermes_01", "hermes_02", "iris", "zeus_01", "zeus_02"]
 const NEWEST: Array[String] = ["asterion_01", "azathoth_01", "bayard_01", "fenrir_01", "gungnir_01", "kanthaka_01", "mjolnir_01", "roc_01", "seraph_01", "shoggoth_01", "sleipnir_01", "yaksha_01"]
 
+## Engines of our own ships that aren't in fleet.json, as its flames are. Like the small ones in the
+## stern of some hulls they only burn for the look of it.
+const MORE_FLAMES := {
+	"chronos_01": [[0.0, -0.32, 2.9, 0.22, 0.22, 0.5]],
+	"orion_01": [[0.0, -0.26, 3.1, 0.19, 0.19, 0.45]],
+	"selene_01": [[0.0, -0.28, 2.5, 0.19, 0.19, 0.45]],
+	"hades_01": [[2.02, -0.252, 3.68, 0.4, 0.46], [-2.02, -0.252, 3.68, 0.4, 0.46]],
+}
+
 static var _all := {}
 static var _racers: Array[String] = []
 
 
 ## Every ship by id, in the order the garage shows them. Each has a name, a file
-## and its flames as [x, y, front z, half width, half height]. The bought ones
+## and its flames as [x, y, front z, half width, half height], and how long a small one is next
+## to the others. The bought ones
 ## have from, to and flame, and ours the eight tones of their paint.
 static func all() -> Dictionary:
 	if not _all.is_empty():
@@ -59,7 +69,7 @@ static func all() -> Dictionary:
 		made[id] = ship
 	var ours: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + "fleet.json"))
 	for id: String in ours:
-		made[id] = {name = NAMES[id], file = DIR + id + ".glb", flames = ours[id].flames, paint = ours[id].paint, flame = ours[id].paint[ShipPaint.GLOW]}
+		made[id] = {name = NAMES[id], file = DIR + id + ".glb", flames = ours[id].flames + MORE_FLAMES.get(id, []), paint = ours[id].paint, flame = ours[id].paint[ShipPaint.GLOW]}
 	var between := ours.keys().filter(func(id: String) -> bool: return not id in FIRST and not id in NEWEST)
 	for id: String in FIRST + between + NEWEST:
 		_all[id] = made[id]

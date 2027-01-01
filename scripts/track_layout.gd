@@ -153,6 +153,8 @@ const HAIRPIN := {"bend": 0.0098, "degrees": 110.0}
 ## From where to where a turn is one, by the same measure, and the steps it is looked for in (m).
 const TURNS_FROM := 0.0025
 const TURN_STEP := 6.0
+## Going round by so many degrees makes it a bend that a driver sees as one.
+const BEND_DEGREES := 15.0
 const DEFAULT_PATH := "res://tracks/game/track_01.json"
 ## What a track does where its road crosses itself: one road goes over the other,
 ## the earlier one jumps over the later one, or they cross on the same ground.
@@ -282,6 +284,7 @@ var _coaster: CoasterWay
 var _coaster_known := false
 ## The super tight turns, once somebody asks.
 var _tight: Array[Dictionary] = []
+var _bends: Array[Dictionary] = []
 var _tight_known := false
 ## By piece: how far its lean reaches into the one before it and the one after it, and how far into
 ## itself it takes until it is all there, and from its end on until it isn't any more.
@@ -1529,6 +1532,7 @@ func tight_turns() -> Array[Dictionary]:
 		return _tight
 	_tight_known = true
 	_tight = []
+	_bends = []
 	var count := int(length / TURN_STEP)
 	# From somewhere outside of a turn, so that none is cut in two.
 	var first := 0
@@ -1543,11 +1547,14 @@ func tight_turns() -> Array[Dictionary]:
 		var turns := absf(bend) > TURNS_FROM
 		if from >= 0 and (not turns or signf(bend) != way):
 			var degrees := rad_to_deg(turned)
+			var start := from * TURN_STEP
+			var over := length if start >= length and not parent else 0.0
+			var turn := {"from": start - over, "to": i * TURN_STEP - over, "way": int(way), "degrees": degrees}
+			if degrees >= BEND_DEGREES:
+				_bends.append(turn)
 			for kind: Dictionary in [SQUARE, HAIRPIN]:
 				if most >= kind.bend and degrees >= kind.degrees:
-					var start := from * TURN_STEP
-					var over := length if start >= length and not parent else 0.0
-					_tight.append({"from": start - over, "to": i * TURN_STEP - over, "way": int(way), "degrees": degrees})
+					_tight.append(turn)
 					break
 			from = -1
 		if turns:
@@ -1560,6 +1567,12 @@ func tight_turns() -> Array[Dictionary]:
 			most = maxf(most, absf(bend))
 	_tight.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.from < b.from)
 	return _tight
+
+
+## All the bends that a driver sees as one, the super tight turns too, each like those.
+func bends() -> Array[Dictionary]:
+	tight_turns()
+	return _bends
 
 
 func big_at(s: float) -> bool:

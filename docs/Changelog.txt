@@ -1,3 +1,21 @@
+SCRAMJET 0.30.1
+
+BETTER
+- Drifting looks like drifting now: the tail swings wide, air blows off the outer side, sparks fly under the low wing, the camera leans along, and the engines flare up when you let go. In the cockpit and on all other ships too. Your ship drives the same as before.
+- Time Trial, Best lap: after a wreck you are flying at the line again right away, at full speed, with a full bar and no countdown. In 3 laps you are back on the grid by yourself. No menu in between.
+- After a wreck you come back with half a bar now, in Arcade and online, and so do the racers. Crashing on purpose for a full one no longer pays.
+- Caustic: the air is poison now. Heavy yellow-green gas lies over the land, the chimneys and acid mountains fume, and the acid on the road steams.
+- Near view: a ship right behind you no longer hides yours. It turns see-through for as long as it's in the way.
+- Every engine burns now: the dark ones on Chronos, Orion, Lilith and Abaddon, and the small ones in the back of 19 hulls. Hermes and Mammon have flames that fit their flat engines.
+- Garage: you can zoom in and out on every page, in the race hall and the shed too.
+- Garage: turn your ship and the camera steps back, so you see all of it. Let go while turning and it glides to a stop.
+
+FIXED
+- The game no longer freezes when you leave the race hall right after it opens.
+- The camera no longer drops below your ship where the road tips into banked corners and rolls.
+- The turn arrow on the screen no longer shows the next turn while you're still in the one before it.
+- Race hall: "Reset camera" in the parts shop showed a parked ship instead of your own.
+
 SCRAMJET 0.30
 
 NEW

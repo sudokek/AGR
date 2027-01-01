@@ -13,8 +13,11 @@ const NEARER := SIZE / 0.8
 ## By hand and by itself, as the garage always did it.
 const TURN_SPEED := 0.5
 const REST := 4.0
+## Share of its turning that a ship loses each second after it was let go.
+const GLIDES := 8.0
 const SPIN_UP := 5.0
 const MOST_TILT := 1.1
+const MOST_GLIDE := 4.0
 ## Between these tilts what it stands on and what hangs over it get out of its way, if they can.
 const SINKS := [0.03, 0.3]
 ## Cheap parts come in whatever color they had. That lasts until the ship is painted.
@@ -107,6 +110,8 @@ var _boxes: Array[AABB] = []
 var _yaw := 0.0
 var _tilt := 0.0
 var _spin := 0.0
+## How fast it turns on after it was let go.
+var _glide := 0.0
 var _wait := 0.0
 ## How fast it swings back at most (radians a second), see settle().
 var swings_back := 1000.0
@@ -275,11 +280,16 @@ func _paint_all() -> void:
 		flame.queue_free()
 	_flames = ShipBuild.flames(choice)
 	var tail := Vector3.ZERO
+	var main := 0
 	for flame in _flames:
-		(_held if "engine" in _go_up(held_slot) else _rest).add_child(flame)
-		tail += flame.position / _flames.size()
+		# The small ones are the hull's, and the engines are somewhere else.
+		var small := flame.has_meta("small")
+		(_held if ("body" if small else "engine") in _go_up(held_slot) else _rest).add_child(flame)
+		if not small:
+			tail += flame.position
+			main += 1
 	if _slots.has("ship"):
-		spots.engine = Vector3(0, tail.y, tail.z) if _flames else spots.ship
+		spots.engine = Vector3(0, tail.y / main, tail.z / main) if main else spots.ship
 
 
 static func _rim_paint() -> ShaderMaterial:
@@ -576,14 +586,26 @@ func turn_by(by: Vector2) -> void:
 	_yaw += by.x
 	_tilt = clampf(_tilt + by.y, -MOST_TILT, MOST_TILT)
 	_spin = 0.0
+	_glide = 0.0
 	_wait = REST
 	_back = false
 	_place()
 
 
+## Lets go of it while it turns this fast (radians each second), so that it runs out by itself.
+func glide(fast: float) -> void:
+	_glide = clampf(fast, -MOST_GLIDE, MOST_GLIDE)
+
+
+## How far it is turned round by hand, 0 to PI.
+func is_round() -> float:
+	return absf(wrapf(_yaw, -PI, PI))
+
+
 ## Lets it swing back to where its stand points.
 func settle() -> void:
 	_back = true
+	_glide = 0.0
 	_yaw = wrapf(_yaw, -PI, PI)
 
 
@@ -594,6 +616,8 @@ func is_settled() -> bool:
 
 func _process(delta: float) -> void:
 	_wait = maxf(_wait - delta, 0.0)
+	_yaw += _glide * delta
+	_glide *= exp(-GLIDES * delta)
 	if _back:
 		var fade := exp(-9.0 * delta)
 		_yaw = move_toward(_yaw, _yaw * fade, swings_back * delta)

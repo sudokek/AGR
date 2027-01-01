@@ -117,6 +117,7 @@ func names() -> Array[Dictionary]:
 	var found := super()
 	for one in found:
 		one.at = Garage.in_view(pose(), 3.0 if one.way == "right" else -3.0, 0.14)
+		one.still = true
 		if one.way == "right" and _is_open():
 			one.merge({"at": stats.next_to(one.text, pose(), 0.14), "here": true}, true)
 	for way: String in ways:

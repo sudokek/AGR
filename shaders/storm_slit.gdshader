@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
-// Storm clouds over a thin slit of yellow light, see StormSlit. All of it goes by the way a pixel
+// Layers of dirty smog over a dull glow along the horizon, see StormSlit. All of it goes by the way a pixel
 // looks, so it is as far away as the sky itself.
 uniform vec3 sun = vec3(-0.4, 0.15, -0.9);
 uniform float there = 1.0;
@@ -9,12 +9,12 @@ uniform vec3 top : source_color = vec3(0.16, 0.11, 0.34);
 uniform vec3 horizon : source_color = vec3(0.43, 0.25, 0.47);
 uniform vec3 land : source_color = vec3(0.2, 0.15, 0.4);
 uniform vec3 mist : source_color = vec3(0.23, 0.16, 0.41);
-uniform vec3 slit : source_color = vec3(1.0, 0.89, 0.43);
-uniform vec3 ember : source_color = vec3(1.0, 0.62, 0.3);
+uniform vec3 slit : source_color = vec3(0.831, 0.776, 0.251);
+uniform vec3 ember : source_color = vec3(0.941, 0.541, 0.204);
 // The layers from the far one to the one overhead.
-uniform vec3 far_cloud : source_color = vec3(0.37, 0.24, 0.53);
-uniform vec3 mid_cloud : source_color = vec3(0.275, 0.18, 0.455);
-uniform vec3 near_cloud : source_color = vec3(0.21, 0.14, 0.39);
+uniform vec3 far_cloud : source_color = vec3(0.431, 0.416, 0.118);
+uniform vec3 mid_cloud : source_color = vec3(0.235, 0.227, 0.094);
+uniform vec3 near_cloud : source_color = vec3(0.133, 0.122, 0.090);
 varying vec3 way;
 
 float hash(vec2 p) {

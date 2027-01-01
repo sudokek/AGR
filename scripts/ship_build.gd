@@ -257,6 +257,19 @@ const MOUNTS := {
 	"out_front": {name = "Out front", engines = [[2.15, -0.35, -6.8, 3.6, 0.66]]},
 	"one_big_one": {name = "One big one", engines = [[0.0, 0.05, 0.9, 4.0, 1.05]]},
 }
+## The small burners in the stern of some hulls, as [x, y, z, radius], the one on the left as well.
+## They burn for the look of it and push nothing.
+const HULL_FIRES := {
+	"wide_deck": [[0.0, -0.3, 3.1, 0.155]], "hunchback": [[0.0, -0.18, 3.2, 0.214]], "twin_hull": [[0.78, -0.3, 3.2, 0.163]],
+	"apollo_01": [[0.0, -0.25, 3.3, 0.203]], "artemis_01": [[1.13, -0.33, 3.1, 0.159]], "eos_01": [[0.0, -0.27, 3.45, 0.137]],
+	"icarus_01": [[0.0, -0.25, 3.2, 0.159]], "iris": [[0.0, -0.21, 3.0, 0.115]], "orion_01": [[0.0, -0.26, 3.45, 0.185]],
+	"medusa_01": [[0.0, -0.27, 3.0, 0.196], [0.66, 0.06, 3.18, 0.22], [0.82, -0.52, 2.86, 0.27], [1.25, -0.44, 3.38, 0.22]],
+	"pan_01": [[0.0, -0.29, 2.7, 0.181]], "pegasus_01": [[0.0, -0.12, 3.5, 0.096]], "zeus_01": [[0.0, -0.25, 3.45, 0.159]],
+	"roc_01": [[0.0, -0.24, 3.28, 0.319]], "seraph_01": [[0.0, -0.29, 3.2, 0.152]], "sleipnir_01": [[0.0, -0.23, 3.4, 0.107]],
+	"bayard_01": [[0.0, -0.22, 3.3, 0.14]], "kanthaka_01": [[0.0, -0.26, 3.3, 0.148]], "mjolnir_01": [[0.0, -0.25, 3.45, 0.181]],
+}
+## The radius from which on one of them is as long as an engine's.
+const FULL_FIRE := 0.45
 ## Which mounts sit against the body, and so move with its sides.
 const BESIDE := ["side_by_side", "stacked"]
 const WINGS := {
@@ -738,6 +751,7 @@ static func flames(choice: Dictionary) -> Array[MeshInstance3D]:
 			var kind: Dictionary = ENGINES[choice.engine]
 			var size: Vector2 = kind.flame * engine[4]
 			spots.append([engine[0], engine[1] - kind.get("low", 0.0) * engine[4], engine[2] + engine[3] * kind.get("from", 0.96), size.x, size.y])
+		spots.append_array(_hull_fires(choice))
 	if _fire == null:
 		_fire = _fire_mesh()
 	var color := fire_color(choice)
@@ -753,8 +767,24 @@ static func flames(choice: Dictionary) -> Array[MeshInstance3D]:
 		# It lies on its side, so its own z is the flame's height.
 		flame.scale = Vector3(spot[3], 1.0, spot[4])
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if spot.size() > 5:
+			flame.set_instance_shader_parameter("reach", spot[5])
+			flame.set_meta("small", true)
 		found.append(flame)
 	return found
+
+
+## What burns in the stern of the hull, like the other flames. An engine that sits over a burner
+## covers it.
+static func _hull_fires(choice: Dictionary) -> Array:
+	var all := []
+	var engines := _engines(choice)
+	for one: Array in HULL_FIRES.get(choice.body, []):
+		for side: float in ([1.0, -1.0] if one[0] else [1.0]):
+			var at := Vector2(one[0] * side, one[1])
+			if not engines.any(func(engine: Array) -> bool: return engine[2] + engine[3] > one[2] and at.distance_to(Vector2(engine[0], engine[1])) < engine[4]):
+				all.append([at.x, at.y, one[2], one[3], one[3], clampf(one[3] / FULL_FIRE, 0.35, 1.0)])
+	return all
 
 
 static func fire_color(choice: Dictionary) -> Color:

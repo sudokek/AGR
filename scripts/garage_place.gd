@@ -149,6 +149,7 @@ func _add_views() -> void:
 	add_child(notes)
 	add_child(look)
 	look.ship = ship
+	look.zooms = true
 
 
 ## What the place mirrors and what its colors light up, which is most of all around the ship.

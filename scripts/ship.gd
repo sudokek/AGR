@@ -106,6 +106,18 @@ const WING_GRACE := 0.25
 const EMPTY := 10.0
 ## Seconds after a crash into a wall in which bumps from other ships cost nothing.
 const WALL_SPARES := 2.0
+## How a drift looks: the ship turns about a spot so far ahead of its middle (m), by so much at
+## most (radians), and leans over by so much more. The tail swings like on a spring, this stiff
+## and this damped. Seconds the drift may be let go of and go on as if it hadn't been, and how long
+## it has to have lasted for the engines to flare up at its end.
+const DRIFT_NOSE := 2.4
+const DRIFT_OUT := 0.54
+const DRIFT_LEAN := 0.12
+const DRIFT_SPRING := Vector2(110.0, 13.0)
+const DRIFT_KEEPS := 0.12
+const DRIFT_FLARES := 0.45
+## m. How far the tail may seem to go past the edge of the road.
+const TAIL_PAST := 0.6
 ## How much harder than a wall the things on the road hit.
 const THING := 10.0 / 7.0
 ## And how much sooner such a hit costs the most one can.
@@ -156,6 +168,8 @@ const PUSH_CLEAR := 1000.0
 const LONGEST_FALL := 3.0
 ## Seconds nothing harms a ship that is back on the road after a wreck.
 const BACK_SAFE := 2.5
+## How much of the bar it comes back with. With a full one it would pay to burn it all and then crash.
+const BACK_WITH := 0.5
 
 ## Who flies it instead of the player.
 var pilot: Pilot
@@ -338,6 +352,14 @@ var _brake_from := 0.0
 var _brake_kept := 0.0
 ## How far into a drift the ship is, 0 to 1.
 var _drift := 0.0
+## How far the tail hangs out in a drift, -1 to 1 and a bit past that, above 0 in one to the right.
+## Only how it looks, the ship drives by `_drift`.
+var swung := 0.0
+var _swings := 0.0
+## The drift as it is seen, 0 to 1, the seconds since it was let go of, and those it has lasted.
+var _slides := 0.0
+var _let_go := 1.0
+var _lasted := 0.0
 var _yaw_rate := 0.0
 var _climb := 0.0
 var _lean := 0.0
@@ -371,6 +393,7 @@ var spool := 0.0
 ## The light its flames throw on the road.
 var _shine: OmniLight3D
 var _brighter := 1.0
+var _air: DriftAir
 
 
 func _ready() -> void:
@@ -419,6 +442,8 @@ func _ready() -> void:
 		if not part is Light3D:
 			part.layers = OTHERS if others else LAYER
 	parts = ShipBuild.wreck_parts(choice, stats)
+	_air = DriftAir.new(self)
+	add_child(_air)
 
 
 func reset(start_s: float, start_x := 0.0) -> void:
@@ -465,6 +490,11 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	_brake_owes = 0.0
 	_braking = false
 	_drift = 0.0
+	swung = 0.0
+	_swings = 0.0
+	_slides = 0.0
+	_let_go = 1.0
+	_lasted = 0.0
 	_yaw_rate = 0.0
 	_climb = 0.0
 	airborne = false
@@ -1029,12 +1059,13 @@ func lose_there(at: float, far: float) -> void:
 	_raced = far
 
 
-## After a wreck: on the lap again, whole and in the middle of the road, and for a moment
-## nothing can harm it.
+## After a wreck: on the lap again, in the middle of the road with half a bar, and for a
+## moment nothing can harm it.
 func come_back(at: float) -> void:
 	var was := [lap, _lost_owed, harmed]
 	var spot := layout.lap().back_on(at)
 	reset(spot.x)
+	energy = stats.max_energy * BACK_WITH
 	lap = was[0]
 	_owed = was[1]
 	harmed = was[2]
@@ -1597,11 +1628,18 @@ func _make_smoke(changed: String) -> void:
 func show_fire() -> void:
 	_smoke.emitting = true
 	_fire.emitting = true
+	_air.show_at(1.0)
 
 
 ## Where its model is and how it is turned, leaning and all.
 func seen_at() -> Transform3D:
 	return _model.global_transform
+
+
+## Lets what is behind it show through, flames and all: 0 is not at all, and at 1 it is gone.
+func see_through(gone: float) -> void:
+	for part: GeometryInstance3D in _model.find_children("*", "GeometryInstance3D", true, false):
+		part.transparency = gone
 
 
 func body() -> MeshInstance3D:
@@ -1652,7 +1690,9 @@ func _hover(delta: float) -> void:
 func _place(delta: float) -> void:
 	transform = layout.under(s, x) * Transform3D(Basis(Vector3.UP, -heading), Vector3(0.0, h + lift, 0.0))
 	_lean = lerpf(_lean, turn_input, 1.0 - exp(-16.0 * delta))
-	var turned := Vector3(clampf(_climb * 0.015, -0.15, 0.15) + nose_tilt + _trim * deg_to_rad(stats.trim_angle), -_lean * (0.12 + _drift * 0.3), -_lean * (0.5 + _drift * 0.15) - _strafe / stats.strafe_speed * 0.35
+	_swing_out(delta)
+	var out := swung * DRIFT_OUT * _tail_room()
+	var turned := Vector3(clampf(_climb * 0.015, -0.15, 0.15) + nose_tilt + _trim * deg_to_rad(stats.trim_angle), -_lean * 0.12 - out, -_lean * (0.5 + _slides * 0.15) - swung * DRIFT_LEAN - _strafe / stats.strafe_speed * 0.35
 			- signf(x * cos(heading)) * 0.6 * minf(_off_edge / stats.edge_grace, 1.0))
 	# Turned too hard, the ship lies right over into the turn, before it even slides,
 	# and shivers with its tail out.
@@ -1663,7 +1703,38 @@ func _place(delta: float) -> void:
 		turned.y -= _loose_way * TAU * smoothstep(0.0, 1.0, 1.0 - _loose / stats.spin_time)
 	# All at once, as every change goes through all of its parts.
 	var leans := Basis.from_euler(turned).scaled(Vector3.ONE * SIZE)
-	_model.transform = Transform3D(leans, Vector3(0.0, _off_road(leans), 0.0))
+	# In a drift it turns about its nose, so that the tail goes wide.
+	_model.transform = Transform3D(leans, Vector3(-sin(out) * DRIFT_NOSE, _off_road(leans), (cos(out) - 1.0) * DRIFT_NOSE))
+
+
+## The tail goes out as the ship drifts, a little too far and back, and once it is let go the
+## engines flare up.
+func _swing_out(delta: float) -> void:
+	if delta <= 0.0 or _slides == 0.0 and not controls.drift:
+		return
+	_let_go = 0.0 if controls.drift else _let_go + delta
+	var on := _let_go < DRIFT_KEEPS
+	_slides = lerpf(_slides, float(on), 1.0 - exp(-stats.drift_response * delta))
+	_swings += ((_slides * clampf(_lean * 1.25, -1.0, 1.0) - swung) * DRIFT_SPRING.x - _swings * DRIFT_SPRING.y) * delta
+	swung += _swings * delta
+	if on:
+		_lasted = _lasted + delta if absf(swung) > 0.4 else maxf(_lasted - delta, 0.0)
+	else:
+		if _lasted > DRIFT_FLARES and not airborne:
+			_burst = maxf(_burst, 0.9)
+		_lasted = 0.0
+		if _slides < 0.001 and absf(swung) + absf(_swings) < 0.001:
+			_slides = 0.0
+			swung = 0.0
+			_swings = 0.0
+
+
+## How much of its swing the tail has room for before it would be in the wall, 0 to 1.
+func _tail_room() -> float:
+	if absf(swung) < 0.01 or layout.in_pipe(s) or layout.open_at(s):
+		return 1.0
+	var room := layout.edge_at(s, x) + x * signf(swung) + TAIL_PAST - half_wide
+	return clampf(room / ((DRIFT_NOSE + long * 0.5) * sin(DRIFT_OUT)), 0.0, 1.0)
 
 
 ## Leaning far over, the ship rises just enough that no engine or wing goes into the

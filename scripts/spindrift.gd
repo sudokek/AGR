@@ -2,7 +2,8 @@ class_name Spindrift
 extends MultiMeshInstance3D
 ## Snow that the wind blows low across the land beside the road, in gusts that travel over it. Only to
 ## look at. A kind of weather gets it with "spindrift": how much of it there is, 0 to 1. The gusts are
-## the same as in the falling snow, see gust().
+## the same as in the falling snow, see gust(). In other colors it is gas that creeps over the land, see
+## PoisonGas.
 
 const PAINT := preload("res://shaders/spindrift.gdshader")
 ## How far apart the wisps start along the road, and how far beside its middle (m).

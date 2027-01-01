@@ -4,6 +4,8 @@ render_mode unshaded, skip_vertex_transform, cull_disabled, depth_draw_never, sh
 // wind, comes up, and sinks down again further on.
 uniform vec2 wind = vec2(0.944, 0.33);
 uniform float much = 1.0;
+// How fast they run, 1 as in a blizzard.
+uniform float fast = 1.0;
 uniform vec3 snow : source_color = vec3(0.93, 0.97, 1.0);
 varying float there;
 varying flat float seed;
@@ -28,7 +30,7 @@ void vertex() {
 	float more = hash(seed * 91.0);
 	vec3 root = MODEL_MATRIX[3].xyz;
 	vec3 way = vec3(wind.x, 0.0, wind.y);
-	float trip = fract(TIME * (0.28 + 0.16 * more) + seed);
+	float trip = fract(TIME * fast * (0.28 + 0.16 * more) + seed);
 	float large = 0.7 + 0.8 * more;
 	vec3 middle = root + way * (trip - 0.5) * 170.0;
 	vec3 eye = CAMERA_POSITION_WORLD;

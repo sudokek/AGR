@@ -1,9 +1,9 @@
 class_name StormSlit
 extends FarThing
-## The sky of the weather "Sulphur rain": storm clouds all over, in layers that end just above the
-## horizon and leave a thin slit of yellow light. It hangs round whoever looks, behind all that
-## stands on the land. In so dark a land the acid that the road runs through shines, and the chimneys
-## are black, so that the pale mountains stand out. Only to look at.
+## The sky of the weather "Sulphur rain": dirty smog in layers under a nearly black sky, with a dull
+## glow along the horizon. It hangs round whoever looks, behind all that stands on the land. The
+## acid that the road runs through shines, and the chimneys are black with soot. The gas on the land
+## is a thing of its own, see PoisonGas. Only to look at.
 
 const SHADER := preload("res://shaders/storm_slit.gdshader")
 const ACID := preload("res://shaders/acid_road.gdshader")
@@ -16,9 +16,11 @@ var _paint := ShaderMaterial.new()
 var _acid := ShaderMaterial.new()
 var _soot := ShaderMaterial.new()
 var _covered: Array[Array] = []
+## The gas over the land, and all that rises from it.
+var _gas := PoisonGas.new()
 
 
-func build(_lap: TrackLayout, _kind: Dictionary, sun: Vector3) -> void:
+func build(lap: TrackLayout, kind: Dictionary, sun: Vector3) -> void:
 	# A plain box: the shader goes by the way each pixel looks.
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE * 2.0
@@ -26,6 +28,9 @@ func build(_lap: TrackLayout, _kind: Dictionary, sun: Vector3) -> void:
 	_paint.shader = SHADER
 	_paint.set_shader_parameter("sun", sun.normalized())
 	add_far(box, _paint, 0)
+	_gas.scene = scene
+	add_child(_gas)
+	_gas.build(lap, kind, sun)
 	_acid.shader = ACID
 	_soot.shader = SOOT
 	_soot.set_shader_parameter("sun", sun.normalized())
@@ -48,6 +53,7 @@ func show_sky(there: float, sky: ProceduralSkyMaterial, mist: Color) -> void:
 	_paint.set_shader_parameter("mist", mist)
 	_acid.set_shader_parameter("there", there)
 	_soot.set_shader_parameter("there", there)
+	_gas.show_sky(there, sky, mist)
 	_cover(there > 0.0)
 
 

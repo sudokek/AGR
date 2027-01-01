@@ -85,6 +85,11 @@ func drift() -> Vector3:
 	return Vector3.ZERO
 
 
+## Whether the ship is turned so far by hand that the camera steps back to see all of it, 0 to 1.
+func is_turned() -> float:
+	return 0.0
+
+
 ## Writes the note.
 func tell() -> void:
 	pass

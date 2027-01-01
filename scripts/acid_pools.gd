@@ -1,6 +1,6 @@
 class_name AcidPools
 extends FarThing
-## What the weather "Sulphur rain" brings along: mountains of pale mineral, each a stack of round
+## What the weather "Sulphur rain" brings along: black mountains of old mineral, each a stack of round
 ## basins full of acid that spill over into the next. One stands ahead wherever the road comes up to
 ## a bend, where there is room. Only to look at, and never near a road. They stay with the weather
 ## turned off.
@@ -30,10 +30,10 @@ const ROWS := 10
 const WIDE := Vector2(180.0, 118.0)
 const CORNERS := 14
 ## The acid from the foot to the top, and the mineral from the rim of a basin down.
-const ACID: Array[Color] = [Color("24c69a"), Color("3fe0b0"), Color("86ee50"), Color("b4f03a"), Color("f0e446"), Color("f4e04a")]
-const ROCK: Array[Color] = [Color("f0e0a8"), Color("e0c89a"), Color("a5828a"), Color("5c4064")]
+const ACID: Array[Color] = [Color("62a00c"), Color("78bc0c"), Color("8cd40e"), Color("a0e614"), Color("b2ee22"), Color("c2f030")]
+const ROCK: Array[Color] = [Color("8a7f2e"), Color("54481f"), Color("2f2716"), Color("17140d")]
 ## What is between the basins.
-const CORE := Color("3a2850")
+const CORE := Color("14130b")
 ## What marks acid that only hangs there, so that not all of them glitter.
 const HANGS := 0.75
 ## How many different ones there are. The rest are turned and stretched.
@@ -205,12 +205,12 @@ static func _add_basin(to: SurfaceTool, rng: RandomNumberGenerator, middle: Vect
 	for i in CORNERS:
 		var n := (i + 1) % CORNERS
 		_add_face(to, [middle + Vector3.DOWN * 2.0, rows[0][n], rows[0][i]], acid, 1.0)
-		_add_four(to, rows[0][i], rows[0][n], rows[1][n], rows[1][i], acid.lerp(Color.WHITE, 0.25), 1.0)
+		_add_four(to, rows[0][i], rows[0][n], rows[1][n], rows[1][i], acid.lerp(Color.WHITE, 0.08), 1.0)
 		var faces := (ways[i] + ways[n]).normalized()
 		if out and faces.dot(out) < -0.35:
 			continue
 		# It stands a little higher than the rim and runs over all of it.
-		var bright := acid.lerp(Color.WHITE, 0.3)
+		var bright := acid.lerp(Color.WHITE, 0.12)
 		_add_four(to, rows[1][i], rows[1][n], rows[2][n], rows[2][i], bright, 1.0)
 		_add_four(to, rows[2][i], rows[2][n], rows[3][n], rows[3][i], bright, 1.0)
 		var half := rows[3][i].lerp(rows[4][i], 0.5)

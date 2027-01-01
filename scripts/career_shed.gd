@@ -64,6 +64,7 @@ func _ready() -> void:
 	camera.far = 9000.0
 	camera.make_current()
 	look.ship = ship
+	look.zooms = true
 	pilot.ship = ship
 	pilot.look = look
 	add_child(pilot)

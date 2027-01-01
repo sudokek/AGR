@@ -65,6 +65,9 @@ var _side_shade := TextureRect.new()
 var _note: VBoxContainer
 ## Where the note hangs: a spot in the world, a share of the screen, or one of its corners.
 var _at: Variant = null
+## The camera without its zoom.
+var _still := Transform3D.IDENTITY
+var _still_fov := 50.0
 var _side := 1
 var _camera: Camera3D
 var _space: Node3D
@@ -517,7 +520,8 @@ func _input(event: InputEvent) -> void:
 ## Each is {spot, text, at, way}: `way` is "left", "right", "up", "down", or "" for a name right
 ## on its thing. Those with a way are buttons with an arrow, so that nobody takes them for
 ## something written in the place. `at` is a spot in the world, or BY_STRIP. With `news` true it
-## stands out, and with `here` it stays on its thing wherever that is on the screen.
+## stands out, and with `here` it stays on its thing wherever that is on the screen. With `still` it
+## doesn't move when the player zooms.
 func set_names(names: Array[Dictionary]) -> void:
 	# A name that is there already can be clicked at once, and not only after the next drawing.
 	for old in _names if _coming else []:
@@ -536,6 +540,19 @@ func _screen_spot(at: Vector3) -> Vector2:
 		var side := (_camera.global_transform.affine_inverse() * there).x
 		return Vector2(size.x * (2.0 if side > 0.0 else -1.0), size.y * 0.5)
 	return _camera.unproject_position(there)
+
+
+## Where the camera would be without zooming: words that only lie beside a thing stay there.
+func stand_at(eye: Vector3, aim: Vector3, fov: float) -> void:
+	_still = Transform3D(Basis.looking_at(aim - eye), eye)
+	_still_fov = fov
+
+
+func _still_spot(at: Vector3) -> Vector2:
+	var there := _still.affine_inverse() * _space.to_global(at)
+	if there.z >= 0.0:
+		return _screen_spot(at)
+	return _root.size * 0.5 + Vector2(there.x, -there.y) / -there.z * _root.size.y * 0.5 / tan(deg_to_rad(_still_fov * 0.5))
 
 
 func _draw_tags() -> void:
@@ -634,7 +651,7 @@ func _tag_spot(one: Dictionary, half: Vector2) -> Vector2:
 		# In line with the small words, or under them where the screen is too narrow.
 		var after := Vector2(strip.end.x + 22.0 + half.x, strip.end.y - 12.0)
 		return after if after.x + half.x < size.x - RIM.x else Vector2(strip.position.x + half.x, strip.end.y + 10.0 + half.y)
-	var at := _screen_spot(one.at) + Vector2(0, -5)
+	var at := (_still_spot(one.at) if one.get("still", false) else _screen_spot(one.at)) + Vector2(0, -5)
 	if one.way == "":
 		return at
 	var inside := Rect2(half + Vector2(RIM.x, BELOW_STRIP), size - half * 2.0 - Vector2(RIM.x * 2.0, BELOW_STRIP + RIM.y))
@@ -679,7 +696,7 @@ func _process(delta: float) -> void:
 	var full := _root.size
 	var at := Vector2(EDGE if _side < 0 else full.x - EDGE - size.x, full.y - (64.0 if has_buttons() else 52.0) - size.y)
 	if _at is Vector3:
-		at = _screen_spot(_at) - Vector2(0.0 if _side > 0 else size.x, size.y * 0.5)
+		at = _still_spot(_at) - Vector2(0.0 if _side > 0 else size.x, size.y * 0.5)
 	elif _at is Vector2:
 		at = full * (_at as Vector2)
 	at.x = clampf(at.x, EDGE, maxf(full.x - EDGE - size.x, EDGE))

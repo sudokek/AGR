@@ -4,9 +4,9 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 // liquid shines by itself, in wide, calm patches that drift. UV, UV2 and COLOR are as there.
 uniform float there = 1.0;
 // How much of it there is over the road, and how dark and how bright its own color gets.
-uniform float cover = 0.4;
-uniform vec3 deep = vec3(0.35, 0.55, 0.8);
-uniform vec3 bright = vec3(0.85, 1.28, 0.9);
+uniform float cover = 0.55;
+uniform vec3 deep = vec3(0.26, 0.2, 0.1);
+uniform vec3 bright = vec3(1.2, 1.0, 0.45);
 
 float hash(vec2 p) {
 	vec3 q = fract(p.xyx * 0.1031);
@@ -29,8 +29,8 @@ void fragment() {
 	if (abs(x) < 31.0 && over < 0.0) {
 		discard;
 	}
-	float much = noise(vec2(x * 0.045 + 3.0, s * 0.011 + TIME * 0.05)) * 0.65 + noise(vec2(x * 0.11, s * 0.03 - TIME * 0.07)) * 0.35;
-	ALBEDO = COLOR.rgb * mix(deep, bright, smoothstep(0.25, 0.75, much));
+	float much = noise(vec2(x * 0.06 + 3.0, s * 0.016 + TIME * 0.05)) * 0.5 + noise(vec2(x * 0.15, s * 0.045 - TIME * 0.07)) * 0.32 + noise(vec2(x * 0.4 - TIME * 0.05, s * 0.12)) * 0.18;
+	ALBEDO = COLOR.rgb * mix(deep, bright, smoothstep(0.3, 0.62, much));
 	// Not on the foam at its edges, nor on the banks.
 	ALPHA = cover * there * step(0.5, COLOR.a) * (1.0 - smoothstep(22.0, 30.0, abs(x))) * smoothstep(0.0, 0.07, over);
 }

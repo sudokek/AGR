@@ -56,6 +56,12 @@ const BETWEEN := 1.2
 ## m. How far the air shoves the camera about at SpeedFeel.TO, and how much more in a boost.
 @export var buffet := 0.03
 @export var buffet_boost := 0.02
+## In a drift (radians): how far round the ship it goes, how much it looks the way the ship goes
+## and how far it leans over. From the cockpit, how far it looks into the turn and leans.
+@export var drift_aside := 0.16
+@export var drift_looks := 0.1
+@export var drift_leans := 0.09
+@export var drift_seat := Vector2(0.06, 0.16)
 ## How far the right stick turns the view, in degrees.
 @export var look_side := 150.0
 @export var look_tilt := 35.0
@@ -104,13 +110,15 @@ func _ready() -> void:
 	add_child(feel)
 
 
-func snap() -> void:
+## Right behind the ship and calm, or as it is at the ship's speed.
+func snap(at_speed := false) -> void:
 	settle()
 	_seat = {}
 	_no_seat = 100.0
 	_shake = 0.0
 	_look = Vector2.ZERO
-	fov = _fov(slow_fov)
+	var pace := clampf(ship.speed() / ship.stats.fast_speed, 0.0, 1.0) if at_speed else 0.0
+	fov = _fov(lerpf(slow_fov, fast_fov, pow(pace, fov_early)))
 
 
 ## Right behind the ship, wherever it was before.
@@ -193,6 +201,8 @@ func _physics_process(delta: float) -> void:
 		var dips := -ship.layout.climb_at(ship.s) * cos(ship.heading) * smoothstep(0.0, 1.0, _level)
 		up = up.rotated(ship.global_basis.x, dips)
 		straight = straight.rotated(ship.global_basis.x, dips)
+	# In a drift it looks more the way the ship goes, and from the cockpit into the turn.
+	straight = straight.rotated(up, ship.swung * (-drift_seat.x if first else drift_looks))
 	var ahead := straight.rotated(up, -yaw)
 	ahead = ahead.rotated(ahead.cross(up).normalized(), tilt)
 	# A destroyed ship is always watched from outside, and so is somebody else's.
@@ -217,11 +227,16 @@ func _physics_process(delta: float) -> void:
 	_buffeted = fposmod(_buffeted + delta, 1000.0)
 	var shoved := past * (buffet + (buffet_boost if ship.boosting else 0.0)) * Settings.share("shake") * (0.5 if first else 1.0)
 	eye += global_basis.x * _wobble(_buffeted, 0.0) * shoved + global_basis.y * _wobble(_buffeted, 40.0) * shoved
-	look_at_from_position(eye, target, up.rotated(-ahead, ship.turn_input * 0.03))
+	look_at_from_position(eye, target, up.rotated(-ahead, ship.turn_input * 0.03 + ship.swung * (drift_seat.y if first else drift_leans)))
 	set_cull_mask_value(10, not first)
 	if first != _was_first:
 		_was_first = first
 		reset_physics_interpolation()
+
+
+## Whether the picture is from the cockpit right now.
+func in_seat() -> bool:
+	return _was_first and not in_crowd()
 
 
 ## Whether the picture is from the audience right now, or from the broadcast.
@@ -325,11 +340,19 @@ func _behind(ahead: Vector3, up: Vector3, tilt: float) -> Vector3:
 func _orbit(yaw: float, tilt: float) -> Vector3:
 	var place := _place()
 	var back := place.x
-	var angle := _heading + yaw
+	var angle := _heading + yaw - ship.swung * drift_aside
 	var wanted := _x - sin(angle) * back
 	var side := clampf(wanted, -_room, _room)
 	var rise := place.y
 	# Looking up drops the camera and looking down lifts it. When a wall leaves
 	# no room beside the ship it goes over the top instead of into the hull.
 	rise += -tilt * back * 0.4 + absf(wanted - side) * absf(sin(angle)) * 0.4
-	return ship.layout.point(ship.s - cos(angle) * back + _along, side, clampf(rise, 1.2, 9.5) + _lift)
+	rise = clampf(rise, 1.2, 9.5)
+	var road := ship.layout.on_road(ship.s - cos(angle) * back + _along, side)
+	var eye := road * Vector3(0.0, rise, 0.0)
+	# Where the road tips into a banked corner or a roll, or goes over a crest, it lies lower
+	# back there, for somebody at its edge even below the ship. So it is lifted to where it
+	# would be on a flat road.
+	var under := ship.layout.under(ship.s, ship.x)
+	var up := under.basis.y.normalized()
+	return eye + road.basis.y * _lift + up * maxf(rise - (eye - under.origin).dot(up), 0.0)

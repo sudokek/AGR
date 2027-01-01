@@ -44,6 +44,14 @@ Sitting: Universal Animation Library by Quaternius, quaternius.com
 
 Made with Godot, godotengine.org/license
 
+SPECIAL THANKS
+
+Aerodyne
+Pinkpomello
+DARK_PALETTE
+Mettlesmith
+Fallenone
+
 TRADEMARKS
 
 PlayStation and its button shapes are trademarks of Sony Interactive Entertainment.

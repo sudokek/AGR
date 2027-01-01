@@ -8,11 +8,11 @@ uniform vec3 mist : source_color = vec3(0.25, 0.17, 0.4);
 uniform float there = 1.0;
 uniform float high = 1250.0;
 // What the mineral is colored by in the light and in the shade, and how bright the acid is.
-uniform vec3 warm : source_color = vec3(1.0, 0.93, 0.8);
-uniform vec3 cold : source_color = vec3(0.52, 0.4, 0.74);
+uniform vec3 warm : source_color = vec3(1.0, 0.95, 0.66);
+uniform vec3 cold : source_color = vec3(0.42, 0.46, 0.3);
 uniform float glow = 1.08;
 // How thick the air is (1 / m).
-uniform float air = 0.00012;
+uniform float air = 0.00006;
 varying vec3 facing;
 varying vec3 world;
 varying float up;

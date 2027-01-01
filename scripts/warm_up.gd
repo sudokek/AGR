@@ -284,8 +284,11 @@ func _show(path: String) -> void:
 		_wreck = ShipWreck.new()
 		add_child(_wreck)
 		_wreck.explode(_ship.body(), _ship.parts, layout, SHIP_AT, Vector3.ZERO, "chain")
+		# As one in the way of the near view.
+		_ship.see_through(0.5)
 		if not await _draw(FRAMES * 10):
 			return
+		_ship.see_through(0.0)
 		_wreck.process_mode = Node.PROCESS_MODE_DISABLED
 		_wreck.hide()
 	for id: String in _weather.plan.values():

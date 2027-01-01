@@ -11,6 +11,8 @@ instance uniform float power = 1.0;
 instance uniform float phase = 0.0;
 // 1 for a wide slot, whose fire is a flat sheet that keeps its width.
 instance uniform float wide = 0.0;
+// How long it is next to the others: less for a small burner.
+instance uniform float reach = 1.0;
 
 // How much the flame is seen end on, 0 to 1, as it is from behind the ship.
 varying float end_on;
@@ -30,6 +32,7 @@ void vertex() {
 		vec3 sheet = vec3(box.x * (1.0 - 0.1 * t), VERTEX.y * (1.0 - 0.22 * tongues - 0.25 * box.x * box.x), box.y * pow(clamp(1.0 - t, 0.0, 1.0), 0.8));
 		VERTEX.xz *= r;
 		VERTEX = mix(VERTEX, sheet, wide);
+		VERTEX.y *= reach;
 		NORMAL = mix(NORMAL, vec3(0.0, 0.0, sign(NORMAL.z)), wide);
 	}
 }
