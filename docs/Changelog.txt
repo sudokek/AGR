@@ -1,3 +1,56 @@
+SCRAMJET 0.29
+
+NEW
+- The racers drive like people now. They brake too soon or too late, take a corner too wide, or boost too much and have nothing left for the next one. They do it more when somebody is right behind them, and the nervous ones give way. Nemesis never cracks.
+- Every racer has tracks they like and tracks they don't, and in a cup some have a good or a bad day.
+- Now and then one of the leaders pushes far too hard and pays for it.
+- Some racers can't stand each other. Ram somebody twice in a race and you have a feud of your own until it's over.
+- Deals over the radio in the campaign: let a racer by and they keep the others off you. Say yes with X on the keyboard, or Y/Triangle on a controller. Not everybody keeps their word.
+- In a cup, the next race starts the other way round from how the last one ended. Online too.
+- The results show how long each of your laps took and where the winner got away.
+- A new start: you can rev your engines in the countdown, and the whole grid blasts off at GO!
+- The race goes on after you finish. Your ship keeps flying while the others come home, and the results are one button away.
+- Place hazards yourself in the track editor, and choose if they come in every race.
+- "Check for updates" next to the version on the main menu.
+- Extra, a new pick in the garage: put a spoiler or a roll hoop on top of your wings. Roll hoop, Bow tie, Paddles, Hooked ends and Surfboard, or None. In the campaign they can't be upgraded, so a ship without one is just as good.
+- Three new wings: Crossed wings, Long pods and Forked wings.
+- Logo Designer on the main menu: make your own logo out of up to 500 shapes. Drag them in, turn, stretch, flip, group and color them, or cut holes with them.
+- Graffiti for your logos, whole words or letter by letter.
+- Share a logo with a code of four characters, and type in somebody else's.
+- Three cameras behind your ship: near, normal and far. The normal one sits closer than before, and far is the old one.
+
+BETTER
+- Racers brake or go around you when you're slow.
+- Racers don't steer into walls for no reason any more.
+- Nobody in the campaign bothers with an unknown driver. The more famous you get, the more they go for you.
+- Dust Devil looks all new, with giant dust devils beside the road and a sandstorm on the horizon.
+- Backwater: a giant moon over still, glowing water.
+- Overgrowth: a low sun and a giant double rainbow after the rain.
+- Ghost Line: a moonlit night over a sea of fog.
+- Cliffside: a clear morning with giant waterfalls ahead of the bends.
+- Scorch: a wine red evening, and the big jump flies straight at a giant setting sun.
+- Avalanche: an icy evening with snow driven by the wind, and a giant avalanche coming down the peak ahead of you.
+- Caldera: a clear, starry night over a lake of glowing lava, with rivers of it running down the volcanoes.
+- Every map keeps one weather for the whole race.
+- Your pilot in the shed moves like a real person, with recorded motion.
+- Turning without drifting is a little stricter, and strafing starts gently and then surges.
+- Light crashes cost less.
+- Repairs cost by what your parts are worth.
+- The game loads the intro, the menu and the garages first and the maps after that, with a blue bar that shows how far it is.
+- The line along the railing has the color of the map's lamps.
+- A light haze at the far end of The Liner, so you can see how long the ship is.
+- Undertow: light from the surface dances over the reef.
+- Less colored light in the neon city.
+
+FIXED
+- Tracks with tilted road couldn't be finished with Auto complete in the editor.
+- Bumps between banked pieces of road.
+- The color of a race on the TV lit up the whole shed or race hall.
+- Apollo 01's flame sits right in its flat engine.
+- Bright spots on the garage floors.
+- The other pads' green light no longer colors your ship in the multiplayer garage.
+
+
 SCRAMJET 0.28.2
 
 BETTER

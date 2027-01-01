@@ -1,14 +1,15 @@
 extends Node
-## Gets the game ready. The loading screen only waits for what the menus need: every file, the
-## ships, the halls, the arcade's garage, and one map to see behind the main menu. The other
-## maps are built while a menu shows, a few at a time, and WarmUp draws everything once out of
-## sight. A race on a map that isn't ready goes through the loading screen, see to_race().
+## Gets the game ready, in this order: what Opening and the main menu need, the garages with the
+## ships, the pilots, and then the maps, one after the other. Opening can be left as soon as the
+## garages are there, and everything after that goes on behind the menus. WarmUp draws it all once
+## out of sight. A race on a map that isn't ready goes through the loading screen, see to_race().
 ## After a race its map is kept for the next one.
 
 const MAPS := "res://tracks/game"
-## What a race looks like comes first, as WarmUp needs it.
-const FOLDERS: Array[String] = ["res://assets/track", "res://assets/scenery", "res://assets/ships", "res://assets/parts", "res://assets/audio", "res://assets/prompts/keys", "res://assets/prompts/ps4", "res://assets/prompts/ps5", "res://assets/prompts/xbox"]
-const SCENES: Array[String] = ["res://scenes/race.tscn", "res://scenes/garage.tscn", "res://scenes/career.tscn", "res://scenes/career_shed.tscn", "res://scenes/settings.tscn"]
+## What the menus and the garages need, and what only the maps do, which comes after the pilots.
+const FOLDERS: Array[String] = ["res://assets/ships", "res://assets/parts", "res://assets/prompts/keys", "res://assets/prompts/ps4", "res://assets/prompts/ps5", "res://assets/prompts/xbox", "res://assets/audio"]
+const MAP_FOLDERS: Array[String] = ["res://assets/track", "res://assets/scenery"]
+const SCENES: Array[String] = ["res://scenes/garage.tscn", "res://scenes/career.tscn", "res://scenes/career_shed.tscn", "res://scenes/settings.tscn", "res://scenes/race.tscn"]
 
 const RACE := "res://scenes/race.tscn"
 const REPLAY := "res://scenes/replay.tscn"
@@ -18,9 +19,10 @@ const LOADING := "res://scenes/loading.tscn"
 const DIP := Vector2(0.12, 0.25)
 const MOMENT := 0.7
 
-## The very first start, and the first with new shaders or another graphics card, takes longer:
-## one map of every world and all garages are drawn behind the loading screen, as each stops the
-## picture the first time a graphics card sees it. This file says for which it has been done.
+## The very first start, and the first with new shaders or another graphics card, takes longer, as
+## everything stops the picture the first time a graphics card sees it: Opening waits for all
+## garages then, and one map of every world comes before the others. This file says for which
+## that has been done.
 const SEEN := "user://drawn.cfg"
 ## How many of those it remembers, and how many maps it builds at the same time meanwhile.
 const SEEN_MOST := 8
@@ -44,6 +46,7 @@ var _task := -1
 var _lock := Mutex.new()
 var _files: Array[Resource] = []
 var _to_load: Array[String] = []
+var _to_load_for_maps: Array[String] = []
 var _to_make: Array[String] = []
 var _to_build: Array[String] = []
 ## Finished maps by their path, and the text of the file each was built from.
@@ -66,8 +69,11 @@ var _opens := false
 var _then := ""
 ## The one map that is wanted now, before anything else.
 var _only := ""
-## Whether the halls of the menus are made.
+## Whether the halls of the menus are made, and the pilots.
 var _halls_made := false
+var _pilots_made := false
+## Whether the maps are next, as all garages are drawn.
+var _maps_too := false
 ## How many files, ships and maps there were to begin with.
 var _total := Vector3i.ZERO
 ## What the game opens with comes before everything else: a map, until it is drawn, and ships. The
@@ -75,8 +81,10 @@ var _total := Vector3i.ZERO
 var _lead := ""
 var _lead_ships: Array[String] = []
 var _holds := false
-## The maps to be drawn before the menu opens, on a first start. Empty on any other.
+## The maps that come before the others on a first start, and what it is the first one for. Empty
+## on any other.
 var _first: Array[String] = []
+var _first_key := ""
 
 
 func _ready() -> void:
@@ -86,22 +94,37 @@ func _ready() -> void:
 	# A different one behind the menu each time.
 	_to_build.shuffle()
 	if not _is_seen():
+		_first_key = _seen_key()
 		_pick_first()
 	_to_load.assign(SCENES)
-	for folder in FOLDERS:
-		for file in ResourceLoader.list_directory(folder):
-			if file.ends_with("/") or file.ends_with(".txt"):
-				continue
-			_to_load.append(folder.path_join(file))
+	_to_load.append_array(_files_in(FOLDERS))
+	_to_load_for_maps = _files_in(MAP_FOLDERS)
 	# The player's ship first, in case they are quick to start.
 	_to_make.assign(Fleet.all().keys())
 	var ship := ShipBuild.flying()
 	if Fleet.has(ship):
 		_to_make.erase(ship)
 		_to_make.push_front(ship)
-	_total = Vector3i(_to_load.size(), _to_make.size(), _to_build.size())
+	_total = _left()
 	_warm_up = WarmUp.new()
 	add_child(_warm_up)
+
+
+func _files_in(folders: Array[String]) -> Array[String]:
+	var found: Array[String] = []
+	for folder in folders:
+		for file in ResourceLoader.list_directory(folder):
+			if not file.ends_with("/") and not file.ends_with(".txt"):
+				found.append(folder.path_join(file))
+	return found
+
+
+## How many files, ships and maps nobody has begun with yet.
+func _left() -> Vector3i:
+	_lock.lock()
+	var left := Vector3i(_to_load.size() + _to_load_for_maps.size(), _to_make.size(), _to_build.size())
+	_lock.unlock()
+	return left
 
 
 ## While a menu shows, the maps' models go to the graphics card a few in each frame.
@@ -109,10 +132,9 @@ func _process(_delta: float) -> void:
 	var scene := get_tree().current_scene
 	ToCard.be_gentle(not _pause and scene != null and scene.scene_file_path != LOADING and not Opening.dark)
 	ToCard.next_frame()
-	# If it went on to the menu without all of them, the next start does the rest.
-	var starts := at_start() or Opening.on
-	if _first and (_first_left() == 0 or not starts):
-		if starts:
+	if _first and _first_left() == 0:
+		# Not if the graphics settings were changed meanwhile.
+		if _first_key == _seen_key():
 			_remember()
 		_lock.lock()
 		_first.clear()
@@ -169,7 +191,7 @@ func _first_left() -> int:
 	return _warm_up.places_left() + _first.filter(func(path: String) -> bool: return not _warm_up.has_drawn(path) and not has_failed(path)).size()
 
 
-## Whether this is a first start and its loading screen still shows.
+## Whether this is a first start that isn't done with what comes first.
 func is_first() -> bool:
 	return not _first.is_empty()
 
@@ -217,11 +239,10 @@ func go_on() -> void:
 
 ## How far it is with the whole game, all maps included, 0 to 1.
 func whole() -> float:
-	_lock.lock()
-	var left := Vector3i(_to_load.size(), _to_make.size(), _to_build.size() + _doing.size())
-	_lock.unlock()
-	var done := Vector3.ONE - Vector3(left) / Vector3(_total.max(Vector3i.ONE))
-	return clampf(done.x * 0.1 + done.y * 0.1 + done.z * 0.7 + (0.1 if _halls_made and _warm_up.has_places() else 0.0), 0.0, 1.0)
+	var done := Vector3.ONE - Vector3(_left() + Vector3i(0, 0, _doing.size())) / Vector3(_total.max(Vector3i.ONE))
+	var far := done.x * 0.1 + done.y * 0.1 + done.z * 0.7 + (0.1 if _halls_made and _warm_up.has_places() else 0.0)
+	# The parts don't add up to exactly one.
+	return 1.0 if far > 0.9999 else maxf(far, 0.0)
 
 
 func halls_made() -> bool:
@@ -249,7 +270,10 @@ func more() -> void:
 		return
 	if _holds and _lead == "":
 		return
-	if building() or _pause or _to_load.is_empty() and _to_make.is_empty() and _to_build.is_empty():
+	if building() or _pause:
+		return
+	_maps_too = _only != "" or not _warm_up.wants_place()
+	if _to_load.is_empty() and _to_make.is_empty() and _halls_made and (not _maps_too or _to_load_for_maps.is_empty() and _to_build.is_empty()):
 		return
 	if _task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task)
@@ -413,16 +437,15 @@ func building() -> bool:
 	return _task >= 0 and not WorkerThreadPool.is_task_completed(_task)
 
 
-## Whether there is still something to get ready before the menu can open.
+## Whether there is still something to get ready before Opening can be left: the garages, and the
+## map behind the main menu.
 func busy() -> bool:
-	return is_first() or not _halls_made or not _warm_up.has_places() or _warm_up.drawn() < 1 and _failed.size() < _total.z
+	return not _halls_made or not _warm_up.has_places() or is_first() and _warm_up.places_left() > 0 or _warm_up.drawn() < 1 and _failed.size() < _total.z
 
 
 ## How far along it is, 0 to 1, going by how long each part takes.
 func progress() -> float:
-	_lock.lock()
-	var left := Vector3i(_to_load.size(), _to_make.size(), _to_build.size())
-	_lock.unlock()
+	var left := _left()
 	var done := Vector3.ONE - Vector3(left) / Vector3(_total.max(Vector3i.ONE))
 	if _first:
 		return done.x * FIRST_FILES + done.y * FIRST_SHIPS + (1.0 - FIRST_FILES - FIRST_SHIPS) * (1.0 - _first_left() / float(_first_all()))
@@ -431,13 +454,11 @@ func progress() -> float:
 
 ## What it is busy with, in words.
 func doing() -> String:
-	_lock.lock()
-	var text := "Loading models and sounds" if _to_load else "Building the ships" if _to_make else "Building the tracks" if building() else "Getting the graphics ready"
-	var is_drawing := _to_load.is_empty() and _to_make.is_empty()
-	_lock.unlock()
-	if _first and is_drawing:
-		return "Getting the graphics ready, %d of %d. It only takes this long once" % [_first_all() - _first_left(), _first_all()]
-	return text
+	if _lead != "" or _holds:
+		return "Loading the main menu"
+	if not _halls_made or _warm_up.wants_place():
+		return "Loading the garages"
+	return "Loading the maps" if _pilots_made else "Loading the pilots"
 
 
 func _first_all() -> int:
@@ -524,8 +545,32 @@ func _work() -> void:
 			ShipBuild.make_ahead(id)
 		_build_one(0)
 		return
+	_load_all(_to_load)
 	while true:
-		var path := _next(_to_load)
+		var ship := _next(_to_make)
+		if ship == "":
+			break
+		ShipBuild.make_ahead(ship)
+	# A race that waits needs neither garages nor pilots.
+	if _only == "":
+		_make_garages()
+	if not _maps_too:
+		return
+	_load_all(_to_load_for_maps)
+	# Maps have nothing to do with each other, so several are built at once.
+	_lock.lock()
+	var firsts := _to_build.filter(func(path: String) -> bool: return path in _first).size() if _only == "" and Opening.on else 0
+	# No more than that in one go, as the menu may be there before they are done.
+	var count := 0 if _pause else mini(firsts, FIRST_AT_ONCE) if firsts else mini(_to_build.size(), 1 if _only or _made_from.is_empty() else MAPS_AT_ONCE)
+	_lock.unlock()
+	if count:
+		# At high priority: this task holds a low one's place, and small processors have only one.
+		WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(_build_one, count, clampi(OS.get_processor_count() / 2 - 1, 1, count), true))
+
+
+func _load_all(list: Array[String]) -> void:
+	while true:
+		var path := _next(list)
 		if path == "":
 			break
 		# A ship model with its ShipShape written down is never needed itself.
@@ -535,39 +580,33 @@ func _work() -> void:
 		_lock.lock()
 		_files.append(file)
 		_lock.unlock()
-	while true:
-		var ship := _next(_to_make)
-		if ship == "":
-			break
-		ShipBuild.make_ahead(ship)
-	# The halls the menus stand in, which are kept from the first time on.
+
+
+func _is_paused() -> bool:
 	_lock.lock()
-	var halls := not _pause
+	var paused := _pause
 	_lock.unlock()
-	if halls and not _halls_made:
+	return paused
+
+
+## The halls the menus stand in, which are kept from the first time on, and the racers who will
+## be in the race hall, one at a time.
+func _make_garages() -> void:
+	if _is_paused():
+		return
+	if not _halls_made:
 		PlaceHall.make_ahead()
 		GaragePlace.make_ahead()
 		CareerShedPlace.make_ahead()
 		CareerShedTrip.make_ahead()
 		_halls_made = true
-	# The racers who will be in the race hall, one at a time.
-	if halls and not Career.now.is_empty():
+	if not Career.now.is_empty():
 		for id in GarageCareer.first_racers():
-			_lock.lock()
-			var paused := _pause
-			_lock.unlock()
-			if paused:
-				break
+			if _is_paused():
+				return
 			RacerLooks.outfit(id)
 			GarageHabits.make_ahead(id)
-	# Maps have nothing to do with each other, so several are built at once.
-	_lock.lock()
-	var firsts := _to_build.filter(func(path: String) -> bool: return path in _first).size() if _only == "" else 0
-	var count := 0 if _pause else firsts if firsts else mini(_to_build.size(), 1 if _only or _made_from.is_empty() else MAPS_AT_ONCE)
-	_lock.unlock()
-	if count:
-		# At high priority: this task holds a low one's place, and small processors have only one.
-		WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(_build_one, count, clampi(OS.get_processor_count() / 2 - 1, 1, mini(count, FIRST_AT_ONCE)), true))
+	_pilots_made = true
 
 
 func _build_one(_index: int) -> void:

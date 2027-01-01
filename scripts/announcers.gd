@@ -34,6 +34,10 @@ const DUEL := 2.0
 const TAKEN_OUT := 1.0
 ## How many of somebody's last races are remembered.
 const MEMORY := 30
+## How often they say that somebody had a good day or a bad one, and the places that show it.
+const DAYS_TOLD := 0.3
+const GOOD_DAY := 6
+const BAD_DAY := 14
 ## This far down is a bad race.
 const LOW := 20
 
@@ -307,7 +311,21 @@ static func looking_back(map: String, result: Dictionary, order: Array) -> Array
 		var fan := fan_of(winner)
 		words.name = call_name(winner)
 		found.append(talk("after_fan_won", words, fan) if fan else talk("after_upset" if fame_of(winner) < UNKNOWN else "after_name_won", words))
+	if randf() < DAYS_TOLD:
+		found.insert(mini(1, found.size()), _about_a_day(order))
 	return found.filter(func(one: Array) -> bool: return not one.is_empty()).slice(0, 2)
+
+
+## Somebody they know had a good or a bad day, and it showed.
+static func _about_a_day(order: Array) -> Array:
+	var days: Dictionary = Career.race.get("days", {})
+	var seen := days.keys().filter(func(id: String) -> bool:
+		var at := order.find(id)
+		return fame_of(id) >= UNKNOWN and (at >= 0 and at < GOOD_DAY if days[id] > 0.0 else at < 0 or at >= BAD_DAY))
+	if seen.is_empty():
+		return []
+	var id: String = seen.pick_random()
+	return talk("after_good_day" if days[id] > 0.0 else "after_off_day", {"name": call_name(id), "place": Hud.nth(order.find(id) + 1)})
 
 
 static func after_duel(won: bool, foe: String) -> Array:

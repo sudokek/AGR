@@ -92,6 +92,10 @@ GHOST_KINDS = ("3lap", "best lap", "online")
 # The best of these can be raced by everybody, this many for each map. Ships are far quicker
 # since that version, so older runs don't count.
 LEADER_KINDS, LEADERS, FAIR_SINCE = ("3lap", "best lap"), 3, [0, 26]
+# Logos that a player shares: bytes in one, and for all of them together. Each has a code of its own
+# too, like the ghosts.
+BIGGEST_LOGO, ROOM_FOR_LOGOS = 20000, 200000000
+LOGO_FILE = re.compile(r"([A-Z0-9]{4}) .+\.logo")
 # How often all players together can ask for that, or for a ghost.
 LOOKS_A_SECOND, LOOKS_AT_ONCE = 20, 100
 GHOST_FILE = re.compile(r"ghost(\d+) \[(\d+)\.(\d\d)\.(\d\d\d)\] (.+)\.ghost")
@@ -111,6 +115,9 @@ records = {}
 ghost_bytes = 0
 # Where the shared ones are, by code.
 shared = {}
+# The same for the logos, and the bytes that they take up.
+logos = {}
+logo_bytes = 0
 # What the first line of a ghost says, by its path, with the time the file was written.
 heads = {}
 # Bytes that the crash logs take up.
@@ -120,7 +127,7 @@ kept_in = None
 # With --open, ghosts, lap times and crash logs go in folders in there, for whoever runs the server to
 # look at. The rest stays in the closed one, as the bans have people's addresses.
 open_in = None
-OPEN = {"ghosts": "ghosts", "crashes": "crashes", "records.json": os.path.join("lap_times", "records.json")}
+OPEN = {"ghosts": "ghosts", "logos": "logos", "crashes": "crashes", "records.json": os.path.join("lap_times", "records.json")}
 host_key = None
 # Everybody ever here has a number of their own for the console, as those the players see
 # start again on each server.
@@ -781,6 +788,63 @@ async def share_ghost(message, reader):
     return {"is": "thanks", "code": code}
 
 
+async def share_logo(message, reader):
+    """logos/NAME/K7QF Night fox.logo. Returns its code, or why not. It is a list of shapes, and
+    the game takes nothing in it for granted."""
+    global logo_bytes
+    size, name = message.get("size"), clean(message.get("name"), LONGEST_NAME) or "Player"
+    if isinstance(size, bool) or not isinstance(size, int) or not 0 < size <= BIGGEST_LOGO:
+        return "nonsense"
+    if not posts.take():
+        return "busy"
+    data = await asyncio.wait_for(reader.readexactly(size), SLOWEST_GHOST)
+    try:
+        head = dictionary(json.loads(data[:1000].split(b"\n", 1)[0]))
+    except (ValueError, RecursionError):
+        return "nonsense"
+    if head.get("kind") != "logo":
+        return "nonsense"
+    if kept_in is None or logo_bytes + block(len(data)) > ROOM_FOR_LOGOS:
+        return "busy"
+    called = as_folder(clean(head.get("name"), 30) or "Logo")
+    folder = os.path.join(place_of("logos"), as_folder(name))
+    try:
+        os.makedirs(folder, exist_ok=True)
+        for file in os.listdir(folder):
+            fits = LOGO_FILE.fullmatch(file)
+            if fits and os.path.getsize(os.path.join(folder, file)) == len(data):
+                with open(os.path.join(folder, file), "rb") as same:
+                    if same.read() == data:
+                        # It has one already.
+                        return {"is": "thanks", "code": fits[1]}
+        code = None
+        while code is None or code in logos:
+            code = "".join(secrets.choice(CODE_LETTERS) for _ in range(CODE_LENGTH))
+        path = os.path.join(folder, "%s %s.logo" % (code, called))
+        with open(path + ".new", "wb") as file:
+            file.write(data)
+        os.replace(path + ".new", path)
+        logos[code] = path
+        logo_bytes += block(len(data))
+    except OSError as wrong:
+        print("Can't share a logo: %s" % wrong, flush=True)
+        return "busy"
+    log(None, "%s shared a logo as %s: %s" % (name, code, called))
+    return {"is": "thanks", "code": code}
+
+
+def fetch_logo(message):
+    """What to tell somebody who typed in the code of a logo, and the logo, or why there is none."""
+    if not looks.take():
+        return "busy", b""
+    try:
+        with open(logos[message.get("code")], "rb") as file:
+            data = file.read()
+    except (KeyError, TypeError, OSError):
+        return "no logo", b""
+    return {"is": "logo", "size": len(data)}, data
+
+
 def head_of(path):
     """What the first line of a ghost says, or nothing if it is gone."""
     try:
@@ -1095,13 +1159,17 @@ async def serve(reader, writer):
             why = best_ghosts(message)
         elif message.get("do") == "fetch":
             why, file = fetch_ghost(message)
+        elif message.get("do") == "share logo":
+            why = "barred" if place in bans else await share_logo(message, reader)
+        elif message.get("do") == "fetch logo":
+            why, file = fetch_logo(message)
         elif message.get("do") == "crash":
             why = "barred" if place in bans else await take_crash(message, reader)
         else:
             why = enter(player, message)
         if isinstance(why, dict):
             player.tell(why)
-            if why["is"] == "ghost":
+            if why["is"] in ("ghost", "logo"):
                 writer.write(file)
             await asyncio.wait_for(writer.drain(), SLOWEST_GHOST)
             # The other side hangs up once it has everything.
@@ -1159,7 +1227,7 @@ class Ships(asyncio.DatagramProtocol):
 
 
 async def main():
-    global kept_in, open_in, host_key, ghost_bytes, crash_bytes
+    global kept_in, open_in, host_key, ghost_bytes, logo_bytes, crash_bytes
     said = argparse.ArgumentParser(description="Brings AGR players together.")
     said.add_argument("--host", default="0.0.0.0")
     said.add_argument("--port", type=int, default=24680)
@@ -1172,9 +1240,11 @@ async def main():
         kept_in, open_in = said.keep, said.open
         bans.update(kept("bans.json"))
         records.update(kept("records.json"))
-        ghost_bytes, crash_bytes = taken_by("ghosts"), taken_by("crashes")
+        ghost_bytes, logo_bytes, crash_bytes = taken_by("ghosts"), taken_by("logos"), taken_by("crashes")
         for folder, _folders, files in os.walk(os.path.join(place_of("ghosts"), "shared")):
             shared.update((file[:CODE_LENGTH], os.path.join(folder, file)) for file in files if SHARED_FILE.fullmatch(file))
+        for folder, _folders, files in os.walk(place_of("logos")):
+            logos.update((file[:CODE_LENGTH], os.path.join(folder, file)) for file in files if LOGO_FILE.fullmatch(file))
     if said.key:
         with open(said.key, "rb") as file:
             host_key = file.read().strip() or None

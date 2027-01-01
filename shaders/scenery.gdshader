@@ -16,6 +16,8 @@ uniform int waves = 0;
 // The ore in the rock of a cave.
 uniform vec3 ore : source_color = vec3(0.1, 0.9, 0.7);
 #include "res://shaders/bounced.gdshaderinc"
+#include "res://shaders/moonlit.gdshaderinc"
+#include "res://shaders/lava_light.gdshaderinc"
 varying float crest;
 varying vec3 world;
 varying vec3 world_normal;
@@ -65,6 +67,9 @@ float zigzag(float x) {
 
 void fragment() {
 	vec3 base = COLOR.rgb;
+	if (moonlit > 0.0) {
+		base = UV.x < 0.4 ? mix(base, glow_at(world.xz) * 0.27, moonlit) : by_moon(base);
+	}
 	ROUGHNESS = mix(0.85, 0.45, wet);
 	SPECULAR = 0.3;
 	if (UV.x > 0.6 && UV.x < 0.9) {
@@ -113,5 +118,23 @@ void fragment() {
 		base *= 1.0 - 0.25 * wet;
 	}
 	ALBEDO = base;
-	EMISSION += base * bounced(world, normalize(world_normal));
+	vec3 shine = bounced(world, normalize(world_normal));
+	if (lava > 0.0) {
+		shine *= by_height(world.y);
+		EMISSION += from_lava(world, normalize(world_normal), base);
+	}
+	EMISSION += base * (moonlit > 0.0 ? by_moon(shine) : shine);
+	if (moonlit > 0.0) {
+		float water = UV.x > 0.6 && UV.x < 0.9 ? moonlit : waves == 1 ? flooded(world) : 0.0;
+		if (water > 0.0) {
+			ALBEDO *= 1.0 - water;
+			SPECULAR *= 1.0 - water;
+			EMISSION = mix(EMISSION, still_water(CAMERA_POSITION_WORLD, world), water);
+		} else {
+			EMISSION += from_below(world);
+		}
+		vec4 mist = mist_to(CAMERA_POSITION_WORLD, world);
+		ALBEDO *= 1.0 - mist.a;
+		EMISSION = mix(EMISSION, mist.rgb, mist.a);
+	}
 }

@@ -13,8 +13,8 @@ const BOLT := Color("3a3a38")
 ## Whose joints come loose while a slot's part is being thought about. Engines sit elsewhere with
 ## other wings, and everything is on the hull.
 ## How far a part is held off the ship. Less than elsewhere, as the shed's roof is low.
-const LIFTS := {"nose": Vector3(0, 0.34, -0.5), "cockpit": Vector3(0, 0.62, 0), "engine": Vector3(0, 0.6, 0.35), "mount": Vector3(0, 0.6, 0.35), "wings": Vector3(0, 0.62, 0)}
-const LOOSE := {"nose": ["nose"], "cockpit": ["cockpit"], "engine": ["engine", "mount", "wings"], "mount": ["engine", "mount", "wings"], "wings": ["engine", "mount", "wings"], "body": ["engine", "mount", "wings", "body", "cockpit", "nose"]}
+const LIFTS := {"nose": Vector3(0, 0.34, -0.5), "cockpit": Vector3(0, 0.62, 0), "engine": Vector3(0, 0.6, 0.35), "mount": Vector3(0, 0.6, 0.35), "wings": Vector3(0, 0.62, 0), "extra": Vector3(0, 0.62, 0)}
+const LOOSE := {"extra": [], "nose": ["nose"], "cockpit": ["cockpit"], "engine": ["engine", "mount", "wings"], "mount": ["engine", "mount", "wings"], "wings": ["engine", "mount", "wings"], "body": ["engine", "mount", "wings", "body", "cockpit", "nose"]}
 
 ## The slots without a part.
 var empty: Array[String] = []
@@ -38,14 +38,14 @@ func _init() -> void:
 	super()
 	high = 1.24
 	homemade = true
-	for slot: String in GarageShop.PARTS:
+	for slot: String in CareerShedShop.ORDER:
 		_bones[slot] = PlaceKit.show(body, _shape(slot), GarageKit.paint())
 		_joints[slot] = PlaceKit.show(body, null, GarageKit.paint())
 	trestles = PlaceKit.show(table, _shape("trestles"), GarageKit.paint())
 
 
 static func make_ahead() -> void:
-	for id: String in GarageShop.PARTS + (["trestles"] as Array[String]):
+	for id: String in CareerShedShop.ORDER + (["trestles"] as Array[String]):
 		_shape(id)
 
 
@@ -54,7 +54,7 @@ static func whole(ship: Dictionary) -> Dictionary:
 	if is_ready_made(ship):
 		return ship
 	var full := ship.duplicate()
-	for slot: String in GarageShop.PARTS:
+	for slot: String in CareerShedShop.ORDER:
 		if not ShipBuild.SLOTS[slot].has(full.get(slot, "")):
 			full[slot] = CareerShed.cheap[slot]
 	return full
@@ -63,7 +63,7 @@ static func whole(ship: Dictionary) -> Dictionary:
 func show_ship(ship: Dictionary, slot := "") -> void:
 	var before := empty
 	empty = []
-	for one: String in GarageShop.PARTS:
+	for one: String in CareerShedShop.ORDER:
 		if not is_ready_made(ship) and (ship.get(one, "") == "" or one == over and one == slot):
 			empty.append(one)
 	super(whole(ship), slot)

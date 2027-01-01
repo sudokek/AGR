@@ -129,6 +129,7 @@ func add_scenery() -> void:
 	add_child(scenery)
 	scenery.build(layout)
 	_scenery = scenery
+	layout.lap().ground = scenery.ground_at
 	outside.append_array(scenery.paints())
 	_add_venue()
 	_add_turn_boards()
@@ -506,6 +507,7 @@ func _read_piece(scene: PackedScene) -> Dictionary:
 	var paint := ShaderMaterial.new()
 	paint.shader = WALL_SHADER
 	paint.set_shader_parameter("picture", (piece.material as BaseMaterial3D).albedo_texture)
+	paint.set_shader_parameter("line", _look().posts)
 	piece.material = paint
 	if scene == TUNNEL_PIECE:
 		# Little of it gets in there.

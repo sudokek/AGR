@@ -100,7 +100,7 @@ func _process(delta: float) -> void:
 			_there = true
 			_change_place()
 		_arrive()
-	shed.dim(1.0 - clampf(absf(_time - AWAY) / DIP, 0.0, 1.0))
+	shed.dim(maxf(1.0 - clampf(absf(_time - AWAY) / DIP, 0.0, 1.0), shed.pilot.dark()))
 	if _time > LONG - CareerShed.FADE:
 		_finish()
 

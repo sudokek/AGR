@@ -107,9 +107,22 @@ func _tick() -> void:
 		_say("Version %s is ready" % _version, "It goes in when you close the game")
 
 
-func _look() -> void:
+## For the button on the main menu. `then` is told whether there was an answer.
+func look_now(then: Callable) -> void:
+	var quiet := Updater.quiet
+	if quiet != null and not quiet.is_ready and not quiet.has_failed:
+		# It is being got right now.
+		then.call(true)
+		return
+	_left = APART
+	_look(then)
+
+
+func _look(then := Callable()) -> void:
 	var updater := Updater.new()
 	updater.looked.connect(func(newer: String) -> void:
+		if then.is_valid():
+			then.call(updater.reached)
 		var maps := _raced.keys().filter(func(track: String) -> bool: return _raced[track].size() > 0)
 		if newer and maps:
 			updater.compare_maps(maps, func(others: Array) -> void:

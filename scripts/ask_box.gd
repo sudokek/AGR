@@ -9,13 +9,13 @@ var _buttons: Array[Button] = []
 
 
 ## answers are [text, what to do]. The last one is the safe one: it starts
-## highlighted, and the back button picks it.
-static func ask(parent: Node, question: String, answers: Array) -> AskBox:
+## highlighted, and the back button picks it. `first` highlights another one.
+static func ask(parent: Node, question: String, answers: Array, first := -1) -> AskBox:
 	var box := AskBox.new()
 	box._build(question, answers)
 	box._before = parent.get_viewport().gui_get_focus_owner()
 	parent.add_child(box)
-	box._buttons[-1].grab_focus()
+	box._buttons[first].grab_focus()
 	showing = true
 	return box
 

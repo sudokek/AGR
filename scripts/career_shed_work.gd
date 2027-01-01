@@ -15,8 +15,9 @@ const TICK := Color("8fe08a")
 ## Where the drawing stands, on the lower of the two crates by the gate, and how big it is.
 const DRAWING := Vector3(-4.32, 1.23, -2.79)
 const DRAWING_SIZE := Vector2(1.24, 0.82)
-## Where the tools lie after each slot: under the ship, next to where somebody stood.
-const TOOLS := {"body": Vector3(0.35, 0, 2.62), "engine": Vector3(-0.55, 0, 2.75), "mount": Vector3(0.1, 0, 2.85), "wings": Vector3(-1.45, 0, 2.55), "cockpit": Vector3(-0.35, 0, 0.55), "nose": Vector3(-0.35, 0, -2.6)}
+## Where the tools lie after each slot: under the ship, ahead of where somebody stood, so that
+## nobody steps into them on their way to the next part.
+const TOOLS := {"body": Vector3(0.15, 0, 1.72), "engine": Vector3(-0.35, 0, 1.85), "mount": Vector3(-0.3, 0, 1.85), "wings": Vector3(-0.3, 0, 1.8), "cockpit": Vector3(-0.35, 0, 0.55), "nose": Vector3(-0.35, 0, -2.6)}
 ## The parts of the drawing: the ship from its left side, its nose to the left (m).
 const SHAPES := {
 	"body": [Vector2(-0.2, -0.1), Vector2(0.4, -0.1), Vector2(0.44, 0.0), Vector2(0.34, 0.09), Vector2(-0.14, 0.08), Vector2(-0.22, -0.02)],

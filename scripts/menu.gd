@@ -3,11 +3,11 @@ extends Control
 ## adds to that list.
 
 const EDITOR_SCENE := "res://scenes/track_editor.tscn"
+const LOGOS_SCENE := "res://scenes/logo_designer.tscn"
 const GARAGE_SCENE := "res://scenes/garage.tscn"
 const SETTINGS_SCENE := "res://scenes/settings.tscn"
 const SMALL_PRINT := "All trademarks and music belong to their respective owners"
-## How big the version over the small print is written.
-const VERSION_FONT := 12
+const PRE_ALPHA := "The campaign is pre-alpha.\nIt's a working proof of concept."
 ## What a page leaves free over and under it together.
 const SPARE := 24.0
 
@@ -61,15 +61,12 @@ func _ready() -> void:
 	var small := Hud._label(UploadLine.FONT, HORIZONTAL_ALIGNMENT_CENTER)
 	small.text = SMALL_PRINT
 	small.modulate.a = 0.7
-	# Which build this is, over where the small print starts. The project itself is "dev".
-	var build := Hud._label(VERSION_FONT, HORIZONTAL_ALIGNMENT_LEFT)
-	build.text = "V" + Updater.version() if Updater.version() != "" else "dev"
-	build.modulate.a = 0.7
 	var print_box := VBoxContainer.new()
 	print_box.add_theme_constant_override("separation", 0)
 	print_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	print_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	print_box.add_child(build)
+	# Over where the small print starts.
+	print_box.add_child(VersionLine.new())
 	print_box.add_child(small)
 	var update := UpdateLine.new()
 	update.wanted.connect(func() -> void:
@@ -78,7 +75,9 @@ func _ready() -> void:
 	var bottom := _bottom
 	bottom.add_theme_constant_override("separation", 0)
 	add_child(bottom)
-	for line: Control in [update, UploadLine.new(), print_box]:
+	var loads := LoadLine.new()
+	loads.page = _list
+	for line: Control in [loads, update, UploadLine.new(), print_box]:
 		bottom.add_child(line)
 		if line.has_signal("let_go"):
 			line.connect("let_go", func() -> void: _first.grab_focus())
@@ -107,7 +106,7 @@ func show_main() -> void:
 	_in_arcade = false
 	_in_replays = false
 	_back = Callable()
-	for entry in [["Campaign", _go.bind(Career.SCREEN)], ["Arcade", show_modes], ["Garage", _go.bind(GARAGE_SCENE)], ["Multiplayer", _go.bind(Net.SCREEN)], ["Ghosts", _open_ghosts.bind(true)], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
+	for entry in [["Campaign", _open_campaign], ["Arcade", show_modes], ["Garage", _go.bind(GARAGE_SCENE)], ["Multiplayer", _go.bind(Net.SCREEN)], ["Ghosts", _open_ghosts.bind(true)], ["Track Editor", _go.bind(EDITOR_SCENE)], ["Logo Designer", _go.bind(LOGOS_SCENE)], ["Settings", _go.bind(SETTINGS_SCENE)], ["Exit", _ask_exit]]:
 		var button := MenuKit.button(_list, entry[0], func() -> void:
 			_last = entry[0]
 			entry[1].call())
@@ -118,6 +117,10 @@ func show_main() -> void:
 	_list.add_child(_song)
 	_on_song()
 	_finish([["select", "Select"]])
+
+
+func _open_campaign() -> void:
+	AskBox.ask(self, PRE_ALPHA, [["Continue", _go.bind(Career.SCREEN)], ["Back", func() -> void: pass]], 0)
 
 
 func show_modes() -> void:

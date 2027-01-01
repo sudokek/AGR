@@ -42,6 +42,8 @@ var sounds := RaceSounds.new()
 var pause_menu := PauseMenu.new()
 var weather := Weather.new()
 var results: Results
+## What is on the screen between the player's finish and the results.
+var _after: AfterFinish
 ## Everybody in the race, or null in a time trial.
 var racers: Racers
 ## The best lap of a time trial, driving along.
@@ -73,6 +75,9 @@ var _split_from := 0.0
 var _done := ""
 ## The time of each of them.
 var _splits: Array[float] = []
+## What the race paid and how it went, for the results.
+var _billed := ""
+var _told := ""
 var timing := false
 var _countdown := 0.0
 ## Seconds the numbers are waiting for the sound by now.
@@ -109,6 +114,8 @@ var _warned := false
 var _result := {}
 ## The lessons of a learning race.
 var _school: RuntSchool
+## What is seen only at the start.
+var _start := RaceStart.new()
 ## The broadcast's beginning, while it is on.
 var _intro: RaceIntro
 ## What the others say in a race of the career.
@@ -134,6 +141,7 @@ func _ready() -> void:
 	else:
 		track.build(layout)
 	ship.layout = layout
+	add_child(_start)
 	add_child(weather)
 	weather.start(Weather.plan_of(layout), $WorldEnvironment, $Sun, camera, ship, track.outside, layout.look())
 	camera.ship = ship
@@ -255,7 +263,7 @@ func _on_setting_changed(id: String) -> void:
 func _add_racers(layout: TrackLayout) -> void:
 	racers = OnlineRacers.new() if Net.racing else Racers.new()
 	racers.name = "Racers"
-	racers.weather = layout.weather
+	racers.weather = Weather.like(layout.weather)
 	add_child(racers)
 	racers.set_up(ship, layout, track.ground_at)
 	var wakes := Wakes.new()
@@ -284,6 +292,12 @@ func _add_racers(layout: TrackLayout) -> void:
 	results = Results.new()
 	results.racers = racers
 	add_child(results)
+	_after = AfterFinish.new()
+	_after.racers = racers
+	add_child(_after)
+	_after.wanted.connect(func() -> void:
+		_after.close()
+		results.open())
 	results.leave_pressed.connect(leave)
 	if Career.racing():
 		# For the big screen in the hall.
@@ -393,6 +407,8 @@ func restart() -> void:
 	_news = ""
 	_saved = ""
 	_won = {}
+	_billed = ""
+	_told = ""
 	_splits.clear()
 	_split_from = 0.0
 	_was_wrecked = false
@@ -408,6 +424,8 @@ func restart() -> void:
 		ghost.stop()
 	if results:
 		results.close()
+	if _after:
+		_after.close()
 	if racers:
 		if _school:
 			_school.again()
@@ -430,6 +448,13 @@ func restart() -> void:
 		_countdown = Racers.COUNTDOWN if ship.held else 0.0
 		if not ship.held:
 			_start_clock()
+	# A flying start has none of it, nor has a test lap from the editor. The broadcast comes first.
+	var starters: Array[Ship] = []
+	if racers and _intro == null:
+		starters = racers.order
+	elif ship.held and three:
+		starters = [ship]
+	_start.again(starters, ship)
 	hud.show_count("")
 	count_sound.stop()
 	camera.snap()
@@ -484,7 +509,7 @@ func _settle() -> void:
 	for who in racers.order:
 		if not racers.outs.has(who):
 			order.append(Career.YOU if who == ship else who.racer)
-	Career.settle(_result, order)
+	Career.settle(_result, order, racers.order.map(func(who: Ship) -> String: return Career.YOU if who == ship else who.racer))
 	_result = {}
 
 
@@ -498,7 +523,13 @@ func _close_books() -> void:
 		"fastest": not wrecked and racers.quickest.values().all(func(time: float) -> bool: return time >= quickest),
 		"beat_rival": not wrecked and racers.order.all(func(who: Ship) -> bool: return who.racer != rival or who.place > ship.place),
 	}
-	results.note("\n".join([Career.race.name, Career.words(Career.bill(_result))]))
+	_billed = "\n".join([Career.race.name, Career.words(Career.bill(_result))])
+	_note_results()
+
+
+## Under the table: what it paid, how the laps went, and what was saved.
+func _note_results() -> void:
+	results.note("\n".join([_billed, _told, _run_notes()].filter(func(text: String) -> bool: return text != "")))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -532,9 +563,11 @@ func _physics_process(delta: float) -> void:
 		var was := ceili(_countdown)
 		_countdown -= delta
 		_follow_beeps(was)
+		_start.count(_countdown)
 		if _countdown <= 0.0:
 			if racers:
 				racers.go()
+			_start.go(racers.clock if racers else 0.0)
 			ship.held = false
 			if _is_flying():
 				ship.velocity = Vector2(FLYING_SPEED, 0.0)
@@ -763,7 +796,7 @@ func _on_uploaded(worked: bool) -> void:
 	if hud.has_under():
 		hud.show_under(_run_notes())
 	if results:
-		results.note(_run_notes())
+		_note_results()
 
 
 func _run_notes() -> String:
@@ -801,7 +834,7 @@ func _end_race_lap() -> void:
 	if ship.lap > Racers.LAPS:
 		if best:
 			_news = "Best lap  " + Hud.format_time(last_lap)
-		results.note(_run_notes())
+		_note_results()
 		_send()
 		return
 	say(("BEST LAP  " if best else "") + Hud.format_time(last_lap) + ("\nFINAL LAP" if ship.lap == Racers.LAPS else "\nBOOST READY"), 2.5, false, _last_change())
@@ -1011,10 +1044,13 @@ func _on_racer_over(who: Ship) -> void:
 				ghost.next_lap(racers.times[ship])
 			ghost.stop()
 		say("")
+		_told = RaceStory.of(racers, _splits)
 		if Career.racing():
 			_close_books()
+		else:
+			_note_results()
 		racers.take_over()
-		results.open()
+		_after.open()
 		_look_for_newer()
 	elif _watching and racers.own() and not racers.people_racing() and not results.visible and _over_left <= 0.0:
 		# Those who were wrecked have nobody left to watch, so they get to see how it went.

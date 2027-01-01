@@ -13,6 +13,9 @@ static func parts(choice: Dictionary) -> Dictionary:
 	for i in TRIES:
 		for slot: String in ShipBuild.SLOTS:
 			made[slot] = (ShipBuild.SLOTS[slot] as Dictionary).keys().pick_random()
+		# Half of them have nothing on top.
+		if randf() < 0.5:
+			made.extra = ShipBuild.NO_EXTRA
 		if only(made, ShipBuild.SLOTS.keys()) != only(choice, ShipBuild.SLOTS.keys()) and not ShipTune.is_past(ShipTune.points_of(made)):
 			break
 	return made

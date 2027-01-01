@@ -101,8 +101,7 @@ func open() -> void:
 			_table.get_child(i).visible = i / 10 < racers.order.size() and i % 10 < 5
 		_table.columns = 5
 		_table.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var mine := racers.own()
-	_title.text = "OUT OF TIME" if _is_late(mine) else "WRECKED" if racers.outs.has(mine) else "YOU WIN!" if mine.place == 1 else "%s PLACE" % Hud.nth(mine.place).to_upper()
+	_title.text = title_of(racers)
 	_fill()
 	_again.grab_focus()
 
@@ -186,6 +185,12 @@ func _fill() -> void:
 			_cells[first + k].modulate = YOU if ship == mine else Color.WHITE if racers.times.has(ship) else OUT
 			if k == 1:
 				_cells[first + k].modulate.a *= SOFT
+
+
+## How it went for the player, in large.
+static func title_of(all: Racers) -> String:
+	var mine := all.own()
+	return "OUT OF TIME" if all is OnlineRacers and all.late.has(mine) else "WRECKED" if all.outs.has(mine) else "YOU WIN!" if mine.place == 1 else "%s PLACE" % Hud.nth(mine.place).to_upper()
 
 
 ## Whether the race was over before it was home. Only online, see OnlineRacers.

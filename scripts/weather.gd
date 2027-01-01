@@ -8,7 +8,24 @@ extends Node3D
 
 ## fall: how many flakes, how they move (m/s), how wide they are, how long a
 ## streak (seconds of movement) and their colour. haze is how thick the air is, and sun
-## how bright it still is. The colors come from the scenery.
+## how bright it still is. The colors come from the scenery. A kind may have more of its own:
+## - sky: its colors instead, [top, horizon, haze, sun], and curve: how far up the light of the
+##   horizon reaches. under: the sky right below the horizon and straight down, where no land hides it.
+##   bank: the same four for a fog bank on the road under it, if not those of its sky.
+## - water: the two colors of the sea, deep and where it is shallow.
+## - wet, snow, heat: what the road is like. shimmer: how much the hot air wavers, if not as much as heat.
+## - sun_shows: the sun is out, with gleam: how much of its spot is left on the road, and disc: how
+##   wide the light round it is (degrees).
+## - over: what it changes in Scenery.LOOKS, such as low (where the sun stands), stars, sky (what
+##   hangs there), fill and by_sky. That counts for the whole race, by the weather of the first lap.
+## - far: the script of one big thing on the horizon or in the sky, see FarThing.
+## - spindrift: how much snow the wind blows low across the land, 0 to 1, see Spindrift. In `fall`,
+##   "gusts": how much less falls between the gusts, 0 to 1, and "nearest": how close to the
+##   camera a flake can be, and where it is seen in full (m). "longest": no streak gets longer (m),
+##   so that they don't fill the picture at speed.
+## - banks: snow piled up against the railings and frost on the light posts, see SnowBanks.
+## - mist: it lies in the valleys, [how far below the road it begins, how thick it is].
+## - like: the older kind it is to those who race, as some are better in the rain than others.
 const KINDS := {
 	"clear": {"name": "Clear"},
 	"rain": {
@@ -53,6 +70,44 @@ const KINDS := {
 	"salt_storm": {"name": "Salt storm", "wind_sound": 0.13, "haze": 0.0028, "sun": 0.7, "fall": {"count": 3600, "speed": Vector3(14, -1.2, 50), "width": 0.035, "shutter": 0.024, "color": Color(0.96, 0.92, 1, 0.5), "round": 0, "flutter": 0.2, "shine": 1.1}},
 	"tide_mist": {"name": "Evening mist", "haze": 0.0022, "sun": 0.6, "fall": {"count": 900, "speed": Vector3(2.2, 0.3, 1.2), "width": 0.12, "shutter": 0.004, "color": Color(1, 0.72, 0.42, 0.8), "round": 1, "flutter": 1.6, "shine": 2}},
 	# End of the worlds.
+	# The storm stays on the horizon, and only its dust devils come near: see DustDevils. Its sky is
+	# its own: [top, horizon, haze, sun].
+	"dust_devils": {"name": "Dust devils", "wind_sound": 0.1, "haze": 0.0005, "sun": 1.75, "sun_shows": true, "devils": 12, "sky": [Color("0f6f92"), Color("ffb56a"), Color("f0b27a"), Color("ffd09a")], "fall": {"count": 1100, "speed": Vector3(36, -2, 13), "width": 0.04, "shutter": 0.026, "color": Color(1.0, 0.84, 0.56, 0.5), "round": 0, "flutter": 0.25, "shine": 1.2}},
+	# The fog lies low over the land, and the air over it is clear: see FogSea. Far out the sky goes on
+	# below the horizon.
+	"moon_fog": {"name": "Moonlit fog", "like": "fog", "far": "res://scripts/fog_sea.gd", "wet": 0.35, "haze": 0.0004, "sun": 0.5, "sun_shows": true, "gleam": 0.2, "sky": [Color("040818"), Color("3c5481"), Color("41588a"), Color("a2beff")], "under": [Color("3c5481"), Color("02040c")], "bank": [Color("8fa5c8"), Color("8fa5c8"), Color("8fa5c8"), Color("a2beff")]},
+	# The lower the sun stands, the higher the bow: its top is 42 degrees from the point across from
+	# the sun. Its own spot on the wet road would be white and blind, so a gold streak is laid over the
+	# road instead. glint: how much the drops in front of the sun light up. See RainbowSky.
+	"rainbow": {"name": "Rainbow", "like": "sun_shower", "far": "res://scripts/rainbow_sky.gd", "wet": 0.85, "haze": 0.00026, "sun": 2.3, "sun_shows": true, "gleam": 0.0, "disc": 34.0, "over": {"low": Vector2(-14, 171), "fill": Color("5fb4b8"), "by_sky": 0.25}, "sky": [Color("7fa79c"), Color("ffcb74"), Color("4d8078"), Color("ffd592")], "fall": {"count": 2000, "speed": Vector3(3, -30, 2), "width": 0.028, "shutter": 0.02, "color": Color(1, 0.93, 0.74, 0.5), "round": 0, "flutter": 0, "shine": 1.3, "glint": 4.0}},
+	# Early morning in clear air. The falls stand in the land, see GreatFalls, and stay with weather off.
+	"great_falls": {"name": "Great falls", "like": "falls_mist", "wet": 0.5, "haze": 0.00014, "sun": 1.4, "sun_shows": true, "gleam": 0.4, "falls": true, "mist": [13.0, 0.06], "over": {"low": Vector2(-29, 2)}, "sky": [Color("454db4"), Color("ffb2ba"), Color("f8d6e8"), Color("ffe0c4")], "fall": {"count": 450, "speed": Vector3(1.5, -1.2, 1), "width": 0.05, "shutter": 0.008, "color": Color(1, 0.96, 0.98, 0.6), "round": 1, "flutter": 1, "shine": 1.4}},
+	# A big moon low over still water, see Moonrise and shaders/moonlit.gdshaderinc. moon: how wide it
+	# is, in degrees. The light comes from it.
+	"moonrise": {"name": "Moonrise", "haze": 0.0007, "sun": 1.1, "moon": 32.0, "over": {"low": Vector2(-20, 195)}, "moonlit": 1.0, "curve": 0.2, "sky": [Color("0c0f3a"), Color("3f989c"), Color("1e4f5e"), Color("ffe2bc")], "fall": {"count": 260, "speed": Vector3(0.8, 0.4, 0.6), "width": 0.12, "shutter": 0.004, "color": Color(0.95, 0.95, 0.45, 0.8), "round": 1, "flutter": 1.8, "shine": 1.8}},
+	# For caustic:
+	# For breakwater:
+	# For motherlode:
+	# For force_twelve:
+	# The last sun on the snow under a cobalt sky, and the avalanche at the end of the valley: see SnowSlide.
+	"last_light": {"name": "Last light", "like": "blizzard", "far": "res://scripts/snow_slide.gd", "wind_sound": 0.13, "snow": 1, "spindrift": 1.0, "banks": true, "haze": 0.0003, "sun": 1.5, "sun_shows": true, "gleam": 0.3, "disc": 17.0, "over": {"low": Vector2(-23, 230), "fill": Color("46609c"), "by_sky": 0.05}, "curve": 0.32, "sky": [Color("0b2f78"), Color("96c2ee"), Color("7ea6dc"), Color("f4f6ff")], "fall": {"count": 5200, "gusts": 0.5, "nearest": Vector2(6, 15), "longest": 1.6, "speed": Vector3(46, -6, 16), "width": 0.075, "shutter": 0.018, "color": Color(0.97, 0.98, 1.0, 0.75), "round": 0.4, "flutter": 0.5, "shine": 1.1}},
+	# Night over a lake of lava, which is all the light there is: see LavaLake. Its lower sky is where
+	# the far end of the lake fades out.
+	"lava_lake": {"name": "Lava lake", "like": "ash", "far": "res://scripts/lava_lake.gd", "haze": 0.0005, "sun": 0.5, "over": {"low": Vector2(-50, 205), "fill": Color("5a6080"), "by_sky": 0.3, "stars": 900, "sky": []}, "curve": 0.03, "sky": [Color("060b22"), Color("b8401c"), Color("34161a"), Color("a8baf0")], "under": [Color("8c3018"), Color("160808")], "fall": {"count": 500, "speed": Vector3(1.6, 1.8, 1), "width": 0.08, "shutter": 0.0025, "color": Color(1, 0.48, 0.12, 0.9), "round": 1, "flutter": 1.4, "shine": 1.9}},
+	# For thunderhead:
+	# For meltdown:
+	# A hot, clear evening. The giant sun and its sky are painted by GreatSun, and the light comes from there.
+	"great_sun": {"name": "Giant sunset", "like": "heat", "far": "res://scripts/great_sun.gd", "heat": 1.0, "shimmer": 0.5, "haze": 0.0004, "sun": 2.0, "sun_shows": true, "gleam": 0.5, "disc": 50.0, "over": {"low": Vector2(-20, 12), "fill": Color("884a62"), "by_sky": 0.3}, "sky": [Color("4a0f24"), Color("ffcf5a"), Color("b8432e"), Color("ff9450")], "bank": [Color("b8432e"), Color("b8432e"), Color("b8432e"), Color("ff9450")], "fall": {"count": 500, "speed": Vector3(9, 1.5, 4), "width": 0.07, "shutter": 0.006, "color": Color(1.0, 0.5, 0.15, 0.9), "round": 1.0, "flutter": 1.2, "shine": 2.2}},
+	# For whiteout:
+	# For rootbound:
+	# For fire_and_ice:
+	# For undertow:
+	# For highbough:
+	# For night_bloom:
+	# For viridian_speedway:
+	# For track_01:
+	# For prism:
+	# For downpour:
 }
 ## Weather that only ever hangs over part of a lap. A piece of track names one of
 ## these, or any kind above but clear, as its "weather". harm is the energy a second
@@ -75,8 +130,24 @@ const STRIKES := Vector2(4.0, 11.0)
 ## Faster than this is a jump back to the start, not flying.
 const JUMP := 600.0
 
+## What the weather does to the road and the land. Their shaders have a number for each.
+const STATES := ["wet", "snow", "heat", "moonlit"]
+
 ## Seconds it takes for one kind of weather to fade into another.
 const FADE := 15.0
+
+## How often along the lap it is known how low the mist in the valleys has to lie (m), and how far
+## ahead and behind the road has to be out of it.
+const MIST_STEP := 50.0
+const MIST_AHEAD := 2400.0
+const MIST_BEHIND := 500.0
+
+## The air of the Liner, which is made for it: a light haze at its far end, from and to (m).
+const SHIP_AIR := Color(0.55, 0.72, 0.95)
+const SHIP_HAZE := 0.45
+const SHIP_FAR := Vector2(200.0, 5000.0)
+## Under water, how strongly light from the surface dances over things.
+const RIPPLES := 2.0
 
 ## Without sound, for getting it ready out of sight.
 var silent := false
@@ -104,6 +175,8 @@ var _outside: Array[ShaderMaterial] = []
 var _clear := {}
 ## The colors that go with the scenery, see Scenery.LOOKS.
 var _air := {}
+## The light from everywhere on maps that don't name a color for it.
+var _plain_fill := []
 var _look := {}
 var _from := {}
 var _fade := 1.0
@@ -117,9 +190,13 @@ var _zone := ""
 var _in_zone := 0.0
 ## What falls, and the shimmer, by kind.
 var _falls := {}
+## How long the wind has blown, for its gusts (s).
+var _windy := 0.0
 var _drifts := {}
 var _shimmer: ShaderMaterial
 var _things := {}
+## The one big thing of the scenery itself.
+var _far: FarThing
 var _eye := Vector3.ZERO
 var _going := Vector3.ZERO
 var _amount := 1.0
@@ -128,6 +205,8 @@ var _thunder_in := -1.0
 var _flash := 0.0
 var _flash_light: DirectionalLight3D
 var _bolt: MeshInstance3D
+## How high the mist in the valleys reaches, at every MIST_STEP of the lap.
+var _mist := PackedFloat32Array()
 var _rain_sound: AudioStreamPlayer
 ## The steady roar of a windy world, in the background and under the gusts of ShipSound.
 var _wind_sound: AudioStreamPlayer
@@ -146,6 +225,17 @@ static func plan_of(layout: TrackLayout) -> Dictionary:
 		if KINDS.has(layout.weather):
 			laps[1] = layout.weather
 	return laps
+
+
+## The sky, air and light of a scenery, with what the track's weather changes in them.
+static func dress(look: Dictionary, layout: TrackLayout) -> Dictionary:
+	var own: Dictionary = kind_of(plan_of(layout)[1])
+	return look.merged(own.over, true) if own.has("over") else look
+
+
+## The kind of weather it is to a racer.
+static func like(id: String) -> String:
+	return kind_of(id).get("like", id)
 
 
 ## Any kind of weather, for whole laps or for part of one.
@@ -184,18 +274,15 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 	var all_clear := plan.values().all(func(id: String) -> bool: return id == "clear")
 	if all_clear:
 		# The road may have been in other weather before.
-		for state in ["wet", "snow", "heat"]:
+		for state in STATES:
 			for material in outside:
 				material.set_shader_parameter(state, 0.0)
 	# A copy, as every other scene shares the original.
 	_sky = world.environment.duplicate(true)
 	world.environment = _sky
-	if air.has("fill"):
-		# Light from everywhere, so that the ships keep their colors in the deepest shadow.
-		_sky.ambient_light_color = air.fill
-		_sky.ambient_light_sky_contribution = 0.5
+	_plain_fill = [_sky.ambient_light_color, _sky.ambient_light_sky_contribution]
 	_clear = _read_look()
-	_sun.rotation_degrees = Vector3(air.low.x, air.low.y, 0.0)
+	_take_air(air)
 	_in_drum = air.has("drum")
 	_on_ring = air.has("ring")
 	if _on_ring:
@@ -213,6 +300,8 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 		_sky.ambient_light_energy *= 0.5
 		_ambient = _sky.ambient_light_energy
 	_sky.fog_enabled = true
+	if air.has("far"):
+		_far = _add_far(air)
 	for id: String in plan.values():
 		if not _share.has(id):
 			_share[id] = 0.0
@@ -221,6 +310,15 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 	_find_zones()
 	set_process(not all_clear or not _zones.is_empty() or _in_drum or _on_ring)
 	turn_to(plan[1], 0.0)
+
+
+## Where the sun stands, and the light from everywhere, so that the ships keep their colors in the
+## deepest shadow. by_sky: how much of that the sky gives, and not the color called fill.
+func _take_air(air: Dictionary) -> void:
+	_air = air
+	_sun.rotation_degrees = Vector3(air.low.x, air.low.y, 0.0)
+	_sky.ambient_light_color = air.get("fill", _plain_fill[0])
+	_sky.ambient_light_sky_contribution = air.get("by_sky", 0.5) if air.has("fill") else _plain_fill[1]
 
 
 ## The weather that hangs over parts of this track. What costs ships energy shows even
@@ -244,6 +342,8 @@ func _shown(id: String) -> float:
 ## Another plan in the middle of a race, as when the player turns weather off.
 func change_plan(laps: Dictionary, lap: int) -> void:
 	plan = laps
+	if not _in_drum and not _on_ring:
+		_take_air(_ship.layout.lap().look())
 	for id: String in plan.values():
 		if not _share.has(id):
 			_share[id] = 0.0
@@ -257,15 +357,20 @@ func change_plan(laps: Dictionary, lap: int) -> void:
 	turn_to(plan[since], 0.0)
 
 
-## Whether this map is only drawn ahead, unseen. The light that all shaders share stays with the one
-## on the screen then.
+## Whether this map isn't where the player is: only drawn ahead, unseen, or in a film on a screen in
+## the hall or the shed. The light that all shaders share stays with the place they are in then.
 func _is_ahead() -> bool:
-	return is_inside_tree() and get_viewport() is WarmUp
+	return is_inside_tree() and (get_viewport() is WarmUp or _is_film())
+
+
+func _is_film() -> bool:
+	return is_inside_tree() and get_viewport() is RaceView
 
 
 func _exit_tree() -> void:
 	if _ship and not _is_ahead() and BouncedLight.leave(_ship.layout.lap()):
 		RenderingServer.global_shader_parameter_set("gloss", Vector4())
+		RenderingServer.global_shader_parameter_set("ripples", 0.0)
 
 
 ## Takes over the glow, haze, brightness and reflections the player picked.
@@ -321,8 +426,37 @@ func _add_kind(id: String) -> void:
 	_things[id] = []
 	if kind.has("fall"):
 		_add_fall(id, kind.fall)
-	if kind.has("heat"):
+	if kind.get("shimmer", kind.get("heat", 0.0)) > 0.0:
 		_add_shimmer(id)
+	if kind.has("devils"):
+		var devils := DustDevils.new()
+		devils.build(_ship.layout.lap(), kind.devils, _ship.layout.lap().ground, _sun.basis.z)
+		add_child(devils)
+		_things[id].append(devils)
+	if kind.has("spindrift"):
+		var blown := Spindrift.new()
+		blown.build(_ship.layout.lap(), kind.spindrift)
+		add_child(blown)
+		_things[id].append(blown)
+	if kind.has("banks"):
+		for track: Track in get_parent().find_children("*", "Track", true, false):
+			if track.layout == _ship.layout.lap():
+				var banks := SnowBanks.new()
+				banks.build(_ship.layout.lap(), track)
+				add_child(banks)
+				_things[id].append(banks)
+	if kind.has("far"):
+		_things[id].append(_add_far(kind))
+	if kind.has("mist"):
+		_find_mist()
+		var top := GreatFalls.mist_over(_ship.layout.lap(), _ship.layout.lap().ground, kind.sky[2] if kind.has("sky") else _air.cloudy[2], kind.haze)
+		add_child(top)
+		_things[id].append(top)
+	if kind.has("moon"):
+		var moon := Moonrise.new()
+		moon.build(kind.moon, _sun.basis.z)
+		add_child(moon)
+		_things[id].append(moon)
 	if kind.has("rain_sound") and not _rain_sound:
 		_rain_sound = _sound("res://assets/audio/rain.wav")
 		var rain: AudioStreamWAV = _rain_sound.stream
@@ -337,14 +471,58 @@ func _add_kind(id: String) -> void:
 		_add_lightning()
 
 
+func _add_far(kind: Dictionary) -> FarThing:
+	var far: FarThing = load(kind.far).new()
+	far.scene = get_parent()
+	far.build(_ship.layout.lap(), kind, _sun.basis.z)
+	add_child(far)
+	return far
+
+
+## Mist fills the valleys up to below the road. Where the road goes down into one, the mist is low
+## enough well before, so that the way ahead is always seen.
+func _find_mist() -> void:
+	var lap := _ship.layout.lap()
+	var count := ceili(lap.length / MIST_STEP)
+	var road := PackedFloat32Array()
+	for i in count:
+		road.append(minf(lap.point(i * MIST_STEP, -Track.ROAD_HALF_WIDTH, 0.0).y, lap.point(i * MIST_STEP, Track.ROAD_HALF_WIDTH, 0.0).y))
+	var lowest := PackedFloat32Array()
+	for i in count:
+		var low := INF
+		for k in range(-int(MIST_BEHIND / MIST_STEP), int(MIST_AHEAD / MIST_STEP) + 1):
+			low = minf(low, road[posmod(i + k, count)])
+		lowest.append(low)
+	_mist.resize(count)
+	for i in count:
+		var sum := 0.0
+		for k in range(-10, 11):
+			sum += lowest[posmod(i + k, count)] / 21.0
+		_mist[i] = sum
+
+
+## Lays it round the ship, as high as it may be there.
+func _show_mist() -> void:
+	var at := fposmod(_ship.s, _ship.layout.lap().length) / MIST_STEP
+	var i := int(at) % _mist.size()
+	var thick := 0.0
+	var below := 0.0
+	for id: String in _share:
+		if kind_of(id).has("mist"):
+			thick = kind_of(id).mist[1] * _shown(id)
+			below = kind_of(id).mist[0]
+	_sky.fog_height = lerpf(_mist[i], _mist[(i + 1) % _mist.size()], fposmod(at, 1.0)) - below
+	_sky.fog_height_density = thick * minf(haze, 1.0)
+
+
 ## How it looks with nothing falling: the scenery's own colors.
 func _read_look() -> Dictionary:
 	var paint: ProceduralSkyMaterial = _sky.sky.sky_material
 	return {
 		"top": _air.clear[0], "horizon": _air.clear[1], "land": _air.clear[_air.open[0]] if _air.has("open") else _air.clear[1].darkened(0.3), "below": _air.clear[_air.open[1]] if _air.has("open") else _air.clear[0].darkened(0.5),
-		"haze": _air.clear[2], "thick": _air.get("thick", _sky.fog_density if _sky.fog_enabled else 0.0), "over_sky": _sky.fog_sky_affect,
-		"sun": _air.clear[3], "bright": _air.bright, "shine": _sun.light_specular, "disc": paint.sun_angle_max,
-		"wet": 0.0, "snow": 0.0, "heat": 0.0,
+		"curve": paint.sky_curve, "haze": _air.clear[2], "thick": _air.get("thick", _sky.fog_density if _sky.fog_enabled else 0.0), "over_sky": _sky.fog_sky_affect,
+		"sun": _air.clear[3], "bright": _air.bright, "shine": _sun.light_specular, "disc": _air.get("disc", paint.sun_angle_max),
+		"wet": 0.0, "snow": 0.0, "heat": 0.0, "moonlit": 0.0, "shimmer": 0.0,
 	}
 
 
@@ -357,11 +535,23 @@ func _look_of(id: String) -> Dictionary:
 	var glow: Color = kind.get("glow", _air.cloudy[2])
 	var top: Color = _air.cloudy[0].lerp(glow, 0.25 if kind.has("glow") else 0.0)
 	var horizon: Color = _air.cloudy[1].lerp(glow, 0.7 if kind.has("glow") else 0.0)
+	var shines: Color = _air.cloudy[3]
+	# Fog over part of a lap has the colors of the sky it lies under.
+	var own: Array = kind.get("sky", kind_of(now).get("bank", kind_of(now).get("sky", _air.get("bank", []))) if ZONES.has(id) and not kind.has("glow") else [])
+	if own:
+		top = own[0]
+		horizon = own[1]
+		glow = own[2]
+		shines = own[3]
+	var under: Array = [[top, horizon, glow][_air.open[0]], [top, horizon, glow][_air.open[1]]] if _air.has("open") else [horizon.darkened(0.3), top.darkened(0.5)]
+	if kind.has("under"):
+		under = kind.under
 	return {
-		"top": top, "horizon": horizon, "land": [top, horizon, glow][_air.open[0]] if _air.has("open") else horizon.darkened(0.3), "below": [top, horizon, glow][_air.open[1]] if _air.has("open") else top.darkened(0.5),
-		"haze": glow, "thick": kind.haze, "over_sky": clampf(kind.haze * 200.0, 0.0, 0.9),
-		"sun": _air.cloudy[3], "bright": kind.sun, "shine": _clear.shine if out else 0.0, "disc": _clear.disc if out else 0.0,
-		"wet": kind.get("wet", 0.0), "snow": kind.get("snow", 0.0), "heat": kind.get("heat", 0.0),
+		"top": top, "horizon": horizon, "land": under[0], "below": under[1],
+		"curve": kind.get("curve", _clear.curve), "haze": glow, "thick": kind.haze, "over_sky": 0.0 if kind.has("sky") else clampf(kind.haze * 200.0, 0.0, 0.9),
+		"sun": shines, "bright": kind.sun, "shine": _clear.shine * kind.get("gleam", 1.0) if out else 0.0, "disc": kind.get("disc", _clear.disc) if out else 0.0,
+		"wet": kind.get("wet", 0.0), "snow": kind.get("snow", 0.0), "heat": kind.get("heat", 0.0), "moonlit": kind.get("moonlit", 0.0),
+		"shimmer": kind.get("shimmer", kind.get("heat", 0.0)),
 	}
 
 
@@ -376,40 +566,57 @@ func _show_look() -> void:
 		for part: String in goal:
 			_look[part] = lerp(_from[part], goal[part], along)
 	var seen := _look
-	var heat: float = _look.heat
+	var shimmer: float = _look.shimmer
 	if _in_zone > 0.0:
 		var over := _look_of(_zone)
 		var deep := smoothstep(0.0, 1.0, _in_zone)
 		seen = _look.duplicate()
 		# The road itself stays as the lap's weather left it.
-		for part: String in ["top", "horizon", "land", "below", "haze", "thick", "over_sky", "sun", "bright", "shine", "disc"]:
+		for part: String in ["top", "horizon", "curve", "land", "below", "haze", "thick", "over_sky", "sun", "bright", "shine", "disc"]:
 			seen[part] = lerp(_look[part], over[part], deep)
-		heat = maxf(heat, over.heat * deep)
+		shimmer = maxf(shimmer, over.shimmer * deep)
 	var paint: ProceduralSkyMaterial = _sky.sky.sky_material
 	paint.sky_top_color = seen.top
 	paint.sky_horizon_color = seen.horizon
 	paint.ground_horizon_color = seen.land
 	paint.ground_bottom_color = seen.below
 	paint.sun_angle_max = seen.disc
+	paint.sky_curve = seen.curve
 	_sky.fog_light_color = seen.haze
 	_sky.volumetric_fog_albedo = seen.haze.lerp(Color.WHITE, 0.4)
 	_sky.fog_density = seen.thick * haze
 	_sky.fog_sky_affect = seen.over_sky
-	_sky.ssr_enabled = Settings.of("reflections") and (_ship.layout.lap().mirrors or maxf(goal.wet, _from.wet if _fade < 1.0 else 0.0) > 0.5)
+	_sky.ssr_enabled = Settings.of("reflections") and not _is_film() and (_ship.layout.lap().mirrors or maxf(goal.wet, _from.wet if _fade < 1.0 else 0.0) > 0.5)
 	_sun.light_color = seen.sun
 	_sun.light_energy = seen.bright
 	_bright = seen.bright
 	_sun.light_specular = seen.shine
 	_show_gloss()
+	if not _is_ahead():
+		RenderingServer.global_shader_parameter_set("ripples", RIPPLES if _ship.layout.lap().scenery == ["reef"] else 0.0)
+	if _in_drum:
+		_sky.fog_mode = Environment.FOG_MODE_DEPTH
+		_sky.fog_depth_begin = SHIP_FAR.x
+		_sky.fog_depth_end = SHIP_FAR.y
+		_sky.fog_depth_curve = 0.8
+		_sky.fog_density = SHIP_HAZE * haze
+		_sky.fog_light_color = SHIP_AIR
+		_sky.fog_sky_affect = 0.0
 	_sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY if seen.disc > 0.0 else DirectionalLight3D.SKY_MODE_LIGHT_ONLY
-	for state in ["wet", "snow", "heat"]:
+	for state in STATES:
 		for material in _outside:
 			material.set_shader_parameter(state, _look[state])
+	# What hangs there is gone once the air of a fog bank lies over the sky.
+	var open := 1.0 - clampf((seen.over_sky - _look.over_sky) / SkyBodies.GONE, 0.0, 1.0)
 	for id: String in _things:
 		for thing: Node3D in _things[id]:
 			thing.visible = _shown(id) > 0.0
+			if thing is FarThing:
+				thing.show_sky(_shown(id) * open, paint, seen.haze)
+	if _far:
+		_far.show_sky(open, paint, seen.haze)
 	if _shimmer:
-		_shimmer.set_shader_parameter("strength", heat)
+		_shimmer.set_shader_parameter("strength", shimmer)
 
 
 ## Tells the shaders whether things are glossy, and where the sun is, see shaders/gloss.gdshaderinc.
@@ -451,6 +658,10 @@ func _add_fall(id: String, fall: Dictionary) -> void:
 	paint.set_shader_parameter("round_shape", fall.get("round", 0.0))
 	paint.set_shader_parameter("flutter", fall.get("flutter", 0.0))
 	paint.set_shader_parameter("shine", fall.get("shine", 1.0))
+	paint.set_shader_parameter("glint", fall.get("glint", 0.0))
+	paint.set_shader_parameter("nearest", fall.get("nearest", Vector2(1.5, 5.0)))
+	paint.set_shader_parameter("longest", fall.get("longest", 1000.0))
+	paint.set_shader_parameter("sun", _sun.basis.z)
 	var quad := QuadMesh.new()
 	quad.material = paint
 	var multi := MultiMesh.new()
@@ -521,6 +732,8 @@ func _process(delta: float) -> void:
 		changed = true
 	if changed:
 		_show_look()
+	if _mist:
+		_show_mist()
 	_move_falls(delta)
 	_sound_out(_rain_sound, "rain_sound")
 	_sound_out(_wind_sound, "wind_sound")
@@ -551,6 +764,7 @@ func _move_falls(delta: float) -> void:
 	_eye = seen.origin
 	if moved.length() < JUMP:
 		_going = _going.lerp(moved, 1.0 - exp(-14.0 * delta))
+	_windy += delta
 	for id: String in _falls:
 		if _shown(id) == 0.0:
 			continue
@@ -562,7 +776,8 @@ func _move_falls(delta: float) -> void:
 		paint.set_shader_parameter("middle", _eye - seen.basis.z * BOX * 0.3)
 		paint.set_shader_parameter("drift", _drifts[id])
 		paint.set_shader_parameter("passing", fall - _going)
-		paint.set_shader_parameter("amount", _amount * _shown(id))
+		var blows: float = lerpf(1.0, Spindrift.gust(_windy), kind_of(id).fall.get("gusts", 0.0))
+		paint.set_shader_parameter("amount", _amount * _shown(id) * blows)
 
 
 ## Lightning lights up everything for a moment, and thunder follows it.
@@ -586,6 +801,9 @@ func _storm(delta: float) -> void:
 	_flash_light.visible = bright > 0.01
 	_bolt.visible = bright > 0.01
 	_bolt.material_override.albedo_color.a = minf(bright * 1.5, 1.0)
+	for thing: Node3D in _things[now]:
+		if thing is FarThing:
+			thing.flash(bright)
 
 
 func _add_lightning() -> void:

@@ -14,6 +14,7 @@ const HINTS := {
 	"steer": ["steer_left", "steer_right"],
 	"airbrakes": ["airbrake_left", "airbrake_right"],
 	"drift": ["drift"],
+	"answer": ["answer"],
 	"nose": ["nose_up", "nose_down"],
 	"boost": ["boost"],
 	"view": ["change_view"],
@@ -36,6 +37,10 @@ const FIXED := {
 	"delete": [["north"], ["del"]],
 	"new": [["north"], ["n"]],
 	"random": [["r3"], ["r"]],
+	"undo": [["west"], ["ctrl", "z"]],
+	"more": [["r3"], ["shift"]],
+	"turn": [["rstick"], ["q", "e"]],
+	"stretch": [["dpad_up", "dpad_right"], []],
 }
 const BUTTONS := ["south", "east", "west", "north", "view", "", "menu", "l3", "r3", "lb", "rb", "dpad_up", "dpad_down", "dpad_left", "dpad_right"]
 const AXES := ["stick", "stick", "rstick", "rstick", "lt", "rt"]

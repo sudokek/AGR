@@ -261,7 +261,7 @@
 		"person": "Champion three years running, and booed everywhere. Never says a word to anyone. Keeps a list.",
 		"on_the_track": "Ignores you completely until you hit him. After that, you're on the list.",
 		"knows": {"medusa_01": "did the tattoo nobody else has seen", "zeus_01": "took the title from Solomon three years ago"},
-		"habits": {"skill": 0.95, "push": 0, "hates_passing": 15, "friends": ["medusa_01"]}
+		"habits": {"skill": 0.95, "cold": 1, "push": 0, "hates_passing": 15, "friends": ["medusa_01"]}
 	},
 	"nike_01": {
 		"driver": "",
@@ -324,7 +324,7 @@
 		"person": "Spent years alone on the sea floor. Crowds make them nervous.",
 		"on_the_track": "Only wants empty road, so they keep the whole pack behind them.",
 		"knows": {"poseidon_01": "once the same crew"},
-		"habits": {"skill": 0.56, "block": 1.0, "crowd": -0.08}
+		"habits": {"skill": 0.56, "block": 1.0, "crowd": -0.08, "rivals": ["poseidon_01"]}
 	},
 	"asterion_01": {
 		"driver": "",

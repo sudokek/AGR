@@ -146,6 +146,8 @@ func parts(_index: int) -> void:
 	for slot: String in ShipTune.PARTS:
 		has += Career.now.parts.get(slot, []).size()
 		all += ShipBuild.SLOTS[slot].size()
+	# Nothing on top isn't a part.
+	all -= 1
 	notes.text(note, "Parts", GarageNotes.BIG)
 	notes.text(note, "%d of %d are yours" % [has, all], GarageNotes.MID, GarageNotes.SOFT)
 	var used: Array = Career.now.market.keys().filter(func(slot: String) -> bool: return Career.used_price(slot, Career.now.market[slot]) > 0).map(func(slot: String) -> String: return GarageShop.word(slot, Career.now.market[slot]))

@@ -70,6 +70,7 @@ extends RefCounted
 ## pipes, each as [which pipe of the lap, 1 being the first, and from where to where in
 ## metres from the pipe's start]. They aren't part of the segments, as best times, ghosts
 ## and what the racers have learned all go by those. A map with `no_hazards` never has any.
+## `hazards` are those placed by hand, see PlacedHazards, and they are kept apart for the same reason.
 
 const STEP := 3.0
 ## What a track that somebody sends may have at most: pieces, and metres in one of them and
@@ -125,6 +126,9 @@ const STAIR_GAP := Vector3(5.0, 45.0, 100.0)
 ## Metres of road for each half roll of a flip, and the least it needs altogether.
 const HALF_ROLL := 340.0
 const QUARTER_ROLL := 240.0
+## Where two pieces lean the same way, the road goes over from one lean to the other in this share
+## of the shorter one on either side of the joint, and in no more than so many metres.
+const LEANS_ON := Vector2(0.45, 200.0)
 ## For `true_lean`: over how far the lean is spread each way, and the bend (m) that weighs as much
 ## on a ship as standing still does.
 const LEANS_OVER := 90.0
@@ -184,6 +188,12 @@ const MOST_PROPS := 2500
 const LONGEST_PROP := 90
 ## Energy strips on the roofs of pipes, as the file has them: see at the top.
 var roof_strips: Array = []
+## Hazards that were placed by hand, one text for each (see PlacedHazards), or null for a map of
+## the game, where they come by themselves. A track from the editor only has the ones placed on it.
+var hazards: Variant = null
+## The most hazards that may be placed, and the longest text for one.
+const MOST_HAZARDS := 24
+const LONGEST_HAZARD := 60
 ## True for a track that never has hazards, such as a speedway.
 var no_hazards := false
 ## The lap runs round the inside of a ship that is a drum, as wide across as twice `radius` (in
@@ -199,6 +209,10 @@ var drum_later := {}
 const MOST_ROOF_STRIPS := 50
 ## One of CROSSINGS.
 var crossings := "stack"
+## Whether the road keeps leaning where two pieces that lean the same way meet, and doesn't come
+## level in between. Every track from the editor has it. The maps from before it was there keep
+## the road they have.
+var even_leans := true
 ## Where the lap crosses itself on the flat, if `crossings` lets it: for each,
 ## {a, b: how far along the lap the two roads meet, turn: how far to the right of
 ## the first one the second one points (radians), reach: how far from the middle
@@ -253,14 +267,21 @@ var _bigs_known := false
 ## What stands beside the road like at a race track, once somebody has asked, see Venue.
 var _venue := {}
 var _venue_known := false
+## How high the land is at a place, once it has been built: see Scenery.ground_at.
+var ground := Callable()
+## Where its great waterfalls stand, once somebody has asked, see GreatFalls.
+var _falls: Array[Dictionary] = []
+var _falls_known := false
 ## The way of its roller coaster, once somebody has asked, see CoasterWay.
 var _coaster: CoasterWay
 var _coaster_known := false
 ## The super tight turns, once somebody asks.
 var _tight: Array[Dictionary] = []
 var _tight_known := false
-## By piece: how far its lean reaches into the one before it and the one after it.
+## By piece: how far its lean reaches into the one before it and the one after it, and how far into
+## itself it takes until it is all there, and from its end on until it isn't any more.
 var _leans := PackedVector2Array()
+var _leans_in := PackedVector2Array()
 ## By piece: how many metres the middle of the road goes up as it leans over, and as it
 ## comes level again.
 var _lifts := PackedVector2Array()
@@ -289,6 +310,8 @@ static func is_track(data: Variant) -> bool:
 		for prop: Variant in data.props:
 			if not prop is String or prop.length() > LONGEST_PROP:
 				return false
+	if data.has("hazards") and not (data.hazards is Array and data.hazards.size() <= MOST_HAZARDS and data.hazards.all(_is_hazard)):
+		return false
 	if data.has("drum") and not _is_drum(data.drum):
 		return false
 	var roof_ones: Variant = data.get("roof_strips", [])
@@ -323,6 +346,10 @@ static func is_track(data: Variant) -> bool:
 	return far <= FARTHEST
 
 
+static func _is_hazard(what: Variant) -> bool:
+	return what is String and what.length() <= LONGEST_HAZARD and not PlacedHazards.from_text(what).is_empty()
+
+
 static func _is_drum(what: Variant) -> bool:
 	return what is Dictionary and what.get("radius") is float and what.radius >= 150.0 and what.radius <= 3000.0 and what.get("turns") is float and what.turns in [0.0, 1.0, 2.0, 3.0] and what.get("along", false) is bool
 
@@ -350,6 +377,12 @@ static func load_file(path: String, as_drawn := false) -> TrackLayout:
 		layout.scenery = Scenery.kinds_of(data.get("scenery", []))
 		if data.get("props") is Array:
 			layout.props = data.props
+		if data.get("hazards") is Array:
+			layout.hazards = data.hazards.filter(_is_hazard).slice(0, MOST_HAZARDS)
+		elif layout.difficulty <= 0.0:
+			# Only the game's own maps say how hard they are. This one is from the editor, from
+			# before hazards could be placed there, and nobody has placed any.
+			layout.hazards = []
 		if data.get("roof_strips") is Array:
 			layout.roof_strips = data.roof_strips.filter(_is_roof_strip)
 		layout.no_hazards = data.get("no_hazards") is bool and data.no_hazards
@@ -359,6 +392,7 @@ static func load_file(path: String, as_drawn := false) -> TrackLayout:
 			else:
 				layout.drum = data.drum
 			layout.no_hazards = true
+		layout.even_leans = as_drawn or data.get("even_leans") is bool and data.even_leans
 		layout.crossings = data.get("crossings", "stack") if data.get("crossings", "stack") in CROSSINGS else "stack"
 		layout.segments = data.get("segments", [])
 	else:
@@ -372,6 +406,7 @@ func as_drawn() -> TrackLayout:
 	var drawn := TrackLayout.new()
 	drawn.scenery = scenery
 	drawn.crossings = crossings
+	drawn.even_leans = even_leans
 	drawn.roof_strips = roof_strips
 	drawn.drum = drum
 	drawn.segments = segments.duplicate(true)
@@ -386,6 +421,8 @@ func save_file(path: String) -> Error:
 	var data := {"name": track_name, "weather": weather, "weather_on_lap": weather_on_lap, "scenery": scenery, "crossings": crossings, "segments": segments}
 	if props != null:
 		data["props"] = props
+	if hazards != null:
+		data["hazards"] = hazards
 	if not roof_strips.is_empty():
 		data["roof_strips"] = roof_strips
 	if no_hazards:
@@ -394,13 +431,15 @@ func save_file(path: String) -> Error:
 		data["drum"] = drum if drum else drum_later
 	if difficulty > 0.0:
 		data["difficulty"] = difficulty
+	if even_leans:
+		data["even_leans"] = true
 	file.store_string(JSON.stringify(data, "\t", false))
 	return OK
 
 
 ## Tells apart the versions of a map: another number for every change to its road.
 func shape() -> String:
-	return str((JSON.stringify(segments) + ("" if big == 1.0 else str(big)) + (JSON.stringify(drum) if drum else "")).hash())
+	return str((JSON.stringify(segments) + ("" if big == 1.0 else str(big)) + (JSON.stringify(drum) if drum else "") + ("even" if _has_even_leans() else "")).hash())
 
 
 func total_turn() -> float:
@@ -415,6 +454,7 @@ func rebuild() -> void:
 	_bigs.clear()
 	_bigs_known = false
 	_venue_known = false
+	_falls_known = false
 	_coaster_known = false
 	_tight_known = false
 	seg_length.clear()
@@ -475,6 +515,7 @@ func _build_split(index: int) -> void:
 		var path := TrackLayout.new()
 		path.parent = self
 		path.big = big
+		path.even_leans = even_leans
 		path.split = index
 		path.way = all.size()
 		path.segments = list
@@ -753,6 +794,7 @@ static func _kept_level(seg: Dictionary) -> Dictionary:
 ## the lean can't climb by itself is spread over the corner (see _slope).
 func _spread_leans() -> void:
 	_leans.clear()
+	_leans_in.clear()
 	_lifts.clear()
 	_lifted = PackedFloat64Array([0.0])
 	_rolled = PackedFloat64Array([0.0])
@@ -769,13 +811,47 @@ func _spread_leans() -> void:
 		if pieces[i].get("turn", 0.0) and pieces[i].get("bank", 0.0):
 			var wanted := maxf(LEAN_OVER - 0.3 * piece_length[i], 0.0)
 			reach = Vector2(minf(wanted, _room_for_lean(i - 1, false)), minf(wanted, _room_for_lean(i + 1, true)))
+		var within := Vector2.ONE * 0.3 * piece_length[i]
+		var on := Vector2(_leans_on(i - 1), _leans_on(i))
+		for side in 2:
+			if on[side]:
+				reach[side] = on[side]
+				within[side] = on[side]
 		_leans.append(reach)
+		_leans_in.append(within)
 		var most := Track.ROAD_HALF_WIDTH * absf(sin(deg_to_rad(pieces[i].get("bank", 0.0)))) if _upright(i) > 0.5 else 0.0
 		# A steep lean in a short corner would be a ramp, so there it stays nearer the middle.
-		most = minf(most, (minf(reach.x, reach.y) + 0.3 * piece_length[i]) / LEAN_RAMP)
+		for side in 2:
+			if not on[side]:
+				most = minf(most, (reach[side] + within[side]) / LEAN_RAMP)
 		var up: float = pieces[i].get("rise", 0.0) + pieces[i].get("climb", 0.0)
-		_lifts.append(Vector2(most, clampf(up - most, -most, most)) if up >= 0.0 else Vector2(clampf(up + most, -most, most), -most))
+		# Where it goes on leaning, the whole road climbs as one.
+		if on.y or up < 0.0 and not on.x:
+			_lifts.append(Vector2(most if on.x else clampf(up + most, -most, most), -most))
+		else:
+			_lifts.append(Vector2(most, clampf(up - most, -most, most)))
 		_lifted.append(_lifted[i] + _lifts[i].x + _lifts[i].y)
+
+
+## How far on either side of the joint after a piece the road goes over from its lean to that of
+## the next, or 0 where it comes level in between.
+func _leans_on(index: int) -> float:
+	if not even_leans or index < 0 or index >= pieces.size() - 1:
+		return 0.0
+	var side := 0.0
+	for i: int in [index, index + 1]:
+		var seg := pieces[i] as Dictionary
+		if seg.get("bank", 0.0) == 0.0 or seg.get("true_lean", false) or keeps_shape(seg) or _upright(i) == 0.0:
+			return 0.0
+		var to := signf(seg.bank) * (signf(seg.get("turn", 0.0)) if seg.get("turn", 0.0) else 1.0) * _upright(i)
+		if side and to != side:
+			return 0.0
+		side = to
+	return minf(minf(piece_length[index], piece_length[index + 1]) * LEANS_ON.x, LEANS_ON.y)
+
+
+func _has_even_leans() -> bool:
+	return range(pieces.size()).any(func(i: int) -> bool: return _leans_on(i) > 0.0)
 
 
 ## Adds a piece to the stretches of its sort, as one with the piece before it.
@@ -829,6 +905,13 @@ func _room_for_lean(index: int, from_start: bool) -> float:
 	return room
 
 
+## How much of its lean a piece has at a spot: coming, and going.
+func _lean_share(index: int, s: float) -> Vector2:
+	var from := piece_start[index]
+	var to := from + piece_length[index]
+	return Vector2(smoothstep(from - _leans[index].x, from + _leans_in[index].x, s), 1.0 - smoothstep(to - _leans_in[index].y, to + _leans[index].y, s))
+
+
 ## How far over the road leans because of one piece, in radians, right is positive.
 func _lean_from(index: int, s: float) -> float:
 	var seg: Dictionary = pieces[index]
@@ -836,10 +919,8 @@ func _lean_from(index: int, s: float) -> float:
 	if bank == 0.0:
 		return 0.0
 	var turn: float = seg.get("turn", 0.0)
-	var from := piece_start[index]
-	var size := piece_length[index]
-	var share := smoothstep(from - _leans[index].x, from + size * 0.3, s) * (1.0 - smoothstep(from + size * 0.7, from + size + _leans[index].y, s))
-	return deg_to_rad(bank) * (signf(turn) if turn else 1.0) * share * _upright(index)
+	var share := _lean_share(index, s)
+	return deg_to_rad(bank) * (signf(turn) if turn else 1.0) * share.x * share.y * _upright(index)
 
 
 ## How much higher the middle of the road is because of the lean of one piece.
@@ -847,8 +928,12 @@ func _lift_from(index: int, s: float) -> float:
 	var most := absf(sin(deg_to_rad(pieces[index].get("bank", 0.0))))
 	if most == 0.0:
 		return 0.0
+	var starts := s < piece_start[index] + piece_length[index] / 2.0
 	var share := absf(sin(_lean_from(index, s))) / most if _upright(index) else 0.0
-	if s < piece_start[index] + piece_length[index] / 2.0:
+	if _upright(index) and _leans_on(index - 1 if starts else index):
+		# Together with the lift of the piece next to it, which takes over.
+		share = _lean_share(index, s)[0 if starts else 1]
+	if starts:
 		return _lifts[index].x * share
 	return _lifts[index].x + _lifts[index].y * (1.0 - share)
 
@@ -1183,7 +1268,7 @@ func lean_at(s: float, x: float) -> float:
 
 ## The colors of its sky, air and light, see Scenery.LOOKS.
 func look() -> Dictionary:
-	return RingWorld.AIR if on_ring() else Liner.LOOK if drum else Scenery.look_of(scenery)
+	return RingWorld.AIR if on_ring() else Liner.LOOK if drum else Weather.dress(Scenery.look_of(scenery), self)
 
 
 ## Squares the frames up with the final line and measures its curves.
@@ -1397,6 +1482,16 @@ func venue() -> Dictionary:
 		_venue = Venue.plan_of(self)
 		_venue_known = true
 	return _venue
+
+
+## Where its great waterfalls stand, see GreatFalls. None, unless the weather of some lap has them.
+func falls() -> Array[Dictionary]:
+	if drum or not ([weather] + weather_on_lap.values()).any(func(id: String) -> bool: return Weather.kind_of(id).has("falls")):
+		return []
+	if not _falls_known:
+		_falls = GreatFalls.places(self)
+		_falls_known = true
+	return _falls
 
 
 ## The super tight turns of this road, as {from, to, way, degrees}, in the order they come.

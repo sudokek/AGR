@@ -312,16 +312,32 @@ const WINGS := {
 	"kanthaka_01": {name = "W wings", tip = Vector3(2.5, -0.85, 1.7)},
 	"mjolnir_01": {name = "Hammer pods", tip = Vector3(3.1, -0.32, 1.5)},
 	"gungnir_01": {name = "Blade fins", tip = Vector3(2.75, -0.32, 1.3)},
+	# Out of a pack by Dark Palette, see art/ships/pack_wings.py.
+	"crossed": {name = "Crossed wings", tip = Vector3(3.05, -0.3, 1.9)},
+	"long_pods": {name = "Long pods", tip = Vector3(3.05, -0.3, 2.4)},
+	"forked": {name = "Forked wings", tip = Vector3(3.0, -0.55, 2.0)},
+}
+## What a ship can have on top of its wings. Ships have none unless the player picks one, and their
+## engines and wings stay where they are with one. Out of the packs by Dark Palette, see
+## art/ships/pack_wings.py. They are fitted like wings, see ShipFit._find_extra.
+const NO_EXTRA := "none"
+const EXTRAS := {
+	"none": {name = "None"},
+	"hoop": {name = "Roll hoop", tip = Vector3(1.4, 1.3, 2.9), high = 0.9, roof = 1.2},
+	"bow_tie": {name = "Bow tie", tip = Vector3(2.7, 1.5, 3.0)},
+	"paddles": {name = "Paddles", tip = Vector3(2.95, 1.3, 3.4)},
+	"hooked_ends": {name = "Hooked ends", tip = Vector3(2.45, 1.42, 3.0)},
+	"surfboard": {name = "Surfboard", tip = Vector3(2.0, 0.98, 2.75)},
 }
 const TIP_LENGTH := 2.8
 const TIP_RADIUS := 0.44
 ## Where the body of a ship made of parts breaks, in z.
 const BODY_BREAKS: Array[float] = [-1.2, 1.4]
 
-const SLOTS := {"body": BODIES, "nose": NOSES, "cockpit": COCKPITS, "engine": ENGINES, "mount": MOUNTS, "wings": WINGS}
+const SLOTS := {"body": BODIES, "nose": NOSES, "cockpit": COCKPITS, "engine": ENGINES, "mount": MOUNTS, "wings": WINGS, "extra": EXTRAS}
 ## A new ship, before the player changes anything. Ships saved before there were
 ## noses, bodies, cockpits and colors get theirs from here too.
-const START := {"name": "", "pilot": Portraits.MASKED, "body": "slim", "nose": "dart", "cockpit": "bubble", "engine": "ring", "mount": "out_front", "wings": "tall_tails", "main": "", "accent": "", "glass": "", "flame": "", "gear": ""}
+const START := {"name": "", "pilot": Portraits.MASKED, "body": "slim", "nose": "dart", "cockpit": "bubble", "engine": "ring", "mount": "out_front", "wings": "tall_tails", "extra": NO_EXTRA, "main": "", "accent": "", "glass": "", "flame": "", "gear": ""}
 
 ## Every race has most of the ready-made ships in it, so what takes long to work out
 ## is kept: their models, their meshes and the pieces they break into. The loader
@@ -363,9 +379,10 @@ static func ships() -> Dictionary:
 	return found
 
 
-## Whether a part is cut from the ship of one of the racers. It is named after that ship.
+## Whether a part is cut from a whole ship: that of one of the racers, which it is then named after,
+## or wings out of a pack.
 static func is_from_racer(slot: String, id: Variant) -> bool:
-	return SLOTS.has(slot) and Fleet.has(str(id))
+	return SLOTS.has(slot) and (Fleet.has(str(id)) or slot == "wings" and WINGS.get(str(id), {}).has("tip"))
 
 
 ## Every ship there is to pick, by id.
@@ -764,7 +781,7 @@ static func _engines(choice: Dictionary) -> Array:
 
 
 ## The nose, the body, the cockpit, each engine with the arm that holds it, and
-## each side's wings. Kinds are what ShipWreck knows them as.
+## each side's wings with what there is on top of them. Kinds are what ShipWreck knows them as.
 static func _pieces(choice: Dictionary) -> Array:
 	var body: Dictionary = BODIES[choice.body]
 	var pieces := [
@@ -788,7 +805,7 @@ static func _pieces(choice: Dictionary) -> Array:
 		var place := Transform3D(Basis.from_scale(Vector3(radius, radius, length)), Vector3(engine[0], engine[1], engine[2] + engine[3] * 0.5))
 		var arm: Dictionary = arms if engine[0] == 0.0 else sides[0 if engine[0] > 0.0 else 1]
 		pieces.append({kind = "engine", tris = _tris("engine_" + str(choice.engine), place) + arm.tris, caps = [] if engine[0] == 0.0 else arm.caps})
-	for side in ShipParts._slice({tris = ShipFit.wings(choice, _tris("wings_" + str(choice.wings))), caps = []}, Plane(Vector3.RIGHT, 0.0)):
+	for side in ShipParts._slice({tris = ShipFit.wings(choice, _tris("wings_" + str(choice.wings))) + ShipFit.extra(choice), caps = []}, Plane(Vector3.RIGHT, 0.0)):
 		pieces.append({kind = "wing", tris = side.tris, caps = side.caps})
 	return pieces
 

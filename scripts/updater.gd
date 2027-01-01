@@ -97,6 +97,8 @@ var _list := {}
 var _wanted := PackedStringArray()
 ## The pieces of the .zip those are in, each from its first to its last byte.
 var _pieces: Array[Vector2i] = []
+## Whether the last look got an answer.
+var reached := false
 var _thread: Thread
 var _stop := false
 var _held: FileAccess
@@ -217,12 +219,14 @@ static func finish() -> bool:
 
 func look() -> void:
 	tidy()
+	reached = false
 	var web := HTTPRequest.new()
 	web.timeout = PATIENCE
 	add_child(web)
 	web.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 		web.queue_free()
 		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+			reached = true
 			newest = {}
 			_read(JSON.parse_string(body.get_string_from_utf8()))
 		looked.emit(newer()))

@@ -9,6 +9,8 @@ extends RefCounted
 const STEP := 8.0
 ## How fast a drifting ship can keep turning, in radians per second.
 const TURNING := 1.28
+## m/s². The pull to the side that it counts on where the ground holds a ship less.
+const HOLD := 59.0
 ## m/s². What a racer counts on when it brakes for a corner.
 const BRAKING := 70.0
 ## How far to the inside of a corner the best line goes, in metres.
@@ -127,13 +129,12 @@ func _held_at(road: TrackLayout, s: float, bend: float) -> float:
 	var share := road.ground_at(s)
 	if share <= 0.0:
 		return 500.0
-	var stats := ShipTune.BASE
 	var feel := Scenery.feel_of(Scenery.kind_on(road.lap(), s))
-	var traction: float = lerpf(1.0, stats.get(feel + "_traction"), share) if feel else 1.0
+	var traction: float = lerpf(1.0, ShipTune.BASE.get(feel + "_traction"), share) if feel else 1.0
 	if traction >= 1.0:
 		return 500.0
 	bend = maxf(bend, 0.0001)
-	return minf(maxf(TURNING * traction / bend, sqrt(stats.hold * traction / bend)), 500.0)
+	return minf(maxf(TURNING * traction / bend, sqrt(HOLD * traction / bend)), 500.0)
 
 
 ## Reads how far to the side players went, every STEP metres and in tenths of a metre.

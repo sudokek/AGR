@@ -97,6 +97,8 @@ const EMPTY := 10.0
 const WALL_SPARES := 2.0
 ## How much harder than a wall the things on the road hit.
 const THING := 10.0 / 7.0
+## And how much sooner such a hit costs the most one can.
+const THING_SOONER := 2.6
 const WALL_X := Track.ROAD_HALF_WIDTH - HALF_WIDTH + WING_GRACE
 ## A landing this far past the edge of the road still counts.
 const LANDING_SLACK := 1.0
@@ -343,6 +345,8 @@ var _power := 0.0
 ## What the power was meant to be a tick ago, and how much of a burst is left.
 var _wanted_power := 0.0
 var _burst := 0.0
+## How hard the engines burn at least. Only looks, and only at the start of a race: see RaceStart.
+var spool := 0.0
 ## The light the player's own flames throw on the road.
 var _shine: OmniLight3D
 
@@ -1425,6 +1429,8 @@ func _bump(impact: float, harm: float, most: float, ram: bool) -> void:
 
 ## Damage from a wall, by how hard the hit was in m/s, or from something `harder` than one.
 func take_hit(strength: float, harder := 1.0) -> void:
+	if harder > 1.0:
+		strength *= THING_SOONER
 	_take(minf(strength * stats.hit_damage, stats.max_hit_damage) * harder)
 
 
@@ -1634,7 +1640,7 @@ func _clear_road() -> void:
 ## They shoot up when more is asked of the engines, die down slower, and push the ship
 ## round: in a turn the outer ones burn longer, and all of them swing out.
 func _animate_flames(throttle: float, delta: float) -> void:
-	var wanted := 2.0 if boosting else throttle * (1.0 - 0.8 * controls.brake)
+	var wanted := maxf(2.0 if boosting else throttle * (1.0 - 0.8 * controls.brake), spool)
 	_burst = _burst * exp(-5.0 * delta) + maxf(wanted - _wanted_power, 0.0) * 0.7
 	_wanted_power = wanted
 	_power = lerpf(_power, wanted, 1.0 - exp(-(18.0 if wanted > _power else 5.0) * delta))

@@ -95,7 +95,7 @@ void fragment() {
 	float front = pow(clamp(dot(normalize(NORMAL), ahead), 0.0, 1.0), 2.0);
 	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
 	shine += vec3(1.0, 0.42, 0.14) * rush * (front * 1.6 + rim * (0.35 + 0.65 * front));
-	EMISSION = shine + ALBEDO * bounced(world, normalize(world_normal));
+	EMISSION = shine + ALBEDO * bounced_on_ship(world, normalize(world_normal));
 	ROUGHNESS = roughness;
 	METALLIC = metallic;
 	// The glass of the cockpit mirrors what is ahead of it: the sky and whatever is on the screen

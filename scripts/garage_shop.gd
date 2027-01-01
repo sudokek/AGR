@@ -7,7 +7,7 @@ extends GarageHand
 ## like before and after.
 ## Without more being said everything is free, and the ship with its changes is in `fitted`.
 
-const PARTS: Array[String] = ["engine", "mount", "wings", "body", "cockpit", "nose"]
+const PARTS: Array[String] = ["engine", "mount", "wings", "extra", "body", "cockpit", "nose"]
 const COLORS: Array[String] = ["main", "accent", "glass", "flame"]
 ## Every stop there is. near: the part it is about. eye: where the camera stands, from there (m).
 ## aside: how far left of the middle of the picture the part is, so that its words have room.
@@ -15,6 +15,7 @@ const STOPS := {
 	"engine": {"name": "Engines", "near": "engine", "eye": Vector3(5.4, 1.7, 3.2), "aside": 1.9},
 	"mount": {"name": "Engine position", "near": "engine", "eye": Vector3(5.2, 2.9, 2.6), "aside": 1.9},
 	"wings": {"name": "Wings", "near": "wings", "eye": Vector3(4.9, 3.9, 0.8), "aside": 1.9},
+	"extra": {"name": "Extra", "near": "extra", "eye": Vector3(4.9, 3.9, 1.4), "aside": 1.9},
 	"body": {"name": "Body", "near": "body", "eye": Vector3(6.6, 1.9, 0.4), "aside": 1.9},
 	"cockpit": {"name": "Cockpit", "near": "cockpit", "eye": Vector3(4.6, 2.2, -1.2), "aside": 1.2},
 	"nose": {"name": "Nose", "near": "nose", "eye": Vector3(4.8, 1.3, -2.6), "aside": 1.3},

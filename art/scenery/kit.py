@@ -11,7 +11,7 @@ import bpy, bmesh, math, os, random, sys
 from mathutils import Matrix, Vector, noise
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-KENNEY = r"D:\Claude\Shared Assets\Kenney Nature Kit\Models\GLTF format"
+KENNEY = r"D:\Claude\Shared Assets\3D models\Nature\Kenney Nature Kit\Models\GLTF format"
 PLAIN, WINDOWS, SOFT, GLOW = 1.0, .5, .25, 0.0
 UP = Vector((0, 1, 0))
 SEEN = {}

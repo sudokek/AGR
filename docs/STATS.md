@@ -34,12 +34,12 @@ So a ship's own 150 m/s are 546 m/s over the ground (`Ship.real_speed()`). The H
 | `brake_force` | 120 | m/s² | Strength of the normal brake |
 | `brake_back` | 0.4 | share | How much of the speed that braking took comes back quickly afterwards |
 | `brake_back_push` | 90 | m/s² | How quickly that comes back, on top of what the engines give. As strong as a boost |
-| `steer_rate` | 0.85 | rad/s | Turning speed from steering alone (49° a second) |
+| `steer_rate` | 0.96 | rad/s | Turning speed from steering alone (55° a second) |
 | `pivot_rate` | 1.6 | rad/s | Turning speed when standing still, for turning right round (92° a second) |
 | `pivot_below` | 45 | m/s | Below this speed the ship starts turning quicker, up to `pivot_rate` |
 | `slow_turn` | 0.35 | share | How much quicker the ship turns at low speed on top of that, less and less up to full speed |
-| `strafe_speed` | 35 | m/s | Sideways speed from one airbrake |
-| `strafe_build_time` | 0.3 | s | How long a strafe takes to reach full speed. It starts gently, then surges, so a tap is a nudge |
+| `strafe_speed` | 42 | m/s | Sideways speed from one airbrake |
+| `strafe_build_time` | 0.25 | s | How long a strafe takes to reach full speed. It starts gently, then surges, so a tap is a nudge |
 | `strafe_stop_time` | 0.12 | s | How long a full strafe takes to stop after letting go |
 | `steer_response` | 28 | 1/s | How quickly steering reacts. Higher is snappier |
 | `turn_build_time` | 0.22 | s | How long a turn takes to build up from straight ahead to full, like strafing does |
@@ -83,7 +83,7 @@ So a ship's own 150 m/s are 546 m/s over the ground (`Ship.real_speed()`). The H
 | `boost_drain` | 84.6 | energy/s | Cost of boosting: a full bar lasts 10 s. A bigger bar burns as much faster, so boost uses the same share of every ship's bar |
 | `boost_reach` | 1 | x `fast_speed` | Up to which speed a boost pushes with all it has. Past that it fades quickly |
 | `recharge_rate` | 500 | energy/s | Gain on a green strip: empty to full in 1.7 s, for every ship |
-| `hit_damage` | 2.1 | energy per m/s | Cost of a crash into a wall, by how fast you were moving sideways |
+| `hit_damage` | 0.8 | energy per m/s | Cost of a crash into a wall, by how fast you were moving sideways. Only a hit at about 1,800 km/h sideways costs the most one can. Things on the road reach their most 2.6 times as soon (`THING_SOONER` in `ship.gd`) |
 | `max_hit_damage` | 154 | energy | The most one crash into a wall can take, so a full bar survives at least five |
 | `bump_damage`, `max_bump_damage` | 0.93, 60 | energy per m/s, energy | Cost of a bump with another ship, and the most of it |
 | `ram_damage`, `max_ram_damage` | 1.67, 140 | energy per m/s, energy | The same for a ram. Armor doesn't lower it |
@@ -120,7 +120,7 @@ With only one of them it never slides. The faster and the harder the turn, the s
 
 **Spinning out:** you can steer in a slide, and going back to half steering ends it. Hold it for too long and the ship spins round once, for 0.9 s, with no steering, strafing or engines, on the way it was going. The brake still works.
 
-**What holds it:** strafing, to either side. A ship that strafes never slides, however fast it is, and one that starts to strafe in a slide comes out of it. Drifting and boosting hold full steering up to 5,100 km/h and beyond. A steeply banked road helps too, one that leans a little hardly does.
+**What holds it:** strafing, to either side. A ship that strafes never slides, however fast it is, and one that starts to strafe in a slide comes out of it. Drifting holds full steering up to 5,100 km/h and boosting up to 4,800 km/h. A steeply banked road helps too, one that leans a little hardly does.
 
 The stick held to the side for 3 s, on a flat road:
 
@@ -141,10 +141,10 @@ The stick held to the side for 3 s, on a flat road:
 |---|---|---|---|
 | `slide_above` | 0.65 | share | Share of `balance_speed` below which it never slides |
 | `safe_steer` | 0.5 | share | Up to this much steering it never slides |
-| `hold` | 59 | m/s² | The hardest pull (turning speed x speed) it holds. 59 is half steering at 4,030 km/h |
-| `drift_hold` | 3.2 | share | How much more it holds while drifting |
-| `boost_hold` | 1.7 | share | How much more it holds while boosting |
-| `bank_hold` | 1.7 | share | How much more it holds in a turn banked to 90° |
+| `hold` | 84 | m/s² | The hardest pull (turning speed x speed) it holds. 84 is half steering at 5,050 km/h |
+| `drift_hold` | 1.95 | share | How much more it holds while drifting |
+| `boost_hold` | 0.9 | share | How much more it holds while boosting |
+| `bank_hold` | 0.9 | share | How much more it holds in a turn banked to 90° |
 | `bank_late` | 1.5 | | How late that comes. The higher, the less a small lean helps: a corner that leans 12° holds 16% better than a flat one, 36° 77% and 40° 88% |
 | `slip_build` | 0.6 | per s² | How quickly a slide picks up speed, at twice the pull it holds |
 | `most_slip` | 3.0 | per s | The quickest it can let go, however hard the pull |
@@ -247,14 +247,15 @@ Boosting your bar empty doesn't make you critical, so you always survive the nex
 
 On the `ChaseCamera` node in `scenes/race.tscn`. These set how fast it feels, not how fast it is.
 
-Clicking the right stick (C on a keyboard) switches between 1st person, 3rd and 3rd far. Races start in the view picked in Settings, 3rd by default. The right stick looks around, and the view swings back when you let go.
+Clicking the right stick (C on a keyboard) switches between 1st person, 3rd near, 3rd and 3rd far. Races start in the view picked in Settings, 3rd by default. The right stick looks around, and the view swings back when you let go.
 
 | Stat | Default | Unit | What it changes |
 |---|---|---|---|
-| `distance` | 10 | m | How far back the 3rd view sits |
-| `height` | 3.3 | m | How high above the road the 3rd view sits |
-| `far_distance` | 13 | m | How far back the 3rd far view sits |
-| `far_height` | 4 | m | How high the 3rd far view sits |
+| `distance` | 10 | m | How far back the 3rd far view sits |
+| `height` | 3.3 | m | How high above the road the 3rd far view sits |
+| `near_share` | 0.8, 0.55 | | The share of that the 3rd near view keeps, standing still and at speed |
+| `middle_share` | 0.9, 0.65 | | The same for the 3rd view |
+| `over_ship` | 2 | m | How far above the ship the spot is that they come closer to |
 | `first_height` | 0.55 | m | How far above the ship's middle the 1st person view sits |
 | `first_ahead` | 0.6 | m | How far ahead of the ship's middle the 1st person view sits |
 | `look_side` | 150 | degrees | How far the right stick turns the view each way |
@@ -292,11 +293,15 @@ In a boost the view gets wider, which would shrink the ship to half its size. So
 
 At every Mach there is a boom and a skirt of vapor round the ship: at 1,235, 2,470, 3,705, 4,940 and 6,175 km/h, each a bit bigger than the one before. Nothing else gets quieter (`scripts/sound_barrier.gd`). Whoever goes through more than one in quick succession hears a single bigger boom, and going up and down round the same Mach gives only one: the ship has to fall half a Mach below it, and 5 s have to pass, before it comes again. From the stands every ship has its own. In the first 60 s of a race there is none of it, as all 32 go through every Mach at once then (`NO_BOOMS` in `scripts/race_sounds.gd`). From the first Mach on the front of every hull starts to glow, at its brightest from Mach 5. None of this changes how a ship drives.
 
+### At the start only
+
+`scripts/race_start.gd` shows something from 3 s before GO! to about 3 s after it, and never again in the race: the engines run up, a little steam comes out of the sides, and at GO! the blast of all engines rolls back over the grid. Your own engines answer to the throttle during the countdown, flames and sound. Time Trial's flying start and test laps have none. On worlds without air no dust or steam hangs in the air. None of it changes how a ship drives.
+
 ### Engine and wind
 
 `scripts/ship_sound.gd` plays your own ship. No sound on it is of a car. The engine is a reactor's buzz and a hiss, which get louder and rise a little in pitch with speed. The ships near you have the same one, drop when the gas is let go. In a boost the engine is 8% louder, the wind steps back by 35% and a rocket roars behind it for as long as the boost lasts, swelling up from nothing over the first second (`ROCKET_TIMES`). When the gas comes on, the reactor surges: about 80% of the engine's loudness from a standstill, less at speed. On the grid you can rev it during the countdown.
 
-The wind comes as gusts that hit the ship: 1.4 to 4.5 s apart, each up to about three times as loud as the calm between them, and all of it louder with speed. On maps in a storm, high wind, a sandstorm, a blizzard or a salt storm there is also a steady, heavy roar in the background, just as loud at any speed and quieter than the gusts once you are fast (`wind_sound` in `scripts/weather.gd`).
+The wind comes as gusts that hit the ship: 1.4 to 4.5 s apart, each up to about three times as loud as the calm between them, and all of it louder with speed. On maps in a storm, high wind, a sandstorm, among dust devils, in a blizzard or a salt storm there is also a steady, heavy roar in the background, just as loud at any speed and quieter than the gusts once you are fast (`wind_sound` in `scripts/weather.gd`).
 
 ### What goes by can be heard
 
@@ -331,6 +336,7 @@ Then change what you like and press **Drive it** (F5). F5 again brings you back 
 | Run any stretch through a tunnel, a pipe or open ground | **Road** under the piece: **Road**, **Tunnel**, **Pipe**, **Glass pipe** or **Open ground**. In a pipe a ship can ride all the way round the walls. Open ground lets the road fade into the land of the map: sand, snow, mud or water, and each drives in its own way: see [Open ground](#open-ground) |
 | See the map as it is in a race | Tick **Race graphics** |
 | Place scenery yourself | **Place scenery**. Click a thing to pick it, drag it to move it, or pick a new one from the list. Q and E turn it, + and - resize it, Page Up and Page Down raise it, Delete removes it, Ctrl+D copies it, Ctrl+Z goes back. Hold Shift to put down several. **Automatic again** hands it all back to the game. A thing outlined in red stands in the road and is left out of races |
+| Place hazards | **Place hazards**. Pick one from the list and click the road, or click one to pick it and drag it along or across the road. Q and E swap the side it comes from, + and - resize it, Delete removes it, Ctrl+D copies it, Ctrl+Z goes back. Hold Shift to put down several. **Once in every race** is on for each, and off it only comes in some. 24 at most. One outlined in red has no room there or can't work on that road, and says why |
 | Shape a loop | Blue arrows up or down for its size, orange knob to lean its exit left or right |
 | Make a hill or dip | Drag the blue arrows above the piece |
 | Raise or lower a joint | Drag the blue arrows just above the joint at the end of the selected piece |
@@ -424,7 +430,7 @@ The laps are as long as in the map files; they are raced on 3.1 times that.
 | Map | Lap | What's on it |
 |---|---|---|
 | Undertow | 10.4 km | Under water. Glass pipe through the reef, sandy sea bed, a hard left and right, a split, and 925 m straight into a tight 180 |
-| Caldera | 10.8 km | Volcano. Spiral up the outside, 250 m drop into the crater, two tight 180s in the embers, a loop |
+| Caldera | 10.8 km | Volcano at night, over a lake of glowing lava that fills the whole crater, with black rock standing in it like islands. Spiral up the outside, 250 m drop into the crater, two tight 180s in the embers, a loop |
 | Cloudbreak | 9.9 km | Above the clouds. Two flights of stairs, two jumps, sharp corners with hardly any walls, and a climb through a cloud |
 | Caustic | 9.2 km | Acid rain. Two stretches through shallow acid, the second one a slalom, a pipe |
 | Night Bloom | 8.1 km | Glowing forest. Tight and twisty, crosses itself, a pipe |
@@ -433,21 +439,21 @@ The laps are as long as in the map files; they are raced on 3.1 times that.
 | Fire and Ice | 10.9 km | Half volcano, half ice moon, with a 200 m drop between them and a glass pipe back. A tight 180 in the ember rain and one on snow |
 | Rush Hour | 7.3 km | City. Upside down over the city, a loop, a climb on its own straight |
 | Downpour | 7.9 km | Neon city in the rain. A glass pipe, stairs, a split, a tight 180 at the end |
-| Ghost Line | 8.1 km | Ruins, forest and swamp in fog. Stairs, a split, and a long straight all in mud where the fog is thickest |
-| Scorch | 9.3 km | Canyon, refinery and dunes. A 120 m drop, sand road, a massive jump, a loop |
+| Ghost Line | 8.1 km | Ruins, forest and swamp on a cold moonlit night, standing in a silver sea of fog that lies just beside the road. Stairs, a split, and a long straight all in mud where the fog rises over the road |
+| Scorch | 9.3 km | Canyon, refinery and dunes at a hot sunset, with a giant sun straight ahead of the jump. A 120 m drop, sand road, a massive jump, a loop |
 | Thunderhead | 7.6 km | Sea, crystals and gorge in a storm. Upside down under the ocean, a barrel roll, a tight 180 uphill |
 | Whiteout | 8.6 km | Mountains and ice moon in snow. Square corners, one of them on snow, thick fog on the climb, a 100 m drop, a split |
-| Cliffside | 11.1 km | Gorge and forest in the mist of waterfalls. Two wall rides along the cliffs, two tight 180s at the edge, a large jump, stairs, a split |
-| Dust Devil | 9.2 km | Dunes and canyon in a sandstorm. Two long stretches on sand, a massive jump, a 120 m drop with a tight 180 on sand below it |
-| Backwater | 9.0 km | Swamp at night with fireflies. Two muddy stretches, the second in fog, a pipe, a split, sharp corners and a tight 180 |
+| Cliffside | 11.1 km | Gorge and forest on a clear early morning, with waterfalls 1,100 to 1,800 m high at the end of every straight and mist down in the gorge. Two wall rides along the cliffs, two tight 180s at the edge, a large jump, stairs, a split |
+| Dust Devil | 9.2 km | Dunes and canyon in late sun, giant dust devils beside the road and a sandstorm along the horizon. Two long stretches on sand, a massive jump, a 120 m drop with a tight 180 on sand below it |
+| Backwater | 9.0 km | Swamp under a huge low moon, with still water, mist and things that glow teal and violet. Two muddy stretches, the second in fog, a pipe, a split, sharp corners and a tight 180 |
 | Redline | 11.5 km | Neon city. Two banked 180s, a sharp left and right into a wall ride, a large jump, a loop, a tight 180 |
 | Meltdown | 6.6 km | Refinery in the heat. All right angles: a tunnel, a pipe, stairs, a medium jump |
 | Prism | 8.1 km | Crystals. All sharp corners: a barrel roll, a wall ride, a loop, a large jump and a tight 180 one after another |
 | Breakwater | 6.7 km | Open sea in high wind. Few walls, two square corners, two jumps, and a stretch over the water between sandbanks |
-| Overgrowth | 8.1 km | Ruins in a sun shower. Two rounds that cross their own road, a tight 180, stairs down, a split |
-| Avalanche | 8.6 km | Mountains in a blizzard. Two hairpins up to 300 m along a ridge without walls, two 150 m drops, a 180 on snow, a medium jump |
+| Overgrowth | 8.1 km | Ruins after a shower: low golden sun on one side, a giant double rainbow on the other. Two rounds that cross their own road, a tight 180, stairs down, a split |
+| Avalanche | 8.6 km | Mountains on an icy, windy evening, with white snow, blue shadows, snow driven by the wind and a giant avalanche coming down the peak at the end of the valley. Two hairpins up to 300 m along a ridge without walls, two 150 m drops, a 180 on snow, a medium jump |
 | Deep Freeze | 10.5 km | Ice moon at night. A glass pipe, upside down over the ice, a slalom on snow, a tight 180, a large jump |
-| Dead Fleet | 7.7 km | Ship graveyard. Through the hulls of wrecks, a tight 180, a loop, a large jump, salt ground. A salt storm on lap 3 |
+| Dead Fleet | 7.7 km | Ship graveyard. Through the hulls of wrecks, a tight 180, a loop, a large jump, salt ground. |
 | Low Tide | 8.6 km | Drowned fleet at evening. Wet sand most of the way, through the hulls, a tight 180, a medium jump, stairs |
 | Highbough | 9.8 km | High up in giant trees. Hardly any walls: a full circle up round a trunk, two 180s, stairs down, a large jump |
 | Rootbound | 8.4 km | The dark floor under the same trees. Ten corners, one of them a tight 180, hollow trunks, a split, a small jump |
@@ -492,7 +498,7 @@ At a flat crossing ships on the two roads can hit each other, which is the risk 
 
 ## Weather
 
-Picked per track with **Weather** at the top of the track editor, and saved with the track. **Lap 2** and **Lap 3** under it pick what it turns into: the weather starts to change as that lap starts and takes 15 seconds (`FADE` in `scripts/weather.gd`). In a track file, `weather_on_lap` can do that for any lap. Downpour turns into a storm on lap 3, and the fog on Ghost Line lifts on lap 3. It changes looks and sound only: the ship handles the same in all of them. Nothing falls inside tunnels and the road stays dry there.
+Picked per track with **Weather** at the top of the track editor, and saved with the track. **Lap 2** and **Lap 3** under it pick what it turns into: the weather starts to change as that lap starts and takes 15 seconds (`FADE` in `scripts/weather.gd`). In a track file, `weather_on_lap` can do that for any lap. None of the game's own maps does: each keeps one weather for the whole race. It changes looks and sound only: the ship handles the same in all of them. Nothing falls inside tunnels and the road stays dry there.
 
 | Weather | Arcade map | What you see and hear |
 |---|---|---|
@@ -500,13 +506,21 @@ Picked per track with **Weather** at the top of the track editor, and saved with
 | Rain | Downpour | 2,600 drops falling at 32 m/s, wet road with puddles and reflections, rain sound |
 | Lightning storm | Thunderhead | 4,200 slanted drops, a bolt and flash every 4 to 11 s, thunder 0.4 to 2 s after |
 | Snow | Whiteout | 3,000 flakes, snow on the road, deepest by the walls |
-| Thick fog | Ghost Line | Haze about 5 times thicker than on a clear track |
-| Extreme heat | Scorch | Harsh low sun, baked road, embers, and far things ripple in the hot air |
-| Salt storm | Dead Fleet, lap 3 | 3,600 streaks of salt blowing across, thick air |
-| Evening mist | Low Tide, lap 3 | Glowing specks drifting up, thick air, less sun |
-| Golden pollen | Highbough, lap 3 | 1,700 golden specks in the air |
+| Thick fog | None | Haze about 5 times thicker than on a clear track |
+| Extreme heat | None | Harsh low sun, baked road, embers, and far things ripple in the hot air |
+| Giant sunset | Scorch | Hot, clear evening under a wine red sky. A sun 67 degrees wide goes down in rings of gold, and its lowest part lies in level slabs that sink slowly. The haze glows gold toward it and is red away from it. Baked road, 500 embers, and far things ripple half as much as in Extreme heat. Only to look at. Made in `scripts/great_sun.gd` and `shaders/great_sun.gdshader` |
+| Lava lake | Caldera | A clear night with 900 stars, a thin band of embers along the horizon and 500 slow sparks. A lake of lava lies 8 m under the lowest piece of road, so it fills all low land: dark plates of crust about 210 m wide drift on it with bright seams between them, and wide currents of open lava wind through, with small rafts of crust on them. It shines up at the rock, which goes from glowing feet to dark tops. Three rivers of lava run down each volcano, one of them on the side the road looks at. Only to look at. Racers drive in it as in ash fall. Made in `scripts/lava_lake.gd` |
+| Last light | Avalanche | A clear, icy evening: low sun (23 degrees up), cobalt sky, white snow with blue shadows and a warm glow on the top of the peak only, snow on the road and the wind of a blizzard. 5,200 flakes drive through the air, half as many between the gusts, and snow blows low across the land beside the road, never over it (`scripts/spindrift.gd`). Snow is piled up along the top of the railings in places, and the light posts have a cap of snow with icicles (`scripts/snow_banks.gd`). No flake is drawn longer than 1.6 m, so they don't fill the picture at speed. A peak 7,300 m high stands at the end of the valley, about 3.5 km behind the last turn of the road, and an avalanche about 3 km wide comes down it all the time. Its front gets a little lower over the first two minutes. On a track of the player's own the peak stands further off if the road would run through it. Only to look at: it never gets here and nothing pushes a ship. Racers who are better in a blizzard are better in it too. Made in `scripts/snow_slide.gd` |
+| Dust devils | Dust Devil | Clear, late sun under a teal sky, 1,100 streaks of sand, up to 12 dust devils 560 to 900 m high that wander at least 200 m from the road, most of them straight ahead where the road turns, and a wall of storm along the horizon. Only to look at: nothing pushes a ship. Made in `scripts/dust_devils.gd` |
+| Moonrise | Backwater | Clear night, indigo above and teal low down, with a moon 32 degrees wide that the light comes from, and 260 soft fireflies. In a swamp the low mud and ponds look like still black water with the moon's path on it, wide ribbons of teal and violet light drift in it and shine on the roots, a thin mist lies over it, and all that glowed yellow is teal or violet. Only to look at. Made in `scripts/moonrise.gd` and `shaders/moonlit.gdshaderinc` |
+| Rainbow | Overgrowth | Low sun (14 degrees up), a rain cloud across from it and a double rainbow on that, its bands 38.6 to 43.4 and 50 to 55.6 degrees round the point opposite the sun. 2,000 drops that glitter in front of the sun, wet road with reflections and a soft gold streak toward the sun, puddles on bare ground. Made in `scripts/rainbow_sky.gd` and `shaders/rainbow_sky.gdshader` |
+| Moonlit fog | Ghost Line | A clear night with a full moon, 800 stars and some light from it. A sea of fog lies over the land. It stays 2.5 m under the road, is 7 m over it 140 m to its sides and 20 m over it far off, so it never hides the road. Mist hides the foot of what is more than 100 m away. Up to 9 rows of 7 pale lights drift over it, at least 95 m from any road. A fog bank over part of the road rises 26 m over it. Only to look at. Made in `scripts/fog_sea.gd` |
+| Great falls | Cliffside | Clear, low morning sun under a lilac and pink sky, a wet road, 450 specks of spray, mist in the valleys from 13 m below the road down, and a sea of cloud under the wall rides. Cliffs 1,080 to 1,280 m high, up to 1.6 times that far off, each with a river falling off it in two steps, stand straight ahead of every bend of 30° or more that has room, at least 290 m from the middle of any road. Only to look at. The cliffs stay with the weather turned off. Made in `scripts/great_falls.gd` |
+| Salt storm | None | 3,600 streaks of salt blowing across, thick air |
+| Evening mist | None | Glowing specks drifting up, thick air, less sun |
+| Golden pollen | None | 1,700 golden specks in the air |
 | Falling leaves | Rootbound | 700 leaves drifting down |
-| Ice dust | Icebound, lap 2 | 1,500 glittering specks, some snow on the road |
+| Ice dust | None | 1,500 glittering specks, some snow on the road |
 | Ore dust | Motherlode | 1,500 glowing specks |
 
 **Weather over part of a lap:** any piece of track can have weather of its own, picked with **Weather here** in the track editor (`"weather"` on the piece in a track file). It can be any kind above but clear, or one of the two in `ZONES` in `scripts/weather.gd` that only exist this way. It starts to show half a second before a ship reaches the piece and clears half a second behind it (`ZONE_FADE`), it never reaches under a tunnel's roof, and the road itself stays as the lap's weather left it.
@@ -736,7 +750,7 @@ The course is drawn once per race and the dots from one ready shape (`scripts/tr
 
 **The others play by your rules.** Each racer holds the same buttons you do, and its ship has the same speed, energy, boost lock and damage. A ship that is destroyed is out for good. They hold full throttle all race, on every difficulty and right from GO. They only come off it to brake for a corner, for a ship right in front of them, and for a moment after a hit. The difficulty is how well they drive:
 
-| | Skill | Speed in corners | Energy kept back | Mistakes | Slower in corners when far ahead of you |
+| | Skill | Speed in corners | Energy kept back | Mistakes | Slower in corners with a lot of clear road behind |
 |---|---|---|---|---|---|
 | Easy | -0.45 | 84% | x1.2 | x1.5 | up to 3% |
 | Medium | -0.2 | 90% | x1 | x1 | up to 2% |
@@ -769,7 +783,16 @@ These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your 
 
 **Fidgeting:** in loops, corkscrews, stretches that turn over or onto their side, drops and stairs, racers correct their line for no reason. Every 0.35 to 0.9 seconds the unsteady do it with odds of 95% and the steady with 50%, by about 7 m for the worst and 3 m for the best. Elsewhere it is every 1 to 3 seconds, by about 6 m and 1 m. (`FIDGETS`, `FIDGET_EVERY` and `FIDGET_BY` in `scripts/pilot.gd`)
 
-**Crashing:** racers get corners wrong. They run wide, or turn in too late, pull hard to make up for it and slide. The bold more often do the second. How often comes from `steady`: on Medium from about 0.2 mistakes a minute (Chronos) to about 2 (Icarus, Grendel), and some are caught in time. That makes about 1.5 wall crashes per racer in a race. With those and the hits between ships, 2 to 4 of the 32 don't finish on Easy, 4 to 6 on Medium and 10 to 14 on Hard, where they save less energy. Close to dying they take more care, except the daring.
+**Crashing:** racers get corners wrong, and only corners: nothing goes wrong on a straight, and nobody ever aims for a wall. There are four mistakes (`SLIPS`, `SLIP_SPEED` in `scripts/pilot.gd`):
+
+| Mistake | What you see | Who |
+|---|---|---|
+| Brakes too soon | It goes into the corner 16% too slow and loses time | The careful |
+| Brakes and turns in too late | 20% too fast, 0.6 s late, then it pulls hard to make up for it and slides | The daring |
+| Too wide | It misses the inside by 6 to 12 m and 8% too fast, and has to slow down in the middle of the corner | Everybody |
+| Too much boost | It boosts until 6% of the energy is left, and goes into the next corners with that | The daring |
+
+How often comes from `steady`: on Medium from about 0.2 mistakes a minute (Chronos) to about 2 (Icarus, Grendel), and most are caught in time. A wall is touched when a slide runs out of road. That happens about 17 times in a Medium race among all 31, a third of it harder than a scrape. Before 0.29 it was 60 times, and a third of those steered right at the wall. Close to dying they take more care, except the daring.
 
 **Ships hitting each other** are shoved apart and both take damage by how fast they come together. A bump costs little (`bump_damage`), a ram on purpose more (`ram_damage`), both under [Ship](#ship):
 
@@ -795,7 +818,7 @@ These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your 
 
 **Grace:** after any hit a ship takes no more damage for `hit_grace` (1 s), so several ships at once can't pile it on. For 2 s after a wall (`WALL_SPARES` in `scripts/ship.gd`) bumps only shove and cost nothing, so losing your speed at a wall isn't paid for twice. Your edge moves the most a hit can take too: a bump takes 51 off you at the most and a ram 119, and a ram of yours takes up to 161 off a racer.
 
-**Racers lift for a ship right in front.** A racer that would be on a slower ship in its lane within half a second, which is too late to steer round it, comes off the throttle and brakes down to that ship's speed. Being slow off the grid no longer gets you run into from behind: with a start half a second late there is no hit at all, and a ship that never moves is nudged at about 10 m/s where it was hit at 37 before. Racers with the `stubborn` trait don't lift, and nobody does while attacking.
+**Racers lift for a ship right in front.** They start to go round a slower ship 1.3 seconds before they would be on it (`ROUND`). If it is still in their lane half a second before, they come off the throttle and brake down to its speed (`LIFTS`). Both come sooner the faster they come up: 1 second more for the first at 1,590 km/h of difference, and for the second at 3,170 km/h (`ROUND_BY`, `LIFTS_BY`). For a ship that was just hit it is another 0.4 seconds (`REELING_SOON`), they give it 2 m more room (`REELING_ROOM`), and nobody rams it for 4 seconds (`REELS` in `scripts/racers.gd`). Being slow off the grid no longer gets you run into from behind: with a start half a second late there is no hit at all, and a ship that never moves is nudged at about 10 m/s where it was hit at 37 before. Racers with the `stubborn` trait don't lift, and nobody does while attacking.
 
 **Racers look after a damaged ship.** With less than 45% energy for the most careful, 15% for the boldest, a racer starts no fights and leaves 1.5 m more room (`LOOKS_AFTER` and `MORE_ROOM` in `scripts/pilot.gd`). One that needs energy steers for a recharge strip 1.4 seconds before it, and 2.4 seconds with less than half a bar (`LINES_UP`).
 
@@ -803,7 +826,11 @@ These are `LEVELS` at the top of `scripts/racers.gd`, next to the laps and your 
 
 **Racers go for each other, not just for you.** In a race they pick a fight about 120 times, nearly all of them with another racer, and most of those in the first lap while the field is still together. An attacker pulls up beside its target and goes sideways into it. Cool-headed ones wait until they are a little ahead first, because that hurts more.
 
-**After the finish** nothing can happen to a ship: no damage from hits or from scraping a wall, it can't fall off the road or drop short on a jump, and the low energy alarm and warnings stop. Hits on your finished ship make no sound, flash or rumble, and racers no longer pick a finished ship to go for.
+**After the finish** your ship goes on with its laps by itself while the others race to the line. Who comes home fills in on the left (`scripts/after_finish.gd`), and the results open once everybody is home or out, or before that at the press of a button. Nothing can happen to a ship then: no damage from hits or from scraping a wall, it can't fall off the road or drop short on a jump, and the low energy alarm and warnings stop. Hits on your finished ship make no sound, flash or rumble, and racers no longer pick a finished ship to go for.
+
+**The starting grid in a cup:** you start 16th in the first cup race of a career. From then on every cup race starts the other way round from how the last one ended: who won starts last, and who came last starts first. Online it is the same from the second race in a lobby on (`Racers.turned`).
+
+**What the results say:** how long each of your laps took, and where the winner got away from you, or where you were quicker (`scripts/race_story.gd`).
 
 **The starting grid** is right before the start line. On a track with a jump, a split, a loop or a corkscrew there, it is right after the line instead.
 
@@ -844,6 +871,8 @@ On a quiet world about one race in three has nothing, half have one thing, the r
 
 Energy is for a ship with plain armor. Rocks, lumps and wrecks break when somebody hits them. These are first numbers.
 
+**Tracks from the editor** only have the hazards that were placed on them, and none without any (`scripts/placed_hazards.gd`). Each one happens once in every race, at a moment that is drawn anew. With **Once in every race** off it comes in about half of the races (`CHANCE` 0.5). Only one breaking road goes in each race, however many are placed. Rocks, vents and cranes may stand up to 60 m (as drawn) further along, or on the other side, if there is no room where they were put. A hazard stays with its piece of road when the lap is changed. Best times and ghosts don't start over when only hazards change.
+
 ### Drafting
 
 A ship drags air along behind it. Sit in that and there is less air to push through, so you gain speed for nothing and can swing out past it. It works the same for you, the racers and other players. The numbers are the `tow` ones under [Ship](#ship).
@@ -870,7 +899,7 @@ It is all in `data/drivers.json`: who they are, their tags, and `habits`, which 
 | `skill` | 0.6 | How close to the best line it drives, how late it brakes and how soon it catches a slide |
 | `steady` | 0.6 | Fewer mistakes in corners and better landings |
 | `nerve` | 0.5 | Later braking, boosting in tighter places, and less care when close to dying |
-| `luck` | 0.03 | How much its skill changes from race to race |
+| `luck` | 0.03 | How much its skill changes from race to race. Only half of it counts (`LUCK` in `scripts/pilot.gd`) |
 | `push` | 0.12 | How often it goes after somebody beside it |
 | `grudge` | 0 | Seconds it wants revenge after being hit |
 | `block` | 0 | How much it moves over in front of whoever is behind |
@@ -904,6 +933,20 @@ It is all in `data/drivers.json`: who they are, their tags, and `habits`, which 
 | nimble | `nerve` +0.15, `steady` +0.05, `late` +0.06, `wide` -0.12 |
 
 The other habits belong to one or two racers each, such as `hates_passing` (Solomon), `daydream` (Eos), `studies` (Athena) or `respect` (Tyr). `scripts/pilot.gd` has them all.
+
+**Good and bad tracks.** A track suits some racers and not others, by up to 0.12 skill either way (`TASTE`). Most of it comes from their tags (`TASTES`): the nimble like bends, boosters like straights, daredevils like jumps, and the careful don't like open edges. What a track has of each is measured against the game's other tracks (`Racers.asks_of`). A part is their own, and always the same for the same racer on the same track.
+
+**Good and bad days**, in cups only: in each race three racers are 0.08 better and three are 0.08 worse (`DAYS`, `DAY` in `scripts/career.gd`). Nothing tells you before or during the race. Now and then the booth brings it up afterwards.
+
+**Human eyes.** Each racer judges a corner once, on the way there, and gets the speed wrong by 1% (the best) to 3% (the worst), at most 5% too slow or 2.5% too fast (`JUDGES`). It takes them 0.04 to 0.14 s to catch a slide (`REACTS`). In thick weather both get worse, and they see strips and hazards later, down to 60% of the distance (`HAZE`, `LEAST_SIGHT`).
+
+**Mistakes come under pressure.** There are about as many as before, but a racer with nobody behind makes only 40% of them (`ALONE`). With somebody within 90 m behind for more than 2 s it starts to tell, and fully 4 s later. Who cracks depends on `nerve` and `steady`. The timid also move over now and then and let you by. Nemesis never cracks (`cold`).
+
+**One who overdoes it.** In one race out of four, one of the first three pushes far too hard somewhere in lap 2 or 3, for 35 seconds (`OVERDOES` in `scripts/racers.gd` and `scripts/pilot.gd`). All energy goes into the boost, every strip is left out, and corners are taken 15% too fast. Once the energy is nearly gone they try to make up for it in the corners: 35% too fast, and too late into each. What becomes of it is up to the corners: three out of four touch a wall, and about one in three blows up, as the second touch with no energy left does it. The rest lose places or get away with it. It is never Nemesis.
+
+**Feuds.** Four pairs can't stand each other and go for each other whenever they meet: Tyr and Athena, Solomon and Grani, Jericho and Lilith, Poseidon and Dagon (`rivals` in both of their entries). Ram anybody hard twice in a race and you have a feud with them until the race is over, also if you wreck in between.
+
+**Who you are to them.** In the career nobody bothers with an unknown driver: they go for you and block you a quarter as often. That grows with your fame, up to half again as often once everybody knows you (`CARES` in `scripts/racers.gd`).
 
 **Who rams:** only those with a `push` of 0.3 or more run into others for no reason (`RAMS`): Tyr, Poseidon, Grendel, Wayland and Medusa. The rest need one: a rival, somebody who hit them, or a ship they can finish off, and they leave each other 1 m more room (`KEEPS_OFF`). On the first lap the rammers do it 60% less (`FIRST_LAP`), and the rest leave another 1 m (`FIRST_ROOM`).
 
@@ -1302,6 +1345,14 @@ Over a 3-lap race 5 points of top speed, acceleration, boost or handling are wor
 | Wings | W wings | Kanthaka | +2 Top speed, +1 Handling, -1 Acceleration, -2 Boost |
 | Wings | Hammer pods | Mjolnir | +2 Armor, +1 Boost, -1 Handling, -2 Acceleration |
 | Wings | Blade fins | Gungnir | +2 Boost, +1 Handling, -1 Acceleration, -2 Strafe |
+| Wings | Crossed wings | a pack | +1 Top speed, +1 Handling, -1 Boost, -1 Armor |
+| Wings | Long pods | a pack | +2 Boost, +1 Armor, -1 Top speed, -2 Strafe |
+| Wings | Forked wings | a pack | +2 Strafe, +1 Acceleration, -1 Top speed, -2 Armor |
+| Extra | Roll hoop | a pack | +2 Armor, -1 Boost, -1 Strafe |
+| Extra | Bow tie | a pack | +2 Handling, -1 Top speed, -1 Acceleration |
+| Extra | Paddles | a pack | +1 Handling, +1 Strafe, -2 Boost |
+| Extra | Hooked ends | a pack | +2 Handling, +1 Armor, -1 Boost, -2 Top speed |
+| Extra | Surfboard | a pack | +2 Acceleration, -2 Armor |
 
 The other parts, by slot:
 
@@ -1330,6 +1381,8 @@ Every part fits every other: 458,752 ships before colors. In a wreck the nose, b
 
 **Saved in** `garage.cfg` in the player's own folder: the ships you made, the colors of every ship, and which one you race. Ships saved before there were noses, bodies, cockpits and colors keep their old look.
 
+**Extra** is what a ship has on top of its wings: a spoiler, a roll hoop or **None**. None is what every ship has until the player picks one, also those saved before there were extras, and it costs nothing. Engines and wings stay where they are with an extra, and its posts get longer until it is clear of them. The list is `EXTRAS` in `scripts/ship_build.gd`, the files are `assets/parts/extra_*.glb`. The first ship, put together in the shed, has none to pick, and they don't hang on the parts walls. In the career an extra is bought new or used, never made better and never a rare find, so that a ship with None can be just as good: 24 points more at most, with or without one.
+
 **Adding a part:** model it in `art/ships/make_parts.py`, run that, then add a line to the lists at the top of `scripts/ship_build.gd`. Those lists also hold where each engine and cockpit sits, how big it is, and the size of its flame and where it starts. Nothing may end in a flat wall across the wind: cockpits run down into the hull behind them by themselves (`RUN_OUT`), and a wall at the front gets a point with a line in `POINTS`.
 
 **Engines and wings make room for each other:** no wing goes through an engine or its fire. The engines move up, down, in or out, and get up to 40% smaller if that isn't enough. On **Wingtips** they sit on the ends of the wings. That is all looks. `scripts/ship_fit.gd` works it out for any mix of parts, new ones too, except how each cockpit sits on each body: how wide, how low and how tilted is a list, `SEATS`. A cockpit without a line there sits as it was made.
@@ -1354,7 +1407,7 @@ You start by making your racer at the mirror of your shed, and put your last cre
 
 **The champion** is Nemesis when a career begins (`CHAMPION` in `scripts/career.gd`), three years running and booed everywhere. He never says a word. Both booths have talks of their own about him, before a race and after he won or lost one, and so do the headlines. Duke and Sal never bet on him. Whoever wins the Galactic Grand Prix has the title after that, and is called the reigning champion in the intro (`crown` in the career's file).
 
-**Fame**, 0 to 100, is hidden and changes nothing but the words. Nemesis starts at 95, Solomon at 88, Grani at 80, the unknown ones between 12 and 48, the player at 0. A win gives 7, a podium 3.5, the first ten 1.5, anything else takes 0.6 and a wreck 1.5, times 0.7 in the Dirt Cup up to 2 in the Galactic Grand Prix, and winning a cup 8 more. The more famous, the less a gain is worth. From 12 the player is no newcomer, from 65 a star. Announcers make the player a favorite of theirs at 10 (Sal), 30 (Duke), 55 (Roxy) and 75 (Finch).
+**Fame**, 0 to 100, is hidden. It changes the words, and how much the racers care about you (see [How each one drives](#how-each-one-drives)). Nemesis starts at 95, Solomon at 88, Grani at 80, the unknown ones between 12 and 48, the player at 0. A win gives 7, a podium 3.5, the first ten 1.5, anything else takes 0.6 and a wreck 1.5, times 0.7 in the Dirt Cup up to 2 in the Galactic Grand Prix, and winning a cup 8 more. The more famous, the less a gain is worth. From 12 the player is no newcomer, from 65 a star. Announcers make the player a favorite of theirs at 10 (Sal), 30 (Duke), 55 (Roxy) and 75 (Finch).
 
 **The race hall** (`scripts/career_hub.gd`) is where you go on from. It has no pages either: every direction turns you to a real thing, and what can be done stands next to it. Clicking the thing does the same.
 
@@ -1384,7 +1437,8 @@ How big your place is follows how far you have come: a corner of the hall in the
 | The five steps of an upgrade | 400, 700, 1,200, 2,000, 3,200 |
 | Repairs | The first quarter of the bar lost in a race is fixed for free (`FREE_REPAIR` 25), so light damage never shows up in the garage. Beyond that they grow with the race, up to 40% of what winning it pays for a whole bar lost to hits, scraping, landings and embers (`REPAIR` 0.4): half a bar costs 13%. Boost is not damage |
 | Repairing a wreck | Half of what winning that race pays (`WRECK` 0.5) |
-| Used parts | Half the price of a new one, with 1 point less in what the part is worst at (`USED`). One for each slot is on offer, and two of the six change after every race |
+| What the parts are worth | Changes both of those: x 0.7, and 1 more for every 165,000 credits of parts on the ship (`WORTH`). Used parts count half, Tuned, Race and Master parts with what the upgrade cost, a racer's ship as 15,000. Starter parts x 0.77, all Master x 1.35 |
+| Used parts | Half the price of a new one, with 1 point less in what the part is worst at (`USED`). One for each slot is on offer, and two of the seven change after every race |
 | Making a part of yours better | Tuned 2,250, then Race 4,500 more, then Master 9,000 more (`GRADE_PRICES`) |
 | A rare find | The part's price and 3,750 for a Race one, or 9,000 for a Master one (`RARE`) |
 | Fastest lap, clean race, beating your rival | 150, 100, 125 |
@@ -1429,7 +1483,7 @@ All thirty steps take about 20 seconds off a lap of 2:00. Measured with the same
 
 **Your rival** is whoever is right in front of you in the season, or right behind if you lead it.
 
-**Catching up:** leaders only wait for you on Easy (see `ease` above), not on Medium as they do in Arcade.
+**Catching up:** nobody ever waits for you, in Arcade neither. A racer with a lot of clear road behind looks after the ship and takes corners a little slower, whoever it is that is behind (`ease` above, [How each one drives](#how-each-one-drives)).
 
 **Duels:** after about one race in three (`DUEL_CHANCE` 0.35) a driver who finished near you asks for one, if you can pay for it. The stake is half of what winning a race pays in the best cup you have been in (`DUEL_STAKE`), on one of that cup's maps, with only the two of you. Win and you get their stake, lose, wreck or leave and yours is gone. It gives no points. The offer stands until your next cup race. After the last race of a cup it is always the duel below instead.
 
@@ -1439,7 +1493,7 @@ All thirty steps take about 20 seconds off a lap of 2:00. Measured with the same
 
 **Hangar:** up to four ships (`MOST_SHIPS`). Another one of your own costs 10,000 (`SHIP_PRICE`), which is the price of its GravCore, and starts as a copy of the one you fly. Parts are bought once and fit all of them. Upgrades and damage stay with each ship. The ships of the 44 racers are sold there too, for 25,000 (`RACER_SHIP_PRICE`), and only there. Whoever's ship you fly can't race meanwhile.
 
-**Better parts** (`GRADES`, `ShipTune.graded`): in the parts shop of the hall, the third button (E, or triangle or Y) makes a part you have better, one grade at a time, and it is better on all your ships. A better part has more points in all than a plain one: 1 more when Tuned, 2 when it is Race and 4 when it is Master. What it is worst at gets better first, then what it is best at, and then both again; without a weakness left all of it goes to what it is best at.
+**Better parts** (`GRADES`, `ShipTune.graded`): in the parts shop of the hall, the third button (E, or triangle or Y) makes a part you have better (any but an extra), one grade at a time, and it is better on all your ships. A better part has more points in all than a plain one: 1 more when Tuned, 2 when it is Race and 4 when it is Master. What it is worst at gets better first, then what it is best at, and then both again; without a weakness left all of it goes to what it is best at.
 
 | Needle nose | Top speed | Handling | Armor |
 |---|---|---|---|
@@ -1451,6 +1505,8 @@ All thirty steps take about 20 seconds off a lap of 2:00. Measured with the same
 Now and then the part on offer in a slot is a **rare find** instead of a used one, and is Race or Master already: about 1 in 8 is Race from the Neon Cup on, and about 1 in 25 is Master from the Titan Cup on. A used part can't be made better, only replaced by a new one. All this is only in the career: in arcade and online every part is a plain one, and the racers have their ships as they are.
 
 **Used parts** (`USED` in `scripts/career.gd`): the parts shop of the hall has one part for each slot used as well, for part of the price and with a point less in one stat, and some of them change after every race. The third button (E, or triangle or Y) buys it used. A used part counts as yours, looks dusty in the hall, and a new one can be bought in its place for the full price. The first shed, new ships and the racers' ships have none.
+
+**Deals over the radio**, in the career only: up to twice a race, from 25 s on, somebody close behind you asks to be let past, and keeps the others off you in return. Say yes within 5 s with X on the keyboard or Y/Triangle on a controller (**Say yes on the radio** in the settings), and let them by within 9 s. Those who mean it leave you alone for 25 s and go for whoever comes close to you. Some don't mean it: the sneaky and the ruthless keep their word one time in three, the fair always (`HONEST` in `scripts/radio.gd`). Doing nothing is a no, and nobody minds.
 
 **What drivers say:** `data/driver_lines.json` has lines of their own for all 44: at the start, passing, being passed, being hit, knocking somebody out, winning, losing, duels and the end of a cup (`cup_won` if they won it, `cup_lost` if you did). In a race they come over the radio (`scripts/radio.gd`): one line at a time with a face, 3.5 seconds long, then at least 7 seconds of quiet. Your rival always has something to say, others about one time in three. The last three messages are in the garage.
 
@@ -1545,6 +1601,8 @@ A number from `/players` works instead of a name. Bans go by internet address, s
 | Time trial | under 0.1 MB |
 
 **Replays**, under Ghosts, lists them by date, map, kind, place, best lap and size. One of them can be watched, kept for good or deleted. Watching has six cameras (TV, behind, beside the road, drone, nose, from above), 0.1x to 4x, a time line, and any ship to follow.
+
+**Logo Designer**, on the main menu, makes logos out of up to 500 shapes. They are saved by themselves in `logos` in the player's own folder. **Get a share code** puts one on the server under four letters and digits, and **Type in a code** gets somebody else's, which can be changed like one's own. On the server they are in `logos/<player>/<code> <name>.logo`: at most 20 KB each and 200 MB for all. Deleting a file there and restarting the server takes its code away.
 
 **Replay ghosts** in Settings, Game, turns them off: races aren't kept then. The campaign still keeps a few temporary ones in `user://tapes/campaign`, for the hall's big screen: the last race and the best five of that career. They are marked Temporary on the page, and any of them can be kept for good. Replays from before stay.
 

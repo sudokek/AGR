@@ -915,12 +915,14 @@ class Stage extends Control:
 		_lent_stand = garage.stand
 		_is_lent = true
 		_seen = NOBODY
+		_hall.keep_off(0, true)
 		garage.open(_hall, PlaceHall.pad(0), _camera, OVER + LOW, TURN)
 
 
 	## The camera goes back to everybody from where the garage left it.
 	func take_back_pad() -> void:
 		_is_lent = false
+		_hall.keep_off(0, false)
 		var eye := _camera.global_position
 		_camera.go(eye, eye - _camera.global_basis.z * 14.0, _camera.fov, 0.0, true)
 		_news = NOBODY

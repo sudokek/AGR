@@ -4,7 +4,7 @@ class_name PilotBody
 ## on, limbs hang down along -y and everything looks along -z, so a pose is only turns of joints.
 ## The shapes are made once, painted with numbers, and then dressed in anybody's colors.
 
-enum Piece { HIPS, CHEST, NECK, ARM_L, ARM_R, FOREARM_L, FOREARM_R, THIGH_L, THIGH_R, SHIN_L, SHIN_R, BOOT_L, BOOT_R, HAND_L, HAND_R, GRIP_L, GRIP_R, FLAT_L, FLAT_R, COVERED_NECK }
+enum Piece { HIPS, CHEST, NECK, ARM_L, ARM_R, FOREARM_L, FOREARM_R, THIGH_L, THIGH_R, SHIN_L, SHIN_R, BOOT_L, BOOT_R, HAND_L, HAND_R, GRIP_L, GRIP_R, FLAT_L, FLAT_R, COVERED_NECK, OPEN_L, OPEN_R }
 enum Tone { SUIT, SECOND, TRIM, GLOVES, BOOTS, SKIN, SOLE, NECK, SLEEVES, METAL }
 
 const CLOTH := Vector2(1.0, 0.18)
@@ -35,6 +35,9 @@ static var _plain := {}
 static var _dressed := {}
 static var _man: Bones
 static var _woman: Bones
+## After how many corners the palm of an open hand ends, and how many each bar of its fingers has.
+static var _palm := 0
+static var _bar := 0
 
 
 ## Where the joints are (m). The hips' own middle is between the two hip joints.
@@ -115,7 +118,15 @@ static func _shapes(woman: bool, crew: bool) -> Array:
 
 
 static func _painted(arrays: Array, tones: PackedColorArray) -> ArrayMesh:
-	var numbers: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var own := arrays.duplicate()
+	own[Mesh.ARRAY_COLOR] = colored(arrays[Mesh.ARRAY_COLOR], tones)
+	var made := ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, own)
+	return made
+
+
+## Somebody's colors in place of the numbers.
+static func colored(numbers: PackedColorArray, tones: PackedColorArray) -> PackedColorArray:
 	var colors := PackedColorArray()
 	colors.resize(numbers.size())
 	for i in numbers.size():
@@ -123,11 +134,7 @@ static func _painted(arrays: Array, tones: PackedColorArray) -> ArrayMesh:
 		var color := tones[int(number.r)] * number.g
 		color.a = 1.0
 		colors[i] = color
-	var own := arrays.duplicate()
-	own[Mesh.ARRAY_COLOR] = colors
-	var made := ArrayMesh.new()
-	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, own)
-	return made
+	return colors
 
 
 ## The number a face is painted with until somebody wears it. `shade` makes it darker.
@@ -271,7 +278,7 @@ static func _make(woman: bool, crew: bool) -> Array:
 	made[Piece.COVERED_NECK] = _arrays(_neck(woman, Tone.NECK))
 	var pairs := {
 		Piece.ARM_L: _arm(woman, crew), Piece.FOREARM_L: _forearm(woman, crew), Piece.THIGH_L: _thigh(woman, crew), Piece.SHIN_L: _shin(woman, crew),
-		Piece.BOOT_L: _boot(woman, crew), Piece.HAND_L: _hand(woman, 0.32), Piece.GRIP_L: _hand(woman, 1.35), Piece.FLAT_L: _hand(woman, 0.08),
+		Piece.BOOT_L: _boot(woman, crew), Piece.HAND_L: _hand(woman, 0.32), Piece.GRIP_L: _hand(woman, 1.35), Piece.FLAT_L: _hand(woman, 0.08), Piece.OPEN_L: _open_hand(woman),
 	}
 	for piece: Piece in pairs:
 		var right := _arrays(pairs[piece])
@@ -537,6 +544,15 @@ static func _shin(woman: bool, crew: bool) -> PlaceKit:
 	return kit
 
 
+static func _palm_of(kit: PlaceKit) -> void:
+	var palm: Array[PackedVector3Array] = []
+	for step: Array in [[0.02, 0.024, 0.028], [-0.012, 0.024, 0.032], [-0.045, 0.021, 0.043], [-0.088, 0.017, 0.044], [-0.096, 0.01, 0.036]]:
+		palm.append(ring(Vector3(0, float(step[0]), 0), float(step[1]), float(step[2]), float(step[2]), 8, 0.5, 2.6))
+	skin(kit, palm, all_in(tone(Tone.GLOVES)), LEATHER, 0.45)
+	# The back of the glove.
+	kit.box(Vector3(0.018, -0.056, 0), Vector3(0.012, 0.05, 0.056), tone(Tone.SECOND), SHELL, Basis.IDENTITY, 0.005)
+
+
 ## `curl` is how far the fingers are bent (radians). Made as a right hand that hangs: the palm
 ## looks to -x and the thumb to -z.
 static func _hand(woman: bool, curl: float) -> PlaceKit:
@@ -544,12 +560,7 @@ static func _hand(woman: bool, curl: float) -> PlaceKit:
 	var s := 0.86 if woman else 1.0
 	var thin := 0.86 if woman else 1.0
 	kit.to = Transform3D(Basis.from_scale(Vector3(s * thin, s, s * thin)), Vector3.ZERO)
-	var palm: Array[PackedVector3Array] = []
-	for step: Array in [[0.02, 0.024, 0.028], [-0.012, 0.024, 0.032], [-0.045, 0.021, 0.043], [-0.088, 0.017, 0.044], [-0.096, 0.01, 0.036]]:
-		palm.append(ring(Vector3(0, float(step[0]), 0), float(step[1]), float(step[2]), float(step[2]), 8, 0.5, 2.6))
-	skin(kit, palm, all_in(tone(Tone.GLOVES)), LEATHER, 0.45)
-	# The back of the glove.
-	kit.box(Vector3(0.018, -0.056, 0), Vector3(0.012, 0.05, 0.056), tone(Tone.SECOND), SHELL, Basis.IDENTITY, 0.005)
+	_palm_of(kit)
 	for i in 4:
 		var z := -0.0325 + i * 0.0215
 		var long: float = [0.92, 1.0, 0.95, 0.78][i]
@@ -568,6 +579,40 @@ static func _hand(woman: bool, curl: float) -> PlaceKit:
 	kit.bar(thumb[0], thumb[1], 0.025, tone(Tone.GLOVES), LEATHER)
 	kit.bar(thumb[1], thumb[2], 0.021, tone(Tone.GLOVES), LEATHER)
 	return kit
+
+
+## The same hand with its fingers straight, for somebody with bones in them (PilotRig). First the
+## palm and its back, then finger by finger from the index on, then the thumb.
+static func _open_hand(woman: bool) -> PlaceKit:
+	var kit := PlaceKit.new()
+	var s := 0.86 if woman else 1.0
+	kit.to = Transform3D(Basis.from_scale(Vector3(s * s, s, s * s)), Vector3.ZERO)
+	_palm_of(kit)
+	_palm = kit._points.size()
+	for i in 4:
+		var long: float = [0.92, 1.0, 0.95, 0.78][i]
+		var from := Vector3(0.002, -0.088, -0.0325 + i * 0.0215)
+		for part in 3:
+			# Nobody's last joint is ever quite straight.
+			var bend := 0.3 if part == 2 else 0.04
+			var far: float = [0.04, 0.031, 0.022][part]
+			var next := from + Vector3(-sin(bend), -cos(bend), 0.0) * far * long
+			kit.bar(from - (next - from) * 0.12, next, 0.0195 if part < 2 else 0.0175, tone(Tone.GLOVES, 0.94 if i % 2 else 1.0), LEATHER)
+			_bar = kit._points.size() - _palm if i == 0 and part == 0 else _bar
+			from = next
+	kit.bar(Vector3(-0.004, -0.022, -0.027), Vector3(-0.016, -0.06, -0.056), 0.025, tone(Tone.GLOVES), LEATHER)
+	kit.bar(Vector3(-0.015, -0.056, -0.0555), Vector3(-0.022, -0.09, -0.06), 0.021, tone(Tone.GLOVES), LEATHER)
+	return kit
+
+
+## How many bones after the one of the hand the one is that moves this corner, see PilotRig.Bone.
+static func open_hand_part(corner: int) -> int:
+	if corner < _palm:
+		return 0
+	var bar := (corner - _palm) / _bar
+	if bar >= 12:
+		return 1 + bar - 12
+	return (3 if bar < 6 else 5) + (1 if bar % 3 > 0 else 0)
 
 
 static func _boot(woman: bool, crew: bool) -> PlaceKit:

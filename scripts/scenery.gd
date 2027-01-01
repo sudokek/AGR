@@ -449,6 +449,9 @@ func build(new_layout: TrackLayout) -> void:
 			rough = KINDS[id].swell
 			land.set_shader_parameter("rough", KINDS[id].swell)
 			floating.set_shader_parameter("rough", KINDS[id].swell)
+		if KINDS[id].has("pond"):
+			for paint in paints():
+				paint.set_shader_parameter("pond", KINDS[id].pond[0] * BIGGER)
 	var lowest := INF
 	for road: TrackLayout in layout.roads():
 		for i in int(road.length / 15.0):
@@ -471,6 +474,7 @@ func build(new_layout: TrackLayout) -> void:
 			_lanes.append(Vector3(road.middle.x + cos(a) * road.wide.x, road.up, road.middle.y + sin(a) * road.wide.y))
 	_find_stands()
 	_keep_venue_clear()
+	_keep_falls_clear()
 	_find_homes()
 	if _cave:
 		_find_hall()
@@ -483,6 +487,10 @@ func build(new_layout: TrackLayout) -> void:
 	_add_lids()
 	_add_ground_roads()
 	_add_sky()
+	if layout.lap().falls():
+		var falls := GreatFalls.new()
+		add_child(falls)
+		falls.build(layout.lap(), material)
 	_find_flyways()
 	var by_hand := layout.props != null
 	Spectators.find_places(self)
@@ -989,6 +997,7 @@ func _add_land() -> void:
 	var waves := PackedFloat32Array()
 	var ponds := PackedByteArray()
 	var corners := PackedVector3Array()
+	var falls := layout.lap().falls()
 	var with_sea := range(kinds.size()).filter(func(i: int) -> bool: return KINDS[kinds[i]].has("sea"))
 	var with_pond := range(kinds.size()).filter(func(i: int) -> bool: return KINDS[kinds[i]].has("pond"))
 	for z in _zs:
@@ -1007,6 +1016,8 @@ func _add_land() -> void:
 				var at: Vector3 = home.at
 				if absf(at.x - x) < 110.0 and absf(at.z - z) < 110.0:
 					height = lerpf(at.y, height, smoothstep(CELL * 0.75, 110.0, Vector2(at.x, at.z).distance_to(Vector2(x, z))))
+			for fall in falls:
+				height = minf(height, GreatFalls.basin(fall, x, z))
 			ponds.append(1 if height < pond else 0)
 			height = maxf(height, pond)
 			var drowned := height < _sea_at and sea > 0.08
@@ -1024,6 +1035,10 @@ func _add_land() -> void:
 		if KINDS[id].has("water"):
 			deep = KINDS[id].water[0]
 			shallow = KINDS[id].water[1]
+	var sky := Weather.kind_of(Weather.plan_of(layout)[1])
+	if sky.has("water"):
+		deep = sky.water[0]
+		shallow = sky.water[1]
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -1301,6 +1316,15 @@ func _keep_venue_clear() -> void:
 				_venue.append(Vector3(at.x, at.z, 24.0))
 				_placed.append(Vector3(at.x, at.z, 46.0))
 				_reserved.append(_placed[-1])
+
+
+## Nothing else stands where the great waterfalls are, nor between them and the road.
+func _keep_falls_clear() -> void:
+	for fall in layout.lap().falls():
+		for at in GreatFalls.ground_of(fall):
+			_venue.append(Vector3(at.x, at.y, GreatFalls.PART * 0.5))
+			_placed.append(Vector3(at.x, at.y, GreatFalls.PART * 0.6))
+			_reserved.append(_placed[-1])
 
 
 ## Nothing stands in the way of a roller coaster, see CoasterWay.
@@ -1682,7 +1706,7 @@ func _add_lids() -> void:
 func _add_sky() -> void:
 	if MapList.planet_of(layout.scenery) == MapList.RING_PLANET:
 		add_child(RingArch.over(layout.track_name))
-	var look := look_of(layout.scenery)
+	var look := layout.look()
 	if not look.has("sky") and not look.has("stars"):
 		return
 	var sky := SkyBodies.new()

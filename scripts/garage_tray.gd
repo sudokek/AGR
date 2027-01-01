@@ -24,7 +24,7 @@ const LESS := 12
 const BACK := Color(0.03, 0.04, 0.08, 0.62)
 ## How each kind of part is looked at: turned and tilted (degrees).
 const VIEWS := {
-	"engine": Vector2(142, 24), "mount": Vector2(150, 34), "wings": Vector2(152, 40), "body": Vector2(38, 26), "cockpit": Vector2(38, 20), "nose": Vector2(40, 22), "head": Vector2(24, 4)}
+	"engine": Vector2(142, 24), "mount": Vector2(150, 34), "wings": Vector2(152, 40), "extra": Vector2(152, 40), "body": Vector2(38, 26), "cockpit": Vector2(38, 20), "nose": Vector2(40, 22), "head": Vector2(24, 4)}
 
 ## Room under it (px at 900 lines), and what is taken on its left.
 var low := 62.0
@@ -416,6 +416,8 @@ func _notification(what: int) -> void:
 ## The picture of one part, for this ship. An engine position is a whole ship with its engines
 ## there, as it has no shape of its own.
 static func part(slot: String, id: String, ship: Dictionary, paint: Material) -> Dictionary:
+	if slot == "extra" and id == ShipBuild.NO_EXTRA:
+		return {"kind": "word", "letters": "-", "word": GarageShop.word(slot, id)}
 	var made := {"kind": "shape", "word": GarageShop.word(slot, id), "view": slot, "paint": paint}
 	if slot == "mount":
 		made.make = _ship_with.bind(ship.merged({"mount": id}, true))

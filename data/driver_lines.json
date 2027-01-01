@@ -1,5 +1,38 @@
 {
-	"_about": "What the drivers say in the career. grid: before a race, if they're your rival. passes: they go past you. passed: you go past them. hit: you hit them. out: your hit finished them. won: they came in before you, or you were wrecked. lost: they came in behind you. duel: they want to race you for money. cup_won, cup_lost: the same at the end of a cup that they won, or that you won ahead of them. duel_won, duel_lost: after that, from their side. More than one is a list to pick from. The names are the ships' ids.",
+	"_about": "What the drivers say in the career. grid: before a race, if they're your rival. passes: they go past you. passed: you go past them. hit: you hit them. out: your hit finished them. won: they came in before you, or you were wrecked. lost: they came in behind you. duel: they want to race you for money. cup_won, cup_lost: the same at the end of a cup that they won, or that you won ahead of them. duel_won, duel_lost: after that, from their side. More than one is a list to pick from. _deals is for all of them, when one wants to be let past: offer, yes (the player said yes), kept and broke (they are past, and mean it or not), late (they never got past). The names are the ships' ids.",
+	"_deals": {
+		"offer": [
+			"Let me by and I'll keep the others off you.",
+			"Room for me, and nobody touches you for a while.",
+			"You move over, I play bodyguard. Yes?",
+			"I go first, you get some peace. How about it?",
+			"We're slowing each other down. Let me by, I'll cover you.",
+			"One favor for another. Let me past, and I watch your side."
+		],
+		"yes": [
+			"Good. Coming past.",
+			"Smart. Hold your line.",
+			"Deal. Here I come.",
+			"Much appreciated. Stay where you are."
+		],
+		"kept": [
+			"Stay close. I've got you.",
+			"Thank you. Now nobody touches you.",
+			"My turn. Keep up.",
+			"A deal is a deal. Stay behind me."
+		],
+		"broke": [
+			"Thanks. I never said when.",
+			"That was kind of you. Bye.",
+			"Change of plan. Nothing personal.",
+			"You'll want that in writing next time."
+		],
+		"late": [
+			"Too slow. Forget it.",
+			"Never mind, then.",
+			"We'll talk another time."
+		]
+	},
 	"apollo_01": {
 		"grid": "Good luck out there. I mean it.",
 		"passes": [

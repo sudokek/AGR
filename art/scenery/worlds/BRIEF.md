@@ -17,7 +17,7 @@ scatters them along the lap by itself. You make ONE kit.
 
 Do not change any other file. Other agents are making other kits in this folder at the
 same time. Do not run git. Do not download anything. Do not open or read anything in
-`D:\Claude\Shared Assets\low-poly-futuristic-city-pack-50` or any "Modular Hover Racers"
+`D:\Claude\Shared Assets\3D models\Cities\Low Poly Futuristic City Pack` or any "Modular Hover Racers"
 pack.
 
 ## Rules of this project that you must keep

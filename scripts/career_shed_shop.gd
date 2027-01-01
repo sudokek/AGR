@@ -33,6 +33,7 @@ var _rest := []
 
 func _init(on_ship: GarageShip, with_crane: GarageCrane, with_wall: GarageWall) -> void:
 	super(on_ship, with_crane, with_wall)
+	stops.erase("extra")
 	# From the other side, so that the old screen is behind the ship.
 	side = -1.0
 

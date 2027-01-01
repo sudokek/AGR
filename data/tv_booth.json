@@ -803,5 +803,25 @@
 	{"say": [["Sal", "Nobody's watching {you}. That's an ADVANTAGE!"], ["Finch", "It's the only one on offer so far."]]},
 	{"say": [["Sal", "Long odds on {you} tonight."], ["Finch", "Long, and fair."], ["Sal", "Long and BEAUTIFUL!"]]},
 	{"say": [["Finch", "{you} knows these maps by now. That counts."], ["Sal", "Counts for how much?"], ["Finch", "We'll have the answer in three laps."]]}
+],
+"after_off_day": [
+	{"say": [["Roxy", "{name} never found a rhythm today."], ["Duke", "Everybody gets one of those. ONE."]]},
+	{"say": [["Duke", "What was THAT from {name}?"], ["Roxy", "An off day. They'll know why before we do."]]},
+	{"say": [["Roxy", "{name} was a beat late into everything."], ["Duke", "Then sleep it off and come back ANGRY!"]]},
+	{"say": [["Duke", "{name} looked half asleep out there!"], ["Roxy", "It happens. It's a long season."]]},
+	{"say": [["Finch", "{name} was nowhere tonight. That isn't like them."], ["Sal", "Wrong side of the bed! Happens to the best!"]]},
+	{"say": [["Sal", "I had {name} way up front!"], ["Finch", "So did the numbers. Not tonight."]]},
+	{"say": [["Finch", "{name} drove a tired race."], ["Sal", "A tired race is still a RACE!"]]},
+	{"say": [["Sal", "What happened to {name}?"], ["Finch", "Nothing at all. That was the trouble."]]}
+],
+"after_good_day": [
+	{"say": [["Duke", "{name} could do NO wrong out there!"], ["Roxy", "Some nights the ship just listens."]]},
+	{"say": [["Roxy", "Did you see {name} in the corners?"], ["Duke", "I saw them LEAVE the corners! FAST!"]]},
+	{"say": [["Roxy", "{name} got everything out of that ship."], ["Duke", "And then a little MORE!"]]},
+	{"say": [["Duke", "Where has THIS {name} been all season?"], ["Roxy", "Right there. Today it all came together."]]},
+	{"say": [["Finch", "{name} drove well above their own average."], ["Sal", "Say it with FEELING, Finch!"]]},
+	{"say": [["Sal", "{name} was on FIRE tonight!"], ["Finch", "Figuratively. I checked."]]},
+	{"say": [["Finch", "A very good day for {name}."], ["Sal", "{place} place! I'll drink to that!"]]},
+	{"say": [["Sal", "Whatever {name} had for breakfast, I want it!"], ["Finch", "Practice, I'd say."]]}
 ]
 }

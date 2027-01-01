@@ -22,20 +22,39 @@ const BACK_IN := 2.5
 const COUNTDOWN := 3.5
 ## Where the player starts: the middle of the grid.
 const PLAYER_PLACE := 16
+## How much luck is in the grid of a single race, next to skill.
+const GRID_LUCK := 0.12
 ## How well the racers drive on each difficulty. The throttle is always down. What is added
 ## to their skill, the share of the speed a corner allows that they take it at, how much
 ## of the energy they like to keep they do keep when nobody is close, how often they
-## make mistakes, and how much less a leader tries when the player is far behind.
+## make mistakes, and how much less somebody tries who has nobody close behind.
 ## Nobody is ever given more speed than their ship has.
 const LEVELS := {
 	"easy": {skill = -0.45, corners = 0.84, saves = 1.2, slips = 1.5, ease = 0.1},
 	"medium": {skill = -0.2, corners = 0.9, saves = 1.0, slips = 1.0, ease = 0.06},
 	"hard": {skill = 0.3, corners = 1.0, saves = 0.4, slips = 0.5, ease = 0.0},
 }
-## Metres ahead of the player from where a leader starts to ease off, and where it
-## does so the most.
+## Metres of clear road behind it from where a racer starts to look after the ship, and where it
+## does so the most. Who that is behind makes no difference.
 const EASE_FROM := 150.0
 const EASE_FULL := 900.0
+## By how much of that the timid do it, and the daring, and how much more those who like a show.
+const EASES := Vector2(1.3, 0.4)
+const EASES_FOR_SHOW := 0.5
+## How hard a ship has to be hit to reel, in m/s, by another one and by a wall, and for how many
+## seconds the others leave it alone then.
+const REELS_FROM := 4.0
+const REELS_FROM_WALL := 20.0
+const REELS := 4.0
+## In the career: how much the others care about a player nobody knows, and about a famous one.
+const CARES := Vector2(0.25, 1.5)
+## How often somebody up front pushes far too hard, and when: in laps.
+const OVERDOES := 0.25
+const OVERDOES_ON := Vector2(1.35, 2.75)
+## What the 36 tracks ask for on average and how far they are apart: degrees of bends in 1000 m,
+## jumps, the share without walls, and the share of long straights.
+const ASKS := {"bends": Vector2(101.8, 18.3), "jumps": Vector2(0.94, 0.62), "edges": Vector2(0.135, 0.108), "straights": Vector2(0.194, 0.083)}
+const LONG_STRAIGHT := 500.0
 ## How much less a hit with another ship costs the player than it costs that ship:
 ## in speed, in energy and in how far it is shoved.
 const PLAYER_EDGE := 0.15
@@ -134,6 +153,13 @@ var _tow_turn := 0
 var _paces := {}
 ## By ship: its racing number.
 var numbers := {}
+## By ship: until when it reels from a hit, on the clock.
+var _reels := {}
+## How much the others care about the player.
+var _cares := 1.0
+## When somebody pushes too hard, in laps of the leader, or INF.
+var _overdoes_at := INF
+static var _asks := {}
 
 
 ## Makes the others. Whoever's ship the player flies stays out of it, and so does
@@ -199,6 +225,9 @@ func _watch() -> void:
 	for ship in everybody():
 		ship.lap_line_crossed.connect(_on_lap.bind(ship))
 		ship.died.connect(func(_speed: Vector3) -> void: _lose(ship))
+		ship.hit_wall.connect(func(strength: float) -> void:
+			if strength > REELS_FROM_WALL:
+				_reels[ship] = clock + REELS)
 		# Every face is fetched now, so that none has to be in the middle of the race.
 		portrait_of(ship)
 
@@ -219,13 +248,32 @@ func line_up() -> void:
 		_to_grid(given)
 		return
 	var others := everybody()
+	if Career.racing() and Career.race.get("grid", []):
+		# In a cup whoever came in first in the last race starts last.
+		var by_id := {}
+		for ship in others:
+			by_id[Career.YOU if ship == player else ship.racer] = ship
+		var given: Array[Ship] = []
+		given.assign(turned(Career.race.grid, by_id.keys()).map(func(id: String) -> Ship: return by_id[id]))
+		_to_grid(given)
+		return
 	others.erase(player)
 	var chance := {}
 	for ship in others:
-		chance[ship] = ship.pilot.traits.skill + randfn(0.0, 0.2)
+		chance[ship] = ship.pilot.traits.skill + randfn(0.0, GRID_LUCK)
 	others.sort_custom(func(a: Ship, b: Ship) -> bool: return chance[a] > chance[b])
 	others.insert(mini(PLAYER_PLACE - 1, others.size()), player)
 	_to_grid(others)
+
+
+## The grid for the race after one that ended like `last`, first to last: the other way round.
+## Those who weren't in it come into the middle, in the order they are in.
+static func turned(last: Array, going: Array) -> Array:
+	var grid := last.filter(func(id: Variant) -> bool: return id in going)
+	grid.reverse()
+	var fresh := going.filter(func(id: Variant) -> bool: return not id in last)
+	var middle := grid.size() / 2
+	return grid.slice(0, middle) + fresh + grid.slice(middle)
 
 
 ## Clears the last race and puts the ships in their places, first to last.
@@ -241,6 +289,9 @@ func _to_grid(ships: Array[Ship]) -> void:
 	taken_out = 0
 	_paces.clear()
 	_braked.clear()
+	_reels.clear()
+	_cares = lerpf(CARES.x, CARES.y, clampf(Announcers.fame_of(Career.YOU) / Announcers.FAMOUS, 0.0, 1.0)) if Career.racing() and Career.race.kind != "duel" else 1.0
+	_overdoes_at = randf_range(OVERDOES_ON.x, OVERDOES_ON.y) if randf() < OVERDOES else INF
 	order = ships
 	_ring = ships.duplicate()
 	player.pilot = null
@@ -283,6 +334,9 @@ func _physics_process(delta: float) -> void:
 	if _sort_wait <= 0.0:
 		_sort_wait = 0.1
 		_rank()
+		if running and order[0].raced() > _overdoes_at * lap.length:
+			_overdoes_at = INF
+			_overdo()
 
 
 # --- Who is where ---
@@ -294,6 +348,15 @@ func _time(delta: float) -> void:
 			if not _paces.has(ship):
 				_paces[ship] = Pace.new()
 			_paces[ship].note(ship.raced(), clock - delta if ship.get_parent() == self else clock)
+
+
+## Seconds one ship was behind another one at the end of a lap. NAN when nobody can say.
+func behind_at(ship: Ship, other: Ship, after: int) -> float:
+	if not _paces.has(ship) or not _paces.has(other):
+		return NAN
+	# The last mark before the line, as nobody is timed beyond the last one.
+	var at := after * lap.length - Pace.STEP * 2.0
+	return _paces[ship].when(at) - _paces[other].when(at)
 
 
 ## Seconds the player is behind this ship, below 0 if ahead of it. NAN when nobody can say.
@@ -416,16 +479,71 @@ static func _driver_of(ship: Ship) -> String:
 	return driver if driver else str(ship.look.name)
 
 
-## How much throttle a leader gives away, so that the player can catch up.
+## How much a racer holds back. Whoever has nobody close behind has no reason to risk the ship,
+## whoever it is that is behind.
 func ease(ship: Ship) -> float:
 	if ship.finished:
 		return 0.1
-	if not player.alive or player.finished:
+	var next: Ship = order[ship.place] if ship.place < order.size() else null
+	if next == null or outs.has(next) or ship.pilot.traits.cold > 0.0:
 		return 0.0
-	# In the career only Easy lets the player catch up.
-	if Career.racing() and Settings.of("difficulty") != "easy":
-		return 0.0
-	return level.ease * smoothstep(EASE_FROM, EASE_FULL, (ship.raced() - player.raced()) / lap.big)
+	var much: float = lerpf(EASES.x, EASES.y, ship.pilot.traits.nerve) + (EASES_FOR_SHOW if ship.pilot.traits.flair > 0.0 else 0.0)
+	return level.ease * much * smoothstep(EASE_FROM, EASE_FULL, (ship.raced() - next.raced()) / lap.big)
+
+
+## Whether a ship has just been hit hard and is still gathering itself.
+func reels(ship: Ship) -> bool:
+	return clock < _reels.get(ship, -INF)
+
+
+## How much the others care who that is. In the career nobody knows the player at first, and
+## later everybody wants to beat them.
+func known(ship: Ship) -> float:
+	return _cares if ship == player else 1.0
+
+
+## Some have a good or a bad day in a race of a cup, as skill.
+func day_of(ship: Ship) -> float:
+	return Career.race.get("days", {}).get(ship.racer, 0.0) if Career.racing() else 0.0
+
+
+## One of the first three wants too much. The more easily they crack, the likelier it is them.
+func _overdo() -> void:
+	var worth := {}
+	for ship: Ship in order.slice(0, 3):
+		if ship.pilot and ship.alive and not ship.finished and not ship.remote and ship.pilot.traits.cold <= 0.0:
+			worth[ship] = 0.3 + ship.pilot.cracks()
+	var draw: float = randf() * worth.values().reduce(func(sum: float, one: float) -> float: return sum + one, 0.0)
+	for ship: Ship in worth:
+		draw -= worth[ship]
+		if draw <= 0.0:
+			ship.pilot.overdo()
+			return
+
+
+## What a track asks for, each from -1.5 to 1.5: how much more or less than most of them.
+static func asks_of(road: TrackLayout) -> Dictionary:
+	if _asks.has(road):
+		return _asks[road]
+	var sums := {"bends": 0.0, "jumps": 0.0, "edges": 0.0, "straights": 0.0}
+	var long := 0.0
+	for piece: Dictionary in road.segments:
+		var much: float = piece.get("length", 0.0)
+		long += much
+		if piece.type == "turn":
+			sums.bends += absf(piece.get("turn", 0.0)) * 1000.0
+		elif piece.type == "jump" and piece.get("size", "") != "step":
+			sums.jumps += 1.0
+		elif piece.type == "straight" and much >= LONG_STRAIGHT:
+			sums.straights += much
+		if piece.get("open", false):
+			sums.edges += much
+	var asks := {}
+	for what: String in sums:
+		asks[what] = clampf((sums[what] / (1.0 if what == "jumps" else maxf(long, 1.0)) - ASKS[what].x) / ASKS[what].y, -1.5, 1.5)
+	# Only the road that is raced on now is kept.
+	_asks = {road: asks}
+	return asks
 
 
 # --- Neighbours ---
@@ -754,9 +872,11 @@ func _credit(a: Ship, b: Ship) -> void:
 func _tell(a: Ship, b: Ship, impact: float, rammer: Ship) -> void:
 	if impact < 2.0:
 		return
+	if impact > REELS_FROM and rammer:
+		_reels[b if rammer == a else a] = clock + REELS
 	if a == player or b == player:
 		touched.emit(b if a == player else a, impact, rammer == player)
 	if a.pilot:
-		a.pilot.bumped(b, impact, rammer == a)
+		a.pilot.bumped(b, impact, rammer == a, rammer == b)
 	if b.pilot:
-		b.pilot.bumped(a, impact, rammer == b)
+		b.pilot.bumped(a, impact, rammer == b, rammer == a)

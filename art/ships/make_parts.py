@@ -429,3 +429,7 @@ for file in sorted(os.listdir(CUTS)):
         if moved:
             print(f"APART {kind}_{ship}: {moved}")
         s.finish(out, budget, False)
+
+# And wings out of packs, where those are on this PC.
+import pack_wings
+pack_wings.make(new, out)

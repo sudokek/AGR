@@ -10,6 +10,9 @@ extends Node3D
 ## Everything a race will bring is made before it starts, and then goes by the clock of the
 ## race alone. So it is the same on a computer that is a little behind, whoever comes later
 ## finds it as it is by then, and nothing has to be made while they race.
+##
+## On a track from the editor there are only those that were placed by hand, see PlacedHazards.
+## Each of them happens once in every race, and only when is drawn anew.
 
 ## A bang of this size, at this place.
 signal shook(size: float, at: Vector3)
@@ -50,6 +53,9 @@ const MOST := {"crane": 2, "door": 2, "hole": 2, "wind": 3}
 const HARD := {"slide": 50.0, "wreck": 40.0, "throw": 33.0, "lightning": 33.0, "crane": 50.0, "door": 60.0, "drift": 45.0}
 ## The share of its speed a ship loses in one of them.
 const SLOWS := {"slide": 0.3, "wreck": 0.25, "throw": 0.15, "lightning": 0.15, "crane": 0.3, "door": 0.35, "drift": 0.25}
+## How far along from where it was put by hand something may stand that needs room beside the road
+## (m, on the road as the editor has it).
+const NEAR_ENOUGH: Array[float] = [0.0, 12.0, -12.0, 24.0, -24.0, 36.0, -36.0, 48.0, -48.0, 60.0, -60.0]
 ## How fast a gust pushes sideways at its strongest (m/s), how long it blows (s), and how
 ## far from the wall it starts to let go (m).
 const GUST := 11.0
@@ -147,6 +153,9 @@ var _notes: Array = []
 var _is_shown := false
 ## Where the map has room for each kind, and what stands there for it, by kind and place.
 var _places := {}
+## Those placed by hand, by kind and place, and why some of them can't be there, by their number.
+var _own := {}
+var left_out := {}
 var _stands := {}
 ## What moves, as {node, from, until, how, block}: `how` is told the seconds since `from`.
 var _moving: Array[Dictionary] = []
@@ -192,6 +201,23 @@ func set_up(all: Racers, track: Track) -> void:
 	_build_standing()
 
 
+## Only shows what stands there in every race, for the track editor.
+func show_standing(track: Track) -> void:
+	_is_shown = true
+	set_up(Racers.new(), track)
+	for crane: Dictionary in _stands.get("crane", {}).values():
+		_swing(crane, 0.0)
+
+
+## The side of the road that the one with this number comes from. It may have had no room on its own.
+func side_of(number: int) -> float:
+	var text: String = _lap.hazards[number]
+	for own: Dictionary in _own.values():
+		if own.text == text:
+			return own.side
+	return -1.0 if PlacedHazards.from_text(text).x < 0.0 else 1.0
+
+
 ## The road is kept for the next race, and has to be whole again.
 func _exit_tree() -> void:
 	_mend_road()
@@ -235,7 +261,12 @@ func begin(luck: int) -> void:
 ## All it takes to have the hazards of this race again, for a run that began `from` seconds
 ## into it and is over now: see play_back(). A ghost keeps it.
 func record(from: float) -> Dictionary:
-	return {"rules": RULES, "luck": _number, "from": from, "breaks": _breaks.slice(-MOST_NOTED), "wrecks": _left_wrecks.duplicate()}
+	return {"placed": _placed_print(), "rules": RULES, "luck": _number, "from": from, "breaks": _breaks.slice(-MOST_NOTED), "wrecks": _left_wrecks.duplicate()}
+
+
+## Tells apart what was placed by hand, as a track's shape doesn't.
+func _placed_print() -> int:
+	return 0 if _lap.hazards == null else hash(_lap.hazards)
 
 
 ## Whether that is something to play back. It can come from somebody else's file.
@@ -256,6 +287,9 @@ func play_back(track: Track, kept: Dictionary) -> void:
 	var nobody := Racers.new()
 	nobody.running = true
 	set_up(nobody, track)
+	if not is_same(kept.get("placed", 0), _placed_print()):
+		# Others are placed there now, so it was another race.
+		_places.clear()
 	begin(kept.luck)
 	for one: Array in kept.breaks:
 		_notes.append([one[0], break_up.bind(one[1])])
@@ -299,12 +333,15 @@ func _draw() -> void:
 	var can := _places.keys()
 	if can.is_empty():
 		return
+	var lasts := _lap.length / _lap.big * Racers.LAPS / (TOP_SPEED * Ship.RUSH)
+	if _lap.hazards != null:
+		_draw_placed(lasts)
+		return
 	var wild := 0.0
 	for id: String in Scenery.kinds_of(_lap.scenery):
 		wild = maxf(wild, WORLDS[id][1] if WORLDS.has(id) else 0.0)
 	var roll := _luck.randf()
 	var count := 0 if roll < lerpf(0.35, 0.12, wild) else 1 if roll < lerpf(0.85, 0.5, wild) else 2 if roll < lerpf(0.97, 0.8, wild) else 4
-	var lasts := _lap.length / _lap.big * Racers.LAPS / (TOP_SPEED * Ship.RUSH)
 	var taken: Array[float] = []
 	for i in count:
 		var kind: String = can[_luck.randi() % can.size()]
@@ -323,6 +360,39 @@ func _draw() -> void:
 		if kind == "lightning":
 			at = maxf(at, lasts * (_storm_from - 1.0) / Racers.LAPS + 8.0)
 		call("_plan_" + kind, at, s)
+
+
+## Everything placed by hand, once each, but for those that only come in some races. The road can
+## only have one hole, so of those one is drawn.
+func _draw_placed(lasts: float) -> void:
+	var kinds := _places.keys()
+	kinds.sort()
+	var come := {}
+	for kind: String in kinds:
+		for s: float in _places[kind]:
+			come[[kind, s]] = _own[[kind, s]].sure or _luck.randf() < PlacedHazards.CHANCE
+	if _places.has("hole"):
+		# First, or a crane's load could make another.
+		kinds.erase("hole")
+		var holes: Array = _places.hole.filter(func(s: float) -> bool: return _own[["hole", s]].sure)
+		if holes.is_empty():
+			holes = _places.hole.filter(func(s: float) -> bool: return come[["hole", s]])
+		if holes:
+			_plan_hole(_luck.randf_range(FIRST, lasts * 0.8), holes[_luck.randi() % holes.size()])
+	for kind: String in kinds:
+		for s: float in _places[kind]:
+			if come[[kind, s]]:
+				call("_plan_" + kind, _luck.randf_range(FIRST, lasts * 0.8), s)
+
+
+## How large one is, and the side it was placed on, or else the one that was drawn.
+func _size_of(kind: String, s: float) -> float:
+	return _own.get([kind, s], {}).get("size", 1.0)
+
+
+func _side_of(kind: String, s: float) -> float:
+	var drawn := _side()
+	return _own[[kind, s]].side if _own.has([kind, s]) else drawn
 
 
 func _at(when: float, what: Callable) -> void:
@@ -384,16 +454,19 @@ func _plan_slide(at: float, s: float) -> void:
 	chips.gravity = Vector3.DOWN * 34.0
 	_bits_at(at - CRUMBLES, chips, source.top, CRUMBLES + 0.6)
 	var spots: Array[Vector2] = []
+	var own: Dictionary = _own.get(["slide", s], {})
 	for i in _luck.randi_range(3, 5):
-		var size := _luck.randf_range(2.4, 3.9)
+		var size := _luck.randf_range(2.4, 3.9) * _size_of("slide", s)
 		var spot := Vector2()
 		for attempt in 8:
 			spot = Vector2(side * _luck.randf_range(5.0, 25.0), s + _luck.randf_range(-38.0, 38.0))
+			if own:
+				spot.x = clampf(own.x + side * spot.x - 15.0, -25.0, 25.0)
 			if spots.all(func(other: Vector2) -> bool: return other.distance_to(spot) > 9.0):
 				break
 		spots.append(spot)
 		_drop_rock(_rocks[kind][_luck.randi() % 3], size, spot, source.top, dust, at + i * _luck.randf_range(0.1, 0.35), hits)
-	_light_lamps(s, at - SIGN, hits, side)
+	_light_lamps(s, at - SIGN, hits, 0.0 if own and absf(own.x) < 10.0 else side)
 
 
 func _drop_rock(mesh: Mesh, size: float, spot: Vector2, top: Vector3, dust: Color, at: float, hits: Array[Dictionary]) -> void:
@@ -452,7 +525,7 @@ func _plan_throw(at: float, s: float) -> void:
 		vent.wakes.append(Vector2(at - SMOKES, at + 0.6))
 		_at(at, _erupt.bind(vent))
 		for i in _luck.randi_range(3, 6):
-			_throw(vent, at + _luck.randf_range(0.0, 0.5), s + _luck.randf_range(-80.0, 80.0), _luck.randf_range(-24.0, 34.0), _luck.randf_range(2.0, 2.9), _luck.randf_range(0.7, 1.3), hits)
+			_throw(vent, at + _luck.randf_range(0.0, 0.5), s + _luck.randf_range(-80.0, 80.0), _luck.randf_range(-24.0, 34.0), _luck.randf_range(2.0, 2.9), _luck.randf_range(0.7, 1.3) * _size_of("throw", s), hits)
 	_light_lamps(s, vent.wakes[0].x, hits)
 
 
@@ -512,7 +585,7 @@ func _plan_lightning(at: float, s: float) -> void:
 		at += _luck.randf_range(3.0, 9.0)
 		var there := s
 		for attempt in 8:
-			there = s + _luck.randf_range(-160.0, 160.0)
+			there = s + _luck.randf_range(-160.0, 160.0) * _size_of("lightning", s)
 			if not _under_arch(there, 25.0, 25.0) and not _lap.piece_at(there).get("tunnel", false):
 				break
 		_strike(at, there, _luck.randf_range(-24.0, 24.0))
@@ -563,13 +636,15 @@ func _strike(at: float, s: float, x: float) -> void:
 
 ## Gusts across one stretch, all from the same side.
 func _plan_wind(at: float, s: float) -> void:
-	var side := _side()
+	# It blows from the side it was placed on.
+	var side := _side_of("wind", s)
+	var long := _size_of("wind", s) * _lap.big
 	var kind := _scenery.kind_at(s)
 	var air: Array[CPUParticles3D] = []
 	for step in range(-220, 221, 44 if _lap.big > 1.5 else 88):
-		air.append_array(_air(_lap.frame_at(s + step * _lap.big), side, kind))
+		air.append_array(_air(_lap.frame_at(s + step * long), side, kind))
 	for i in _luck.randi_range(3, 7):
-		_gusts.append({"at": at, "s": s, "from": s - GUST_LONG * _lap.big, "to": s + GUST_LONG * _lap.big, "way": side * _luck.randf_range(0.6, 1.0)})
+		_gusts.append({"at": at, "s": s, "from": s - GUST_LONG * long, "to": s + GUST_LONG * long, "way": side * _luck.randf_range(0.6, 1.0)})
 		_at(at - 0.7, func() -> void:
 			for bits in air:
 				bits.emitting = true)
@@ -634,6 +709,8 @@ func _plan_crane(at: float, s: float) -> void:
 func _plan_door(at: float, s: float) -> void:
 	var door: Dictionary = _stands.door[s]
 	var side := 0 if _luck.randf() < 0.5 else 1
+	if _own.has(["door", s]):
+		side = 0 if _own[["door", s]].side < 0.0 else 1
 	var inner := _luck.randf_range(-3.0, 7.0)
 	door.merge({"shut": at, "open": at + _luck.randf_range(12.0, 24.0), "side": side, "inner": inner}, true)
 	var out := -1.0 if side == 0 else 1.0
@@ -652,7 +729,8 @@ func _sparks(amount: int) -> CPUParticles3D:
 
 ## Cargo that got loose drifts over the road, held up by what holds the ships, and leaves.
 func _plan_drift(at: float, s: float) -> void:
-	var side := _side()
+	var side := _side_of("drift", s)
+	var size := _size_of("drift", s)
 	var lasts := _luck.randf_range(13.0, 20.0)
 	var from := side * _luck.randf_range(14.0, 22.0)
 	var to := -side * _luck.randf_range(0.0, 20.0)
@@ -665,26 +743,26 @@ func _plan_drift(at: float, s: float) -> void:
 		HazardLooks.box(lamp, Transform3D(Basis(), Vector3(0.0, up * 15.4, 0.0)), Vector3(3.4, 3.0, 3.4), Color.WHITE)
 		node.add_child(_mesh(lamp.commit(), _amber, false))
 	var comes := 6.0
-	var block := _block("drift", s, from, 4.6, 4.4, 15.0, at, at + lasts, node, func(clock: float) -> float: return lerpf(from, to, clampf((clock - at) / lasts, 0.0, 1.0)))
+	var block := _block("drift", s, from, 4.6 * size, 4.4 * size, 15.0 * maxf(size, 1.0), at, at + lasts, node, func(clock: float) -> float: return lerpf(from, to, clampf((clock - at) / lasts, 0.0, 1.0)))
 	_move(node, at - comes, at + lasts + comes, func(t: float) -> void:
 		var p := clampf(1.0 - t / comes, 0.0, 1.0)
 		var after := maxf(t - comes - lasts, 0.0) / comes
-		var spot := Vector3(block.where.call(at - comes + t), 8.0, 0.0)
+		var spot := Vector3(block.where.call(at - comes + t), 8.0 * size, 0.0)
 		spot += Vector3(side * 80.0 * p * p, 58.0 * (1.0 - (1.0 - p) * (1.0 - p)), -14.0 * p)
 		spot += Vector3(-side * 60.0, 62.0, 20.0) * after * after
-		node.global_transform = frame * Transform3D(Basis.from_euler(Vector3(0.2 * sin(t * 0.7), t * turn, 0.22 * sin(t * 0.9 + 1.0))).scaled(Vector3.ONE * 0.45), spot), block)
+		node.global_transform = frame * Transform3D(Basis.from_euler(Vector3(0.2 * sin(t * 0.7), t * turn, 0.22 * sin(t * 0.9 + 1.0))).scaled(Vector3.ONE * 0.45 * size), spot), block)
 	_light_lamps(s, at - SIGN, [block])
 
 
 ## Part of the road gives way, and stays gone.
 func _plan_hole(at: float, s: float) -> void:
-	_break_road(at, s, _side())
+	_break_road(at, s, _side_of("hole", s))
 
 
 ## Its cracks show this many seconds before.
 func _break_road(at: float, s: float, side: float, cracks := CRACKS) -> void:
 	var walled := _track._wall(s, int(side)) == Track.Wall.FULL
-	var half := Vector2((HOLE.y - HOLE.x) * 0.5, HOLE_LONG)
+	var half := Vector2((HOLE.y - HOLE.x) * 0.5, HOLE_LONG * _size_of("hole", s))
 	var middle := Vector2(side * (HOLE.x + HOLE.y) * 0.5, s)
 	var rim := PackedVector2Array()
 	for i in 16:
@@ -755,7 +833,7 @@ func _break_road(at: float, s: float, side: float, cracks := CRACKS) -> void:
 		_bits_at(at, _sparks(22), _lap.point(rim[i].y, rim[i].x, 0.6), 3600.0)
 	_thump(at, 1.0, centre)
 	for wreck in _wrecks:
-		if absf(wreck.s - s) < HOLE_LONG + 10.0:
+		if absf(wreck.s - s) < half.y + 10.0:
 			_remove(wreck)
 
 
@@ -783,8 +861,9 @@ func _show_hole(clock: float) -> void:
 func beside_holes(s: float) -> float:
 	for block in blocks:
 		var ahead := wrapf(block.s - s, -_lap.length * 0.5, _lap.length * 0.5)
-		if block.kind == "hole" and ahead > -HOLE_LONG and ahead < HOLE_LONG * 4.0:
-			return fposmod(block.s + HOLE_LONG + 10.0, _lap.length)
+		var long: float = block.long + 3.0
+		if block.kind == "hole" and ahead > -long and ahead < long * 4.0:
+			return fposmod(block.s + long + 10.0, _lap.length)
 	return s
 
 
@@ -794,7 +873,7 @@ func leave_wreck(ship: Ship) -> void:
 	if ship.remote or ship.fell or ship.layout != _lap or _lap.in_pipe(ship.s):
 		return
 	var s := fposmod(ship.s + randf_range(40.0, 110.0) * _lap.big, _lap.length)
-	if not _in_sight(s, true) or _lap.open_at(s) or blocks.any(func(block: Dictionary) -> bool: return block.kind == "hole" and absf(block.s - s) < HOLE_LONG + 10.0):
+	if not _in_sight(s, true) or _lap.open_at(s) or blocks.any(func(block: Dictionary) -> bool: return block.kind == "hole" and absf(block.s - s) < block.long + 13.0):
 		return
 	var spot := Vector3(s, clampf(ship.x + randf_range(-7.0, 7.0), -24.0, 24.0), randf_range(-PI, PI))
 	wreck_left.emit(ship, spot, racers.clock)
@@ -985,7 +1064,7 @@ func _go(i: int, clock: float) -> void:
 func _touches(ship: Ship, s: float, block: Dictionary) -> bool:
 	var along := wrapf(s - block.s, -_lap.length * 0.5, _lap.length * 0.5)
 	if block.kind == "hole":
-		return absf(along) < HOLE_LONG and Geometry2D.is_point_in_polygon(Vector2(ship.x, block.s + along), block.rim)
+		return absf(along) < block.long + 3.0 and Geometry2D.is_point_in_polygon(Vector2(ship.x, block.s + along), block.rim)
 	if block.node and not block.where.is_valid() and racers.clock > block.until - CRUMB:
 		return false
 	return absf(along) < block.long + ship.long * 0.4 and absf(ship.x - block.x) < block.wide + ship.half_wide
@@ -1228,7 +1307,7 @@ static func _height_in(line: PackedVector2Array, x: float) -> float:
 ## Wind socks on both walls, all along where it blows.
 func _build_socks(s: float) -> Dictionary:
 	var spots: Array[Transform3D] = []
-	var long := GUST_LONG * _lap.big
+	var long := GUST_LONG * _lap.big * _size_of("wind", s)
 	var step := -long + SOCKS * 0.5
 	var apart := _lap.length / int(_lap.length / Track.POST_SPACING)
 	while step < long:
@@ -1310,7 +1389,7 @@ func _build_vent(s: float, vent: Dictionary) -> void:
 		elif kind == "refinery":
 			body = _mesh(HazardLooks.well(vent.tall), _scenery.material)
 		else:
-			var cone: Array = cones[kind]
+			var cone: Array = cones.get(kind, [["2f2a2c", "40393b", "54494a", "6a5c5a"], "ff7a1e"])
 			body = _mesh(HazardLooks.cone(vent.tall, vent.wide, cone[0], Color(cone[1] as String), absi(hash(s)) % 1000), _scenery.material)
 		add_child(body)
 		body.global_transform = Transform3D(Basis(Vector3.UP, vent.turned).scaled(Vector3.ONE * vent.size), vent.foot)
@@ -1358,6 +1437,9 @@ func _find_places() -> void:
 				_arches.append(spot.origin)
 	for spot in _scenery.overheads:
 		_arches.append(spot.origin)
+	if _lap.hazards != null:
+		_find_placed()
+		return
 	var kinds := {}
 	var big := _lap.big
 	var s := CLEAR_START * big
@@ -1381,6 +1463,53 @@ func _find_places() -> void:
 	for kind: String in _places.keys():
 		if _places[kind].is_empty():
 			_places.erase(kind)
+
+
+## What was placed by hand, wherever the road and the land beside it let it be. What needs room
+## there may stand a little further along than it was put, or else on the other side.
+func _find_placed() -> void:
+	var stood: Array[Vector3] = []
+	for i: int in _lap.hazards.size():
+		var one := PlacedHazards.from_text(_lap.hazards[i])
+		var kind: String = one.kind
+		var s := PlacedHazards.where(_lap, one)
+		one.side = -1.0 if one.x < 0.0 else 1.0
+		one.text = _lap.hazards[i]
+		var trouble := PlacedHazards.trouble(_lap, kind, s)
+		if trouble == "" and kind in ["slide", "throw", "crane"]:
+			var found := _room_near(kind, s, one.side, hash([_lap.shape(), _lap.hazards[i]]), stood)
+			if found.is_empty():
+				trouble = "There is no room beside the road for what this comes from. Try it further along."
+			else:
+				s = found.at
+				one.side = found.source.side
+				_stands.get_or_add(kind, {})[s] = found.source
+				stood.append(found.source.takes)
+		if trouble:
+			left_out[i] = trouble
+			continue
+		# Two at the very same place would be taken for one.
+		while _own.has([kind, s]):
+			s += 0.5
+		_own[[kind, s]] = one
+		_places.get_or_add(kind, []).append(s)
+
+
+## The nearest place with room for what one comes from, as {at, source}, or {}.
+func _room_near(kind: String, s: float, side: float, number: int, stood: Array[Vector3]) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = number
+	for way: float in [side, -side]:
+		for off: float in NEAR_ENOUGH:
+			var at := s + off * _lap.big
+			if at < 0.0 or at >= _lap.length or off and PlacedHazards.trouble(_lap, kind, at) or kind != "throw" and _under_arch(at, 30.0, 30.0) or _stands.get(kind, {}).has(at):
+				continue
+			# Where the land is crowded, something lower may do.
+			for tall_by: float in [1.0] if kind == "crane" else [1.0, 0.6]:
+				var source := _find_source(kind, at, rng, stood, way, tall_by)
+				if source:
+					return {"at": at, "source": source}
+	return {}
 
 
 ## Adds to a map's places: a few of its own for each kind, where there is also room for what it
@@ -1491,19 +1620,23 @@ func _can_break(s: float) -> bool:
 
 
 ## What rocks, lumps or a load come from here, and where there is room for it, or {}. In
-## `takes` is how much room it takes (x, z, m).
-func _find_source(kind: String, s: float, rng: RandomNumberGenerator, stood: Array[Vector3]) -> Dictionary:
+## `takes` is how much room it takes (x, z, m). `only` is the side it has to be on, for those that
+## were placed by hand.
+func _find_source(kind: String, s: float, rng: RandomNumberGenerator, stood: Array[Vector3], only := 0.0, tall_by := 1.0) -> Dictionary:
 	var id := _scenery.kind_at(s)
 	var first := 1.0 if rng.randf() < 0.5 else -1.0
+	var sides: Array[float] = [first, -first]
+	if only:
+		sides = [only]
 	if kind == "crane":
-		for side: float in [first, -first]:
+		for side in sides:
 			var foot := _scenery.across(s) * Vector3(side * CRANE_OUT, 0.0, 0.0)
 			if _scenery.has_room(s, int(side), AABB(Vector3(0.0, -90.0, -8.0), Vector3(16.0, 150.0, 16.0))) and _is_clear(foot, 9.0, stood):
 				return {"side": side, "takes": Vector3(foot.x, foot.z, 9.0)}
 		return {}
 	var frame := _lap.frame_at(s)
 	var road := frame.origin.y
-	var models: Array = (HEIGHTS if kind == "slide" else VENTS).get(id, [])
+	var models: Array = (HEIGHTS if kind == "slide" else VENTS).get(id, ["moon/moon_spires"] if only and kind == "slide" else [])
 	# Something that stands there already.
 	var nearest := {}
 	var back := frame.affine_inverse()
@@ -1511,7 +1644,7 @@ func _find_source(kind: String, s: float, rng: RandomNumberGenerator, stood: Arr
 		if prop.gone or prop.model not in models:
 			continue
 		var at := back * (prop.at as Transform3D).origin
-		if absf(at.z) > 50.0 or absf(at.x) < Track.ROAD_HALF_WIDTH + 14.0 or absf(at.x) > 125.0 or nearest and absf(at.x) > absf(nearest.x):
+		if absf(at.z) > 50.0 or absf(at.x) < Track.ROAD_HALF_WIDTH + 14.0 or absf(at.x) > 125.0 or only and signf(at.x) != only or nearest and absf(at.x) > absf(nearest.x):
 			continue
 		var box := Scenery.size_of(prop.model)
 		var size: float = prop.at.basis.get_scale().y
@@ -1521,7 +1654,7 @@ func _find_source(kind: String, s: float, rng: RandomNumberGenerator, stood: Arr
 	if nearest:
 		return _source(s, signf(nearest.x), nearest.foot, nearest.top - nearest.foot.y, nearest.wide, kind)
 	if kind == "slide":
-		for side: float in [first, -first]:
+		for side in sides:
 			for out: float in [46.0, 54.0, 62.0, 70.0, 78.0]:
 				# A slope, or the ceiling of a cave.
 				var top := _lap.point(s, side * out, 0.0)
@@ -1534,10 +1667,10 @@ func _find_source(kind: String, s: float, rng: RandomNumberGenerator, stood: Arr
 				return {"side": side, "top": Vector3(under.x, roof - 1.0, under.z), "takes": Vector3(under.x, under.z, 1.0)}
 	if kind == "slide" and models.is_empty():
 		return {}
-	var over := rng.randf_range(27.0, 34.0) if kind == "slide" else rng.randf_range(9.0, 15.0)
-	for more: float in [0.0, 22.0, -22.0, 44.0, -44.0]:
-		for side: float in [first, -first]:
-			for out: float in [50.0, 56.0, 63.0, 71.0, 80.0, 90.0]:
+	var over := (rng.randf_range(27.0, 34.0) if kind == "slide" else rng.randf_range(9.0, 15.0)) * tall_by
+	for more: float in [0.0, 22.0, -22.0, 44.0, -44.0] + ([66.0, -66.0, 88.0, -88.0] if only else []):
+		for side in sides:
+			for out: float in [50.0, 56.0, 63.0, 71.0, 80.0, 90.0] + ([44.0, 101.0, 114.0] if only else []):
 				var foot := _lap.point(s + more, side * out, 0.0)
 				foot.y = _scenery.ground_at(foot.x, foot.z)
 				var tall := road + over - foot.y
@@ -1551,7 +1684,7 @@ func _find_source(kind: String, s: float, rng: RandomNumberGenerator, stood: Arr
 					if size > 1.7 * _scenery.vast or size < 0.2:
 						continue
 					wide = maxf(box.size.x, box.size.z) * 0.5 * size
-				if out - wide < Scenery.ROAD_EDGE + 2.0 or out - wide > Scenery.ROAD_EDGE + 26.0 or not _is_clear(foot, wide, stood):
+				if out - wide < Scenery.ROAD_EDGE + 2.0 or out - wide > Scenery.ROAD_EDGE + (50.0 if only else 26.0) or not _is_clear(foot, wide, stood):
 					continue
 				# Its foot stands in the ground all the way round.
 				var low := foot.y

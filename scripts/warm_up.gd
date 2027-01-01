@@ -80,6 +80,15 @@ func resume() -> void:
 		if Loader.holds():
 			await get_tree().create_timer(0.05).timeout
 			continue
+		# A race waits for this one.
+		var wanted := Loader.wanted()
+		if wanted:
+			if Loader.map_ready(wanted) and not has_drawn(wanted):
+				await _show(wanted)
+			else:
+				Loader.more()
+				await get_tree().process_frame
+			continue
 		if not Loader.halls_made():
 			Loader.more()
 			await get_tree().create_timer(0.05).timeout
@@ -90,18 +99,16 @@ func resume() -> void:
 		if _places.is_empty():
 			await _show_place("bay")
 			continue
+		if wants_place():
+			await _show_place(_next_place())
+			continue
 		var next := ""
 		for path in Loader.ready_maps():
-			if not _done.has(path) and (next == "" or path == Loader.wanted()):
+			if not _done.has(path):
 				next = path
+				break
 		if next:
 			await _show(next)
-		elif Loader.wanted():
-			Loader.more()
-			await get_tree().process_frame
-		elif _next_place() and (Loader.is_first() or Loader.at_start() and Loader.building() or get_tree().current_scene and get_tree().current_scene.scene_file_path == MENU):
-			# The career's places, behind the loading screen or while the player is on the main menu.
-			await _show_place(_next_place())
 		else:
 			# A moment without any work, for the menu.
 			Loader.more()
@@ -115,6 +122,15 @@ func has_drawn(path: String) -> bool:
 ## Whether the halls and the arcade's garage are drawn.
 func has_places() -> bool:
 	return _halls.size() >= 2 and not _places.is_empty()
+
+
+## Whether a garage comes next, and not a map. The career's only while the game starts or the player
+## is on the main menu.
+func wants_place() -> bool:
+	if not has_places():
+		return true
+	var scene := get_tree().current_scene
+	return _next_place() != "" and (Loader.at_start() or scene != null and scene.scene_file_path == MENU)
 
 
 ## How many of the halls, the garages and the shed are still to be drawn.

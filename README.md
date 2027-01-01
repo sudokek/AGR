@@ -28,10 +28,12 @@ Garage
 Some files come from packs that may be used in a game but not handed out as files, so a fresh copy of this repository will not run as it is:
 
 - `assets/ships/pack/*` and `assets/track/*`: Lowpoly Sci-Fi Racer by Dark Palette Games
+- `assets/parts/extra_*.glb`, and `wings_crossed.glb`, `wings_long_pods.glb` and `wings_forked.glb` there (see `art/ships/pack_wings.py`): out of Low Poly Sci-Fi Assets and Low Poly Racing Pack Japan by Dark Palette Games
 - `assets/audio/`: `boost.wav`, `hit.wav`, `barrier.wav`, `rain.wav` and `thunder.wav`
 - `data/server.json`: where the multiplayer server is. See Multiplayer in [docs/STATS.md](docs/STATS.md)
 - `assets/music/red_antennae/*`: [Adrenaline Junkie - Refueled](https://redantennae.itch.io/adrenaline-junkie-refueled) by Red Antennae
 - `assets/music/race_tracks/*`: [Race Tracks](https://mettlesmith.itch.io/race-tracks) by Mettlesmith
+- `data/graffiti.json`: the graffiti words of the logo designer, traced out of Low Poly Racing Pack Japan by Dark Palette Games
 
 ## Licence
 

@@ -18,7 +18,7 @@ const POINT := {
 	"accel": {"thrust": 0.09, "bank_push": 0.09, "punch_until": 0.018},
 	"boost": {"boost_thrust": 0.11, "boost_drain": -0.07, "boost_reach": 0.035},
 	"handling": {"steer_rate": 0.033, "drift_steer_rate": 0.033, "hold": 0.06, "turn_build_time": -0.06},
-	"strafe": {"strafe_speed": 0.1, "strafe_build_time": -0.1, "airbrake_drag": -0.15},
+	"strafe": {"strafe_speed": 0.08, "strafe_build_time": -0.1, "airbrake_drag": -0.15},
 	"armor": {"wall_speed_loss": -0.11, "ship_speed_loss": -0.14},
 }
 ## The same for a point below 0. It costs less than one above gives, so that a ship with a
@@ -28,7 +28,7 @@ const LESS := {
 	"accel": {"thrust": 0.05, "bank_push": 0.05, "punch_until": 0.01},
 	"boost": {"boost_thrust": 0.05, "boost_drain": -0.02, "boost_reach": 0.015},
 	"handling": {"steer_rate": 0.016, "drift_steer_rate": 0.016, "hold": 0.03, "turn_build_time": -0.05},
-	"strafe": {"strafe_speed": 0.06, "strafe_build_time": -0.06, "airbrake_drag": -0.08},
+	"strafe": {"strafe_speed": 0.03, "strafe_build_time": -0.03, "airbrake_drag": -0.08},
 	"armor": {"wall_speed_loss": -0.05, "ship_speed_loss": -0.05},
 }
 ## What else armor does, from -5 to +5 points: the size of the energy bar, how much of the
@@ -386,7 +386,18 @@ const PARTS := {
 		"kanthaka_01": {"speed": 2, "handling": 1, "accel": -1, "boost": -2},
 		"mjolnir_01": {"armor": 2, "boost": 1, "handling": -1, "accel": -2},
 		"gungnir_01": {"boost": 2, "handling": 1, "accel": -1, "strafe": -2},
+		"crossed": {"speed": 1, "handling": 1, "boost": -1, "armor": -1},
+		"long_pods": {"boost": 2, "armor": 1, "speed": -1, "strafe": -2},
+		"forked": {"strafe": 2, "accel": 1, "speed": -1, "armor": -2},
 	},
+	"extra": {
+		"none": {},
+		"hoop": {"armor": 2, "boost": -1, "strafe": -1},
+		"bow_tie": {"handling": 2, "speed": -1, "accel": -1},
+		"paddles": {"handling": 1, "strafe": 1, "boost": -2},
+		"hooked_ends": {"handling": 2, "armor": 1, "boost": -1, "speed": -2},
+		"surfboard": {"accel": 2, "armor": -2},
+	}
 }
 
 ## Ships with the same points share their numbers.

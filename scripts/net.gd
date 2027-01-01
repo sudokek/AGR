@@ -87,6 +87,8 @@ var settings := {}
 ## The race under way: {track, print, difficulty, grid, wild, hazards}. The grid has {p: a player} or {ai: a
 ## bot} for each place, first to last. Its order also numbers the ships.
 var race := {}
+## How the last race here ended, first to last, as key_of names them. For the host's next grid.
+var last_order: Array = []
 var racing := false
 ## Whether the player came in the middle of it, and only watches.
 var watching := false
@@ -209,6 +211,7 @@ func leave() -> void:
 	if link:
 		link.close()
 	_forget()
+	last_order = []
 
 
 func _connect() -> bool:
@@ -757,7 +760,7 @@ func start_race() -> void:
 	ids.shuffle()
 	var chance := {}
 	for id: String in ids.slice(0, Racers.PLACES - people.size() if settings.bots else 0):
-		chance[id] = Pilot.traits_of(Pilot.file().ships.get(id, {})).skill + randfn(0.0, 0.2)
+		chance[id] = Pilot.traits_of(Pilot.file().ships.get(id, {})).skill + randfn(0.0, Racers.GRID_LUCK)
 	var bots := chance.keys()
 	bots.sort_custom(func(a: String, b: String) -> bool: return chance[a] > chance[b])
 	for id: String in bots:
@@ -765,7 +768,18 @@ func start_race() -> void:
 	var from := mini(Racers.PLAYER_PLACE - 1 - people.size() / 2, grid.size())
 	for id: int in people:
 		grid.insert(maxi(from, 0), {"p": id})
+	if last_order:
+		# After the first race it goes the other way round: whoever came in first starts last.
+		var by_key := {}
+		for entry: Dictionary in grid:
+			by_key[key_of(entry)] = entry
+		grid = Racers.turned(last_order, by_key.keys()).map(func(key: String) -> Dictionary: return by_key[key])
 	link.start({"track": settings.track, "print": settings.print, "difficulty": settings.difficulty, "grid": grid, "song": _song_for_race(), "wild": bool(settings.get("wild", false)), "hazards": bool(settings.get("hazards", true)), "luck": randi() % 1000000})
+
+
+## Names a place on a grid by who is on it.
+static func key_of(entry: Dictionary) -> String:
+	return "player %d" % entry.p if entry.has("p") else str(entry.ai)
 
 
 func _on_started(what: Dictionary) -> void:

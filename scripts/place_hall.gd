@@ -987,6 +987,11 @@ func light_pad(i: int, color: Color, bright := 1.0) -> void:
 	_light.glow(i, pad(i).origin, PAD, color.darkened(1.0 - minf(bright, 1.0) * 0.8))
 
 
+## The rings of the other pads leave no color on the ship on pad number `i`, or do again.
+func keep_off(i: int, kept: bool) -> void:
+	_light.keep_off(pad(i).origin, kept)
+
+
 ## The pad of a place nobody has taken.
 func free_pad(i: int) -> void:
 	light_pad(i, FREE, 0.35)

@@ -12,7 +12,7 @@ extends Node3D
 
 const SCENE := "res://scenes/garage.tscn"
 const MENU_SCENE := "res://scenes/menu.tscn"
-const PARTS := {"body": "Body", "nose": "Nose", "cockpit": "Cockpit", "engine": "Engine", "mount": "Engine position", "wings": "Wings"}
+const PARTS := {"body": "Body", "nose": "Nose", "cockpit": "Cockpit", "engine": "Engine", "mount": "Engine position", "wings": "Wings", "extra": "Extra"}
 ## The world outside the door, and who else stands in the hall.
 const WORLD := "sea"
 const TEAMS: Array[String] = ["hephaestus", "hermes_01", "athena_01", "zeus_01", "eos_01", "hermes_02", "medusa_01", "orion_01", "nike_01"]

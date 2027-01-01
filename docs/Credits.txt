@@ -34,6 +34,14 @@ Two trees, a stone head and a stone ring: Nature Kit by Kenney, repainted
 Button icons: FREE Input Prompts by JulioCacko, with one symbol by Kenney
 Drivers' faces: made with PixelLab, pixellab.ai
 
+HOW PEOPLE MOVE
+
+Walking and standing: "The 100STYLE Dataset" by Ian Mason, cut and put on our own pilots
+    https://www.ianxmason.com/100style/
+    CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Turning, getting up, climbing in and folding arms: Mesh2Motion, mesh2motion.org
+Sitting: Universal Animation Library by Quaternius, quaternius.com
+
 Made with Godot, godotengine.org/license
 
 TRADEMARKS

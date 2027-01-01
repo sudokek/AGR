@@ -20,7 +20,7 @@ const BEAM := preload("res://shaders/search_light.gdshader")
 const KINDS := {
 	"city": {"traffic": 1.0, "haulers": 0.15, "blimps": 3, "drones": 5, "flocks": 5, "bird": Color("d8d4e0"), "spire": true},
 	"neon": {"traffic": 1.7, "haulers": 0.1, "blimps": 2, "drones": 8, "signs": 44},
-	"peaks": {"aurora": true, "flocks": 3, "bird": Color("20283a")},
+	"peaks": {"flocks": 3, "bird": Color("20283a")},
 	"forest": {"flocks": 7, "bird": Color("e8e0c8"), "lights": 220, "light": Color(0.7, 1.0, 0.3), "light_size": 0.25},
 	"park": {"lights": 420, "light": Color(1.0, 0.45, 0.7), "light_size": 0.35},
 	"canyon": {"flocks": 6, "bird": Color("2a1712")},
@@ -37,7 +37,7 @@ const KINDS := {
 	"dunes": {"flocks": 3, "bird": Color("5a3a22")},
 	"glow": {"lights": 500, "light": Color("5af0ff"), "light_size": 0.35},
 	"gorge": {"flocks": 6, "bird": Color("e8e0f0")},
-	"icemoon": {"aurora": true},
+	"icemoon": {},
 	"moon": {},
 	"reef": {"lights": 420, "light": Color("8cf5e4"), "light_size": 0.3},
 	"rigs": {"flocks": 3, "bird": Color("c8d0d4"), "beam": Color("fff0c8"), "beams": [["mega_rig", 11, 214, 12, 900, 0, -3], ["mega_rig", 3, 93, 50, 700, 70, 2], ["jackup_rig", 3, 91, 17, 650, 0, 0], ["linked_decks", 47, 62, 24, 600, 0, 4], ["gravity_base", 39, 111, 18, 650, 0, -2]]},

@@ -22,7 +22,7 @@ for name in 'AGR', 'SCRAMJET':
 words = {k: v.lower() for k, v in words.items() if v}
 NEVER = (r'(rain|thunder|engine|(?<!high_)wind|boost|hit|barrier|double_boom|reactor)\.wav$|assets/ships/pack/|assets/track/|red_antennae|race_tracks'
          r'|RELEASE\.md|button-icon-comparison|^Builds/|\.shape\.res$|data/server\.json|\.key$|data/build\.json|^ghosts/|private_words'
-         r'|^data/medals/|docs/CAMPAIGN|docs/design_chat|^research/')
+         r'|^data/medals/|docs/CAMPAIGN|docs/design_chat|^research/|assets/parts/(extra_|wings_(crossed|long_pods|forked))[^/]*\.glb$|data/graffiti\.json')
 bad = 0
 names = git('ls-tree', '-r', '-z', '--name-only', 'HEAD').decode().split('\0')[:-1]
 for n in names:

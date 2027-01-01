@@ -20,3 +20,19 @@ void fragment() {
 	METALLIC = 0.1;
 	SPECULAR = gloss.w > 0.0 ? 0.9 : 0.5;
 }
+
+// The lamps shine on it as softly as ever, however well it mirrors. They would be bright spots on
+// it otherwise. This is what the engine does by itself (GGX), with the roughness from before the
+// shine.
+void light() {
+	float across = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	float seen_from = max(dot(NORMAL, VIEW), 0.0001);
+	DIFFUSE_LIGHT += across * ATTENUATION * LIGHT_COLOR / PI;
+	vec3 half_way = normalize(VIEW + LIGHT);
+	float a = rough * rough;
+	float to_half = clamp(dot(NORMAL, half_way), 0.0, 1.0);
+	float spread = a / (1.0 + (a * a - 1.0) * to_half * to_half);
+	float seen = 0.5 / max(mix(2.0 * across * seen_from, across + seen_from, a), 0.0001);
+	float slant = pow(1.0 - clamp(dot(LIGHT, half_way), 0.0, 1.0), 5.0);
+	SPECULAR_LIGHT += across * spread * spread / PI * seen * mix(0.04, 1.0, slant) * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT;
+}

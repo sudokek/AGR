@@ -101,6 +101,12 @@ func _picked_numbers() -> Dictionary:
 	return picked
 
 
+## The grid of the next race goes by how this one ended.
+func _exit_tree() -> void:
+	if clock > 0.0:
+		Net.last_order = order.map(func(ship: Ship) -> String: return Net.key_of(_grid[crew.find(ship)]))
+
+
 func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 	player = player_ship
 	lap = road

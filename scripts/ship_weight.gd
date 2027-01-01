@@ -78,7 +78,7 @@ static func _plain(choice: Dictionary) -> float:
 	var hull: String = shape if parts.mount == "one_big_one" else str(parts.body)
 	var nose: float = ShipBuild._keep(_made, "nose %s %s" % [parts.nose, parts.body], func() -> float: return _surface(ShipFit.nose(parts)))
 	var body: float = ShipBuild._keep(_made, "body " + hull, func() -> float: return _surface(ShipFit.body(parts)))
-	var wings: float = ShipBuild._keep(_made, "wings %s %s" % [parts.wings, shape], func() -> float: return _surface(ShipFit.wings(parts, ShipBuild._tris("wings_" + str(parts.wings)))))
+	var wings: float = ShipBuild._keep(_made, "wings %s %s %s" % [parts.wings, parts.extra, shape], func() -> float: return _surface(ShipFit.wings(parts, ShipBuild._tris("wings_" + str(parts.wings))) + ShipFit.extra(parts)))
 	var engines := 0.0
 	for engine: Array in ShipBuild._engines(parts):
 		engines += _engine(engine[4] * 2.0 * Ship.SIZE, engine[3] * Ship.SIZE)

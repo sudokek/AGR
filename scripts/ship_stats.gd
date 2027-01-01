@@ -53,8 +53,8 @@ extends Resource
 @export var tow_keep_time := 1.0
 
 @export_group("Steering")
-## radians/s. Turning speed from steering alone (0.85 = 49° a second).
-@export var steer_rate := 0.85
+## radians/s. Turning speed from steering alone (0.96 = 55° a second).
+@export var steer_rate := 0.96
 ## m/s². How hard the ship is pulled down when it falls off one of the stairs. 0 is off, and
 ## it is led down a line to the next step instead.
 @export var stair_fall := 45.0
@@ -75,9 +75,9 @@ extends Resource
 ## 1/s. How quickly a slide is pulled straight. Higher sticks, lower drifts.
 @export var grip := 11.0
 ## m/s. Sideways speed from holding one airbrake. The nose stays put.
-@export var strafe_speed := 35.0
+@export var strafe_speed := 42.0
 ## s. How long a strafe takes to build to full speed. It starts gently, then surges.
-@export var strafe_build_time := 0.3
+@export var strafe_build_time := 0.25
 ## s. How long a full strafe takes to stop when the button is let go.
 @export var strafe_stop_time := 0.12
 ## Fraction of speed lost per second while one airbrake is held.
@@ -92,14 +92,14 @@ extends Resource
 
 @export_group("Sliding")
 ## m/s². The hardest pull to the side (turning speed x speed) the ship holds for as
-## long as you like. Beyond that it starts to slide. 59 is half steering at 1107 km/h.
-@export var hold := 59.0
+## long as you like. Beyond that it starts to slide. 84 is half steering at 1386 km/h.
+@export var hold := 84.0
 ## How much more it holds while drifting, which is a slide with the ship under control.
-@export var drift_hold := 3.2
+@export var drift_hold := 1.95
 ## How much more it holds while boosting.
-@export var boost_hold := 1.7
+@export var boost_hold := 0.9
 ## How much more it holds in a turn that is banked to 90°.
-@export var bank_hold := 1.7
+@export var bank_hold := 0.9
 ## How late that comes. The higher, the less a road that leans only a little helps.
 @export var bank_late := 1.5
 ## Share of balance_speed. Below it the ship never slides.
@@ -209,8 +209,9 @@ extends Resource
 @export var boost_drain := 84.6
 ## Energy per second gained on a green strip.
 @export var recharge_rate := 500.0
-## Energy lost in a crash into a wall, per m/s of sideways speed.
-@export var hit_damage := 2.1
+## Energy lost in a crash into a wall, per m/s of sideways speed. Only a hit at about 1,800 km/h
+## sideways, as the game shows it, costs the most one can.
+@export var hit_damage := 0.8
 ## The most energy one crash can take.
 @export var max_hit_damage := 154.0
 ## Energy lost when another ship bumps into this one or the other way round, per m/s they

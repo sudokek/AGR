@@ -475,7 +475,7 @@ func _new_things() -> Array[Dictionary]:
 	var parts := _parts_now()
 	for slot: String in parts:
 		if was.parts.get(slot) != parts[slot]:
-			found.append({"slot": slot, "stat": ""})
+			found.append({"slot": "wings" if slot == "extra" and parts[slot] == ShipBuild.NO_EXTRA else slot, "stat": ""})
 	return found
 
 

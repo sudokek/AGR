@@ -34,6 +34,10 @@ var _picture: Texture2DArray
 var _dots: Image
 var _glowing := {}
 var _is_old := false
+## Where a ship is kept free of what glows like that, and how much (0 to 1).
+var _free_at := Vector2.ZERO
+var _free := 0.0
+var _freeing: Tween
 
 
 ## For a room that is all there. box: the part of it that gets colored light, whole: all of it,
@@ -78,6 +82,7 @@ func _exit_tree() -> void:
 	if BouncedLight.is_free():
 		BouncedLight.use(null)
 		RenderingServer.global_shader_parameter_set("gloss", Vector4())
+		RenderingServer.global_shader_parameter_set("ship_light", Vector4())
 
 
 func _follow(_id: String) -> void:
@@ -93,6 +98,7 @@ func _follow(_id: String) -> void:
 	if get_viewport() is WarmUp:
 		return
 	_now = self
+	_show_free(_free)
 	RenderingServer.global_shader_parameter_set("gloss", Vector4(0.0, 1.0, 0.0, 2.0 if mirrors else 0.0))
 	if Settings.of("bounce") == "off":
 		RenderingServer.global_shader_parameter_set("bounce_area", Vector4())
@@ -120,6 +126,23 @@ func glow(id: Variant, at: Vector3, wide: float, color := Color.BLACK) -> void:
 	if not _is_old:
 		_is_old = true
 		_glow_all.call_deferred()
+
+
+## The ship that stands there, in the place's space, doesn't take on the color of what glows (true),
+## so that it looks as it is painted, or does so again.
+func keep_off(at: Vector3, kept: bool) -> void:
+	var there := to_global(at)
+	_free_at = Vector2(there.x, there.z)
+	if _freeing:
+		_freeing.kill()
+	_freeing = create_tween()
+	_freeing.tween_method(_show_free, _free, 1.0 if kept else 0.0, 0.5)
+
+
+func _show_free(much: float) -> void:
+	_free = much
+	if _now == self:
+		RenderingServer.global_shader_parameter_set("ship_light", Vector4(0.0, _free_at.x, _free_at.y, much))
 
 
 func _glow_all() -> void:
@@ -155,7 +178,8 @@ static func _is_ours(one: MeshInstance3D) -> bool:
 	return paint != null and (paint.shader == GarageKit.SHADER or paint.shader == PlaceKit.SURFACE)
 
 
-## The first layer is what has a color of its own, the second what is in the room's color.
+## The first layer is what has a color of its own, the second what is in the room's color, and the
+## third the first without what was told to glow().
 func _look_from_above(id: String) -> void:
 	if _kept.has(id):
 		_dots = _kept[id][0]
@@ -184,9 +208,9 @@ func _look_from_above(id: String) -> void:
 func _show(second: Image) -> void:
 	var first := _dots.duplicate() as Image
 	BouncedLight.soften(first)
-	var both: Array[Image] = [first, second]
+	var all: Array[Image] = [first, second, first]
 	_picture = Texture2DArray.new()
-	_picture.create_from_images(both)
+	_picture.create_from_images(all)
 
 
 static func _image(light: PackedVector3Array) -> Image:

@@ -103,6 +103,15 @@ func fetch_ghost(code: String) -> void:
 	_open({"do": "fetch", "code": code})
 
 
+func share_logo(name: String, file: PackedByteArray) -> void:
+	_load = file
+	_open({"do": "share logo", "name": name, "size": file.size()})
+
+
+func fetch_logo(code: String) -> void:
+	_open({"do": "fetch logo", "code": code})
+
+
 func ask_top(kind: String, track: String, shape: String) -> void:
 	_open({"do": "top", "kind": kind, "map": track, "shape": shape})
 
@@ -312,7 +321,7 @@ func _hear(message: Dictionary) -> void:
 			close()
 			var runs: Variant = message.get("runs")
 			topped.emit(runs.filter(func(run: Variant) -> bool: return run is Dictionary) if runs is Array else [])
-		"ghost":
+		"ghost", "logo":
 			_awaited = int(message.get("size", 0))
 			if _awaited not in range(1, Ghost.LONGEST):
 				_fail("nonsense")

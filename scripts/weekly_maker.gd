@@ -398,6 +398,8 @@ static func _is_free(pieces: Array, index: int, on_ground: bool) -> bool:
 ## slowest ship there could be gets over, and takes 45 seconds to 2 minutes.
 static func _is_good(pieces: Array, scenery: Array) -> bool:
 	var layout := TrackLayout.new()
+	# Its tracks are raced without, see TrackLayout.
+	layout.even_leans = false
 	layout.scenery = scenery
 	layout.segments = pieces.duplicate(true)
 	layout.rebuild()

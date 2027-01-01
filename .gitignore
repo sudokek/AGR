@@ -8,6 +8,14 @@ AGR backup*/
 # From packs that may be used in the game but not handed out as files (see README)
 assets/ships/pack/*
 assets/track/*
+assets/parts/wings_crossed.glb*
+assets/parts/wings_long_pods.glb*
+assets/parts/wings_forked.glb*
+assets/parts/extra_hoop.glb*
+assets/parts/extra_bow_tie.glb*
+assets/parts/extra_paddles.glb*
+assets/parts/extra_hooked_ends.glb*
+assets/parts/extra_surfboard.glb*
 assets/audio/boost.wav
 assets/audio/hit.wav
 assets/audio/rain.wav
@@ -34,6 +42,9 @@ data/server.json
 
 # Which build this is, only there while Export AGR.bat makes one
 data/build.json
+
+# Traced out of a pack by tools/trace_graffiti.py (see README)
+data/graffiti.json
 
 # Words that may not be in the public project
 tools/private_words.txt

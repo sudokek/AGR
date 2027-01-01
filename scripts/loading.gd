@@ -39,7 +39,7 @@ var _map := ""
 var _tip := Hud._label(26, HORIZONTAL_ALIGNMENT_LEFT)
 var _doing := Hud._label(18, HORIZONTAL_ALIGNMENT_LEFT)
 var _percent := Hud._label(18, HORIZONTAL_ALIGNMENT_RIGHT)
-var _bar := ProgressBar.new()
+var _bar := bar()
 var _black := ColorRect.new()
 var _tips := TIPS.duplicate()
 var _tip_left := 0.0
@@ -74,7 +74,7 @@ func _ready() -> void:
 	_add_map(top)
 	low.add_child(top)
 	low.add_child(_tip)
-	_add_bar(low)
+	low.add_child(_bar)
 	var words := HBoxContainer.new()
 	low.add_child(words)
 	_doing.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -146,17 +146,19 @@ func _add_map(row: Control) -> void:
 	row.add_child(planet)
 
 
-func _add_bar(low: Control) -> void:
-	_bar.max_value = 1.0
-	_bar.step = 0.0
-	_bar.show_percentage = false
-	_bar.custom_minimum_size.y = 8
+## How far something is, from 0 to 1. Opening has the same one.
+static func bar() -> ProgressBar:
+	var made := ProgressBar.new()
+	made.max_value = 1.0
+	made.step = 0.0
+	made.show_percentage = false
+	made.custom_minimum_size.y = 8
 	for part: Array in [["background", Color(1, 1, 1, 0.16)], ["fill", BLUE]]:
 		var box := StyleBoxFlat.new()
 		box.bg_color = part[1]
 		box.set_corner_radius_all(4)
-		_bar.add_theme_stylebox_override(part[0], box)
-	low.add_child(_bar)
+		made.add_theme_stylebox_override(part[0], box)
+	return made
 
 
 func _process(delta: float) -> void:

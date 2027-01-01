@@ -2,7 +2,8 @@ class_name TrackFinish
 extends RefCounted
 ## Auto-complete for the track editor. Finds roads that lead from the loose end of
 ## a half-built lap back to its start, best one first. What was built already
-## stays as it is, apart from what keeps crossing roads apart. Editor only.
+## stays as it is, apart from what keeps crossing roads apart, and a road that is tilted
+## rolls back upright first, see TrackUpright. Editor only.
 ##
 ## Each way back is a straight, a turn, a straight or another turn, one more turn
 ## and a straight up to the start line. They are drawn with plain circles first,
@@ -31,6 +32,9 @@ const LONGEST := 900.0
 const PATIENCE := 500
 
 var _built: Array
+## Where a roll was put into what was built, and the one that the way back begins with, or {}.
+var _added: Array
+var _roll := {}
 ## What the track does where roads cross: one of TrackLayout.CROSSINGS.
 var _how: String
 var _end: Vector3
@@ -45,21 +49,36 @@ var blocked := []
 
 
 func _init(pieces: Array, how := "stack") -> void:
-	_built = pieces
+	var upright := TrackUpright.mended(pieces, false)
+	_built = upright.pieces
+	_added = upright.added
+	var over := TrackUpright.tilt(TrackUpright.rolls_in(_built))
+	if over:
+		_roll = TrackUpright.roll_back(over)
 	_how = how
-	_end = TrackShaper.walk(pieces, false)
-	for seg: Dictionary in pieces:
+	_end = TrackShaper.walk(_built, false)
+	for seg: Dictionary in _built:
 		for piece: Dictionary in seg.paths[0] if seg.has("paths") else [seg]:
 			_height += piece.get("rise", 0.0)
 	_mark_built()
 	for lead: float in LEADS:
 		for tail: float in TAILS:
 			for size: float in TURNS:
-				_think(lead, tail, size)
+				_think(maxf(lead, _roll.length + TrackShaper.MIN_LENGTH) if _roll else lead, tail, size)
 	_ideas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.cost < b.cost)
 	var off := absf(angle_difference(_end.z, 0.0))
-	if Vector2(_end.x, _end.y).length() < NEARLY and off < 0.6 and TrackShaper.length_of(pieces) > 1000.0:
+	if Vector2(_end.x, _end.y).length() < NEARLY and off < 0.6 and TrackShaper.length_of(_built) > 1000.0:
 		_ideas.push_front({"middle": Vector2.INF})
+
+
+## Where the way back starts, in metres along the lap.
+func begins() -> float:
+	return TrackShaper.length_of(_built)
+
+
+## Whether the road is tilted somewhere that it mustn't be, so that the lap gets a roll for it.
+func rolls_back() -> bool:
+	return not _roll.is_empty() or not _added.is_empty()
 
 
 ## The next best whole lap, or [] when there are no more or none came up in
@@ -77,13 +96,20 @@ func next() -> Array:
 			lap = made.pieces if made.solved else []
 			# The way back comes after what was built, in the lap's own row.
 			if not made.stuck.is_empty() and made.stuck.all(func(at: Vector3i) -> bool: return (at.x if at.x >= 0 else at.z) < _built.size()):
-				blocked = made.stuck
+				blocked = made.stuck.map(_as_built)
 		if not lap.is_empty():
 			_shown.append(idea.middle)
 			return lap
 		if Time.get_ticks_msec() - began > PATIENCE:
 			break
 	return []
+
+
+## A piece's place before any roll was put in.
+func _as_built(at: Vector3i) -> Vector3i:
+	var place := at.x if at.x >= 0 else at.z
+	place -= _added.filter(func(i: int) -> bool: return i <= place).size()
+	return Vector3i(place, at.y, at.z) if at.x >= 0 else Vector3i(at.x, at.y, place)
 
 
 ## Whether there are ways back that haven't been tried yet.
@@ -178,9 +204,10 @@ func _note(turns: Array, straights: Array, size: float) -> void:
 ## The whole lap, with real pieces for a way back, or [] if they won't go.
 func _fit(idea: Dictionary) -> Array:
 	if not idea.has("turns"):
-		var closer := TrackShaper.new(_built)
+		var closer := TrackShaper.new(TrackUpright.mended(_built, true).pieces)
 		return closer.segments if closer.join() else []
-	var pieces := [_straight(idea.straights[0])]
+	var pieces := [_roll.duplicate(), _straight(idea.straights[0] - _roll.length)] if _roll else [_straight(idea.straights[0])]
+	var ahead := pieces.size()
 	var total := 0.0
 	for i in 3:
 		var turn: float = idea.turns[i]
@@ -196,8 +223,8 @@ func _fit(idea: Dictionary) -> Array:
 				pieces.append(_straight(idea.straights[1] / count))
 	pieces.append(_straight(idea.straights[2]))
 	# Back down, or up, to the height of the start.
-	var room: float = TrackShaper.length_of(pieces) - pieces[0].length - pieces[-1].length
-	for i in range(1, pieces.size() - 1):
+	var room: float = TrackShaper.length_of(pieces.slice(ahead, -1))
+	for i in range(ahead, pieces.size() - 1):
 		if _height != 0.0:
 			pieces[i]["rise"] = snappedf(-_height * pieces[i].length / room, 0.01)
 	var goal := (-Vector2(_end.x, _end.y)).rotated(-_end.z)

@@ -12,11 +12,13 @@ const AROUND := 300.0
 ## How big a dot is inside a drum, in metres.
 const DOT := 24.0
 ## How strong it is, by the kind of scenery a map starts with, "liner" or "ring", and elsewhere.
-const STRENGTHS := {}
+const STRENGTHS := {"neon": 0.35}
 const STRENGTH := 0.65
 ## Of what a face sends out, how much counts for a wall and how much for something lit by the sky.
 const FROM_GLOW := 0.5
 const FROM_SUN := 0.3
+## The color of all that glows in a moonlit swamp, between teal and violet.
+const NIGHT_GLOW := Vector3(0.14, 0.36, 0.72)
 
 ## What one copy of a model sends out, by the model: [light, where its middle is].
 static var _models := {}
@@ -43,6 +45,8 @@ static func make(track: Track) -> void:
 	var sun: Color = look.clear[3].srgb_to_linear()
 	var fill: Color = look.get("fill", look.clear[1].lerp(look.clear[0], 0.5)).srgb_to_linear()
 	var falls := _of(sun) * float(look.bright) * maxf(sin(deg_to_rad(-look.low.x)), 0.0) + _of(fill) * 0.5
+	# Whatever glows turns teal and violet in that weather, see shaders/moonlit.gdshaderinc.
+	var by_moon: bool = Weather.kind_of(Weather.plan_of(layout)[1]).has("moonlit")
 	_add_land(light, scenery, corner, dot, falls)
 	for node: MultiMeshInstance3D in track.find_children("*", "MultiMeshInstance3D", true, false):
 		var spots: Array = node.get_meta("spots", [])
@@ -50,6 +54,8 @@ static func make(track: Track) -> void:
 			continue
 		var one := _of_model(node.multimesh.mesh, node.material_override)
 		var own: Vector3 = one[0] * FROM_GLOW / (dot * dot)
+		if by_moon:
+			own = NIGHT_GLOW * own.length()
 		var back: Vector3 = one[1] * falls * FROM_SUN / (dot * dot)
 		for spot: Transform3D in spots:
 			var at := spot * (one[2] as Vector3)

@@ -6,11 +6,11 @@ extends SceneTree
 ## A name with a share of the lap takes that map only: -- scorch:0.4
 
 const SPOTS := {
-	"track_01": 0.5, "downpour": 0.32, "ghost_line": 0.25, "scorch": 0.46, "thunderhead": 0.37, "whiteout": 0.36,
-	"undertow": 0.35, "caldera": 0.2, "cloudbreak": 0.085, "caustic": 0.13, "night_bloom": 0.55, "dead_quiet": 0.86,
+	"track_01": 0.5, "downpour": 0.32, "ghost_line": 0.235, "scorch": 0.235, "thunderhead": 0.37, "whiteout": 0.36,
+	"undertow": 0.35, "caldera": 0.765, "cloudbreak": 0.085, "caustic": 0.13, "night_bloom": 0.55, "dead_quiet": 0.86,
 	"full_circle": 0.938, "joyride": 0.005,
-	"high_orbit": 0.335, "fire_and_ice": 0.485, "cliffside": 0.155, "dust_devil": 0.17, "backwater": 0.22,
-	"redline": 0.545, "meltdown": 0.01, "prism": 0.336, "breakwater": 0.509, "overgrowth": 0.041, "avalanche": 0.626, "deep_freeze": 0.362,
+	"high_orbit": 0.335, "fire_and_ice": 0.485, "cliffside": 0.207, "dust_devil": 0.5, "backwater": 0.155,
+	"redline": 0.545, "meltdown": 0.01, "prism": 0.336, "breakwater": 0.509, "overgrowth": 0.57, "avalanche": 0.592, "deep_freeze": 0.362,
 	"dead_fleet": 0.2, "low_tide": 0.32, "highbough": 0.225, "rootbound": 0.677, "force_twelve": 0.78, "icebound": 0.34,
 	"motherlode": 0.915, "open_cut": 0.36, "viridian_speedway": 0.13, "liner": 0.042,
 }

@@ -14,7 +14,7 @@ const NEW := GarageShips.NEW
 const PILOT_WIDE := 256
 ## How far each part moves over for the advanced page (m). Further forward there is less ship to
 ## the right of it.
-const SLIDES := {"engine": 1.9, "mount": 1.9, "wings": 1.9, "body": 1.4, "cockpit": 0.8, "nose": 0.1}
+const SLIDES := {"engine": 1.9, "mount": 1.9, "wings": 1.9, "extra": 1.9, "body": 1.4, "cockpit": 0.8, "nose": 0.1}
 
 ## The ship's id in ShipBuild, NEW until it is saved.
 var id := NEW

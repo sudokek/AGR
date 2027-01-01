@@ -1,12 +1,14 @@
 class_name ChaseCamera
 extends Camera3D
 ## Follows the ship, and does most of the work of making it feel fast.
-## Three views to switch between, and the right stick looks around in all of them. Whoever only
-## watches has a fourth: from where the audience is, see CrowdSeats.
+## Four views to switch between, and the right stick looks around in all of them. Whoever only
+## watches has a fifth: from where the audience is, see CrowdSeats.
 
 const WALLED := Track.ROAD_HALF_WIDTH - 0.3
 
-enum View { FIRST, THIRD, FAR, CROWD }
+enum View { FIRST, THIRD, FAR, CROWD, NEAR }
+## One after the other, with the button for it.
+const ROUND: Array[View] = [View.FIRST, View.NEAR, View.THIRD, View.FAR, View.CROWD]
 
 ## How quickly somebody in the audience turns after a ship, and how quickly they zoom.
 const TURNS := 20.0
@@ -14,10 +16,14 @@ const ZOOMS := 9.0
 ## Seconds behind the ship at least before the next seat, when none sees it.
 const BETWEEN := 1.2
 
+## Where it is behind the ship and over the road, in the far view.
 @export var distance := 10.0
 @export var height := 3.3
-@export var far_distance := 13.0
-@export var far_height := 4.0
+## The share of that distance from the far view which the others keep: standing still, and from
+## `fast_speed` on. They are as much closer to a spot this far over the ship (m).
+@export var near_share := Vector2(0.8, 0.55)
+@export var middle_share := Vector2(0.9, 0.65)
+@export var over_ship := 2.0
 ## Where the 1st person view sits on the ship: up, and ahead of its middle.
 @export var first_height := 0.55
 @export var first_ahead := 0.6
@@ -136,7 +142,7 @@ func change_road(aside: float, turned: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("change_view"):
-		view = ((view + 1) % (View.size() if seats and seats.seats else View.CROWD)) as View
+		view = ROUND[(ROUND.find(view) + 1) % (ROUND.size() if seats and seats.seats else ROUND.size() - 1)]
 
 
 func _physics_process(delta: float) -> void:
@@ -296,25 +302,33 @@ func _nearer() -> float:
 	return lerpf(1.0, minf(usual / tan(deg_to_rad(fov) * 0.5), 1.0), keep_size)
 
 
+## How far behind the ship it sits, and how high over the road, in the view there is now.
+func _place() -> Vector2:
+	var as_big := _nearer()
+	var share := 1.0
+	if view != View.FAR:
+		var kept := near_share if view == View.NEAR else middle_share
+		share = lerpf(kept.x, kept.y, clampf(ship.speed() / ship.stats.fast_speed, 0.0, 1.0))
+	return Vector2((distance * as_big + _pull_back) * share, lerpf(over_ship, height * (1.0 - _sunk) * as_big, share))
+
+
 ## Where it sits by the ship alone, wherever the road goes.
 func _behind(ahead: Vector3, up: Vector3, tilt: float) -> Vector3:
-	var far := view == View.FAR
-	var near := _nearer()
-	var back := (far_distance if far else distance) * near + _pull_back
-	var rise := (far_height if far else height) * (1.0 - _sunk) * near - tilt * back * 0.4
+	var place := _place()
+	var back := place.x
+	var rise := place.y - tilt * back * 0.4
 	return ship.global_position - ahead * back + up * (clampf(rise, 1.2, 9.5) + _late)
 
 
 ## Where the camera sits outside the ship. Being placed on the track itself, it
 ## can't cut through hills or loops.
 func _orbit(yaw: float, tilt: float) -> Vector3:
-	var far := view == View.FAR
-	var near := _nearer()
-	var back := (far_distance if far else distance) * near + _pull_back
+	var place := _place()
+	var back := place.x
 	var angle := _heading + yaw
 	var wanted := _x - sin(angle) * back
 	var side := clampf(wanted, -_room, _room)
-	var rise := (far_height if far else height) * (1.0 - _sunk) * near
+	var rise := place.y
 	# Looking up drops the camera and looking down lifts it. When a wall leaves
 	# no room beside the ship it goes over the top instead of into the hull.
 	rise += -tilt * back * 0.4 + absf(wanted - side) * absf(sin(angle)) * 0.4

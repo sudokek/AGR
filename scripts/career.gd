@@ -43,6 +43,12 @@ const REPAIR := 0.4
 const WRECK := 0.5
 ## What the crew fixes for free after every race, in hundredths of the bar.
 const FREE_REPAIR := 25.0
+## What the ship's parts are worth changes both: less than that for cheap ones, more for dear
+## ones. A ship without any worth would pay the first share, and this many credits of parts add
+## a whole one.
+const WORTH := {"least": 0.7, "whole": 165000.0}
+## The parts of a racer's ship, without its core.
+const RACER_PARTS := 15000
 ## A ship that wasn't repaired never starts with less of its bar than this.
 const LEAST_ENERGY := 0.5
 ## Extra for the fastest lap of the race, for no damage at all, and for each racer the
@@ -63,12 +69,12 @@ const BETS := [0.25, 0.5, 0.75, 1.0]
 ## DriverLines it is the moment they ask at.
 const DUELS := ["duel", "cup_won", "cup_lost"]
 ## Used parts in the shop of the hall. price: the share of the new one's. change: how many of the
-## six on offer, one for each slot, are other ones after a race. A used part keeps what it is good
+## seven on offer, one for each slot, are other ones after a race. A used part keeps what it is good
 ## at and is a point worse at what it is worst at. loses: what that is for one without a weakness.
 const USED := {"price": 0.5, "change": 2, "loses": {"nose": "speed", "engine": "accel", "cockpit": "boost", "wings": "handling", "mount": "strafe", "body": "armor"}}
 ## Better parts. Only the career has them: everywhere else all parts are plain ones. The player
 ## can pay a part they have up from one grade to the next, and it is better on all their ships.
-## See ShipTune.graded().
+## See ShipTune.graded(). An extra has none, or a ship without one could never be as good.
 const GRADES := ["", "Tuned", "Race", "Master"]
 ## What each grade costs, from the one before it.
 const GRADE_PRICES := [0, 2250, 4500, 9000]
@@ -86,6 +92,9 @@ const MOST_MESSAGES := 3
 ## The first so many of a cup get a share of its prize.
 const CUP_PAYS := 8
 ## Points for the season and the cup, first to sixteenth.
+## How many have a good day in a race of a cup and how many a bad one, and how much that is, as skill.
+const DAYS := 3
+const DAY := 0.08
 const POINTS := [30, 25, 21, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1]
 
 ## The learning races come first and in this order. Then they stay, as races without a fee.
@@ -190,6 +199,7 @@ static func _tidy() -> void:
 	var known := Fleet.racers()
 	now.cup_out = known.filter(func(id: String) -> bool: return id in now.cup_out).slice(0, _too_many())
 	now.cup_race = clampi(now.cup_race, 0, maxi(tracks.size() - 1, 0))
+	now.grid = now.grid.filter(func(id: Variant) -> bool: return id is String and (id == YOU or Fleet.has(id)) and now.grid.count(id) == 1)
 	for key: String in ["points", "cup_points", "grown"]:
 		for id: String in now[key]:
 			now[key][id] = maxi(int(_number(now[key][id])), 0)
@@ -216,13 +226,13 @@ static func _tidy() -> void:
 			now.market.erase(slot)
 	for slot: String in now.rare.keys():
 		now.rare[slot] = int(_number(now.rare[slot]))
-		if not RARE.has(now.rare[slot]) or not now.market.has(slot):
+		if not RARE.has(now.rare[slot]) or not now.market.has(slot) or not has_grades(slot):
 			now.rare.erase(slot)
 	for slot: String in now.grades.keys():
 		var grades: Dictionary = now.grades[slot] if now.grades[slot] is Dictionary else {}
 		for id: String in grades.keys():
 			grades[id] = clampi(int(_number(grades[id])), 0, GRADES.size() - 1)
-			if grades[id] == 0 or not owns(slot, id) or is_used(slot, id):
+			if grades[id] == 0 or not has_grades(slot) or not owns(slot, id) or is_used(slot, id):
 				grades.erase(id)
 		now.grades[slot] = grades
 	_restock()
@@ -263,7 +273,7 @@ static func _fresh() -> Dictionary:
 		"ship": ShipBuild.clean(ShipBuild.START).merged({"ship": "custom", "name": UNNAMED, "mount": "side_by_side"}, true),
 		"own_name": "", "racer": "", "head": "",
 		"pilot": Portraits.MASKED, "woman": false, "parts": {}, "used": {}, "grades": {}, "market": {}, "rare": {}, "upgrades": {}, "missing": 0.0, "mend": 0.0, "wrecked": false,
-		"runts": 0, "maps": {}, "cup": "", "cup_race": 0, "cup_points": {}, "cup_out": [], "cups_done": [], "cups_won": [], "push": "",
+		"runts": 0, "maps": {}, "cup": "", "cup_race": 0, "cup_points": {}, "cup_out": [], "grid": [], "cups_done": [], "cups_won": [], "push": "",
 		"points": {}, "races": 0, "wins": 0, "season_races": 0, "season_wins": 0, "grown": {},
 		"hangar": [], "duel": {}, "messages": [], "headlines": [], "banter": [], "form": {}, "fame": {}, "champion": 0, "crown": CHAMPION, "cup_wins": 0, "ended": false, "began": 0, "won_last": false,
 	}
@@ -302,6 +312,8 @@ static func save() -> void:
 # --- The shop ---
 
 static func price_of(slot: String, id: String) -> int:
+	if slot == "extra" and id == ShipBuild.NO_EXTRA:
+		return 0
 	var best := 1
 	for points: int in ShipTune.part(slot, id).values():
 		best = maxi(best, points)
@@ -309,7 +321,7 @@ static func price_of(slot: String, id: String) -> int:
 
 
 static func owns(slot: String, id: String) -> bool:
-	return id in now.parts.get(slot, [])
+	return slot == "extra" and id == ShipBuild.NO_EXTRA or id in now.parts.get(slot, [])
 
 
 ## What it costs to have the ship look like this: every part in it the player doesn't have.
@@ -445,6 +457,11 @@ static func renew(slot: String, id: String) -> bool:
 
 # --- Better parts ---
 
+## Whether the parts of a slot can be better ones at all.
+static func has_grades(slot: String) -> bool:
+	return slot != "extra"
+
+
 static func grade_of(slot: String, id: String) -> int:
 	return int(now.grades.get(slot, {}).get(id, 0))
 
@@ -458,6 +475,8 @@ static func _set_grade(slot: String, id: String, grade: int) -> void:
 ## What the next grade of a part the player has costs, or 0 when there is none. A used part has
 ## to be replaced by a new one first.
 static func grade_price(slot: String, id: String) -> int:
+	if not has_grades(slot):
+		return 0
 	var next := grade_of(slot, id) + 1
 	return GRADE_PRICES[next] if owns(slot, id) and not is_used(slot, id) and next < GRADES.size() else 0
 
@@ -519,7 +538,7 @@ static func _restock(gone := 0) -> void:
 		var was: String = now.market.get(slot, "")
 		if was and i >= gone and not owns(slot, was):
 			continue
-		var others: Array = ShipTune.PARTS[slot].keys().filter(func(id: String) -> bool: return id != was and not owns(slot, id))
+		var others: Array = _for_sale_used(slot).filter(func(id: String) -> bool: return id != was and not owns(slot, id))
 		if others.is_empty():
 			# The last one there is stays on offer. Once that is the player's too, there is none.
 			if owns(slot, was):
@@ -528,9 +547,14 @@ static func _restock(gone := 0) -> void:
 			continue
 		now.market[slot] = others.pick_random()
 		now.rare.erase(slot)
-		var grade := _luck()
+		var grade := _luck() if has_grades(slot) else 0
 		if grade:
 			now.rare[slot] = grade
+
+
+## The parts of a slot that there can be a used one or a rare find of.
+static func _for_sale_used(slot: String) -> Array:
+	return ShipTune.PARTS[slot].keys().filter(func(id: String) -> bool: return slot != "extra" or id != ShipBuild.NO_EXTRA)
 
 
 # --- The hangar ---
@@ -626,6 +650,25 @@ static func _manned(ship: Dictionary) -> Dictionary:
 
 
 # --- Repairs ---
+
+## What the parts on a ship are worth now: used ones half, better ones with what it takes to get
+## them there. Its core and its upgrades don't count.
+static func parts_worth(ship: Dictionary) -> int:
+	if is_racer_ship(ship):
+		return RACER_PARTS
+	var sum := 0
+	for slot: String in ShipTune.PARTS:
+		var id: String = ship[slot]
+		sum += roundi(price_of(slot, id) * (float(USED.price) if is_used(slot, id) else 1.0))
+		for grade in grade_of(slot, id):
+			sum += int(GRADE_PRICES[grade + 1])
+	return sum
+
+
+## How much dearer or cheaper that makes repairs.
+static func worth_share(ship: Dictionary) -> float:
+	return WORTH.least + parts_worth(ship) / WORTH.whole
+
 
 ## What it takes to have the ship whole again.
 static func repair_price() -> int:
@@ -824,7 +867,19 @@ static func line_up(small := -1) -> void:
 		race = {"kind": "small", "number": small, "cup": "", "name": runt.name, "track": runt.track, "prize": runt.prize, "teaches": runt.teaches if small >= now.runts else [], "out": _sits_out(false)}
 		return
 	var one := cup(now.cup)
-	race = {"kind": "cup", "number": now.cup_race, "cup": now.cup, "name": "%s, race %d of %d" % [one.name, now.cup_race + 1, tracks_of(one.id).size()], "track": tracks_of(one.id)[now.cup_race], "prize": one.prize, "teaches": [], "out": _sits_out(true)}
+	race = {"kind": "cup", "number": now.cup_race, "cup": now.cup, "name": "%s, race %d of %d" % [one.name, now.cup_race + 1, tracks_of(one.id).size()], "track": tracks_of(one.id)[now.cup_race], "prize": one.prize, "teaches": [], "out": _sits_out(true), "grid": now.grid.duplicate(), "days": _days()}
+
+
+## Who has a good day in the next race and who a bad one, as what that adds to their skill. Nobody
+## says so before it. The same for the same race, also after leaving it.
+static func _days() -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([now.began, now.races, now.cup_race])
+	var ids := Fleet.racers().filter(func(id: String) -> bool: return id != CHAMPION and not id in now.cup_out)
+	var days := {}
+	for i in mini(DAYS * 2, ids.size()):
+		days[ids.pop_at(rng.randi() % ids.size())] = DAY if i < DAYS else -DAY
+	return days
 
 
 ## The same for a duel that the player said yes to.
@@ -956,8 +1011,9 @@ static func _sum(lines: Array) -> int:
 
 
 ## Settles a race that was driven to its end, or to the player's. `order` is the ids of all
-## who are still in it, first to last, with YOU for the player.
-static func settle(result: Dictionary, order: Array) -> void:
+## who are still in it, first to last, with YOU for the player, and `everybody` the same with
+## those who are out at the end of it.
+static func settle(result: Dictionary, order: Array, everybody: Array = []) -> void:
 	var lines := bill(result)
 	var before: int = now.money
 	for line: Array in lines:
@@ -970,7 +1026,7 @@ static func settle(result: Dictionary, order: Array) -> void:
 		now.wins += 1
 	var was: float = now.missing
 	now.missing = clampf(was + maxf(minf(result.harm, 100.0) - FREE_REPAIR, 0.0), 0.0, 100.0)
-	var win: int = race.stake if race.kind == "duel" else race.prize
+	var win: float = (race.stake if race.kind == "duel" else race.prize) * worth_share(now.ship)
 	now.mend = maxf(now.mend, win * WRECK) if result.wrecked else now.mend + (now.missing - was) / (100.0 - FREE_REPAIR) * REPAIR * win
 	now.wrecked = now.wrecked or result.wrecked
 	match race.kind:
@@ -989,6 +1045,8 @@ static func settle(result: Dictionary, order: Array) -> void:
 			var foe := rival()
 			var one := cup(now.cup)
 			_settle_cup(order)
+			if everybody:
+				now.grid = everybody
 			# Those who are out aren't in it. With both of them out nobody came in first.
 			if YOU in order or foe in order:
 				_message(foe, "won" if foe in order and (YOU not in order or order.find(foe) < order.find(YOU)) else "lost")

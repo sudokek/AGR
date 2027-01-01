@@ -190,6 +190,9 @@ var _dressed_before := false
 ## Placing scenery by hand, its part of the panel and what is in there.
 var _hand := SceneryHand.new()
 var _hand_button := Button.new()
+## The same for hazards. It brings its own part of the panel.
+var _hazards := HazardHand.new()
+var _hazards_button := Button.new()
 var _hand_box := VBoxContainer.new()
 var _hand_from := OptionButton.new()
 var _hand_models := ItemList.new()
@@ -254,6 +257,13 @@ func _ready() -> void:
 	_hand.track = track
 	_hand.picked.connect(_show_thing)
 	_hand.changed.connect(_on_scenery_changed)
+	add_child(_hazards)
+	move_child(_hazards, $Panel.get_index())
+	_hazards.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_hazards.view = view
+	_hazards.track = track
+	_hazards.picked.connect(_show_tip)
+	_hazards.changed.connect(_touch)
 	view.piece_clicked.connect(_on_piece_clicked)
 	view.point_wanted.connect(_on_point_wanted)
 	view.point_picked.connect(_on_point_picked)
@@ -564,14 +574,24 @@ func _build_panel() -> void:
 		_pretty = on
 		if not on:
 			_hand_button.button_pressed = false
+			_hazards_button.button_pressed = false
 		_rebuild())
 	foot.add_child(_pretty_box)
 	_hand_button.text = "Place scenery"
 	_hand_button.toggle_mode = true
 	_hand_button.tooltip_text = "Move, turn, resize, add and take away everything that stands beside the road."
 	_hand_button.toggled.connect(_set_placing)
-	foot.add_child(_hand_button)
+	var placing := _row(foot)
+	placing.add_child(_hand_button)
+	_hazards_button.text = "Place hazards"
+	_hazards_button.toggle_mode = true
+	_hazards_button.tooltip_text = "Put falling rocks, gusts, cranes and the like on the road. A track has only the hazards you place."
+	_hazards_button.toggled.connect(_set_placing_hazards)
+	placing.add_child(_hazards_button)
+	for button: Button in [_hand_button, _hazards_button]:
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
 	_build_hand_box()
+	$Panel/Frame/Scroll.add_sibling(_hazards.box)
 	row = _row(foot)
 	_light.text = "●"
 	_light.size_flags_vertical = SIZE_SHRINK_BEGIN
@@ -651,21 +671,9 @@ func _list_models(index: int) -> void:
 
 
 func _set_placing(on: bool) -> void:
-	if on and not layout.errors.is_empty():
-		_hand_button.set_pressed_no_signal(false)
-		_message = "Finish the lap first. Then the scenery can go round it."
-		_show_tip()
+	if not _make_room(on, _hand_button, _hazards_button, "Finish the lap first. Then the scenery can go round it."):
 		return
-	if on and not _pretty:
-		_pretty_box.button_pressed = true
-	if on and track.scenery() == null:
-		_dress()
-	$Panel/Frame/Scroll.visible = not on
-	_simple_button.get_parent().visible = not on
 	_hand_box.visible = on
-	view.visible = not on
-	_highlight.visible = not on
-	_lane.visible = _lane_on and not on
 	if on:
 		_list_models(maxi(_hand_from.selected, 0))
 		_hand.begin()
@@ -673,6 +681,38 @@ func _set_placing(on: bool) -> void:
 		_hand.finish()
 	_message = ""
 	_show_thing()
+
+
+func _set_placing_hazards(on: bool) -> void:
+	if not _make_room(on, _hazards_button, _hand_button, "Finish the lap first. Then hazards can go on it."):
+		return
+	if on:
+		_hazards.begin()
+	else:
+		_hazards.finish()
+	_message = ""
+	_show_tip()
+
+
+## Swaps the panel and the map for what places things by hand, or back. False if that can't be yet.
+func _make_room(on: bool, button: Button, other: Button, not_yet: String) -> bool:
+	if on and not layout.errors.is_empty():
+		button.set_pressed_no_signal(false)
+		_message = not_yet
+		_show_tip()
+		return false
+	if on:
+		other.button_pressed = false
+	if on and not _pretty:
+		_pretty_box.button_pressed = true
+	if on and track.scenery() == null:
+		_dress()
+	$Panel/Frame/Scroll.visible = not on
+	_simple_button.get_parent().visible = not on
+	view.visible = not on
+	_highlight.visible = not on
+	_lane.visible = _lane_on and not on
+	return true
 
 
 func _show_thing() -> void:
@@ -839,7 +879,9 @@ func _build_tip() -> void:
 
 func _show_tip() -> void:
 	var seg := _piece()
-	if _hand.visible and _hand.is_carrying():
+	if _hazards.visible:
+		_tip.text = _hazards.tip()
+	elif _hand.visible and _hand.is_carrying():
 		_tip.text = "Click the ground to put it down. Hold Shift to put down more than one. Escape cancels."
 	elif _hand.visible and _hand.in_the_way:
 		_tip.text = "This stands in the road, so it won't be there in a race. Move it aside."
@@ -1080,6 +1122,9 @@ func _after_load() -> void:
 	for lap: int in _later:
 		_later[lap].select(Weather.KINDS.keys().find(layout.weather_on_lap.get(lap, "")) + 1)
 	_show_scenery()
+	if layout.hazards == null and layout.difficulty <= 0.0:
+		layout.hazards = []
+	_hazards.know(layout)
 	layout.rebuild()
 	# Auto straights become plain ones, now that any piece can give.
 	if layout.errors.is_empty():
@@ -1273,7 +1318,7 @@ func _take_up(piece: Vector3i) -> void:
 
 ## Remembers the track as it is, so the next change can be undone.
 func _remember(pieces: Array, was := Vector3i(inside, way, selected)) -> void:
-	_undo.append([pieces.duplicate(true), was, layout.crossings])
+	_undo.append([pieces.duplicate(true), was, layout.crossings, layout.hazards])
 	if _undo.size() > UNDO_STEPS:
 		_undo.pop_front()
 	_redo.clear()
@@ -1298,8 +1343,11 @@ func _go_back(from: Array, to: Array) -> void:
 	_ticked.clear()
 	_point = TrackView.NO_POINT
 	var step: Array = from.pop_back()
+	to[-1].append(layout.hazards)
 	layout.segments = step[0]
 	layout.crossings = step[2]
+	layout.hazards = step[3]
+	_hazards.know(layout)
 	_crossings.select(TrackLayout.CROSSINGS.find(layout.crossings))
 	_take_up(step[1])
 	_message = ""
@@ -1356,6 +1404,7 @@ func _show_scenery() -> void:
 		_later[lap].disabled = on_ring
 	_no_hazards.disabled = on_ring
 	_hand_button.disabled = on_ring
+	_hazards_button.disabled = on_ring
 	_scenery.text = " + ".join(layout.scenery.map(func(id): return Scenery.KINDS[id].name))
 	for i in Scenery.KINDS.size():
 		_scenery.get_popup().set_item_checked(i, Scenery.KINDS.keys()[i] in layout.scenery)
@@ -1487,7 +1536,7 @@ func _build_beside(box: Control) -> void:
 	row.add_child(_strip_of)
 	row = _row(box)
 	_no_hazards.text = "No hazards"
-	_no_hazards.tooltip_text = "On: this track never has any hazards, for everybody who races on it."
+	_no_hazards.tooltip_text = "On: this track never has any hazards, for everybody who races on it, not even those you placed."
 	_no_hazards.size_flags_horizontal = SIZE_EXPAND_FILL
 	_no_hazards.toggled.connect(func(on: bool) -> void:
 		if not _loading and layout.no_hazards != on:
@@ -1653,7 +1702,7 @@ func _show_ending() -> void:
 		view.ending = TrackLayout.new()
 		view.ending.segments = _ending
 		view.ending.rebuild()
-		_end_view.mesh = _ribbon(view.ending, Vector3i(-2, 0, 0), Color(), Color(0.25, 0.6, 1), 0.5, layout.length)
+		_end_view.mesh = _ribbon(view.ending, Vector3i(-2, 0, 0), Color(), Color(0.25, 0.6, 1), 0.5, _finish.begins())
 
 
 ## Shows another way to finish the lap. After the last one it starts over.
@@ -1690,17 +1739,25 @@ func _number_of(piece: Vector3i) -> String:
 func _finish_lap() -> void:
 	if _ending.is_empty():
 		return
+	var rolls := _finish.rolls_back()
 	_put_in(_ending, Vector3i(-1, 0, mini(layout.segments.size(), _ending.size() - 1)))
-	_message = "That's a lap! Change anything you like, or press DRIVE IT."
+	_message = "That's a lap! The road was tilted, so it rolls back upright. Change anything you like, or press DRIVE IT." if rolls else "That's a lap! Change anything you like, or press DRIVE IT."
 	_show_tip()
 
 
-## Finishes a lap that isn't joined yet, or keeps roads apart where they cross.
+## Finishes a lap that isn't joined yet, rolls it back upright, or keeps roads apart where they cross.
 func _fix() -> void:
 	if _loose:
 		_finish_lap()
 		return
-	var pieces := _settle(layout.segments)
+	var upright := TrackUpright.mended(layout.segments, true)
+	if upright.longer:
+		var shaper := TrackShaper.new(upright.pieces)
+		if not shaper.join():
+			_say("There is no room to roll the road back upright. Make a straight longer first.")
+			return
+		upright.pieces = shaper.segments
+	var pieces := _settle(upright.pieces)
 	var solved := _crossing(pieces).is_empty()
 	_put_in(pieces, Vector3i(-1, 0, mini(selected, pieces.size() - 1)))
 	if not solved:
@@ -2001,8 +2058,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if get_viewport().gui_get_focus_owner() is LineEdit or _start.visible or view.drawing:
 		return
 	var control: bool = event.ctrl_pressed
-	if _hand.visible:
-		if _hand.press(event):
+	if _hand.visible or _hazards.visible:
+		if _hand.press(event) if _hand.visible else _hazards.press(event):
 			get_viewport().set_input_as_handled()
 		elif control and event.keycode == KEY_S:
 			save()
@@ -2577,6 +2634,7 @@ func _rebuild() -> void:
 	if _hand.visible:
 		# The things get other places in the scenery's list.
 		_hand.pick(-1)
+	_hazards.follow(layout)
 	layout.rebuild()
 	_loose = layout.loose
 	_find_ending()
@@ -2585,7 +2643,7 @@ func _rebuild() -> void:
 	if _pretty:
 		# At once when there is nothing to wait for, or else once the changes stop. Placing
 		# things by hand can't do without them.
-		if _dressed_before and not _hand.visible:
+		if _dressed_before and not _hand.visible and not _hazards.visible:
 			_scenery_timer.start()
 		else:
 			_dress()
@@ -2852,7 +2910,7 @@ func _update_status() -> void:
 	if _export.visible:
 		_status.text += ". In the game." if in_game else ". Not in the game."
 	_light.modulate = Color(1.0, 0.4, 0.3) if not joined else Color(1.0, 0.8, 0.1) if crossing or too_far else Color(0.3, 1.0, 0.45)
-	_fix_button.visible = _loose or crossing
+	_fix_button.visible = _loose or crossing or not joined and not TrackUpright.mended(layout.segments, true).added.is_empty()
 	_fix_button.text = "Finish the lap" if _loose else "Fix it for me"
 	_fix_button.disabled = _loose and _ending.is_empty()
 	_other_button.visible = _loose and (not _ending.is_empty() or (_finish and _finish.more()))

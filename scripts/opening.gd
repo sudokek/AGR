@@ -33,6 +33,9 @@ const MENU_TAKES := 1.2
 ## The name in the middle of the picture: how wide, and how far down as a share of its height.
 const NAME_WIDE := 1080.0
 const NAME_AT := 0.4
+## How far the loading is, in the middle at the bottom: how wide its bar is, and how far up.
+const BAR := Vector2(460, 8)
+const BAR_UP := 44
 
 ## Whether this is on, over everything.
 static var on := false
@@ -64,7 +67,10 @@ var _lines := ColorRect.new()
 var _flown := 0.0
 var _cover := ColorRect.new()
 var _words := VBoxContainer.new()
-var _state := Hud._label(14, HORIZONTAL_ALIGNMENT_RIGHT)
+var _state := VBoxContainer.new()
+var _doing := Hud._label(22, HORIZONTAL_ALIGNMENT_CENTER)
+var _bar := LoadingScreen.bar()
+var _skip := Hud._label(22, HORIZONTAL_ALIGNMENT_CENTER)
 var _name := TextureRect.new()
 var _loops := {}
 
@@ -93,9 +99,14 @@ func _ready() -> void:
 	add_child(_cover)
 	_cover.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_state.modulate.a = 0.0
+	_state.add_theme_constant_override("separation", 8)
+	_bar.custom_minimum_size = BAR
+	_bar.size_flags_horizontal = SIZE_SHRINK_CENTER
+	for part: Control in [_skip, _doing, _bar]:
+		_state.add_child(part)
 	add_child(_state)
-	_state.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT, PRESET_MODE_MINSIZE, 24)
-	_state.grow_horizontal = GROW_DIRECTION_BEGIN
+	_state.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM, PRESET_MODE_MINSIZE, BAR_UP)
+	_state.grow_horizontal = GROW_DIRECTION_BOTH
 	_state.grow_vertical = GROW_DIRECTION_BEGIN
 	_add_words()
 	_name.texture = GameName.LETTERS
@@ -214,12 +225,15 @@ func _begin_race() -> void:
 	create_tween().tween_property(_name, "modulate:a", 0.0, 1.2).set_delay(maxf(_drop - _clock, 0.0) + NAME_STAYS)
 
 
-## How far the loading is, small, and that it can be skipped once that is possible.
+## What is being loaded and how far that is, and that this can be skipped once that is possible.
 func _say_how_far(delta: float) -> void:
-	var is_seen := _over < 0.0 and (_begun or _clock > _drop)
-	_state.modulate.a = move_toward(_state.modulate.a, 0.55 if is_seen else 0.0, delta)
-	var done := floori(Loader.whole() * 100.0)
-	_state.text = "Press any button to skip" if done >= 100 else "Loading %d%%" % done + ("     Press any button to skip" if _can_skip() else "")
+	_state.modulate.a = move_toward(_state.modulate.a, 0.9 if _over < 0.0 and _clock > WORDS[0] else 0.0, delta)
+	var done := Loader.whole()
+	_bar.value = done
+	_doing.text = "%s  %d%%" % [Loader.doing(), floori(done * 100.0)]
+	_doing.visible = done < 1.0
+	_bar.visible = done < 1.0
+	_skip.text = "Press any button to skip" if _can_skip() else ""
 
 
 func _can_skip() -> bool:

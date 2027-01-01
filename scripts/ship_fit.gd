@@ -102,6 +102,10 @@ const HELD := 0.25
 const BOWS := ["selene_01"]
 const BOW := 1.0
 const CLEAR := 0.92
+## Wings whose feet stand left and right on one big engine, on its shoulders.
+const ASTRIDE := ["hoop"]
+## How high the top of such wings is over the engine, at least.
+const OVER_TOP := 0.6
 ## Pods are at least so thick, begin so far out, take along what begins this near to them, and are
 ## never made smaller than this share.
 const POD_THICK := 0.3
@@ -138,6 +142,15 @@ const HOLLOW := {"ring": 0.42, "fan": 0.4}
 ## How much of one of those beside the body may be in it, as a share of its radius.
 const SUNK := 0.25
 
+## What an extra pays for every point of it in an engine or its fire, and for lying all in the wings,
+## which is where it comes this near to them.
+const IN_ENGINE := 1.0
+const IN_WINGS := 12.0
+const NEAR_WINGS := 0.2
+## A hoop gets no taller than so many times what it was, unless it goes over an engine on the
+## back: it looks right between two tails.
+const HOOP_GROWN := 1.6
+
 static var _fits := {}
 static var _drawn_in := {}
 static var _outlines := {}
@@ -152,19 +165,46 @@ static var _lock := Mutex.new()
 
 ## The ship's engines as in MOUNTS, moved to where they fit, and what its wings do.
 static func of(choice: Dictionary) -> Dictionary:
-	var key := "%s %s %s %s" % [choice.mount, choice.wings, choice.engine, choice.body]
+	var extra := extra_of(choice)
+	var key := "%s %s %s %s %s" % [choice.mount, choice.wings, choice.engine, choice.body, extra]
 	_lock.lock()
 	if not _fits.has(key):
-		_fits[key] = _find(choice)
+		if extra == ShipBuild.NO_EXTRA:
+			_fits[key] = _find(choice)
+		else:
+			# Everything else stays as it is without one.
+			var without := of(choice.merged({"extra": ShipBuild.NO_EXTRA}, true))
+			_fits[key] = without.merged({"extra": _find_extra(choice, without)})
 	var fit: Dictionary = _fits[key]
 	_lock.unlock()
 	return fit
 
 
+## What a ship has on top of its wings. Ships from before there was anything like that have nothing.
+static func extra_of(choice: Dictionary) -> String:
+	return str(choice.get("extra", ShipBuild.NO_EXTRA))
+
+
+## What is written down about wings or an extra.
+static func _kind(id: String) -> Dictionary:
+	return ShipBuild.WINGS[id] if ShipBuild.WINGS.has(id) else ShipBuild.EXTRAS[id]
+
+
+## The triangles of the extra, fitted around the engines. None without one.
+static func extra(choice: Dictionary) -> Array:
+	var id := extra_of(choice)
+	if id == ShipBuild.NO_EXTRA:
+		return []
+	return _wings_in(choice.merged({"wings": id}, true), ShipBuild._tris("extra_" + id), of(choice).extra)
+
+
 ## The wings' triangles, making room.
 static func wings(choice: Dictionary, tris: Array) -> Array:
-	var state: Dictionary = of(choice).wings
-	if ShipBuild.WINGS[choice.wings].has("tip"):
+	return _wings_in(choice, tris, of(choice).wings)
+
+
+static func _wings_in(choice: Dictionary, tris: Array, state: Dictionary) -> Array:
+	if _kind(choice.wings).has("tip"):
 		var all := []
 		for piece: Dictionary in _wing_pieces(choice.wings):
 			var by := _shift(piece, choice, state)
@@ -422,7 +462,7 @@ static func _find(choice: Dictionary) -> Dictionary:
 	var engines := start_of(choice, reach)
 	if choice.mount == "one_big_one":
 		# It takes the end of the body, so the wings begin at its sides.
-		var roof: float = 1.22 if choice.wings == "box" else ShipBuild.WINGS[choice.wings].get("roof", INF)
+		var roof: float = 1.22 if choice.wings == "box" else _kind(choice.wings).get("roof", INF)
 		engines[0][4] = minf(engines[0][4], (roof - engines[0][1]) / reach.high)
 		return {"engines": engines, "wings": _outside(engines, reach)}
 	var bulky: bool = ShipBuild.is_from_racer("wings", choice.wings) or ShipBuild.is_from_racer("body", choice.body)
@@ -433,6 +473,67 @@ static func _find(choice: Dictionary) -> Dictionary:
 			if found.cost == INF:
 				found = _find_room(choice, engines, reach, at_last, gap, known)
 	return found
+
+
+## How an extra goes around the engines, which stay where they are. All of them stand on posts, which
+## get longer until it is clear of them, of their fire and of the wings.
+static func _find_extra(choice: Dictionary, fit: Dictionary) -> Dictionary:
+	var own: Dictionary = choice.merged({"wings": extra_of(choice)}, true)
+	var engines: Array = fit.engines
+	var reach := _reach_of(choice.engine)
+	var on_back: bool = choice.mount == "on_its_back"
+	var states := []
+	if on_back and _kind(own.wings).has("roof"):
+		for taller in TALLER:
+			for lean in LEANS:
+				states.append({"lift": 0.0, "cost": (taller - 1.0) * 0.5 + lean * 0.1, "ring": taller, "lean": lean, "on": engines[0], "reach": reach})
+	elif on_back:
+		for forward: float in [0.0, 0.3, 0.6, 0.9, 1.2]:
+			states.append(_outside(engines, reach).merged({"cost": forward * 0.1, "back": true, "forward": forward}))
+	else:
+		states.append(_outside(engines, reach).merged({"cost": 0.0}))
+	var grown := []
+	for state: Dictionary in states:
+		for taller in TALLER:
+			if taller > HOOP_GROWN and _kind(own.wings).has("roof"):
+				break
+			grown.append(state.merged({"grow": taller, "cost": state.cost + (taller - 1.0) * 0.5}, true))
+	states = grown
+	states.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.cost < b.cost)
+	# Where the wings are.
+	var taken := {}
+	for at: Vector3 in points_on(_wings_in(choice, ShipBuild._tris("wings_" + str(choice.wings)), fit.wings)):
+		taken[Vector3i((at / NEAR_WINGS).round())] = true
+	var best := {}
+	var least := INF
+	for state: Dictionary in states:
+		if state.cost >= least:
+			break
+		var all := _wings_at(own, engines, state)
+		var cost: float = state.cost
+		for engine: Array in engines:
+			for some: Array in [[all[1], CORE], [all[0], CLEAR]]:
+				var core := engine.duplicate()
+				core[4] *= some[1]
+				var seen := _seen(core, some[0], reach)
+				if some[1] == CORE:
+					# Their foot is meant to be in it, only not up to its middle.
+					var foot := engine.duplicate()
+					foot[4] *= FOOT_CORE
+					cost += hits(foot, seen.slice(0, 2), choice.engine, reach, 0.0, 99) * IN_ENGINE
+					seen[0] = PackedVector2Array()
+					seen[1] = PackedVector2Array()
+				cost += hits(core, seen, choice.engine, reach, 0.0, 99) * IN_ENGINE
+		var near := 0
+		for some: Array in all:
+			for at: Vector3 in some:
+				if taken.has(Vector3i((at / NEAR_WINGS).round())):
+					near += 1
+		cost += IN_WINGS * near / maxi(all[0].size() + all[1].size(), 1)
+		if cost < least:
+			least = cost
+			best = state
+	return best
 
 
 ## Where the engines are before anything is in their way.
@@ -481,12 +582,12 @@ static func _find_room(choice: Dictionary, engines: Array, reach: Dictionary, at
 			for size: float in (SIZES if at_last else [1.0]):
 				var moved := engines.map(func(engine: Array) -> Array: return [engine[0] + out, engine[1], engine[2], engine[3], engine[4] * size])
 				states.append(_outside(moved, reach).merged({"cost": MAKES_ROOM + out + (1.0 - size) * 3.0}))
-	elif choice.mount == "on_its_back" and ShipBuild.WINGS[choice.wings].has("roof") and ShipBuild.WINGS[choice.wings].has("high"):
+	elif choice.mount == "on_its_back" and _kind(choice.wings).has("roof") and _kind(choice.wings).has("high"):
 		# A ring around the end of the body is one whole: all of it gets taller.
 		for taller in TALLER:
 			for lean in LEANS:
 				states.append({"lift": 0.0, "cost": 0.05 + (taller - 1.0) * 0.5 + lean * 0.1, "ring": taller, "lean": lean})
-	elif choice.mount == "on_its_back" and ShipBuild.WINGS[choice.wings].has("tip"):
+	elif choice.mount == "on_its_back" and _kind(choice.wings).has("tip"):
 		# A fin in the middle goes on top of the engine, as far forward as it takes to keep out of its fire.
 		for forward: float in [0.0, 0.3, 0.6, 0.9, 1.2]:
 			states.append(_outside(engines, reach).merged({"cost": 0.1 + forward * 0.1, "back": true, "forward": forward}))
@@ -562,7 +663,7 @@ static func _wings_at(choice: Dictionary, engines: Array, state: Dictionary) -> 
 	var held := []
 	var on_back: bool = choice.mount == "on_its_back"
 	var ends: float = engines[0][2] + engines[0][3]
-	if ShipBuild.WINGS[choice.wings].has("tip"):
+	if _kind(choice.wings).has("tip"):
 		for piece: Dictionary in _wing_pieces(choice.wings):
 			var by := _shift(piece, choice, state)
 			var lift := _lift_of(piece, state)
@@ -715,14 +816,14 @@ static func _on_tips(choice: Dictionary, reach: Dictionary) -> Dictionary:
 			return {"engines": [[1.4, 1.46 - reach.low * r - HOLD, 1.85, long, r]], "wings": {"lift": 0.0, "tall": 0.75}}
 	var tip: Vector3 = {
 		"drooping": Vector3(3.05, -0.95, 2.4), "upturned": Vector3(3.05, 0.8, 2.4),
-		"swept_back": Vector3(3.1, -0.4, 2.8), "swept_forward": Vector3(3.1, -0.4, -1.3)}.get(choice.wings, ShipBuild.WINGS[choice.wings].get("tip", Vector3(3.0, -0.4, 2.0)))
+		"swept_back": Vector3(3.1, -0.4, 2.8), "swept_forward": Vector3(3.1, -0.4, -1.3)}.get(choice.wings, _kind(choice.wings).get("tip", Vector3(3.0, -0.4, 2.0)))
 	var x := WIDEST - wide * r
-	if ShipBuild.WINGS[choice.wings].has("tip"):
+	if _kind(choice.wings).has("tip"):
 		tip.x = _tip_of(choice)
 		# Short ones needn't be made shorter still.
 		x = minf(WIDEST - wide * r, tip.x + wide * r - HOLD)
 	var state := {"lift": 0.0, "narrow": (x - wide * r + HOLD - 0.8) / (tip.x - 0.8), "tall": 0.55 if choice.wings == "drooping" else 1.0}
-	var high: float = tip.y if ShipBuild.WINGS[choice.wings].has("tip") else _wing_point(tip, choice.wings, state).y
+	var high: float = tip.y if _kind(choice.wings).has("tip") else _wing_point(tip, choice.wings, state).y
 	return {"engines": [[x, high, tip.z - long * 0.5, long, r]], "wings": state}
 
 
@@ -732,7 +833,7 @@ static func _on_tips(choice: Dictionary, reach: Dictionary) -> Dictionary:
 static func _wing_pieces(kind: String) -> Array:
 	if _wings.has(kind):
 		return _wings[kind]
-	var tris := ShipBuild._tris("wings_" + kind)
+	var tris := ShipBuild._tris(("extra_" if ShipBuild.EXTRAS.has(kind) else "wings_") + kind)
 	var parent := {}
 	var top := func(key: Vector3i) -> Vector3i:
 		while parent[key] != key:
@@ -849,11 +950,14 @@ static func _shift(piece: Dictionary, choice: Dictionary, state: Dictionary) -> 
 	if on.root < 0.3:
 		for engine: Array in state.beside:
 			if engine[0] == 0.0:
-				return _onto(on, engine, reach, state)
+				var onto := _onto(on, engine, reach, state)
+				if kind in ASTRIDE:
+					onto.merge({"astride": true, "up": maxf(_top_of(reach, engine, on.back) + OVER_TOP - on.from.y, 0.0)}, true)
+				return onto
 		return {}
 	if state.has("back"):
 		return _spread(on, choice)
-	var own: Dictionary = ShipBuild.WINGS[kind]
+	var own: Dictionary = _kind(kind)
 	var bowed: bool = reach.bladed and kind in BOWS
 	var by := {}
 	var edge := 0.0
@@ -894,7 +998,7 @@ static func _shift(piece: Dictionary, choice: Dictionary, state: Dictionary) -> 
 				# It passes over or under such a slim engine, so it stays on the body.
 				continue
 		var out: float = engine[0] + wide * engine[4] * sqrt(maxf(1.0 - off * off, 0.0)) - HOLD
-		var upright: bool = on.top > on.over + SHOE and on.low > on.under - 0.05
+		var upright: bool = on.top > on.over + SHOE and on.low > on.under - 0.08
 		if not reach.bladed and (upright or not _touches(on, reach, engine, along, front, out)):
 			# It may be two thin pipes there, or flat and higher up. What stands upright leans on its side.
 			var stands := upright and absf(off) >= 1.0
@@ -939,7 +1043,7 @@ static func _spread(on: Dictionary, choice: Dictionary) -> Dictionary:
 	if on.root < 0.3 or on.from.y > 0.05:
 		return {}
 	var tip := _tip_of(choice)
-	var own: float = ShipBuild.WINGS[choice.wings].tip.x
+	var own: float = _kind(choice.wings).tip.x
 	if tip <= own:
 		return {}
 	return {"along": 0.0, "front": -INF, "root": on.root, "tip": own, "to_root": maxf(on.root, _wide_of(choice.body, on.from.y, on.front, on.back) - HOLD), "to_tip": tip}
@@ -947,7 +1051,7 @@ static func _spread(on: Dictionary, choice: Dictionary) -> Dictionary:
 
 ## How far out such wings reach on this body: at least so much further than its sides.
 static func _tip_of(choice: Dictionary) -> float:
-	var tip: Vector3 = ShipBuild.WINGS[choice.wings].tip
+	var tip: Vector3 = _kind(choice.wings).tip
 	return maxf(tip.x, minf(_wide_of(choice.body, tip.y, tip.z - 1.0, tip.z + 1.0) + SHOWN, WIDEST))
 
 
@@ -989,6 +1093,8 @@ static func _lift_of(piece: Dictionary, state: Dictionary) -> float:
 
 ## Where a point of such wings goes.
 static func _own_point(at: Vector3, state: Dictionary, by: Dictionary, lift: float) -> Vector3:
+	if state.has("grow"):
+		at.y = maxf(at.y, 0.0) * state.grow + minf(at.y, 0.0)
 	var x := absf(at.x)
 	var y: float = at.y + lift
 	var z := at.z
@@ -1014,6 +1120,10 @@ static func _own_point(at: Vector3, state: Dictionary, by: Dictionary, lift: flo
 			y += by.up
 			if x < 0.3:
 				y = maxf(y, _top_of(state.reach, by.on, z))
+			elif by.get("astride", false):
+				var half := _wide_at(state.reach, (z - by.on[2]) / by.on[3]) * float(by.on[4])
+				if x < half:
+					y = maxf(y, by.on[1] + (_top_of(state.reach, by.on, z) - by.on[1]) * sqrt(1.0 - x * x / (half * half)) - HOLD)
 		else:
 			# What begins ahead of the engine is drawn back to it, or it would end in the air. A pod stays straight.
 			var out: float = by.pod.x if by.has("pod") else x

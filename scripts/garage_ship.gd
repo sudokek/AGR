@@ -26,7 +26,7 @@ const OLD_PAINT: Array[Array] = [
 	["b8b4a8", "8a867c", "26272d", "3f6f9a", "5fb7c0", "ffd27a", "7d828c", "ffffff"],
 ]
 ## How far a part that is being thought about is held off the ship, in the ship's own size.
-const HELD := {"nose": Vector3(0, 0.75, -0.6), "body": Vector3(0, 0.95, 0), "cockpit": Vector3(0, 1.4, 0), "engine": Vector3(0, 0.95, 0.4), "mount": Vector3(0, 0.95, 0.4), "wings": Vector3(0, 1.05, 0)}
+const HELD := {"nose": Vector3(0, 0.75, -0.6), "body": Vector3(0, 0.95, 0), "cockpit": Vector3(0, 1.4, 0), "engine": Vector3(0, 0.95, 0.4), "mount": Vector3(0, 0.95, 0.4), "wings": Vector3(0, 1.05, 0), "extra": Vector3(0, 1.05, 0)}
 ## Engines and what holds them are lifted together.
 const TOGETHER := {"engine": ["engine", "mount"], "mount": ["engine", "mount"]}
 ## Shapes kept for ships seen before, at most.
@@ -140,13 +140,13 @@ func _way_up(slot: String) -> Vector3:
 
 ## The slots whose parts go up when this one's does. With a body it is the whole ship.
 func _go_up(slot: String) -> Array:
-	return ["body", "nose", "cockpit", "engine", "mount", "wings"] if slot == "body" else TOGETHER.get(slot, [slot])
+	return ["body", "nose", "cockpit", "engine", "mount", "wings", "extra"] if slot == "body" else TOGETHER.get(slot, [slot])
 
 
 static func _name_of(ship: Dictionary, slot: String) -> String:
 	if is_ready_made(ship):
 		return str(ship.ship)
-	return "%s %s %s | %s" % [_fit_name(ship), ship.nose, ship.cockpit, slot]
+	return "%s %s %s %s | %s" % [_fit_name(ship), ShipFit.extra_of(ship), ship.nose, ship.cockpit, slot]
 
 
 ## What decides where engines and wings go.
@@ -184,6 +184,9 @@ func _build() -> void:
 		spots.cockpit = spots.ship + Vector3(0, (boxes.ship as AABB).size.y * 0.2, 0)
 	elif not spots.has("mount"):
 		spots.mount = spots.engine
+	if not spots.has("extra"):
+		# Where one would be, away from the wings, so that a click can tell them apart.
+		spots.extra = spots.get("wings", spots.get("ship", Vector3.ZERO)) + Vector3(0, 1.1, 0.5)
 
 
 func _build_parts() -> void:
@@ -203,6 +206,9 @@ func _build_parts() -> void:
 		var up: float = ShipBuild.BODIES[choice.body].back if choice.mount == "on_its_back" else 0.0
 		_add("mount", arms, Transform3D(Basis.IDENTITY, Vector3(0, up, 0)))
 	_add("wings", _wings(choice), Transform3D.IDENTITY)
+	var on_top := _extra(choice)
+	if on_top:
+		_add("extra", on_top, Transform3D.IDENTITY)
 
 
 func _add(slot: String, mesh: Mesh, at: Transform3D) -> void:
@@ -304,6 +310,13 @@ static func _wings(ship: Dictionary) -> Mesh:
 	return _keep("wings " + _fit_name(ship), func() -> ArrayMesh: return _mesh_of(ShipFit.wings(ship, ShipBuild._tris("wings_" + str(ship.wings)))))
 
 
+## What is on top of the wings, or null.
+static func _extra(ship: Dictionary) -> Mesh:
+	if ShipFit.extra_of(ship) == ShipBuild.NO_EXTRA:
+		return null
+	return _keep("extra %s %s" % [ShipFit.extra_of(ship), _fit_name(ship)], func() -> ArrayMesh: return _mesh_of(ShipFit.extra(ship)))
+
+
 ## What holds the engines, or null where nothing does.
 static func _arms(ship: Dictionary) -> Mesh:
 	if ship.mount in ShipBuild.BESIDE or ship.mount == "wingtips":
@@ -362,6 +375,7 @@ static func ready_ship(ship: Dictionary) -> void:
 	_cockpit(ship)
 	_wings(ship)
 	_arms(ship)
+	_extra(ship)
 
 
 # --- By hand ---
@@ -515,7 +529,7 @@ func _find_slings(pieces: Array[MeshInstance3D]) -> Array[Dictionary]:
 			boxes[mine] = boxes[mine].merge(box)
 	var found: Array[Dictionary] = []
 	for i in groups.size():
-		var axis := Vector3.AXIS_X if held_slot == "wings" else Vector3.AXIS_Z
+		var axis := Vector3.AXIS_X if held_slot in ["wings", "extra"] else Vector3.AXIS_Z
 		var places := [[0.27, 0.33, 0.2, 0.4, 0.12], [-0.27, -0.33, -0.2, -0.4, -0.12]] if groups.size() == 1 else [[0.01, 0.06, -0.06, 0.15, -0.15]]
 		for place: Array in places:
 			# Where there is nothing of it, a little further on.

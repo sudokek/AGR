@@ -61,7 +61,7 @@ const PAGES := {
 		["mute_away", "Mute when in another window", false, ON_OFF],
 	],
 	"Camera": [
-		["view", "Starting view", 1, [[0, "1st person"], [1, "3rd person"], [2, "3rd person, far"]]],
+		["view", "Starting view", 1, [[0, "1st person"], [4, "3rd person, near"], [1, "3rd person"], [2, "3rd person, far"]]],
 		["wider", "Field of view", 0, {from = -30, to = 10, step = 1, unit = "°"}],
 		["widening", "Widening with speed", 100, {from = 0, to = 100, step = 10, unit = "%"}],
 		["shake", "Screen shake", 100, {from = 0, to = 100, step = 10, unit = "%"}],
@@ -120,7 +120,7 @@ const ACTIONS := {
 	"accelerate": "Accelerate", "brake": "Brake", "steer_left": "Steer left", "steer_right": "Steer right",
 	"drift": "Drift", "airbrake_left": "Strafe left", "airbrake_right": "Strafe right", "boost": "Boost",
 	"nose_up": "Nose up (in the air)", "nose_down": "Nose down (in the air)", "change_view": "Change view",
-	"change_map": "Change track map", "chat": "Chat in multiplayer", "pause": "Pause",
+	"change_map": "Change track map", "chat": "Chat in multiplayer", "answer": "Say yes on the radio", "pause": "Pause",
 }
 
 var _options := {}
