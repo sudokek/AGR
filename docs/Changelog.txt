@@ -1,3 +1,14 @@
+SCRAMJET 0.30.4
+
+NEW
+- New menus: everything leans and folds like the game's name, with the track flying by beside it. The main menu, the leaderboard, settings, pause, multiplayer, replays and the results after a race all have it, and your place at the finish is huge now.
+- New here? Your first races in the Arcade show the keys along the bottom of the screen. Each one goes away the first time you use it, and all of them after your first finished race.
+- Cross the finish line and the music tells you: the race song cuts off and a finish song by Mettlesmith takes over until you leave. In the top three you get a moment to enjoy it, then the times pop up, or sooner at the press of a button. From 4th place down they're there at once. Whoever is still racing fills in.
+
+BETTER
+- The whole game starts about half as loud as before, and the mix is the same. Want it back? Set "Everything" in the sound settings to 100%. Did you turn SCRAMJET down in Windows? Then turn it up a bit again.
+- The drift is a real choice now: it turns harder and slides wide, but costs a lot of speed while you hold it. Let go and most of that speed comes right back. Great in hairpins, slower in fast bends. The same for every ship, online too, and the racers know how to use it.
+
 SCRAMJET 0.30.3
 
 NEW

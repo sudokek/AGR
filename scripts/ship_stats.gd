@@ -131,13 +131,16 @@ extends Resource
 
 @export_group("Drift")
 ## radians/s. Turning speed while drifting.
-@export var drift_steer_rate := 1.4
+@export var drift_steer_rate := 1.6
 ## 1/s. Grip while drifting. Lower slides wider and longer.
-@export var drift_grip := 4.5
+@export var drift_grip := 5.2
 ## Fraction of speed lost per second in a full drift, on top of turn_drag.
-@export var drift_drag := 0.06
+@export var drift_drag := 0.36
+## Share of the speed the drift itself cost that comes back quickly when it is let go of, but never
+## to more than the ship had when it began. How quickly is brake_back_push.
+@export_range(0.0, 1.0) var drift_back := 0.75
 ## 1/s. How quickly a drift starts, and how quickly grip returns after it.
-@export var drift_response := 12.0
+@export var drift_response := 8.0
 
 @export_group("Jumps")
 ## m/s². In the air at fast_speed, how hard the air lifts the ship with the nose up,

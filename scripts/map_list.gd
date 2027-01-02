@@ -163,9 +163,9 @@ static func button(list: Node, map: Dictionary, pressed: Callable) -> Button:
 		var label := Hud._label(line[1], HORIZONTAL_ALIGNMENT_LEFT)
 		label.text = line[0]
 		label.modulate = line[3]
-		label.position = Vector2(14.0, line[2])
+		label.position = Vector2(MenuLook.BESIDE + 4.0, line[2])
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_fit(label, line[1], made.custom_minimum_size.x - 18.0 - GLOBE_AT - GLOBE / 2.0)
+		_fit(label, line[1], made.custom_minimum_size.x - MenuLook.BESIDE - 10.0 - GLOBE_AT - GLOBE / 2.0)
 		made.add_child(label)
 	_add_marks(made, map.hard, 18.0)
 	var medal := -1 if Racers.wanted else Medals.mine(map.id, map.path, Racers.three_laps)
@@ -243,11 +243,11 @@ static func _line(list: Node, map: Dictionary, pressed: Callable) -> Button:
 	var medal := -1 if Racers.wanted else Medals.mine(map.id, map.path, Racers.three_laps)
 	var label := Hud._label(17, HORIZONTAL_ALIGNMENT_LEFT)
 	label.text = map.name
-	label.position = Vector2(12.0, 0.0)
+	label.position = Vector2(MenuLook.BESIDE, 0.0)
 	label.size.y = LINE - 2.0
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fit(label, 17, COLUMN - 12.0 - (MARK.x + 3.0) * MARKS - 18.0 - (MEDAL + 4.0 if medal >= 0 else 0.0))
+	_fit(label, 17, COLUMN - MenuLook.BESIDE - (MARK.x + 3.0) * MARKS - 18.0 - (MEDAL + 4.0 if medal >= 0 else 0.0))
 	made.add_child(label)
 	_add_marks(made, map.hard, (LINE - 2.0 + MARK.y) / 2.0)
 	if medal >= 0:

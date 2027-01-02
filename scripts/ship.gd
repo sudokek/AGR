@@ -365,6 +365,9 @@ var _brake_from := 0.0
 var _brake_kept := 0.0
 ## How far into a drift the ship is, 0 to 1.
 var _drift := 0.0
+## m/s. How fast it was when this drift began, or 0, and what the drift has cost since.
+var _before_drift := 0.0
+var _drift_cost := 0.0
 ## How far the tail hangs out in a drift, -1 to 1 and a bit past that, above 0 in one to the right.
 ## Only how it looks, the ship drives by `_drift`.
 var swung := 0.0
@@ -512,6 +515,8 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	_brake_owes = 0.0
 	_braking = false
 	_drift = 0.0
+	_before_drift = 0.0
+	_drift_cost = 0.0
 	swung = 0.0
 	_swings = 0.0
 	_slides = 0.0
@@ -828,6 +833,21 @@ func _after_braking(pace: float, braking: bool, throttle: float, delta: float) -
 	return now
 
 
+## Keeps count of what a drift costs. Once it is let go of, a share of that comes back the way it
+## does after braking, and never makes the ship faster than it was when the drift began.
+func _end_drift(pace: float, delta: float) -> void:
+	if controls.drift:
+		if _before_drift <= 0.0:
+			_before_drift = pace
+			_drift_cost = 0.0
+		_drift_cost += pace * absf(turn_input) * _drift * stats.drift_drag * delta
+	elif _before_drift > 0.0:
+		if _drift_cost > 0.0 and _before_drift > pace:
+			_before_brake = _before_drift
+			_brake_owes = minf(_brake_owes + _drift_cost * stats.drift_back, _before_drift - pace)
+		_before_drift = 0.0
+
+
 ## One airbrake slows the ship a little. Both together are a drift, which has a drag of
 ## its own.
 func _push(throttle: float, brake: float, left: float, right: float, delta: float) -> void:
@@ -871,6 +891,7 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 		var faded := _boosted * (1.0 - exp(-stats.boost_fade * delta))
 		own.x -= faded
 		_boosted -= faded
+	_end_drift(own.x, delta)
 	own.x -= own.x * (absf(turn_input) * (stats.turn_drag + _drift * stats.drift_drag) + one * stats.airbrake_drag) * delta
 	var slid := sliding() if strain > 0.0 else 0.0
 	own.x -= own.x * slid * stats.slide_drag * delta

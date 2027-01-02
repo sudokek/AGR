@@ -33,7 +33,7 @@ var _what := PickRow.new("Kind", 120.0)
 var _scroll := ScrollContainer.new()
 var _runs := VBoxContainer.new()
 var _code := LineEdit.new()
-var _note := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
+var _note := Hud._label(20, HORIZONTAL_ALIGNMENT_LEFT)
 var _link: NetLink
 var _is_board := false
 var _in_race := false
@@ -81,7 +81,7 @@ func _ready() -> void:
 	titles.modulate.a = 0.7
 	# Over the texts of the lines, which begin a little further in.
 	var over := MarginContainer.new()
-	over.add_theme_constant_override("margin_left", 12)
+	over.add_theme_constant_override("margin_left", MenuLook.BESIDE)
 	over.add_child(titles)
 	add_child(over)
 	_scroll.custom_minimum_size.y = HIGH if not _is_board else 140
@@ -96,6 +96,7 @@ func _ready() -> void:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
 	_code.max_length = CODE_LENGTH
+	MenuLook.field(_code)
 	_code.custom_minimum_size = Vector2(120, 44)
 	_code.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_code.text_submitted.connect(_get_it.unbind(1))
@@ -185,12 +186,16 @@ func _list(runs: Array) -> void:
 		var line := _line([Hud.format_time(run.time), str(run.get("by", "")), str(run.get("on", "")).left(10), str(run.get("game", "")), "" if _is_board else Replays.in_words(run.bytes), run.code, mark])
 		button.add_child(line)
 		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		line.offset_left = 12
+		line.offset_left = MenuLook.BESIDE
 		button.set_meta("path", run.path)
 	if runs.is_empty() and not _is_board:
-		var none := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
+		var none := Hud._label(20, HORIZONTAL_ALIGNMENT_LEFT)
 		none.text = "No ghosts here yet"
 		_runs.add_child(none)
+	# The field for a code is next, and not the button beside it, which is right under the lines.
+	if _code.is_visible_in_tree():
+		var last: Control = _runs.get_child(-1) if runs else _what.value
+		last.focus_neighbor_bottom = last.get_path_to(_code)
 	_scroll.scroll_vertical = 0
 
 

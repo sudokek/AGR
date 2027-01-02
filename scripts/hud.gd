@@ -159,6 +159,14 @@ func _ready() -> void:
 	_energy.add_child(_sparks)
 
 
+## For somebody new in the Arcade, see FirstKeys.
+func teach(ship: Ship) -> void:
+	var keys := FirstKeys.new()
+	keys.start(ship)
+	_put(keys, Control.PRESET_BOTTOM_WIDE, Rect2(28, -20, -528, 0))
+	keys.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+
 func show_hints(on: bool) -> void:
 	_hints.visible = on and not _watched.visible
 

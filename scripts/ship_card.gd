@@ -5,6 +5,7 @@ extends Button
 
 const HIGH := 64.0
 const PICTURE := 150.0
+const BESIDE := 16.0
 const GOLD := Color(1.0, 0.78, 0.3)
 const SOFT := Color(1, 1, 1, 0.55)
 
@@ -14,6 +15,7 @@ var _picture := TextureRect.new()
 ## `pictures` takes the picture if there is none yet.
 func _init(pictures: ShipPictures) -> void:
 	custom_minimum_size = Vector2(520, HIGH)
+	MenuLook.dress(self)
 	size_flags_horizontal = SIZE_EXPAND_FILL
 	var id := ShipBuild.flying()
 	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -23,7 +25,8 @@ func _init(pictures: ShipPictures) -> void:
 	_picture.texture = ShipPictures.of(id)
 	add_child(_picture)
 	_picture.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
-	_picture.offset_right = PICTURE
+	_picture.offset_left = BESIDE
+	_picture.offset_right = BESIDE + PICTURE
 	pictures.taken.connect(func(one: String) -> void:
 		if one == id:
 			_picture.texture = ShipPictures.of(id))
@@ -33,7 +36,7 @@ func _init(pictures: ShipPictures) -> void:
 	words.add_theme_constant_override("separation", -3)
 	add_child(words)
 	words.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	words.offset_left = PICTURE + 14.0
+	words.offset_left = BESIDE + PICTURE + 14.0
 	for line: Array in [["YOUR SHIP", 13, GOLD], [ShipBuild.choice_of(id).name, 24, Color.WHITE]]:
 		var label := Hud._label(line[1], HORIZONTAL_ALIGNMENT_LEFT)
 		label.text = line[0]
@@ -45,4 +48,4 @@ func _init(pictures: ShipPictures) -> void:
 	change.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(change)
 	change.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	change.offset_right = -18.0
+	change.offset_right = -30.0

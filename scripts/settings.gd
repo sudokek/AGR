@@ -11,6 +11,8 @@ const GHOSTS := [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [7,
 ## How much room the replays and ghosts may take together (MB). 0 is no limit.
 const REPLAY_SPACE := [[0, "No limit"], [250, "250 MB"], [500, "500 MB"], [1000, "1 GB"], [2000, "2 GB"], [5000, "5 GB"], [10000, "10 GB"], [20000, "20 GB"], [50000, "50 GB"], [100000, "100 GB"]]
 const PATH := "user://settings.cfg"
+## Any of these is there once somebody has played.
+const PLAYED := [PATH, "user://garage.cfg", "user://online.cfg", "user://best_laps.cfg", "user://career.json"]
 ## The sky, glow and haze every scene shares.
 var world: Environment = preload("res://scenes/dusk.tres")
 const ON_OFF := [[true, "On"], [false, "Off"]]
@@ -50,7 +52,7 @@ const PAGES := {
 		["contrast", "Contrast", 100, {from = 80, to = 130, step = 5, unit = "%"}],
 	],
 	"Sound": [
-		["Master", "Everything", 100, {from = 0, to = 100, step = 5, unit = "%"}],
+		["Master", "Everything", 50, {from = 0, to = 100, step = 5, unit = "%"}],
 		["Music", "Music", 100, {from = 0, to = 100, step = 5, unit = "%"}],
 		["Engine", "Engine", 100, {from = 0, to = 100, step = 5, unit = "%"}],
 		["Wind", "Wind", 100, {from = 0, to = 100, step = 5, unit = "%"}],
@@ -109,6 +111,9 @@ const PRESETS := {
 ## Cinematic as it was in the first 0.26. Whoever saved that gets the one above, which looks
 ## nearly the same and runs more than twice as fast.
 const OLD_CINEMATIC := {render = 150, soft = 5, shadows = 16384}
+## Bends the slider for all of it to what an ear hears: 50% is half as loud as 100%, 10 dB less.
+## It starts at 50%, and 100% is as loud as the game was up to 0.30.3.
+const BY_EAR := 1.661
 const BUSES := ["Music", "Engine", "Wind", "Effects", "Alarm", "Weather", "Passing"]
 ## Those on the Game page that are about ghosts and replays.
 const GHOST_OPTIONS := ["ghost", "lap_ghosts", "three_ghosts", "replays", "replay_space"]
@@ -127,6 +132,8 @@ const ACTIONS := {
 var _options := {}
 var _values := {}
 var _default_controls := {}
+## The controls that somebody new hasn't used in a race yet, see FirstKeys.
+var to_learn: Array = []
 var _fps := Label.new()
 var _fps_wait := 0.0
 ## The songs that the track editor's player leaves out, by their files.
@@ -160,8 +167,28 @@ func _ready() -> void:
 	_fps.add_theme_color_override("font_outline_color", Color.BLACK)
 	for action: String in ACTIONS:
 		_default_controls[action] = codes(action)
+	_meet()
 	_load()
 	get_window().size_changed.connect(_fit_ui)
+
+
+## Finds out whether this is somebody new, and remembers it.
+func _meet() -> void:
+	var config := ConfigFile.new()
+	config.load(PATH)
+	var is_new := not PLAYED.any(func(file: String) -> bool: return FileAccess.file_exists(file))
+	var left: Variant = config.get_value("new", "to_learn", FirstKeys.SHOWN.keys() if is_new else [])
+	to_learn = left if left is Array else []
+	if is_new:
+		config.set_value("new", "to_learn", to_learn)
+		config.save(PATH)
+
+
+## Somebody new has used these for the first time.
+func learned(ids: Array) -> void:
+	if to_learn:
+		to_learn = to_learn.filter(func(id: String) -> bool: return id not in ids)
+		save()
 
 
 ## What an option is set to.
@@ -330,7 +357,7 @@ func _apply(id: String) -> void:
 		"fog":
 			world.fog_enabled = value
 		"Master", "Music", "Engine", "Wind", "Effects", "Alarm", "Weather", "Passing":
-			AudioServer.set_bus_volume_db(AudioServer.get_bus_index(id), linear_to_db(maxf(share(id), 0.0001)))
+			AudioServer.set_bus_volume_db(AudioServer.get_bus_index(id), linear_to_db(maxf(share(id), 0.0001)) * (BY_EAR if id == "Master" else 1.0))
 		"dead_zone":
 			for action in ["steer_left", "steer_right", "look_left", "look_right", "look_up", "look_down", "nose_up", "nose_down"]:
 				# Steering shares its stick with the nose, so tilting takes a clearer push.
@@ -500,6 +527,8 @@ func save() -> void:
 			config.set_value("controls", action, codes(action))
 	if unheard:
 		config.set_value("music", "unheard", unheard)
+	if to_learn:
+		config.set_value("new", "to_learn", to_learn)
 	config.save(PATH)
 
 

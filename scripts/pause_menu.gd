@@ -9,17 +9,24 @@ signal start_pressed
 signal ghost_picked(path: String)
 
 ## How dark the race gets behind the menu, and behind the settings with their small print.
-const SHADE := 0.6
-const SETTINGS_SHADE := 0.82
+const SHADE := 0.45
+const SETTINGS_SHADE := 0.6
+
+## How wide its strips are, how large what it says over them is, and how far down that is.
+const WIDE := 430.0
+const TITLE := 100
+const DOWN := 190.0
 
 var _shade := ColorRect.new()
-var _title := Hud._label(56, HORIZONTAL_ALIGNMENT_CENTER)
-var _resume := Button.new()
-var _start := Button.new()
-var _restart := Button.new()
-var _settings := Button.new()
-var _pick := Button.new()
-var _center := CenterContainer.new()
+var _fold := MenuFold.new()
+var _title := Hud._label(56, HORIZONTAL_ALIGNMENT_LEFT)
+var _resume := StripButton.new()
+var _start := StripButton.new()
+var _restart := StripButton.new()
+var _settings := StripButton.new()
+var _pick := StripButton.new()
+var _center := MarginContainer.new()
+var _list := VBoxContainer.new()
 ## Whether the host can start the race without waiting for the others.
 var can_start := false
 ## Whether the race may be started again. In a cup it may not.
@@ -27,7 +34,7 @@ var can_restart := true
 ## The Settings screen, while it is open.
 var _screen: SettingsMenu
 ## The list of ghosts, while that is open, and what it is for: track, three laps, version.
-var _ghosts: CenterContainer
+var _ghosts: MarginContainer
 var _trial := []
 
 
@@ -38,22 +45,41 @@ func _ready() -> void:
 	_shade.color = Color(0, 0, 0, SHADE)
 	add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_center)
-	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 10)
-	_center.add_child(list)
+	add_child(_fold)
+	_fold.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var list := _list
+	_put(_center, list)
+	MenuLook.title(_title, TITLE)
 	list.add_child(_title)
-	var leave := Button.new()
+	var leave := StripButton.new()
 	for entry in [[_resume, "Resume", close], [_start, "Start now", _start_now], [_restart, "Restart", restart_pressed.emit], [_pick, "Pick ghost", _open_ghosts], [_settings, "Settings", _open_settings], [leave, "Back to the editor" if TrackLayout.from_editor else "Leave race", _leave]]:
 		var button: Button = entry[0]
 		button.text = entry[1]
-		button.custom_minimum_size = Vector2(340, 48)
+		button.custom_minimum_size = Vector2(WIDE, 48)
 		button.pressed.connect(entry[2])
 		list.add_child(button)
 	var hints := ButtonHints.new()
 	hints.hints = [["select", "Select"]]
 	list.add_child(hints)
+
+
+## A page on the left, which begins as far down as those of the main menu.
+func _put(box: MarginContainer, list: VBoxContainer) -> void:
+	list.add_theme_constant_override("separation", 9)
+	list.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	list.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(list)
+	add_child(box)
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for changed: Signal in [list.minimum_size_changed, box.resized]:
+		changed.connect(_settle.bind(box, list))
+
+
+func _settle(box: MarginContainer, list: VBoxContainer) -> void:
+	if not box.is_visible_in_tree():
+		return
+	_fold.go_to(MenuLook.put(box, list, DOWN))
 
 
 func open(title: String, can_resume: bool) -> void:
@@ -66,6 +92,8 @@ func open(title: String, can_resume: bool) -> void:
 	visible = true
 	get_tree().paused = not Net.racing
 	_first().grab_focus()
+	_settle(_center, _list)
+	MenuLook.come_in(_list)
 
 
 func close() -> void:
@@ -90,6 +118,7 @@ func _open_settings() -> void:
 	_screen.in_race = true
 	_screen.closed.connect(_close_settings)
 	_center.hide()
+	_fold.hide()
 	_shade.color.a = SETTINGS_SHADE
 	add_child(_screen)
 
@@ -101,6 +130,8 @@ func _close_settings() -> void:
 	_screen.queue_free()
 	_screen = null
 	_center.show()
+	_fold.show()
+	_settle(_center, _list)
 	_shade.color.a = SHADE
 	_settings.grab_focus()
 
@@ -111,12 +142,11 @@ func offer_ghosts(track: String, three: bool, shape: String) -> void:
 
 
 func _open_ghosts() -> void:
-	_ghosts = CenterContainer.new()
+	_ghosts = MarginContainer.new()
 	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 10)
-	_ghosts.add_child(list)
-	var title := Hud._label(56, HORIZONTAL_ALIGNMENT_CENTER)
+	var title := Hud._label(56, HORIZONTAL_ALIGNMENT_LEFT)
 	title.text = "PICK GHOST"
+	MenuLook.title(title)
 	list.add_child(title)
 	var page := GhostPage.new(_trial[0], _trial[1], false, _trial[2])
 	page.picked.connect(ghost_picked.emit)
@@ -124,8 +154,9 @@ func _open_ghosts() -> void:
 	var back := MenuKit.button(list, "Back", _close_ghosts)
 	_center.hide()
 	_shade.color.a = SETTINGS_SHADE
-	add_child(_ghosts)
-	_ghosts.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_put(_ghosts, list)
+	_settle(_ghosts, list)
+	MenuLook.come_in(list)
 	var first := page.first()
 	(first if first else back).grab_focus()
 
@@ -137,6 +168,7 @@ func _close_ghosts() -> void:
 	_ghosts.queue_free()
 	_ghosts = null
 	_center.show()
+	_settle(_center, _list)
 	_shade.color.a = SHADE
 	_pick.grab_focus()
 

@@ -13,6 +13,10 @@ const OVER := 2.0
 const TITLE_FONT := 40
 const TITLE_SMALL := 26
 const LEAST := 40.0
+## The same over a page on the left, and how high it is on the main menu there.
+const ASIDE := 50.0
+const ASIDE_OVER := 14.0
+const MAIN := 107.0
 
 var _on_left := false
 var _high := HIGH
@@ -34,6 +38,16 @@ static func over(title: Label, high := HIGH) -> GameName:
 	return made
 
 
+## One on the left, over a title in the same letters.
+static func beside(label: Label, high := ASIDE) -> GameName:
+	var made := GameName.new(true)
+	MenuLook.title(label)
+	label.get_parent().add_child(made)
+	label.get_parent().move_child(made, label.get_index())
+	made.make(high, ASIDE_OVER)
+	return made
+
+
 func make(high: float, below := 0.0) -> void:
 	_high = high
 	custom_minimum_size.y = high + below
@@ -45,10 +59,19 @@ func give(room: float, title: Label) -> void:
 	if room <= 0.0:
 		return
 	var before := title.get_minimum_size().y
-	title.add_theme_font_size_override("font_size", TITLE_SMALL)
-	make(maxf(minf(_high - room + before - title.get_minimum_size().y, _high), LEAST), OVER)
+	title.add_theme_font_size_override("font_size", MenuLook.TITLE_SMALL if _on_left else TITLE_SMALL)
+	make(maxf(minf(_high - room + before - title.get_minimum_size().y, _high), LEAST), ASIDE_OVER * 0.5 if _on_left else OVER)
+
+
+## Where its letters are on the screen.
+func place() -> Rect2:
+	return get_global_transform() * _place()
+
+
+func _place() -> Rect2:
+	var wide := _high * LETTERS.get_width() / LETTERS.get_height()
+	return Rect2(0.0 if _on_left else (size.x - wide) * 0.5, 0.0, wide, _high)
 
 
 func _draw() -> void:
-	var wide := _high * LETTERS.get_width() / LETTERS.get_height()
-	draw_texture_rect(LETTERS, Rect2(0.0 if _on_left else (size.x - wide) * 0.5, 0.0, wide, _high), false)
+	draw_texture_rect(LETTERS, _place(), false)

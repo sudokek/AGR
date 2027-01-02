@@ -8,10 +8,11 @@ signal picked(path: String)
 
 const SIZE := Vector2(1092, 84)
 const GLOBE := 74.0
+const GLOBE_AT := 32.0
 const GOLD := Color(1.0, 0.78, 0.3)
 const SOFT := Color(1, 1, 1, 0.55)
 ## Where the text and the times start.
-const TEXT_AT := 104.0
+const TEXT_AT := 120.0
 const SHIP_AT := 470.0
 const TIMES_AT := 760.0
 const PLACES := 3
@@ -26,6 +27,7 @@ var _left: Label
 
 func _init() -> void:
 	custom_minimum_size = SIZE
+	MenuLook.dress(self)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pressed.connect(func() -> void:
 		if _map:
@@ -66,7 +68,7 @@ func _process(delta: float) -> void:
 
 func _fill() -> void:
 	var globe := MapList.globe(_map.planet)
-	globe.position = Vector2(16, (SIZE.y - GLOBE) / 2.0)
+	globe.position = Vector2(GLOBE_AT, (SIZE.y - GLOBE) / 2.0)
 	globe.size = Vector2(GLOBE, GLOBE)
 	add_child(globe)
 	_say("TRACK OF THE WEEK", 13, Vector2(TEXT_AT, 8), GOLD)

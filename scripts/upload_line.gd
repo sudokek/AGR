@@ -23,7 +23,6 @@ var _wait := 0.0
 
 func _ready() -> void:
 	modulate.a = 0.7
-	alignment = BoxContainer.ALIGNMENT_CENTER
 	add_theme_constant_override("separation", 8)
 	add_child(_text)
 	_bar.max_value = 1.0

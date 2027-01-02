@@ -8,8 +8,8 @@ const GARAGE_SCENE := "res://scenes/garage.tscn"
 const SETTINGS_SCENE := "res://scenes/settings.tscn"
 const SMALL_PRINT := "All trademarks and music belong to their respective owners"
 const PRE_ALPHA := "The campaign is pre-alpha.\nIt's a working proof of concept."
-## What a page leaves free over and under it together.
-const SPARE := 24.0
+## How wide the strips are on pages with nothing wider.
+const WIDE := 430.0
 
 ## The button last used, so coming back lands on it.
 static var _last := "Arcade"
@@ -27,7 +27,7 @@ static var _ship_at := ""
 static var _then := ""
 
 var _first: Control
-var _show := MenuShow.new()
+var _show: MenuShow
 ## Which song plays, on the main page.
 var _song: PickRow
 ## Where the back button goes, if anywhere.
@@ -38,11 +38,18 @@ var _ships: ShipSelect
 ## The game's name over a page's title, or null on the main page, which has a larger one.
 var _over: GameName
 var _bottom := VBoxContainer.new()
+## Which buttons do what on this page, always at the same height.
+var _hints := ButtonHints.new()
+var _fold := MenuFold.new()
 @onready var _list: VBoxContainer = $Center/List
 
 
 func _ready() -> void:
 	TrackLayout.from_editor = false
+	add_child(_fold)
+	move_child(_fold, 0)
+	resized.connect(_settle)
+	_list.minimum_size_changed.connect(_settle)
 	Weekly.flown = ""
 	Weekly.current()
 	Ghost.move_old()
@@ -53,17 +60,17 @@ func _ready() -> void:
 		Music.play("menu")
 	Music.started.connect(_on_song.unbind(2))
 	if MenuShow.running:
-		_show.free()
 		_show = MenuShow.running
 		MenuShow.running = null
 	else:
+		_show = MenuShow.new()
 		add_child(_show)
-	var small := Hud._label(UploadLine.FONT, HORIZONTAL_ALIGNMENT_CENTER)
+	var small := Hud._label(UploadLine.FONT, HORIZONTAL_ALIGNMENT_LEFT)
 	small.text = SMALL_PRINT
 	small.modulate.a = 0.7
 	var print_box := VBoxContainer.new()
 	print_box.add_theme_constant_override("separation", 0)
-	print_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	print_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	print_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Over where the small print starts.
 	print_box.add_child(VersionLine.new())
@@ -74,15 +81,18 @@ func _ready() -> void:
 		_go(Net.SCREEN))
 	var bottom := _bottom
 	bottom.add_theme_constant_override("separation", 0)
+	# The pages reach down to it, and their lowest button has to be there for the mouse.
+	bottom.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(bottom)
 	var loads := LoadLine.new()
 	loads.page = _list
-	for line: Control in [loads, update, UploadLine.new(), print_box]:
+	for line: Control in [loads, update, UploadLine.new(), _hints, print_box]:
 		bottom.add_child(line)
 		if line.has_signal("let_go"):
 			line.connect("let_go", func() -> void: _first.grab_focus())
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 10)
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hints.minimum_size_changed.connect(_settle)
 	if _in_replays:
 		show_replays()
 	elif _in_arcade:
@@ -95,6 +105,8 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	Weekly.pause()
+	if MenuShow.running == _show:
+		return
 	if _show.get_parent() != self:
 		_show.stop()
 		_show.queue_free()
@@ -102,7 +114,9 @@ func _exit_tree() -> void:
 
 func show_main() -> void:
 	_clear("")
-	_list.add_child(GameName.new())
+	var name_there := GameName.new(true)
+	name_there.make(GameName.MAIN, 22.0)
+	_list.add_child(name_there)
 	_in_arcade = false
 	_in_replays = false
 	_back = Callable()
@@ -112,7 +126,8 @@ func show_main() -> void:
 			entry[1].call())
 		if entry[0] == _last or _first == null:
 			_first = button
-	_song = PickRow.new("Music", 90.0)
+	_song = PickRow.new("Music", 110.0)
+	_song.make(44.0, 220.0)
 	_song.stepped.connect(Music.skip)
 	_list.add_child(_song)
 	_on_song()
@@ -365,22 +380,35 @@ func _clear(title: String) -> void:
 			old.queue_free()
 	$Center/List/Title.text = title
 	$Center/List/Title.visible = title != ""
-	_over = GameName.over($Center/List/Title) if title else null
+	_list.custom_minimum_size.x = WIDE
+	_over = GameName.beside($Center/List/Title) if title else null
 
 
 func _finish(hints: Array) -> void:
-	var line := ButtonHints.new()
-	line.hints = hints
-	_list.add_child(line)
+	_hints.hints = hints
+	_hints._draw_hints()
 	if _over:
 		# What a page needs is only known once everything in it is there.
 		_make_room.call_deferred(_over)
 	_first.grab_focus()
+	MenuLook.come_in(_list)
+	_settle.call_deferred()
+
+
+## The fold is as wide as the page.
+func _settle() -> void:
+	_fold.go_to(MenuLook.put($Center, _list, MenuLook.DOWN, _low()))
+	_bottom.offset_left = $Center.get_theme_constant("margin_left") * $Center.scale.x
+
+
+## How much of the screen the hints and what is under them take up.
+func _low() -> float:
+	return size.y - _hints.get_global_rect().position.y
 
 
 func _make_room(over: GameName) -> void:
 	if is_instance_valid(over) and over == _over:
-		over.give($Center.get_combined_minimum_size().y - size.y + SPARE, $Center/List/Title)
+		over.give(_list.get_combined_minimum_size().y - size.y + _low() + MenuLook.SPARE, $Center/List/Title)
 
 
 func _ask_exit() -> void:
@@ -389,8 +417,10 @@ func _ask_exit() -> void:
 
 func _go(scene: String) -> void:
 	if scene == SETTINGS_SCENE:
-		_show.stop()
-		_show.set_process(false)
+		# The flight goes on behind the settings, and back here after them.
+		if _show.get_parent() == self:
+			_show.reparent(get_tree().root)
+		MenuShow.running = _show
 		get_tree().change_scene_to_file(scene)
 		return
 	Loader.go(scene, func() -> void:

@@ -142,6 +142,7 @@ func _add_map(row: Control) -> void:
 	for line: Array in [[map.name, 30, 1.0], [map.planet, 20, 0.7]]:
 		var label := Hud._label(line[1], HORIZONTAL_ALIGNMENT_RIGHT)
 		label.text = line[0]
+		label.add_theme_font_override("font", MenuLook.LETTERS)
 		label.modulate.a = line[2]
 		words.add_child(label)
 	row.add_child(words)

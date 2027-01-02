@@ -47,10 +47,11 @@ So a ship's own 150 m/s are 546 m/s over the ground (`Ship.real_speed()`). The H
 | `grip` | 11 | 1/s | How quickly a slide is pulled straight. Higher sticks, lower drifts |
 | `turn_drag` | 0.04 | per s | Slowdown from turning: 4% of speed per second at full steering, less for gentle turns. Keep it below `airbrake_drag` |
 | `turn_speed_kept` | 0.97 | share | How much of the speed lost to sliding in a turn comes back. 1 means only `turn_drag` costs speed |
-| `drift_steer_rate` | 1.4 | rad/s | Turning speed while drifting (80° a second) |
-| `drift_grip` | 4.5 | 1/s | Grip while drifting. Lower slides wider and longer |
-| `drift_drag` | 0.06 | per s | Extra slowdown in a full drift, on top of `turn_drag` |
-| `drift_response` | 12 | 1/s | How quickly a drift starts, and grip returns after it |
+| `drift_steer_rate` | 1.6 | rad/s | Turning speed while drifting (92° a second) |
+| `drift_grip` | 5.2 | 1/s | Grip while drifting. Lower slides wider and longer |
+| `drift_drag` | 0.36 | per s | Extra slowdown in a full drift, on top of `turn_drag`: 36% of speed per second at full steering |
+| `drift_back` | 0.75 | share | How much of the speed the drift itself cost comes back quickly once you let go, as quickly as after braking (`brake_back_push`) |
+| `drift_response` | 8 | 1/s | How quickly a drift starts, and grip returns after it |
 | `airbrake_drag` | 0.05 | per s | Slowdown from strafing: 5% of speed per second, less at full throttle because the engine wins some back |
 | `trim_angle` | 6 | degrees | How far the stick tips the nose up or down on the road |
 | `trim_push` | 1.2 | m/s² | Push won with the nose down and lost with it up, at `fast_speed` |
@@ -120,7 +121,7 @@ With only one of them it never slides. The faster and the harder the turn, the s
 
 **Spinning out:** you can steer in a slide, and going back to half steering ends it. Hold it for too long and the ship spins round once, for 0.9 s, with no steering, strafing or engines, on the way it was going. The brake still works.
 
-**What holds it:** strafing, to either side. A ship that strafes never slides, however fast it is, and one that starts to strafe in a slide comes out of it. Drifting holds full steering up to 5,100 km/h and boosting up to 4,800 km/h. A steeply banked road helps too, one that leans a little hardly does.
+**What holds it:** strafing, to either side. A ship that strafes never slides, however fast it is, and one that starts to strafe in a slide comes out of it. Drifting holds full steering too, as it slows the ship down before it could slide, and boosting does up to 4,800 km/h. A steeply banked road helps too, one that leans a little hardly does.
 
 The stick held to the side for 3 s, on a flat road:
 
@@ -134,7 +135,7 @@ The stick held to the side for 3 s, on a flat road:
 | 5,100 km/h | 50% | Never | Never | 5,020 km/h |
 | 4,010 km/h | 100% | Never | Never | 3,920 km/h |
 | 5,100 km/h | 100%, strafing into it | Never | Never | 4,550 km/h |
-| 5,100 km/h | 100%, drifting | Never | Never | 4,510 km/h |
+| 5,100 km/h | 100%, drifting | Never | Never | 3,960 km/h, and 4,720 km/h soon after letting go |
 | 5,100 km/h | 100%, boosting | Never | Never | 5,550 km/h |
 
 | Stat | Default | Unit | What it changes |
@@ -159,7 +160,7 @@ The stick held to the side for 3 s, on a flat road:
 
 **Leaning over:** the further a ship leans, the higher it rises, just enough that no engine or wing goes into the road: up to 1 m in a slide. That is all looks, it drives the same.
 
-**Drift:** hold Square (X on Xbox) while steering, or Space on a keyboard, or both strafes (L1 and R1, LB and RB, Q and E). With both strafes it starts once they have been held for 0.08 s (`BOTH_DRIFT` in `scripts/ship.gd`), so swapping from one to the other isn't a drift. Another button can be picked for it on the controls page. The ship turns much sharper, slides, and loses more speed than in a normal turn. Letting go grips again.
+**Drift:** hold Square (X on Xbox) while steering, or Space on a keyboard, or both strafes (L1 and R1, LB and RB, Q and E). With both strafes it starts once they have been held for 0.08 s (`BOTH_DRIFT` in `scripts/ship.gd`), so swapping from one to the other isn't a drift. Another button can be picked for it on the controls page. The ship turns much sharper, slides, and loses a lot more speed than in a normal turn. Letting go grips again, and on the throttle three quarters of the speed the drift cost come back quickly (`drift_back`, `_end_drift()` in `scripts/ship.gd`), but never more than the ship had when the drift began. That makes it the way through a hairpin: 8.0 s from 1.5 km before one to 3 km after it, against 8.5 s with the drift up to 0.30.3 and 9.7 s without one. In a fast bend it is slower than just turning. The same for all ships, racers and online players.
 
 **How a drift looks:** the ship turns about its nose by up to 31 degrees more, so the tail swings wide, a little too far and back (`DRIFT_OUT`, `DRIFT_SPRING`, `swung` in `scripts/ship.gd`). Air blows off its outer side, sparks fly under the low wing and a fine line comes off each wing tip (`scripts/drift_air.gd`). The camera goes a little round the ship and leans along (`drift_aside`, `drift_looks`, `drift_leans` in `scripts/chase_camera.gd`). From the cockpit the view leans and looks into the turn, with the sparks at the side. After a drift of 0.45 s or longer the flames flare up once you let go. Letting go for less than 0.12 s doesn't count. All ships have it, online too. Only looks: the ship drives by `_drift` as before, and near a wall the tail stays in.
 
@@ -302,6 +303,8 @@ At every Mach there is a boom and a skirt of vapor round the ship: at 1,235, 2,4
 `scripts/race_start.gd` shows something from 3 s before GO! to about 3 s after it, and never again in the race: the engines run up, a little steam comes out of the sides, and at GO! the blast of all engines rolls back over the grid. Your own engines answer to the throttle during the countdown, flames and sound. Time Trial's flying start and test laps have none. On worlds without air no dust or steam hangs in the air. None of it changes how a ship drives.
 
 ### Engine and wind
+
+"Everything" in the settings starts at 50%, which is 10 dB lower and about half as loud as the game was up to 0.30.3. The mix is the same. At 100% it is as loud as it was then. That slider goes by ear: half the percent is half as loud (`BY_EAR` in `scripts/settings.gd`).
 
 `scripts/ship_sound.gd` plays your own ship. No sound on it is of a car. The engine is a reactor's buzz and a hiss, which get louder and rise a little in pitch with speed. The ships near you have the same one, drop when the gas is let go. In a boost the engine is 8% louder, the wind steps back by 35% and a rocket roars behind it for as long as the boost lasts, swelling up from nothing over the first second (`ROCKET_TIMES`). When the gas comes on, the reactor surges: about 80% of the engine's loudness from a standstill, less at speed. On the grid you can rev it during the countdown.
 
@@ -852,11 +855,13 @@ How often comes from `steady`: on Medium from about 0.2 mistakes a minute (Chron
 
 **Racers look after a damaged ship.** With less than 45% energy for the most careful, 15% for the boldest, a racer starts no fights and leaves 1.5 m more room (`LOOKS_AFTER` and `MORE_ROOM` in `scripts/pilot.gd`). One that needs energy steers for a recharge strip 1.4 seconds before it, and 2.4 seconds with less than half a bar (`LINES_UP`).
 
+**When racers drift** (`DRIFTS_FROM` to `DRIFTS_FOR` in `scripts/pilot.gd`): in a bend that asks for 95% of the steering there is without a drift, showoffs a little sooner, or anywhere if it takes more than 120%. They hold it until the bend asks for less than 60%, now and 0.25 s ahead, and for 0.2 s at least, and let go once, for the whole push.
+
 **Racers are thrown off by a hit.** For 0.25 to 0.8 seconds, longer for a harder hit, a racer neither steers back to its line nor pushes on: it lets off the throttle and drifts where the hit sent it. Steady drivers get over it sooner, and so does everybody on Hard (x0.7), later on Easy (x1.2). The one that went in on purpose is ready for it and needs half the time.
 
 **Racers go for each other, not just for you.** In a race they pick a fight about 120 times, nearly all of them with another racer, and most of those in the first lap while the field is still together. An attacker pulls up beside its target and goes sideways into it. Cool-headed ones wait until they are a little ahead first, because that hurts more.
 
-**After the finish** your ship goes on with its laps by itself while the others race to the line. Who comes home fills in on the left (`scripts/after_finish.gd`), and the results open once everybody is home or out, or before that at the press of a button. Nothing can happen to a ship then: no damage from hits or from scraping a wall, it can't fall off the road or drop short on a jump, and the low energy alarm and warnings stop. Hits on your finished ship make no sound, flash or rumble, and racers no longer pick a finished ship to go for.
+**After the finish** your ship goes on with its laps by itself while the others race to the line. Who comes home fills in on the left (`scripts/after_finish.gd`), and the results open by themselves when the intro of the finish song is over (5.6 s), or before that at the press of a button. That is for places 1 to 3 (`BEST`), from 4th down the results are there at once, with the same song, and their buttons work after 1.2 s. Whoever is still racing by then fills in there. After **3 lap** the times come the same way. Nothing can happen to a ship then: no damage from hits or from scraping a wall, it can't fall off the road or drop short on a jump, and the low energy alarm and warnings stop. Hits on your finished ship make no sound, flash or rumble, and racers no longer pick a finished ship to go for.
 
 **The starting grid in a cup:** you start 16th in the first cup race of a career. From then on every cup race starts the other way round from how the last one ended: who won starts last, and who came last starts first. Online it is the same from the second race in a lobby on (`Racers.turned`).
 
@@ -938,7 +943,7 @@ It is all in `data/drivers.json`: who they are, their tags, and `habits`, which 
 | `boost_from` | 2 | The lap it starts boosting in |
 | `keep` | 0.4 | Share of its energy it won't spend on boosting |
 | `start`, `finish` | 0 | Extra effort in the first and the last lap |
-| `flair` | 0 | How easily it drifts |
+| `flair` | 0 | How easily it drifts: from 95% of the steering at 0, from 70% at 1 |
 | `late` | 0 | Seconds it turns into corners later than the quickest line does (less than 0 is earlier) |
 | `wide` | 0 | How much more of the road it uses than usual (less than 0 is less) |
 
@@ -1701,7 +1706,7 @@ Every menu plays the same 21 songs: the main menu, the garages, the career betwe
 
 Changing it by hand goes through all of them. In any garage **L1 / R1** or **M** changes the song. The six old race songs in the track editor were made to loop, so each fades out over its last 6 seconds.
 
-Each race gets one song, mixed live. Its intro builds up during the countdown, part A comes in at GO and loops, part B takes over in the final lap, on the very next beat (online for everybody as soon as the first player is in it, there on the next pair of bars), and after the finish line the song's own ending plays on the next bar. Then the calm songs come on for the results, and go on in the career or the lobby. Best lap has no final lap, so there part A goes on. Whoever leaves a race or starts it over hears that ending too, on the next beat: then the menu music or a calm song comes on, or the song starts again from its intro.
+Each race gets one song, mixed live. Its intro builds up during the countdown, part A comes in at GO and loops, part B takes over in the final lap, on the very next beat (online for everybody as soon as the first player is in it, there on the next pair of bars). At the finish line the song is cut off, wherever it is, and the finish song plays instead (`FINISH` in `scripts/music.gd`, made for the game by Mettlesmith): half a beat of silence, its intro (5.6 s in all), then its loop (7.2 s) round and round, over the results too, until the race is left or started over. It is the same for every place. Best lap has no final lap, so there part A goes on. Whoever leaves a race or starts it over before the finish hears the song's own ending, on the next beat: then the menu music or a calm song comes on, or the song starts again from its intro.
 
 The easier maps (difficulty below 5.8, `DARK_FROM`, 22 of 36) get the seven brighter songs, the harder ones the six darker ones, and a map without a difficulty any of them. Each half plays all its songs before one comes round again.
 

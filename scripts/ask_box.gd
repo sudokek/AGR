@@ -30,16 +30,19 @@ func _build(question: String, answers: Array) -> void:
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0.13, 0.13, 0.16)
-	back.set_corner_radius_all(8)
-	back.set_content_margin_all(32)
+	var back := StyleBoxEmpty.new()
+	back.set_content_margin_all(40)
+	# It leans, so the corners need more room, and what is picked comes out to the right.
+	back.content_margin_left = 84
+	back.content_margin_right = 170
 	panel.add_theme_stylebox_override("panel", back)
+	panel.draw.connect(func() -> void: MenuLook.sheet(panel.get_canvas_item(), Rect2(Vector2.ZERO, panel.size)))
 	center.add_child(panel)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 10)
 	panel.add_child(list)
-	var title := Hud._label(32, HORIZONTAL_ALIGNMENT_CENTER)
+	var title := Hud._label(28, HORIZONTAL_ALIGNMENT_LEFT)
+	title.add_theme_constant_override("outline_size", 0)
 	title.text = question
 	list.add_child(title)
 	for answer: Array in answers:

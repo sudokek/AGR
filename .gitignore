@@ -57,6 +57,10 @@ __pycache__/
 
 # Research and pictures, only for whoever works on the game
 /research/
+# Clips, drafts and pages made along the way, only for whoever works on the game
+/workshop/
 
 # The whole songs in one place, until their licenses are checked
 /Soundtrack/
+# Every version since 0.1 for the user, kept up to date with each release. Not in the builds.
+/Every update.txt

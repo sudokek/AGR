@@ -15,7 +15,6 @@ var _refuse: Button
 
 func _ready() -> void:
 	modulate.a = 0.7
-	alignment = BoxContainer.ALIGNMENT_CENTER
 	add_theme_constant_override("separation", 8)
 	hide()
 	add_child(_text)
@@ -43,6 +42,8 @@ func _on_found() -> void:
 func _follow() -> bool:
 	if not Updater.begin(get_tree()):
 		return false
+	if Updater.quiet.made_ready.is_connected(_show):
+		return true
 	Updater.quiet.moved.connect(func(doing: String, _share: float) -> void: _show(doing))
 	Updater.quiet.made_ready.connect(_show)
 	Updater.quiet.failed.connect(_show.unbind(1))

@@ -15,7 +15,7 @@ static var _is_done := false
 
 ## What it keeps out of the way of.
 var page: Control
-var _says := Hud._label(FONT, HORIZONTAL_ALIGNMENT_CENTER)
+var _says := Hud._label(FONT, HORIZONTAL_ALIGNMENT_LEFT)
 var _bar := LoadingScreen.bar()
 var _full := 0.0
 
@@ -24,7 +24,7 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", 5)
 	_bar.custom_minimum_size = BAR
-	_bar.size_flags_horizontal = SIZE_SHRINK_CENTER
+	_bar.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	_bar.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_says)
 	add_child(_bar)

@@ -25,7 +25,7 @@ var _where := PickRow.new("Map", 80.0)
 var _sort := PickRow.new("Order", 80.0)
 var _scroll := ScrollContainer.new()
 var _runs := VBoxContainer.new()
-var _note := Hud._label(18, HORIZONTAL_ALIGNMENT_CENTER)
+var _note := Hud._label(18, HORIZONTAL_ALIGNMENT_LEFT)
 
 
 func _ready() -> void:
@@ -46,7 +46,7 @@ func _ready() -> void:
 	titles.modulate.a = 0.7
 	# Over the texts of the lines, which begin a little further in.
 	var over := MarginContainer.new()
-	over.add_theme_constant_override("margin_left", 12)
+	over.add_theme_constant_override("margin_left", MenuLook.BESIDE)
 	over.add_child(titles)
 	add_child(over)
 	_scroll.custom_minimum_size.y = HIGH
@@ -99,7 +99,7 @@ func _show() -> void:
 		old.queue_free()
 	_add(list, 0)
 	if list.is_empty():
-		var none := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
+		var none := Hud._label(20, HORIZONTAL_ALIGNMENT_LEFT)
 		none.text = ("Every race you drive is saved here" if Settings.of("replays") else "Replay ghosts are off") if _all.is_empty() else "None of those yet"
 		_runs.add_child(none)
 	_scroll.scroll_vertical = 0
@@ -121,7 +121,7 @@ func _add(list: Array, from: int) -> void:
 		var line := _line([when(one), one.map, Replays.KINDS.get(one.kind, ""), place(one), Hud.format_time(one.best) if one.best > 0.0 else "-", one.ship, Replays.in_words(one.bytes), "Kept" if one.kept else "Temporary" if one.is_temporary else ""])
 		button.add_child(line)
 		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		line.offset_left = 12
+		line.offset_left = MenuLook.BESIDE
 		button.set_meta("path", one.file_at)
 	if list.size() > from + MANY:
 		var more := MenuKit.button(_runs, "Show more (%d)" % (list.size() - from - MANY), Callable())

@@ -1,17 +1,18 @@
 class_name AfterFinish
 extends CanvasLayer
 ## Over the line: the ship goes on with its laps by itself, and the others are still racing. Who
-## comes home fills in at the side until all of them are, and then the results open. A button
-## opens them any time before that.
+## comes home fills in at the side until the intro of the finish song is over. Then the results
+## open, where the rest fills in. A button opens them sooner. Only the best few have this: for
+## everybody else the results are there at once.
 
 signal wanted
 
+## The last place that has it.
+const BEST := 3
 const LINES := 8
 const FACE := 24
 ## Whoever still had a finger on a button at the line doesn't close it with that.
 const DEAF := 1.2
-## Seconds after the last one is home.
-const STAYS := 2.0
 
 var racers: Racers
 var _title := Hud._label(56, HORIZONTAL_ALIGNMENT_CENTER)
@@ -20,7 +21,6 @@ var _home := Hud._label(22, HORIZONTAL_ALIGNMENT_LEFT)
 var _rows: Array[Array] = []
 var _wait := 0.0
 var _clock := 0.0
-var _done := 0.0
 
 
 func _ready() -> void:
@@ -28,6 +28,9 @@ func _ready() -> void:
 	visible = false
 	var top := VBoxContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	MenuLook.title(_title, 84)
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_home.add_theme_font_override("font", MenuLook.LETTERS)
 	top.add_child(_title)
 	top.add_child(_time)
 	add_child(top)
@@ -61,7 +64,6 @@ func _ready() -> void:
 func open() -> void:
 	visible = true
 	_clock = 0.0
-	_done = 0.0
 	_wait = 0.0
 	var mine := racers.own()
 	_title.text = Results.title_of(racers)
@@ -80,14 +82,8 @@ func _process(delta: float) -> void:
 	if _wait <= 0.0:
 		_wait = 0.2
 		_fill()
-	if racers.order.all(_is_done):
-		_done += delta
-		if _done >= STAYS:
-			wanted.emit()
-
-
-func _is_done(ship: Ship) -> bool:
-	return racers.times.has(ship) or racers.outs.has(ship) or racers is OnlineRacers and racers.late.has(ship)
+	if _clock >= Music.FINISH_INTRO:
+		wanted.emit()
 
 
 ## Those who came home last, the latest at the bottom.
@@ -110,8 +106,13 @@ func _fill() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible or _clock < DEAF or event.is_echo():
-		return
-	if event.is_action_pressed("ui_accept") or event.is_action_pressed("pause") or event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if visible and opens(event, _clock):
 		get_viewport().set_input_as_handled()
 		wanted.emit()
+
+
+## Whether this asks for the results, so many seconds after the finish.
+static func opens(event: InputEvent, since: float) -> bool:
+	if since < DEAF or event.is_echo():
+		return false
+	return event.is_action_pressed("ui_accept") or event.is_action_pressed("pause") or event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT

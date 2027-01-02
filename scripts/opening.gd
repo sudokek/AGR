@@ -276,9 +276,11 @@ func _bring_name(seconds: float, after := 0.0) -> void:
 ## Where the name stands on the main menu.
 func _spot() -> Rect2:
 	var there := _name_of(get_tree().current_scene)
-	var high := there._high if there else size.y * 0.08
+	if there:
+		return there.place()
+	var high := size.y * 0.08
 	var wide := high * GameName.LETTERS.get_width() / GameName.LETTERS.get_height()
-	return Rect2(there.global_position + Vector2((there.size.x - wide) * 0.5, 0.0) if there else Vector2((size.x - wide) * 0.5, size.y * 0.18), Vector2(wide, high))
+	return Rect2(Vector2((size.x - wide) * 0.5, size.y * 0.18), Vector2(wide, high))
 
 
 func _end(stands: float) -> void:

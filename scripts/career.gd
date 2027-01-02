@@ -1116,6 +1116,7 @@ static func _settle_small() -> void:
 	var before: int = now.runts
 	now.runts = maxi(now.runts, race.number + 1)
 	if before < RUNTS.size() and now.runts == RUNTS.size():
+		Settings.learned(Settings.to_learn)
 		for id: String in SHOWN_FIRST:
 			if now[id]:
 				now[id] = false

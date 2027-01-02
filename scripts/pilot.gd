@@ -195,6 +195,18 @@ var _want_x := 0.0
 ## How closely it can hold to the racing line, 0 to 1, and how near it is to it now.
 var _commit := 0.0
 var _on_line := 0.0
+## A drift costs speed and gives most of it back once it is let go of, so it only pays in a bend
+## that asks for about all the steering there is, as a share of that: from here on, and already
+## from there for a showoff.
+const DRIFTS_FROM := Vector2(0.95, 0.7)
+## Less of a bend than this is no reason to drift, unless there is no other way to get round.
+const DRIFTS_IN := 0.35
+const DRIFTS_ANYWAY := 1.2
+## It lets go once the bend asks for less than this, now and so many seconds ahead, and not sooner
+## than after so many seconds.
+const DRIFTS_UNTIL := 0.6
+const DRIFTS_LOOKS := 0.25
+const DRIFTS_FOR := 0.2
 ## How far it lets the ship slide in a corner before it strafes to catch it.
 var _catch := 0.5
 ## Its own version of the racing line: how many seconds early (below 0) or late it
@@ -295,6 +307,8 @@ var _judged := 0.0
 var _judged_at := -1
 ## How long the ship has been letting go.
 var _slides := 0.0
+## Seconds it has been drifting, 0 if it isn't.
+var _drifting := 0.0
 ## How long somebody has been right behind, and where that one is across the road.
 var _chased := 0.0
 var _chaser_x := 0.0
@@ -403,6 +417,7 @@ func get_ready() -> void:
 	_judged = 0.0
 	_judged_at = -1
 	_slides = 0.0
+	_drifting = 0.0
 	_chased = 0.0
 	_gives_way = 0.0
 	_overdoes = 0.0
@@ -477,7 +492,7 @@ func fly(delta: float) -> void:
 	if _on_line > 0.0 and _dazed <= 0.0:
 		aim += _on_line * (_my_line(road, ahead + 16.0 * road.big) - _my_line(road, ahead - 16.0 * road.big)) / 32.0
 	var turn := bend * v + wrapf(aim - ship.heading, -PI, PI) * 6.0
-	hold.drift = absf(turn) > ship.stats.steer_rate * lerpf(0.95, 0.25, traits.flair)
+	hold.drift = _drifts(road, v, absf(turn) / ship.stats.steer_rate, bend * v / ship.stats.steer_rate, delta)
 	# Someone who isn't paying attention holds the stick where it was.
 	if _slip != "asleep":
 		_steer = clampf(turn / ship.turning(), -1.0, 1.0)
@@ -513,6 +528,18 @@ func fly(delta: float) -> void:
 	else:
 		# With the nose down a ship is a little faster, but it turns wider.
 		hold.tilt = -1.0 if _hurries and _jump_in > v * 0.4 and absf(bend) < NEARLY_STRAIGHT else 0.0
+
+
+## Whether to drift now. `asks` is how much steering it wants, as a share of what there is without
+## a drift, and `bends` how much of that the road asks for, to either side.
+func _drifts(road: TrackLayout, v: float, asks: float, bends: float, delta: float) -> bool:
+	var on := asks > lerpf(DRIFTS_FROM.x, DRIFTS_FROM.y, traits.flair) and absf(bends) > DRIFTS_IN or asks > DRIFTS_ANYWAY
+	if _drifting > 0.0 and not on:
+		# Right through to the end of the bend, and then let go once, for all the push at a time.
+		var soon := road.turn_curve(ship.s + v * road.big * DRIFTS_LOOKS) * road.big * v / ship.stats.steer_rate
+		on = _drifting < DRIFTS_FOR or bends * soon > 0.0 and maxf(asks, absf(soon)) > DRIFTS_UNTIL
+	_drifting = _drifting + delta if on else 0.0
+	return on
 
 
 ## Brings the nose to the slope of the landing, give or take, but never so far down that

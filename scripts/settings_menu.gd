@@ -9,19 +9,30 @@ signal closed
 const MENU_SCENE := "res://scenes/menu.tscn"
 ## Race keeps the best laps here.
 const TIMES_PATH := "user://best_laps.cfg"
-const WIDE := 700.0
+const WIDE := 830.0
 ## A line of the list, one with pictures of keys, the game's name, and what stays free over
 ## and under all of it.
 const HIGH := 31.0
+## What a line may grow to where there are only a few of them, with the room between two.
+const ROOMY := 45.0
+const APART := 2
 const KEY_HIGH := 38.0
-const NAME_HIGH := 60.0
-const SPARE := 24.0
+const SPARE := 20.0
+const SPARE_TALL := 90.0
+const SPARE_IN_RACE := 80.0
+## On a screen with this much height everything over the list is larger.
+const TALL := 980.0
+const TITLE_SMALL := 54
+const NAME_SMALL := 44.0
 
 var page := "Display"
 var in_race := false
 ## The game's name over the title. A paused race has none.
 var _name: GameName
+var _title := Hud._label(MenuLook.TITLE, HORIZONTAL_ALIGNMENT_LEFT)
 var _all := VBoxContainer.new()
+var _side := MarginContainer.new()
+var _fold := MenuFold.new()
 var _tabs := {}
 var _list := VBoxContainer.new()
 var _scroll := ScrollContainer.new()
@@ -29,6 +40,8 @@ var _rows := {}
 var _binds := {}
 static var _middles := {}
 var _first: Control
+## The buttons under a page.
+var _last: HBoxContainer
 ## The limit for replays as it was when the settings opened.
 var _space: Variant = Settings.of("replay_space")
 ## The control waiting for a new key or button: [action, for keyboard].
@@ -36,22 +49,28 @@ var _catching := []
 
 
 func _ready() -> void:
-	var center := CenterContainer.new()
-	add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_fold)
+	add_child(_side)
+	_side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_side.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_all.add_theme_constant_override("separation", 6)
-	center.add_child(_all)
-	var title := Hud._label(GameName.TITLE_FONT, HORIZONTAL_ALIGNMENT_CENTER)
+	_all.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_all.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_side.add_child(_all)
+	var title := _title
 	title.text = "SETTINGS"
 	_all.add_child(title)
-	if not in_race:
-		_name = GameName.over(title, NAME_HIGH)
+	if in_race:
+		MenuLook.title(title)
+	else:
+		_name = GameName.beside(title)
 	var tabs := HBoxContainer.new()
-	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	tabs.add_theme_constant_override("separation", 2)
 	_all.add_child(tabs)
 	for name: String in Settings.PAGES:
 		var tab := MenuKit.button(tabs, name, open.bind(name))
-		tab.custom_minimum_size = Vector2(110, HIGH)
+		tab.custom_minimum_size = Vector2(110, 36.0)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.focus_mode = Control.FOCUS_NONE
 		tab.toggle_mode = true
 		_tabs[name] = tab
@@ -59,7 +78,7 @@ func _ready() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_all.add_child(_scroll)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 2)
+	_list.add_theme_constant_override("separation", APART)
 	_scroll.add_child(_list)
 	var hints := ButtonHints.new()
 	hints.hints = [["change", "Change"], ["tabs", "Switch page"], ["back", "Back"]]
@@ -75,14 +94,31 @@ func _ready() -> void:
 
 ## The list gets what the title, tabs and hints leave, however big the menus are set.
 func _fit() -> void:
+	var is_tall := get_viewport_rect().size.y >= TALL
+	_title.add_theme_font_size_override("font_size", MenuLook.TITLE if is_tall else TITLE_SMALL)
+	if _name:
+		_name.make(GameName.ASIDE if is_tall else NAME_SMALL, GameName.ASIDE_OVER if is_tall else 6.0)
+	_all.add_theme_constant_override("separation", 12 if is_tall else 6)
 	var others := _all.get_combined_minimum_size().y - _scroll.get_combined_minimum_size().y
-	_scroll.custom_minimum_size = Vector2(WIDE, clampf(get_viewport_rect().size.y - SPARE - others, 200.0, 800.0))
+	var spare := SPARE_TALL if is_tall else SPARE_IN_RACE if in_race else SPARE
+	var room := clampf(get_viewport_rect().size.y - spare - others, 200.0, 800.0)
+	# The lines share it out between them, as long as they get neither too thin nor too thick.
+	var high := clampf(floorf(room / maxf(_list.get_child_count(), 1.0)) - APART, HIGH, ROOMY)
+	for id: String in _rows:
+		_rows[id].make(high)
+	if _last:
+		for button: Button in _last.get_children():
+			button.custom_minimum_size.y = high
+	_scroll.custom_minimum_size = Vector2(WIDE, room)
+	var aside := minf(MenuLook.ASIDE, (size.x - WIDE) * 0.5)
+	_side.add_theme_constant_override("margin_left", roundi(aside))
+	_fold.go_to(aside + WIDE)
 
 
 func open(name: String) -> void:
 	page = name
 	for tab: String in _tabs:
-		_tabs[tab].set_pressed_no_signal(tab == name)
+		_tabs[tab].put_on(tab == name)
 	for old in _list.get_children():
 		_list.remove_child(old)
 		old.queue_free()
@@ -102,7 +138,9 @@ func open(name: String) -> void:
 			_first = row.value
 	if name == "Controls":
 		_add_binds()
-	var last := HBoxContainer.new()
+	_last = HBoxContainer.new()
+	var last := _last
+	last.add_theme_constant_override("separation", 2)
 	_list.add_child(last)
 	if name == "Game":
 		MenuKit.button(last, "Clear best times", _ask_clear)
@@ -112,8 +150,10 @@ func open(name: String) -> void:
 		button.custom_minimum_size = Vector2(0, HIGH)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.scroll_vertical = 0
+	_fit()
 	_refresh()
 	_first.grab_focus()
+	MenuLook.come_in(_list)
 
 
 ## Goes along while it is dragged. The size of the menu only changes once it is let go,
@@ -144,9 +184,15 @@ func _add_binds() -> void:
 		label.text = Settings.ACTIONS[action]
 		label.custom_minimum_size.x = 210
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.add_theme_constant_override("outline_size", 0)
+		var beside := StyleBoxEmpty.new()
+		beside.content_margin_left = 30.0
+		label.add_theme_stylebox_override("normal", beside)
+		row.draw.connect(func() -> void: MenuLook.strip(row.get_canvas_item(), Rect2(Vector2.ZERO, Vector2(label.size.x, row.size.y)), MenuLook.STRIP, MenuLook.DULL, Color.TRANSPARENT))
 		row.add_child(label)
 		for keys in [true, false]:
 			var button := MenuKit.button(row, "", _catch.bind(action, keys))
+			button.calm = true
 			button.custom_minimum_size = Vector2(210, KEY_HIGH)
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.draw.connect(_draw_key.bind(button))

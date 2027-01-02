@@ -66,7 +66,6 @@ func _ready() -> void:
 	move_child(_stage, 0)
 	_stage.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	resized.connect(_place_list)
-	$Center.theme = _bright_buttons()
 	Net.changed.connect(_refresh)
 	Net.closed.connect(_on_closed)
 	if Net.is_on():
@@ -142,7 +141,7 @@ func _show_door() -> void:
 
 ## The line that says what is going on, however long that is.
 func _add_note(text := "") -> void:
-	_note = Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
+	_note = Hud._label(20, HORIZONTAL_ALIGNMENT_LEFT)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_note.text = text
 	_note.modulate = WAITING
@@ -158,6 +157,7 @@ func _field(title: String, text: String, longest: int) -> LineEdit:
 	var field := LineEdit.new()
 	field.text = text
 	field.max_length = longest
+	MenuLook.field(field)
 	field.custom_minimum_size = Vector2(210, 44)
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(field)
@@ -244,7 +244,7 @@ func _show_update(problem := "") -> void:
 
 func _start_update_page(more: String, changed := "Some files of this game were changed.\n") -> void:
 	_clear("NEW VERSION" if Updater.newer() else "CHANGED FILES")
-	var about := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
+	var about := Hud._label(20, HORIZONTAL_ALIGNMENT_LEFT)
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about.text = ("Version %s is out, and this is %s.\n" % [Updater.newer(), Updater.version()] if Updater.newer() else changed) + more
 	_list.add_child(about)
@@ -285,7 +285,7 @@ func _show_lobby() -> void:
 	_shows_lobby = true
 	# The lobby has no heading: the players are what it shows.
 	_clear("")
-	var hint := Hud._label(18, HORIZONTAL_ALIGNMENT_CENTER)
+	var hint := Hud._label(18, HORIZONTAL_ALIGNMENT_LEFT)
 	hint.text = "%d / %d players" % [Net.players.size(), Net.MOST_PLAYERS]
 	_list.add_child(hint)
 	var table := GridContainer.new()
@@ -305,7 +305,7 @@ func _show_lobby() -> void:
 		var player: Dictionary = Net.players[id]
 		# Picking somebody shows their ship.
 		var cell := Button.new()
-		cell.flat = true
+		MenuLook.dress(cell)
 		cell.set_meta("id", "player %d" % id)
 		cell.set_meta("player", id)
 		table.add_child(cell)
@@ -336,9 +336,9 @@ func _show_lobby() -> void:
 			hide.set_meta("id", "logos %d" % id)
 			hide.pressed.connect(func() -> void: Net.hide_logos(id, not hidden))
 			line_up.add_child(hide)
-		cell.custom_minimum_size = line_up.get_combined_minimum_size() + Vector2(8, 0)
+		cell.custom_minimum_size = line_up.get_combined_minimum_size() + Vector2(8 + MenuLook.BESIDE, 0)
 		line_up.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		line_up.offset_left = 4
+		line_up.offset_left = MenuLook.BESIDE
 	if Net.can_host():
 		var tracks := Net.tracks()
 		var worlds := MapList.worlds()
@@ -368,7 +368,7 @@ func _show_lobby() -> void:
 		_row("Ships past +5 and -5", "Allowed" if Net.settings.get("wild", false) else "Not allowed", func(_by: int) -> void:
 			Net.change("wild", not Net.settings.get("wild", false)))
 	else:
-		var plan := Hud._label(20, HORIZONTAL_ALIGNMENT_CENTER)
+		var plan := Hud._label(20, HORIZONTAL_ALIGNMENT_LEFT)
 		plan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		plan.text = "%s, %d laps, %s bots" % [_track(), Racers.LAPS, Net.settings.difficulty if Net.settings.bots else "no"]
 		if not Net.settings.get("hazards", true):
@@ -459,16 +459,6 @@ func _row(title: String, value: String, stepped: Callable) -> PickRow:
 
 # --- Both ---
 
-## The usual buttons are too dark to be seen in front of the dark behind the list.
-static func _bright_buttons() -> Theme:
-	var bright := Theme.new()
-	for one: Array in [["Button", "normal", 0.1], ["Button", "hover", 0.2], ["Button", "pressed", 0.05], ["LineEdit", "normal", 0.1]]:
-		var box: StyleBoxFlat = ThemeDB.get_default_theme().get_stylebox(one[1], one[0]).duplicate()
-		box.bg_color = Color(0.75, 0.85, 1.0, one[2])
-		bright.set_stylebox(one[1], one[0], box)
-	return bright
-
-
 func _clear(title: String) -> void:
 	_first = null
 	if _custom:
@@ -482,7 +472,7 @@ func _clear(title: String) -> void:
 	$Center/List/Title.text = title
 	$Center/List/Title.visible = title != ""
 	if title:
-		GameName.over($Center/List/Title, NAME)
+		GameName.beside($Center/List/Title, NAME)
 	_list.custom_minimum_size.x = WIDE
 	_list.add_theme_constant_override("separation", GAP)
 
@@ -492,6 +482,9 @@ func _finish(had := "") -> void:
 	var line := ButtonHints.new()
 	line.hints = [["select", "Select"], ["back", "Back"]]
 	_list.add_child(line)
+	for button: Button in _list.find_children("*", "Button", true, false):
+		if button is StripButton:
+			button.stays = true
 	_highlight(had)
 	_place_list()
 
@@ -659,8 +652,7 @@ class Stage extends Control:
 	const NOBODY := -1
 	const DIM := Color("c89a4a")
 	const INK := Color(0.03, 0.035, 0.05)
-	## How dark it is behind the list, and how wide the edge of that is.
-	const SHADE := 0.84
+	## How dark it is behind the chat, and how wide the edge of that is.
 	const TALK_SHADE := 0.6
 	const SOFT := 150.0
 	## Letters of a name, and with many of them where there is this much room beside the list.
@@ -1349,9 +1341,7 @@ class Stage extends Control:
 		var clear := Color(INK, 0.0)
 		if not _is_lent:
 			var till := free.end.x + EDGE * 1.5
-			var dark := Color(INK, SHADE)
-			draw_polygon([Vector2(till - SOFT, 0.0), Vector2(till, 0.0), Vector2(till, size.y), Vector2(till - SOFT, size.y)], [clear, dark, dark, clear])
-			draw_rect(Rect2(till, 0.0, size.x - till, size.y), dark)
+			MenuFold.lay_right(get_canvas_item(), till, size)
 		if _said.has_area():
 			var talk := _said
 			var shade := Color(INK, TALK_SHADE)

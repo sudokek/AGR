@@ -8,8 +8,6 @@ const FIRST_BEEP := 0.15
 ## The numbers wait this many seconds for a sound that lags, and no longer, so that a
 ## sound card that hangs can't keep the race from starting.
 const MOST_WAIT := 0.25
-## Seconds between the end of three laps and the menu.
-const DONE_PAUSE := 1.6
 ## Best lap begins with a flying start, so that the first lap is as good as any other: at
 ## GO! the ship is off this many metres before the line, and this fast at once, in m/s.
 ## 140 is 1109 km/h.
@@ -225,6 +223,8 @@ func _ready() -> void:
 	if track.coaster:
 		track.coaster.follow(ship, racers)
 	hud.map.start(ship, racers, null if racers else ghost)
+	if Settings.to_learn and not Net.racing and not Career.racing() and not TrackLayout.from_editor:
+		hud.teach(ship)
 	if racers:
 		add_child(SeeThrough.new(camera, racers))
 	add_child(sounds)
@@ -555,6 +555,9 @@ func _note_results() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _watching and not pause_menu.visible and (event.is_action_pressed("airbrake_left") or event.is_action_pressed("airbrake_right")):
 		_look_at(racers.to_watch(-1 if event.is_action_pressed("airbrake_left") else 1))
+	elif _done and _over_left > 0.0 and AfterFinish.opens(event, Music.FINISH_INTRO - _over_left):
+		get_viewport().set_input_as_handled()
+		_go_on()
 	elif event.is_action_pressed("pause") and not (results and results.visible) and (_watching or not ship.finished) and not pause_menu.visible:
 		get_viewport().set_input_as_handled()
 		_open_menu()
@@ -738,10 +741,12 @@ func _update_sound(delta: float) -> void:
 	ship_sound.follow(ship, _watching, delta, hud.from_crowd)
 	if _bang.playing:
 		_fade_bang()
-	if ship.lap >= Racers.LAPS and not _is_flying() and not TrackLayout.from_editor:
-		Music.reach(2 if ship.finished else 1, true)
+	if ship.finished:
+		Music.finish()
+	elif ship.lap >= Racers.LAPS and not _is_flying() and not TrackLayout.from_editor:
+		Music.reach(true)
 	elif racers is OnlineRacers and racers.is_final():
-		Music.reach(1)
+		Music.reach()
 	if ship.boosting and not _was_boosting and not _watching:
 		camera.add_shake(0.35)
 		Prompts.rumble(0.4, 0.2, 0.3)
@@ -913,7 +918,7 @@ func _end_split() -> void:
 		_save_best()
 	_done = "%s  %s" % ["NEW BEST" if best else "3 LAPS", Hud.format_time(lap_time)]
 	say(_done)
-	_over_left = DONE_PAUSE
+	_over_left = Music.FINISH_INTRO
 	results.note(_run_notes())
 	results.show_medal(_won)
 	_send()
@@ -1097,7 +1102,10 @@ func _on_racer_over(who: Ship) -> void:
 		else:
 			_note_results()
 		racers.take_over()
-		_after.open()
+		if ship.place <= AfterFinish.BEST:
+			_after.open()
+		else:
+			results.open(AfterFinish.DEAF)
 		_look_for_newer()
 	elif _watching and racers.own() and not racers.people_racing() and not results.visible and _over_left <= 0.0:
 		# Those who were wrecked have nobody left to watch, so they get to see how it went.

@@ -22,7 +22,8 @@ const MOST := 6
 const BAR := 16.0
 ## How high the game's name is.
 const NAME := 60.0
-const SHADE := Color(0.02, 0.028, 0.05, 0.9)
+const SHADE := Color(0.031, 0.043, 0.086, 0.9)
+const CARD_DARK := Color(0.106, 0.133, 0.22)
 const GOLD := Color(1.0, 0.78, 0.3)
 const SOFT := Color(1, 1, 1, 0.6)
 const FACE := 76
@@ -123,8 +124,9 @@ func _about() -> Control:
 		var name_over := GameName.new(true)
 		name_over.make(NAME)
 		side.add_child(name_over)
-	var title := Hud._label(28 if named else 40, HORIZONTAL_ALIGNMENT_LEFT)
+	var title := Hud._label(28, HORIZONTAL_ALIGNMENT_LEFT)
 	title.text = TITLE
+	MenuLook.title(title, 40)
 	side.add_child(title)
 	_head.add_theme_constant_override("separation", 14)
 	side.add_child(_head)
@@ -178,12 +180,11 @@ func _card(id: String) -> Button:
 	var card := Button.new()
 	card.custom_minimum_size = CARD
 	card.set_meta("ship", id)
-	for look: Array in [["normal", Color("2b3342"), Color("2b3342")], ["hover", Color("3a4559"), Color("3a4559")], ["pressed", Color("232936"), Color("232936")], ["focus", Color(0, 0, 0, 0), Color.WHITE]]:
+	for look: Array in [["normal", CARD_DARK, CARD_DARK], ["hover", MenuLook.LIT, MenuLook.LIT], ["pressed", MenuLook.STRIP, MenuLook.STRIP], ["focus", Color(0, 0, 0, 0), MenuLook.AMBER[1]]]:
 		var box := StyleBoxFlat.new()
 		box.bg_color = look[1]
 		box.border_color = look[2]
 		box.set_border_width_all(3)
-		box.set_corner_radius_all(5)
 		card.add_theme_stylebox_override(look[0], box)
 	var picture := TextureRect.new()
 	picture.name = "Picture"
@@ -264,9 +265,9 @@ func _show_buttons() -> void:
 		_buttons.remove_child(old)
 		old.queue_free()
 	for one: Array in [["back", "Back", left.emit], ["new", "New ship", func() -> void: garage.emit(GarageShips.NEW)], ["stats", "Enter garage", func() -> void: garage.emit(at)], ["select", pick_words, func() -> void: picked.emit(at)]]:
-		var button := Button.new()
+		var button := StripButton.new()
 		button.text = one[1]
-		button.custom_minimum_size.y = 48
+		button.custom_minimum_size.y = 38
 		button.focus_mode = FOCUS_NONE
 		button.add_theme_constant_override("h_separation", 8)
 		button.add_theme_constant_override("icon_max_width", 32)

@@ -8,7 +8,6 @@ const JUMP := 5.0
 const FAR := 15.0
 ## Seconds until it goes.
 const STAYS := 3.5
-const BLUE := Color(0.25, 0.75, 1.0)
 const EDGE := 40
 
 var screen: ReplayScreen
@@ -33,12 +32,13 @@ func _ready() -> void:
 	var top := VBoxContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(top)
+	_who.add_theme_font_override("font", MenuLook.LETTERS)
 	top.position = Vector2(EDGE, EDGE * 0.6)
 	top.add_child(_who)
 	top.add_child(_how)
 	var low := PanelContainer.new()
 	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0.02, 0.02, 0.05, 0.72)
+	back.bg_color = MenuFold.DARK
 	back.set_content_margin_all(16)
 	low.add_theme_stylebox_override("panel", back)
 	_root.add_child(low)
@@ -78,6 +78,7 @@ func _button(row: Node, text: String, wide: float, pressed: Callable) -> Button:
 	var made := MenuKit.button(row, text, pressed)
 	made.custom_minimum_size = Vector2(wide, 44)
 	made.clip_text = true
+	made.tighten()
 	return made
 
 
@@ -116,9 +117,13 @@ func _draw_line() -> void:
 	var wide := _line.size.x
 	var middle := _line.size.y * 0.5
 	var at := wide * screen.time / maxf(screen.long, 0.001)
-	_line.draw_rect(Rect2(0, middle - 4, wide, 8), Color(1, 1, 1, 0.2))
-	_line.draw_rect(Rect2(0, middle - 4, at, 8), BLUE)
-	_line.draw_circle(Vector2(at, middle), 11.0 if _line.has_focus() else 8.0, Color.WHITE)
+	var on := _line.get_canvas_item()
+	var high := 10.0
+	MenuLook.face(on, MenuLook.leaning(Rect2(0, middle - high * 0.5, wide, high)), Color(1, 1, 1, 0.2))
+	if at > high:
+		MenuLook.face(on, MenuLook.leaning(Rect2(0, middle - high * 0.5, at, high)), MenuLook.AMBER[1])
+	var knob := Vector2(15, 26) if _line.has_focus() else Vector2(11, 20)
+	MenuLook.face(on, MenuLook.leaning(Rect2(Vector2(at, middle) - knob * 0.5, knob)), Color.WHITE)
 
 
 func _on_line(event: InputEvent) -> void:

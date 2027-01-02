@@ -97,6 +97,10 @@ const LISTS := {
 ## part, as loud from its start to its end, whose end fades into its start, then the seconds of
 ## the song that it is, how long the song and it take to change over (s), a beat, and how long a bar is.
 const ROUNDS := {"race_tracks/viridian_full.ogg": ["race_tracks/viridian_wait.wav", 2.06897, 4.82759, 0.34483, 1.37931]}
+## Over the line the race song is cut off, and this plays instead: its intro once, which takes so
+## many seconds, then the rest round and round, until the race is left. Then the dB, as above.
+const FINISH_INTRO := 5.639093
+const FINISH := ["race_tracks/race_finish.wav", FINISH_INTRO, 8.7]
 ## dB. How loud it plays with the slider at 100%, and how much less while paused.
 const LEVEL := -10.0
 const PAUSED := -9.0
@@ -125,12 +129,13 @@ var _list := ""
 var _song := []
 var _player: AudioStreamPlayer
 var _quieter := 0.0
-## The song's harder part and its ending, how far the race is (see reach), the seconds until
-## the newer of the two takes over, and how much of each there is by now. The main part goes
-## on unheard, so that the players on a server stay together.
+## The song's harder part and its ending, whether it is the final lap (see reach), the seconds
+## until the newer of the two takes over, and how much of each there is by now. The main part
+## goes on unheard, so that the players on a server stay together. So it does under the finish.
 var _harder: AudioStreamPlayer
 var _ending: AudioStreamPlayer
-var _part := 0
+var _finish: AudioStreamPlayer
+var _is_final := false
 var _soon := false
 var _until := 0.0
 var _taken := 0.0
@@ -182,6 +187,10 @@ func play(list: String, new_song := false, file := "", favorite := "") -> void:
 	if list == "race":
 		_after = ""
 		_drop_parts()
+	elif _finish:
+		_drop_parts()
+		_go_on(list)
+		return
 	elif _after or _list == "race" and _is_under_way():
 		_waited = 0.0 if not _after else _waited
 		_after = list
@@ -278,13 +287,30 @@ func _drop_round() -> void:
 	_moved_on = false
 
 
-## How far a race is: 1 in its final lap, where the song's harder part takes over, and 2
-## once it is finished, where the song comes to its end. It never goes back by itself.
-## `soon` is for what the player does themselves: the harder part doesn't wait for its first
-## beat then. It comes in on the very next one, as far into its bars as the song is.
-func reach(part: int, soon := false) -> void:
-	_part = maxi(_part, part)
+## The race is in its final lap, where the song's harder part takes over. `soon` is for what
+## the player does themselves: it doesn't wait for its first beat then. It comes in on the very
+## next one, as far into its bars as the song is.
+func reach(soon := false) -> void:
+	_is_final = true
 	_soon = _soon or soon
+
+
+## The player is over the line, and it is heard at once: the song is cut off, wherever it is.
+func finish() -> void:
+	var path := FOLDER.path_join(FINISH[0])
+	if _finish or _after or _list != "race" or TrackLayout.from_editor or not ResourceLoader.exists(path):
+		return
+	var stream: AudioStreamWAV = load(path)
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = roundi(FINISH[1] * stream.mix_rate)
+	stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
+	_ended = 1.0
+	_finish = AudioStreamPlayer.new()
+	_finish.bus = "Music"
+	_finish.stream = stream
+	_finish.volume_db = LEVEL + FINISH[2] + _quieter
+	add_child(_finish)
+	_finish.play()
 
 
 ## Whether a race song is past its intro, in a race of the game.
@@ -293,26 +319,25 @@ func _is_under_way() -> bool:
 
 
 ## A race starts over, and so does its song. If it was under way, its ending plays over the
-## intro. It comes back if the calm songs are on already.
+## intro.
 func again() -> void:
 	_after = ""
 	# On a server the song goes by the host's.
 	if Net.is_on():
 		return
-	if _list == "garage" and _left.has("race"):
-		_list = "race"
-		_start(_left.race[0], _left.race[0][2])
-	elif _list == "race" and _is_under_way():
-		var is_over := _ending != null
+	if _finish:
 		_drop_parts()
-		_is_back = not is_over
+		_start(_song, _song[2])
+	elif _list == "race" and _is_under_way():
+		_drop_parts()
+		_is_back = true
 		_start(_song, _song[2])
 	elif _list == "race" and _song.size() > 9 and not TrackLayout.from_editor and _player.get_playback_position() > _song[2] + 0.3:
 		_start(_song, _song[2])
 
 
 func _mix(delta: float) -> void:
-	if _list != "race" or _song.size() < 10 or not _player:
+	if _list != "race" or _song.size() < 10 or not _player or _finish:
 		return
 	if _is_back:
 		if not _ending:
@@ -325,9 +350,8 @@ func _mix(delta: float) -> void:
 	if _ending:
 		_until -= delta
 		_ended = clampf(1.0 - _until / CROSS, 0.0, 1.0)
-		# The song is over. Whoever is still there has the results before them, and a calm one.
 		if not _ending.playing:
-			_go_on(_after if _after else "garage")
+			_go_on(_after)
 	elif _after and _waited > PATIENCE:
 		_go_on(_after)
 	elif _after and (not _harder or _taken == 1.0):
@@ -336,15 +360,12 @@ func _mix(delta: float) -> void:
 	elif _harder:
 		_until -= delta
 		_taken = clampf(1.0 - _until / CROSS, 0.0, 1.0)
-		if _part > 1 and _taken == 1.0:
-			_ending = _on_the_beat(_harder, 0.0, _song[8], _song[9], false)
-	elif _part > 0:
+	elif _is_final:
 		_harder = _on_the_beat(_player, _song[5], _song[6] / 4.0 if _soon else _song[6] * 2.0, _song[7], true)
 
 
 ## The race is left behind, and its song is over.
 func _go_on(list: String) -> void:
-	_left["race"] = [_song, _player.get_playback_position()]
 	_after = ""
 	_list = ""
 	play(list, false, "", _favorite)
@@ -376,14 +397,15 @@ func _on_the_beat(now_plays: AudioStreamPlayer, from: float, every: float, file:
 
 
 func _drop_parts() -> void:
-	for part: AudioStreamPlayer in [_harder, _ending]:
+	for part: AudioStreamPlayer in [_harder, _ending, _finish]:
 		if part:
 			var fade := part.create_tween()
 			fade.tween_property(part, "volume_db", -50.0, FADE)
 			fade.tween_callback(part.queue_free)
 	_harder = null
 	_ending = null
-	_part = 0
+	_finish = null
+	_is_final = false
 	_soon = false
 	_taken = 0.0
 	_ended = 0.0
@@ -730,6 +752,7 @@ func _start(song: Array, from: float) -> void:
 	if song.size() > 7:
 		ResourceLoader.load_threaded_request(FOLDER.path_join(song[7]))
 		ResourceLoader.load_threaded_request(FOLDER.path_join(song[9]))
+		ResourceLoader.load_threaded_request(FOLDER.path_join(FINISH[0]))
 	if _coming[_key(_list)]:
 		_read_ahead(_coming[_key(_list)][0])
 
@@ -793,3 +816,5 @@ func _process(delta: float) -> void:
 		_harder.volume_db = LEVEL + _song[3] + _quieter + linear_to_db(maxf(_taken * (1.0 - _ended), 0.0001))
 	if _ending:
 		_ending.volume_db = LEVEL + _song[3] + _quieter + linear_to_db(1.0 if _is_back else maxf(_ended, 0.0001))
+	if _finish:
+		_finish.volume_db = LEVEL + FINISH[2] + _quieter
