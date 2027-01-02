@@ -17,9 +17,7 @@ const BEHIND := Color(1.0, 0.35, 0.3)
 const LINES := 4
 
 var _speed := _label(64, HORIZONTAL_ALIGNMENT_RIGHT)
-var _energy := ProgressBar.new()
-var _energy_fill := StyleBoxFlat.new()
-var _energy_back := StyleBoxFlat.new()
+var _energy := EnergyBar.new()
 ## The top left corner: the place, the lap and times in two columns, and who is around.
 var _corner := VBoxContainer.new()
 var _place := _label(34, HORIZONTAL_ALIGNMENT_LEFT)
@@ -140,12 +138,8 @@ func _ready() -> void:
 	_put(_hints, Control.PRESET_BOTTOM_WIDE, Rect2(28, -20, -528, 0))
 	_hints.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_put(_energy_label, Control.PRESET_BOTTOM_RIGHT, Rect2(-470, -92, 440, 30))
-	_energy.show_percentage = false
-	_energy.add_theme_stylebox_override("background", _energy_back)
-	_energy.add_theme_stylebox_override("fill", _energy_fill)
 	_put(_wear_label, Control.PRESET_BOTTOM_RIGHT, Rect2(-470, -92, 440, 30))
 	_wear_label.visible = false
-	_energy_back.border_color = WEAR
 	_sparks.emitting = false
 	_sparks.amount = 36
 	_sparks.lifetime = 0.7
@@ -209,16 +203,9 @@ func _put(control: Control, preset: Control.LayoutPreset, rect: Rect2) -> void:
 func show_ship(ship: Ship) -> void:
 	var units: String = Settings.of("units")
 	_speed.text = "%d %s" % [roundi(ship.real_speed() * SPEED_SHOWN * (MILES if units == "mph" else 1.0)), units]
-	_energy.max_value = ship.stats.max_energy
-	_energy.value = ship.energy
-	if ship.recharging:
-		_energy_fill.bg_color = Color(0.2, 1.0, 0.5)
-	elif ship.energy < ship.stats.max_energy * LOW_ENERGY and not ship.finished:
-		_energy_fill.bg_color = Color(1.0, 0.25, 0.2)
-	else:
-		_energy_fill.bg_color = Color(0.25, 0.75, 1.0)
 	_show_wear(ship)
 	_show_danger(ship)
+	_energy.show_ship(ship, get_process_delta_time())
 	_turn.show_for(ship, from_crowd)
 	# Not for the moment it takes to drift out of a crossing and back in.
 	_wrong_way.visible = ship.strayed_for > 0.4 and ship.alive and Time.get_ticks_msec() % 700 < 500
@@ -246,16 +233,15 @@ func _show_wear(ship: Ship) -> void:
 	var wearing := Weather.wears(over)
 	_wear_label.visible = wearing
 	_sparks.emitting = wearing
-	_energy_back.set_border_width_all(3 if wearing else 0)
+	_energy.wears = -1.0
 	if not wearing:
 		return
 	var now := Time.get_ticks_msec() * 0.001
 	var flicker := 0.5 + 0.3 * sin(now * 19.0) + 0.2 * sin(now * 47.0 + 1.3)
 	_wear_label.text = Weather.kind_of(over).name.to_upper()
 	_wear_label.modulate = WEAR.lerp(Color(1.0, 0.9, 0.5), flicker * 0.6)
-	_energy_fill.bg_color = _energy_fill.bg_color.lerp(WEAR, 0.35 + 0.4 * flicker)
-	_energy_back.border_color = WEAR.lerp(Color(1.0, 0.85, 0.3), flicker)
-	_sparks.position = Vector2(_energy.size.x * ship.energy / ship.stats.max_energy, _energy.size.y * 0.5)
+	_energy.wears = flicker
+	_sparks.position = _energy.end()
 
 
 func _show_danger(ship: Ship) -> void:
@@ -266,7 +252,8 @@ func _show_danger(ship: Ship) -> void:
 	var blink := Time.get_ticks_msec() % 500 < 300
 	_energy_label.text = "LOW ENERGY" if low else "ENERGY"
 	_energy_label.modulate = Color(1.0, 0.35, 0.3) if low else Color.WHITE
-	_energy_back.bg_color = Color(1.0, 0.1, 0.1, 0.9) if critical and blink else Color(0, 0, 0, 0.55)
+	_energy.alarm = critical and blink
+	_energy.warns = low
 	_flash = maxf(_flash - get_process_delta_time() * 2.5, 0.0)
 	var glow := _flash
 	if critical:

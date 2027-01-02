@@ -311,6 +311,7 @@ func _ready() -> void:
 	_start.shape_picked.connect(func(line: PackedVector2Array) -> void: _make(TrackSketch.trace(line)))
 	_start.surprise_picked.connect(func() -> void: _make(TrackSketch.surprise(RandomNumberGenerator.new())))
 	_start.closed.connect(_start.hide)
+	add_child(EditorMusic.new())
 	add_child(_confirm)
 	_confirm.confirmed.connect(func(): _confirm_action.call())
 	var driven := TrackLayout.from_editor

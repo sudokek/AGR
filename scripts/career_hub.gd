@@ -37,7 +37,7 @@ func _ready() -> void:
 	Career.leave_race()
 	TrackLayout.from_editor = false
 	Loader.resume()
-	Music.play("garage")
+	Music.play("garage", false, "", Music.CAMPAIGN)
 	# Careers from before the player had a name go home for one first.
 	if not Career.open() or not Career.now.built or not Career.is_signed():
 		_go_to(FIRST_SCENE)

@@ -50,6 +50,7 @@ var hover := ""
 ## Pictures of what there is to pick from, along the bottom. Nothing is shown there until
 ## somebody fills it.
 var tray := GarageTray.new()
+var groups := GarageGroups.new()
 ## Whether what can be done here are real buttons, as long as the mouse and the keyboard are in
 ## use. The campaign has that. With a controller there are lines with the button to press.
 var buttons := false
@@ -113,6 +114,7 @@ func _init() -> void:
 	_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_strip)
 	_root.add_child(tray)
+	_root.add_child(groups)
 
 
 static func _fade(colors: Array[Color], at: Array[float], round_it := false) -> GradientTexture2D:
@@ -566,6 +568,8 @@ func _draw_tags() -> void:
 		taken.append(_note.get_rect().grow(6.0))
 	if tray.visible:
 		taken.append(tray.get_rect().grow(6.0))
+	if groups.visible:
+		taken.append(groups.get_rect().grow(6.0))
 	var big := BIGGER if has_buttons() else 1.0
 	for one in _names:
 		var long := font.get_string_size(one.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x

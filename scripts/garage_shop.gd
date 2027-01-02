@@ -55,6 +55,8 @@ var stops: Array[String] = PARTS + COLORS
 ## Those of them that this ship has, and which of them the player is at.
 var here: Array[String] = []
 var stop := 0
+## What the parts are picked for, one of GarageGroups.GROUPS.
+var group := ""
 ## The ship as it is, and as it would be with what is looked at.
 var fitted := {}
 var trial := {}
@@ -140,6 +142,8 @@ func end() -> void:
 	tray.turned_to.disconnect(_on_turned)
 	tray.rolled.disconnect(roll)
 	tray.hide()
+	tray.over = 0.0
+	look.notes.groups.hide()
 	if _lifting:
 		_lifting.kill()
 	ship.show_ship(fitted)
@@ -162,6 +166,27 @@ func values(at: String) -> Array:
 		"name":
 			return []
 	return ShipPaint.SLOTS[at].keys() if ShipPaint.SLOTS.has(at) else []
+
+
+## Those of them that are in the group the player picked, the best first.
+func in_group(at: String) -> Array:
+	var all := values(at)
+	return GarageGroups.of(all, group, func(id: String) -> Dictionary: return ShipTune.part(at, id), 1) if _grouped(at, all) else all
+
+
+func _grouped(at: String, all: Array) -> bool:
+	return ShipBuild.SLOTS.has(at) and all.size() >= GarageGroups.WORTH_IT
+
+
+func groups() -> bool:
+	return _grouped(now_at(), values(now_at()))
+
+
+## Only the pictures change, and the part that is looked at stays.
+func pick_group(to: String) -> void:
+	group = to
+	look.retell()
+	_prepare()
 
 
 static func word(at: String, id: Variant) -> String:
@@ -208,11 +233,12 @@ func move(way: Vector2i) -> void:
 		_start_stop()
 		look.follow_hand()
 		return
-	var all := values(now_at())
+	var all := in_group(now_at())
 	if all.is_empty():
 		return
 	hold_step = STEP_PARTS
-	show_value(all[posmod(all.find(trial[now_at()]) + way.x, all.size())])
+	var at := all.find(trial[now_at()])
+	show_value(all[posmod(at + way.x, all.size()) if at >= 0 else 0])
 
 
 ## The wheel goes through what there is, as left and right do.
@@ -248,7 +274,7 @@ func _start_stop() -> void:
 ## Works out the next few parts ahead, the nearest first, so that none is late.
 func _prepare() -> void:
 	# This also makes M or F go by the pilot who is shown, see Portraits.to_pick().
-	var all := values(now_at())
+	var all := in_group(now_at())
 	if not _is_part():
 		return
 	var at := all.find(trial[now_at()])
@@ -484,7 +510,7 @@ func fill_tray() -> void:
 	for one in here:
 		names.append(_about(one).name)
 	var items: Array[Dictionary] = []
-	var all := [] if _is_plain(at) else values(at)
+	var all := [] if _is_plain(at) else in_group(at)
 	var ship_now := _whole(trial)
 	for id: Variant in all:
 		var one := _picture_of(at, id, ship_now)
@@ -493,12 +519,17 @@ func fill_tray() -> void:
 		items.append(one)
 	tray.show_tabs(names, stop)
 	tray.show_row(_tray_key(at, ship_now), items, all.find(trial.get(at)), all.find(_on_ship(at)) if all else -1)
+	tray.over = GarageGroups.OVER if groups() else 0.0
+	if groups():
+		look.notes.groups.show_at(group, Vector2(tray.position.x + tray.size.x * 0.5, tray.position.y - GarageGroups.OVER), true)
+	else:
+		look.notes.groups.hide()
 
 
 ## The pictures only change along with the stop and the ship's colors, or with the whole ship
 ## where they show all of it.
 func _tray_key(at: String, ship_now: Dictionary) -> String:
-	var key := "%s %s" % [at, Portraits.picks_women if at == "pilot" else false]
+	var key := "%s %s %s" % [at, Portraits.picks_women if at == "pilot" else false, group]
 	if ShipBuild.SLOTS.has(at):
 		key += " %s %s %s %s" % [ship_now.main, ship_now.accent, ship_now.glass, ship_now.flame]
 	return key + " " + GarageShip._fit_name(ship_now.merged({"mount": ""}, true)) + str(ship_now.nose, ship_now.cockpit) if at == "mount" else key
@@ -537,7 +568,7 @@ func _price_tag(at: String, id: Variant) -> Dictionary:
 func _on_picked(index: int) -> void:
 	if look.is_busy():
 		return
-	var id: Variant = values(now_at())[index]
+	var id: Variant = in_group(now_at())[index]
 	if trial[now_at()] == id:
 		select()
 	else:

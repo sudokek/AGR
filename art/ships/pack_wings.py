@@ -9,8 +9,8 @@ from mathutils import Matrix, Vector
 from make_ships import BODY, SHADE, DARK, ACCENT, METAL, LIGHT
 
 PACKS = r"D:\Claude\Shared Assets\3D models"
-SHIPS = os.path.join(PACKS, "Space bases", "Low Poly Sci-Fi Assets", "gltf", "space")
-SPOILERS = os.path.join(PACKS, "Race tracks", "Low Poly Racing Pack Japan", "glb", "cars", "spoilers")
+SHIPS = os.path.join(PACKS, "Space bases", "Dark Palette - Sci-Fi Assets (ships too)", "gltf", "space")
+SPOILERS = os.path.join(PACKS, "Race tracks", "Dark Palette - Racing Pack Japan", "glb", "cars", "spoilers")
 # Which of the game's paints takes the place of which color, ship by ship.
 FIGHTER = {"ff3d00": BODY, "ffffff": ACCENT, "101010": DARK, "ffeb3c": LIGHT}
 GUARD = {"1e3a79": ACCENT, "005eb8": BODY, "000000": DARK}

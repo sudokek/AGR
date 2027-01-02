@@ -5,6 +5,7 @@ extends SubViewport
 ## way that happens behind the loading screen instead of in a race. What it drew stays here
 ## for as long as the game runs, as the preparations go when the last user does.
 
+const DISPLAY: Array[Shader] = [preload("res://shaders/dust_veil.gdshader"), preload("res://shaders/speed_lines.gdshader"), preload("res://shaders/danger_edges.gdshader"), preload("res://shaders/energy_bar.gdshader")]
 const MENU := "res://scenes/menu.tscn"
 const SHIP_AT := 40.0
 ## Frames each map and each effect is drawn for.
@@ -373,6 +374,40 @@ func _start_race() -> bool:
 	var is_on := await _draw(FRAMES)
 	start.go(RaceStart.GONE)
 	start.process_mode = Node.PROCESS_MODE_DISABLED
+	return is_on and await _hazards_and_display()
+
+
+## What else is there for the first time in a race: what the hazards are painted with, and what lies
+## over the picture, see Hud. Made as the race opens, it would hold up that picture.
+func _hazards_and_display() -> bool:
+	var road := MeshInstance3D.new()
+	var shell := ShaderMaterial.new()
+	shell.shader = preload("res://shaders/road_shell.gdshader")
+	for part in _map.get_children():
+		if part is MeshInstance3D and part.mesh is ArrayMesh:
+			road.mesh = part.mesh
+			break
+	road.material_override = shell
+	var spot := MeshInstance3D.new()
+	spot.mesh = HazardLooks.spot(0.05, 1, 0.55)
+	var pieces: Array[GeometryInstance3D] = [road, spot, HazardLooks.steam(1, 1.0, 1.0, 1.0, {})]
+	for piece in pieces:
+		add_child(piece)
+		piece.position = _ship.position
+	var is_on := await _settle() and await _draw(FRAMES)
+	for piece in pieces:
+		piece.queue_free()
+	for shader: Shader in DISPLAY:
+		if not is_on:
+			break
+		var over := ColorRect.new()
+		var paint := ShaderMaterial.new()
+		paint.shader = shader
+		over.material = paint
+		over.size = size
+		add_child(over)
+		is_on = await _draw(FRAMES)
+		over.queue_free()
 	return is_on
 
 
@@ -432,11 +467,11 @@ func settle_view(eye: Camera3D) -> void:
 ## Nothing says when the graphics card is done, but that work is done by the game's threads, which
 ## take it in the order it came. So once every one of them has answered a question that was asked
 ## after the last of it, none is left. Those that build maps are busy for longer and don't count.
-func _wait_for_threads(stops := true) -> bool:
+func _wait_for_threads(stops := true, longest := LONGEST_WAIT) -> bool:
 	var known := -1
 	var group := -1
 	var began := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - began < LONGEST_WAIT * 1000.0:
+	while Time.get_ticks_msec() - began < longest * 1000.0:
 		var now := _prepared()
 		_lock.lock()
 		if now != known:
@@ -459,8 +494,24 @@ func _wait_for_threads(stops := true) -> bool:
 		if stops and not _running:
 			break
 	if group >= 0:
-		WorkerThreadPool.wait_for_group_task_completion(group)
+		_let_go(group)
 	return _running
+
+
+## Whoever was told to stop leaves a question behind, which has its turn after all that was asked
+## for before it. Waiting for that right here would stop the picture for more than a second.
+func _let_go(group: int) -> void:
+	while not WorkerThreadPool.is_group_task_completed(group):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_group_task_completion(group)
+
+
+## Stops, and waits until nothing is left of what it has asked for, while the pictures go on. What a
+## race needs itself would have to wait for all that otherwise, and the picture with it.
+func finish() -> void:
+	pause()
+	await get_tree().process_frame
+	await _wait_for_threads(false, 3.0)
 
 
 ## Takes a moment, so that no thread answers for the others.

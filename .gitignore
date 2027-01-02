@@ -57,3 +57,6 @@ __pycache__/
 
 # Research and pictures, only for whoever works on the game
 /research/
+
+# The whole songs in one place, until their licenses are checked
+/Soundtrack/

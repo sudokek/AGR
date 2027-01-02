@@ -43,6 +43,7 @@ func begin() -> void:
 func end() -> void:
 	stats.turned_over.disconnect(look.follow_hand)
 	stats.put_away()
+	super()
 
 
 func move(way: Vector2i) -> void:
@@ -131,6 +132,7 @@ func _is_open() -> bool:
 
 
 func tell() -> void:
+	_show_groups()
 	var notes := look.notes
 	var note := notes.begin() if _is_open() else notes.begin(Garage.in_view(pose(), beside.x, beside.y), 1)
 	if id_now() == NEW:

@@ -70,6 +70,15 @@ func can_paint() -> bool:
 	return false
 
 
+## Whether GarageGroups stands there, so that a key or a click picks a group, see pick_group().
+func groups() -> bool:
+	return false
+
+
+func pick_group(_to: String) -> void:
+	pass
+
+
 ## Whether the sticks and triggers move something in the player's hand right now, and not the view.
 func holds() -> bool:
 	return false

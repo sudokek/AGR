@@ -1,3 +1,19 @@
+SCRAMJET 0.30.3
+
+NEW
+- Ships and parts are sorted into groups in every garage: Speed, Acceleration, Boost, Handling, Strafe and Tank. Pick one and only those that are good at it are left, the best first. Click a group, press G, or use the shoulder buttons on a controller.
+- The track editor has a small music player in the corner, with all 23 songs to pick from. Uncheck the ones you don't want to hear, and they never come up there again.
+
+BETTER
+- The energy bar shows where your energy goes: it burns away while you boost and loses a red piece with every hit. The flame beside it lights up once boost is ready and flickers while you boost.
+- More music in the menus: Jellyfish, Control, Temples and Evolution are back, and every menu, the garages and the campaign too, plays all 21 menu songs now. Lavender comes up more in the arcade garage, and Celadon in the campaign.
+- The intro: only Enter, Space, Esc and Backspace skip it now, or any button on a controller. Alt+Tab, the volume keys and the mouse don't any more.
+- Online: once three ships are home, everybody else has 45 seconds to finish instead of 30.
+
+FIXED
+- Going into a race while the game is still loading could freeze it for more than a second. It doesn't any more, and your first race opens faster.
+- The intro: the race starts exactly as the song drops, also on your very first start. It came a few seconds late there.
+
 SCRAMJET 0.30.2
 
 NEW

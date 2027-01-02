@@ -129,6 +129,8 @@ var _values := {}
 var _default_controls := {}
 var _fps := Label.new()
 var _fps_wait := 0.0
+## The songs that the track editor's player leaves out, by their files.
+var unheard := []
 ## The monitor the frame rate limit was last taken from.
 var _screen := -1
 
@@ -496,12 +498,17 @@ func save() -> void:
 	for action: String in ACTIONS:
 		if codes(action) != _default_controls[action]:
 			config.set_value("controls", action, codes(action))
+	if unheard:
+		config.set_value("music", "unheard", unheard)
 	config.save(PATH)
 
 
 func _load() -> void:
 	var config := ConfigFile.new()
 	config.load(PATH)
+	# First of all, as some of what follows saves already.
+	var left_out: Variant = config.get_value("music", "unheard", [])
+	unheard = left_out.filter(func(file: Variant) -> bool: return file is String) if left_out is Array else []
 	for id: String in _options:
 		var saved = config.get_value("options", id) if config.has_section_key("options", id) else null
 		if saved != null and choices(id).any(func(choice: Array) -> bool: return typeof(choice[0]) == typeof(saved) and choice[0] == saved):

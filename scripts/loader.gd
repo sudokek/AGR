@@ -494,9 +494,15 @@ func _open(scene: String) -> void:
 		_then = ""
 		if to == RACE and Racers.wanted and not Net.racing and not TrackLayout.from_editor:
 			await Racers.make_ahead(self, layout_of(TrackLayout.current_path) if map_ready(TrackLayout.current_path) else null)
-			if _then:
-				Racers.drop_ahead()
-				continue
+		if not _then and to in [RACE, REPLAY]:
+			await _warm_up.finish()
+		if _then:
+			Racers.drop_ahead()
+			continue
+		if to == RACE:
+			# What was there goes first, so that one picture doesn't have to do both.
+			get_tree().unload_current_scene()
+			await get_tree().process_frame
 		get_tree().change_scene_to_file(to)
 		for i in 4:
 			await get_tree().process_frame

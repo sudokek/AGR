@@ -11,6 +11,8 @@ var build := Callable()
 
 static func at_place(place: GaragePlace) -> CareerShips:
 	var made := CareerShips.new(place.ship)
+	# Under the money.
+	made.groups_at.y = 128.0
 	made.ids = [NEW] + Fleet.racers().filter(func(id: String) -> bool: return not Career.has_racer_ship(id))
 	return made
 
@@ -24,6 +26,7 @@ func begin() -> void:
 func end() -> void:
 	ship.show_ship(Career.now.ship)
 	ship.show_damage(Career.now.missing, Career.now.wrecked)
+	super()
 
 
 func _ship_of(id: String) -> Dictionary:
@@ -56,6 +59,7 @@ func extra() -> void:
 
 
 func tell() -> void:
+	_show_groups()
 	var notes := look.notes
 	var note := notes.begin(NOTE)
 	if id_now() == NEW and Career.can_build():

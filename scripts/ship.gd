@@ -116,6 +116,8 @@ const DRIFT_LEAN := 0.12
 const DRIFT_SPRING := Vector2(110.0, 13.0)
 const DRIFT_KEEPS := 0.12
 const DRIFT_FLARES := 0.45
+## How hard the engines flare up once as boost opens.
+const BOOST_FLARES := 2.0
 ## m. How far the tail may seem to go past the edge of the road.
 const TAIL_PAST := 0.6
 ## How much harder than a wall the things on the road hit.
@@ -913,7 +915,9 @@ func _move(delta: float) -> void:
 	x += (velocity.y + _aside()) * delta
 	if _advance(step):
 		lap += 1
-		# Boost is for whoever has a lap behind them.
+		# Boost is for whoever has a lap behind them. The engines flare up as it opens.
+		if lap > 1 and not boost_ready:
+			_burst = maxf(_burst, BOOST_FLARES)
 		boost_ready = lap > 1 or boost_at_once
 		lap_line_crossed.emit()
 	if s != _here_s or layout != _here_on:
@@ -1725,6 +1729,11 @@ func refill() -> void:
 	if alive:
 		energy = stats.max_energy
 		critical = false
+
+
+## The color of the fire out of its engines.
+func fire_color() -> Color:
+	return _shine.light_color
 
 
 ## With an empty bar the ship still drives, but can't boost until it recharges.

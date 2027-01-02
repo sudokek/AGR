@@ -3,10 +3,12 @@ extends Control
 ## What the game starts with, in time with a song: black, the word that it plays best with a controller,
 ## the game's name, which goes to where it stands on the main menu, and as the song drops the
 ## end of the grand final out of the champion's cockpit, see FinalLap and LastLap. That is no film,
-## it happens right there. The song's intro is long enough for all it needs to be loaded, and
-## the rest of the game is loaded while it goes on. He is over the line where the song lifts
+## it happens right there. The race always comes as the song drops, never later: as long as it isn't
+## loaded, the song goes round in its quiet start (Music.linger).
+## The rest of the game is loaded while it goes on. He is over the line where the song lifts
 ## again, and it plays on into the menu. The view leaves his cockpit and becomes the flight behind the main menu,
-## which has been there all along, unseen. Once enough is loaded, any button goes there at once.
+## which has been there all along, unseen. Once enough is loaded, SKIPS or any button of a controller
+## go there at once.
 
 const MENU_SCENE := "res://scenes/menu.tscn"
 const CONTROLLER := preload("res://assets/loading/controller.svg")
@@ -20,6 +22,11 @@ const LEAST := 50.0
 ## When the words begin to show and are there, and how long before the song drops they begin to
 ## go and are gone, when the name comes, and when the first of the race can be seen (s).
 const WORDS := [0.25, 1.75, 5.0, 3.0]
+## The keys that skip it. No other one does, so that nobody does it by mistake, with Alt+Tab or the
+## volume for example.
+const SKIPS: Array[Key] = [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_BACKSPACE]
+## Until this second of the song the race has to be loaded. If it isn't, the song waits for it.
+const WAITS := 4.4
 const NAME_COMES := 3.0
 const BEGINS := 1.1
 ## How long the name takes to its place, and stays there once the race is on.
@@ -188,8 +195,16 @@ func _process(delta: float) -> void:
 func _tell_time(delta: float) -> void:
 	var before := _clock
 	_clock += delta
+	if _is_set:
+		Music.move_on()
+	elif _clock >= WAITS:
+		Music.linger(SONG)
 	var heard := Music.at(SONG)
-	if heard >= 0.0:
+	if Music.lingers():
+		_clock = heard
+	elif heard < 0.0 and not _is_set:
+		_clock = minf(_clock, WAITS)
+	elif heard >= 0.0:
 		var off := heard - _clock
 		_clock = maxf(before, heard if absf(off) > 0.15 else _clock + off * minf(delta * 3.0, 1.0))
 
@@ -233,7 +248,7 @@ func _say_how_far(delta: float) -> void:
 	_doing.text = "%s  %d%%" % [Loader.doing(), floori(done * 100.0)]
 	_doing.visible = done < 1.0
 	_bar.visible = done < 1.0
-	_skip.text = "Press any button to skip" if _can_skip() else ""
+	_skip.text = "" if not _can_skip() else "Press %s to skip" % {"keys": "Enter", "xbox": "A"}.get(Prompts.style, "X")
 
 
 func _can_skip() -> bool:
@@ -316,6 +331,12 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if event is InputEventJoypadMotion or not event.is_pressed() or event.is_echo():
 		return
+	if event is InputEventJoypadButton:
+		Prompts._use_pad(event.device)
+	else:
+		Prompts._use("keys")
+		if not event is InputEventKey or event.keycode not in SKIPS or event.alt_pressed or event.is_command_or_control_pressed():
+			return
 	if _can_skip() and _over < 0.0:
 		_end(0.0)
 

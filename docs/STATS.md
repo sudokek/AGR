@@ -165,7 +165,9 @@ The stick held to the side for 3 s, on a flat road:
 
 **Boost:** locked for the first lap, then ready from lap 2 for as long as there is energy. Restarting locks it again. In a **Best lap** time trial it is ready from the start, and the bar is full again after every lap. The first time over the line, coming from the start, fills nothing.
 
-**Low energy:** below 30% there is one double beep, the bar turns red, says LOW ENERGY, and the screen edges glow faintly. Below 10% an alarm beeps at half speed.
+**The energy bar** shows where the energy goes (`scripts/energy_bar.gd`, drawn by `shaders/energy_bar.gdshader`). The flame at its left end is the boost: in lap 1 it is gray and out, and only flickers dully when you press boost too early. Into lap 2 it catches fire in the color of the ship's flame and stays lit, livelier while you boost, a light runs along the bar, and the engines flare up once (`BOOST_FLARES` in `scripts/ship.gd`, looks only). A boost burns the bar away from its end in the color of the ship's flame, and everything that boost has cost glows on until you let go. A hit knocks a red piece off, as large as what it cost. Scraping a wall leaves its loss red for a moment.
+
+**Low energy:** below 30% there is one double beep, the bar and its edge turn red, it says LOW ENERGY, and the screen edges glow faintly. Below 10% an alarm beeps at half speed.
 
 **Strafing:** L1 (or Q) strafes left, R1 (or E) strafes right. They never turn the ship. Holding both cancels the strafe and drifts. If you strafe into a wall, that side stops until you let go. The brake is L2 alone (or S).
 
@@ -1555,7 +1557,7 @@ Career races count for best laps only with a ship without any upgrades or better
 - The players start next to each other in the middle of the grid, in a new order each time.
 - Bots only take ships that no player is using. Two players may pick the same ship.
 - The race can't be paused or started again. The menu opens on top of it, and the ship rolls on without you.
-- Once the first 3 are home, bots or not, everybody else has 30 seconds, and the time left stands under the race time. Whoever isn't home by then is out of time and shows as DSQ, placed by how far they got. With 3 or fewer left in the race the 30 seconds begin when the first is home (`FIRST_HOME`, `TIME_LEFT` in `scripts/online_racers.gd`).
+- Once the first 3 are home, bots or not, everybody else has 45 seconds, and the time left stands under the race time. Whoever isn't home by then is out of time and shows as DSQ, placed by how far they got. With 3 or fewer left in the race the 45 seconds begin when the first is home (`FIRST_HOME`, `TIME_LEFT` in `scripts/online_racers.gd`).
 - Players are even when they hit each other. Against bots they keep the slight edge they have in a race alone.
 - A player's name shows over their ship within 160 m.
 - Everybody has to press **Ready**, the host too. It shows next to their name, and **Start race** says how many are. With somebody not ready it does nothing, unless the host presses it 3 times, each within 0.6 seconds of the last (`FORCE_PRESSES`, `FORCE_WITHIN` in `scripts/online.gd`). A host who is alone there can start right away.
@@ -1679,22 +1681,23 @@ If a key or button is already used, the two actions swap, so nothing is left wit
 
 ## Music
 
-Thirteen songs for races, which the main menu and the track editor play in full too, and four calm ones for everything else, all by Mettlesmith. The ten songs of the first versions play in the track editor, and only there. All of them are in `assets/music`.
+Thirteen songs for races, which the main menu and the track editor play in full too, and four calm ones for everything else, all by Mettlesmith. Of the ten songs of the first versions, the four calm ones play in every menu too, and the six old race songs only in the track editor. All of them are in `assets/music`.
 
 | By | Races | Menus | Track editor |
 |---|---|---|---|
 | Mettlesmith | Brighter: Azure, Carmine, Cerulean, Indigo, Ochre, Periwinkle, Ultramarine. Darker: Cinnabar, Obsidian, Sable, Umber, Vermillion, Viridian | Celadon, Lavender, Onyx, Turquoise | |
-| Of Far Different Nature | | | Jellyfish, Control, Temples, Evolution, Another Step Back |
+| Of Far Different Nature | | Jellyfish, Control, Temples, Evolution | The same four, Another Step Back |
 | Red Antennae | | | Cloud Ride, Tree, Adrenaline Hillbilly |
 | Rephix | | | Klock Theory, OverKlocked |
 
-The garage, the career between races and the multiplayer lobby play the calm songs, and a song goes on from the menu into the garage. In the lobby everybody hears the host's. How often each kind comes up (`SHARES` in `scripts/music.gd`):
+Every menu plays the same 21 songs: the main menu, the garages, the career between races and the multiplayer lobby. A song goes on from one into the other. Lavender suits the arcade garage and Celadon the career: half the time they start when you come in, and they come up more often there, about 1 song in 5. In the lobby everybody hears the host's. How often each kind comes up (`SHARES` in `scripts/music.gd`):
 
-| Songs | Main menu | Garages, career, lobby | Track editor |
-|---|---|---|---|
-| The four calm ones: Celadon, Lavender, Onyx, Turquoise | 67% | 100% | |
-| The thirteen race songs in full | 33% | | 57% |
-| The ten songs of the first versions | | | 43% |
+| Songs | Menus | Track editor |
+|---|---|---|
+| The four calm ones: Celadon, Lavender, Onyx, Turquoise | 55% | |
+| The thirteen race songs in full | 27% | 57% |
+| The four calm ones of the first versions: Jellyfish, Control, Temples, Evolution | 18% | 17% |
+| The six old race songs | | 26% |
 
 Changing it by hand goes through all of them. In any garage **L1 / R1** or **M** changes the song. The six old race songs in the track editor were made to loop, so each fades out over its last 6 seconds.
 
@@ -1703,6 +1706,8 @@ Each race gets one song, mixed live. Its intro builds up during the countdown, p
 The easier maps (difficulty below 5.8, `DARK_FROM`, 22 of 36) get the seven brighter songs, the harder ones the six darker ones, and a map without a difficulty any of them. Each half plays all its songs before one comes round again.
 
 The menu music begins with a random song each time you come back to it, as after a race. They play one after another in a mixed order, never the same one twice in a row. **Music** on the main menu goes to the next or the last one. On a server everybody hears what the host hears, at the same place in the song. Music plays more quietly while paused.
+
+**The track editor's player** (`scripts/editor_music.gd`) is one thin line in the bottom right corner: back, play or pause, next, the song, and how loud while the mouse is on the speaker. That is the same **Music** as in the settings. Paused it stays off until play is pressed, on test laps and after them too. A click on the song opens the list of all. An unchecked song never comes up by itself there any more, also after a restart (`unheard` in `settings.cfg`), but a click on its name still plays it once. Every checked one has the same chance, and with none checked the music is off. The menu, the garages and the races don't care about the checks.
 
 **Your own songs:** put `.mp3`, `.ogg` or `.wav` files in `music\menu` or `music\race` in the game's folder. They play along with the game's own, shown by their file name, and one in a race goes round from its start. An update leaves them there.
 

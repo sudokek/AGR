@@ -134,6 +134,9 @@ func start(new_camera: Camera3D, where: Node3D, new_notes: GarageNotes) -> void:
 	camera = new_camera
 	space = where
 	notes = new_notes
+	notes.groups.picked.connect(func(to: String) -> void:
+		if hand and not is_busy():
+			hand.pick_group(to))
 	active = true
 	_before = {"attributes": camera.attributes, "h_offset": camera.h_offset, "fov": camera.fov, "process": camera.is_processing(), "at": camera.global_transform}
 	# A camera that glides by itself would pull at this one.
@@ -824,6 +827,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		hand.asked("hand")
 	elif hand and hand.randomizes() and (pad and pad.pressed and pad.button_index == JOY_BUTTON_RIGHT_STICK or key and key.pressed and not key.echo and key.physical_keycode == KEY_R):
 		hand.asked("random")
+	elif hand and hand.groups() and (pad and pad.pressed and pad.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER] or key and key.pressed and not key.echo and key.physical_keycode == KEY_G):
+		hand.pick_group(GarageGroups.next(notes.groups.group, -1 if pad and pad.button_index == JOY_BUTTON_LEFT_SHOULDER or key and key.shift_pressed else 1))
 	elif pad and pad.pressed and pad.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER] or key and key.pressed and not key.echo and key.physical_keycode == KEY_M:
 		Music.skip(-1 if pad and pad.button_index == JOY_BUTTON_LEFT_SHOULDER else 1)
 	elif event.is_action_pressed("change_view") and ship and _to.get("spin", false):

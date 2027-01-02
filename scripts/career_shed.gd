@@ -48,7 +48,7 @@ func _ready() -> void:
 	Career.leave_race()
 	TrackLayout.from_editor = false
 	Loader.resume()
-	Music.play("garage")
+	Music.play("garage", false, "", Music.CAMPAIGN)
 	var known := Career.open()
 	if known and Career.now.built and Career.is_signed():
 		_go_to.call_deferred(Career.SCREEN)

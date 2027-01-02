@@ -24,7 +24,7 @@ const SLOWEST := 60.0
 ## Once so many are home, everybody else has this many seconds. With no more than that many
 ## in the race it goes by the first.
 const FIRST_HOME := 3
-const TIME_LEFT := 30.0
+const TIME_LEFT := 45.0
 ## Numbers in a report are for the last this many seconds at most. Older ones came
 ## round the long way.
 const OLDEST := 1.0

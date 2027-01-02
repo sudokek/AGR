@@ -87,7 +87,7 @@ static func fit(label: Label, wide: float) -> void:
 
 
 func _ready() -> void:
-	Music.play("garage")
+	Music.play("garage", false, "", Music.ARCADE)
 	var first := GarageShips.last_used()
 	_keeps = from_select
 	_just_one = from_select and (make_new or ShipBuild.ships().has(first))

@@ -8,6 +8,8 @@ extends Node
 
 ## The name of a song that begins.
 signal started(title: String, artist: String)
+## The player of the track editor was paused or goes on, or has nothing left to play.
+signal held
 
 const FOLDER := "res://assets/music"
 ## Has a folder for each list, for the player's own songs.
@@ -29,12 +31,12 @@ const OLD := [
 	["overklocked.ogg", "OverKlocked", 0.0, 0.4, REPHIX], ["red_antennae/cloud_ride.ogg", "Cloud Ride", 0.0, 2.4, ANTENNAE],
 	["red_antennae/tree.ogg", "Tree", 0.0, 2.7, ANTENNAE], ["red_antennae/adrenaline_hillbilly.ogg", "Adrenaline Hillbilly", 0.0, 4.4, ANTENNAE],
 ]
-## The calm ones that came with the first versions, for the track editor too.
+## The calm ones that came with the first versions, for every menu and the track editor too.
 const OLD_CALM := [
 	["jellyfish.mp3", "Jellyfish", 0.0, 1.5, NATURE], ["control.mp3", "Control", 0.0, 0.3, NATURE],
 	["temples.mp3", "Temples", 0.0, -0.3, NATURE], ["evolution.mp3", "Evolution", 0.0, 0.6, NATURE],
 ]
-## What the main menu, the garages, the career and the lobby all play.
+## What the main menu, the garages, the career and the lobby all play most.
 const CALM := [
 	["race_tracks/celadon.ogg", "Celadon", 0.0, 8.7, SMITH], ["race_tracks/lavender.ogg", "Lavender", 0.0, 8.7, SMITH],
 	["race_tracks/onyx.ogg", "Onyx", 0.0, 8.7, SMITH], ["race_tracks/turquoise.ogg", "Turquoise", 0.0, 8.7, SMITH],
@@ -51,12 +53,20 @@ const FULL := [
 ]
 ## How often each kind comes up outside of races, set against the others, and how often the
 ## player's own songs do. Then how many songs are drawn at a time, and how many others play
-## before one may come round again. The garages have four songs, so it can't be more than two.
-## In the track editor each of its songs has the same chance.
-const SHARES := [[CALM, 60.0], [FULL, 30.0], [OLD_CALM, 30.0 / 13.0 * 4.0], [OLD, 30.0 / 13.0 * 6.0]]
+## before one may come round again.
+## In the track editor each song has the same chance.
+const SHARES := [[CALM, 60.0], [FULL, 30.0], [OLD_CALM, 20.0]]
 const OWN_SHARE := 28.0
 const DRAWN := 2
-const APART := 2
+const APART := 3
+## The songs that suit building a ship in the arcade and the campaign. They come up more there: with
+## this chance when the player comes in and whenever songs are drawn, and with no fewer others in between.
+const ARCADE := "race_tracks/lavender.ogg"
+const CAMPAIGN := "race_tracks/celadon.ogg"
+const FAVORED := 0.5
+const FAVORED_APART := 2
+## What every menu plays.
+const MENUS := CALM + FULL + OLD_CALM
 ## By list, each song: its file, its name, the second it starts from, the dB that make it
 ## as loud as the others, and who made it (their licenses ask for the credit in docs/Credits.txt). The ones for races have one more: the second
 ## they go back to at their end, exactly on a beat, so that they go on without a gap. They
@@ -79,10 +89,14 @@ const LISTS := {
 		["race_tracks/vermillion.ogg", "Vermillion", 9.74, 8.7, SMITH, 13.241, 1.65517, "race_tracks/vermillion_b.ogg", 1.65517, "race_tracks/vermillion_end.ogg", DARK],
 		["race_tracks/viridian.ogg", "Viridian", 7.53, 8.7, SMITH, 11.034, 1.37931, "race_tracks/viridian_b.ogg", 1.37931, "race_tracks/viridian_end.ogg", DARK],
 	],
-	"garage": CALM,
-	"menu": CALM + FULL,
+	"garage": MENUS,
+	"menu": MENUS,
 	"editor": FULL + OLD_CALM + OLD,
 }
+## Part of a song that can go round for as long as something isn't ready: a file with just that
+## part, as loud from its start to its end, whose end fades into its start, then the seconds of
+## the song that it is, how long the song and it take to change over (s), a beat, and how long a bar is.
+const ROUNDS := {"race_tracks/viridian_full.ogg": ["race_tracks/viridian_wait.wav", 2.06897, 4.82759, 0.34483, 1.37931]}
 ## dB. How loud it plays with the slider at 100%, and how much less while paused.
 const LEVEL := -10.0
 const PAUSED := -9.0
@@ -131,6 +145,8 @@ var _coming := {}
 ## Which half of the maps the race now is on.
 var _half := ""
 var _left := {}
+## The song that suits the place the player is in, if one does.
+var _favorite := ""
 ## The last songs outside of races, the newest one at the end.
 var _lately := []
 ## What the host plays: {list, song, at, when}. `at` is the second it was at, `when` on
@@ -143,6 +159,14 @@ var _skipped := 0
 var _ahead := {}
 ## Those that can't be played.
 var _bad := {}
+## Plays one of ROUNDS, how much of it is heard instead of the song, whether the song is to go on,
+## and whether it does.
+var _round: AudioStreamPlayer
+var _rounds := 0.0
+var _moves_on := false
+var _moved_on := false
+## Whether it was paused in the track editor.
+var _held := false
 
 
 func _ready() -> void:
@@ -151,8 +175,10 @@ func _ready() -> void:
 
 ## Changes over to a list, with a new song, or the one in this file if there is one. Only
 ## the track editor and its test laps go on where they were left. A race song that is under
-## way comes to its end first.
-func play(list: String, new_song := false, file := "") -> void:
+## way comes to its end first. `favorite` is the song that suits the place the player is in.
+func play(list: String, new_song := false, file := "", favorite := "") -> void:
+	var is_elsewhere := favorite != _favorite
+	_favorite = favorite
 	if list == "race":
 		_after = ""
 		_drop_parts()
@@ -161,10 +187,12 @@ func play(list: String, new_song := false, file := "") -> void:
 		_after = list
 		return
 	if list == _list and not new_song:
+		if is_elsewhere and _is_favored():
+			_start(_find(list, _favorite), 0.0)
 		return
 	if _player:
 		_left[_list] = [_song, _player.get_playback_position()]
-	var goes_on := _list != "race" and list != "race" and _player != null and _song in _songs(list)
+	var goes_on := _list != "race" and list != "race" and _player != null and _song in _heard(list)
 	_list = list
 	var wanted := _find(list, file)
 	# Every time the music starts it is drawn again.
@@ -172,6 +200,8 @@ func play(list: String, new_song := false, file := "") -> void:
 		_coming.erase(list)
 	if goes_on and not _follows():
 		_fill(list)
+		if is_elsewhere and _is_favored():
+			_start(_find(list, _favorite), 0.0)
 	elif _follows() and _host_now() >= 0.0:
 		_start(_host.song, _host_now())
 	elif wanted:
@@ -190,7 +220,62 @@ func beat_of(file: String) -> Vector2:
 
 ## The second this song is at, or -1 if it isn't the one that plays.
 func at(file: String) -> float:
+	if lingers() and _song[0] == file:
+		return ROUNDS[file][1] + _round.get_playback_position()
 	return _place() if _player and _player.playing and _song and _song[0] == file else -1.0
+
+
+## The song stays in its part that can go round, until move_on.
+func linger(file: String) -> void:
+	if _round or not ROUNDS.has(file) or at(file) < 0.0:
+		return
+	var part: Array = ROUNDS[file]
+	var stream := load(FOLDER.path_join(part[0])) as AudioStreamWAV
+	if stream == null:
+		return
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
+	_round = AudioStreamPlayer.new()
+	_round.bus = "Music"
+	_round.stream = stream
+	_round.volume_db = -80.0
+	add_child(_round)
+	_round.play(fposmod(_player.get_playback_position() - part[1], part[2] - part[1]))
+
+
+func lingers() -> bool:
+	return _round != null and not _moved_on
+
+
+## The song goes on, from the same place in the last bar of that part, so that it stays in time.
+func move_on() -> void:
+	_moves_on = _round != null
+
+
+## From the song to its part that goes round, and back.
+func _mix_round(delta: float) -> void:
+	if _round == null:
+		return
+	var part: Array = ROUNDS[_song[0]]
+	if _moves_on and not _moved_on:
+		_moved_on = true
+		_player.play(part[2] - part[4] + fposmod(_round.get_playback_position(), part[4]))
+	_rounds = move_toward(_rounds, 0.0 if _moved_on else 1.0, delta / part[3])
+	# Both are as loud together as each of them alone.
+	_round.volume_db = LEVEL + _song[3] + _quieter + linear_to_db(maxf(sin(_rounds * PI * 0.5), 0.0001))
+	if _moved_on and _rounds <= 0.0:
+		_drop_round()
+	elif not _moved_on and _rounds >= 1.0 and _player.playing:
+		_player.stop()
+
+
+func _drop_round() -> void:
+	if _round:
+		_round.queue_free()
+	_round = null
+	_rounds = 0.0
+	_moves_on = false
+	_moved_on = false
 
 
 ## How far a race is: 1 in its final lap, where the song's harder part takes over, and 2
@@ -262,7 +347,7 @@ func _go_on(list: String) -> void:
 	_left["race"] = [_song, _player.get_playback_position()]
 	_after = ""
 	_list = ""
-	play(list)
+	play(list, false, "", _favorite)
 
 
 ## Starts a part just before the next of these beats in what plays now. Null while that is
@@ -319,8 +404,79 @@ func skip(by: int) -> void:
 	if _after:
 		_go_on(_after)
 		return
+	_step(by)
+
+
+## Songs that the player doesn't want to hear in the track editor are passed over.
+func _step(by: int) -> void:
 	var songs := _songs(_list)
-	var song: Array = songs[posmod(songs.find(_song) + by, songs.size())]
+	var heard := _heard(_list)
+	var at := songs.find(_song)
+	for i in songs.size():
+		at = posmod(at + by, songs.size())
+		if songs[at] in heard:
+			_start(songs[at], songs[at][2])
+			return
+	_stop()
+
+
+## Pauses it in the track editor and on its test laps until it is told to go on. The rest of the game
+## has its music all the same.
+func hold(yes: bool) -> void:
+	_held = yes
+	_still()
+	held.emit()
+
+
+func is_held() -> bool:
+	return _held and (_list == "editor" or TrackLayout.from_editor)
+
+
+func _still() -> void:
+	for part: AudioStreamPlayer in [_player, _harder, _ending]:
+		if part and part.stream_paused != is_held():
+			part.stream_paused = is_held()
+
+
+## All songs of the list that plays, and the one that is on, as in LISTS.
+func songs() -> Array:
+	return _songs(_list) if _list else []
+
+
+func playing() -> Array:
+	return _song
+
+
+## Whether the track editor plays this one by itself. Turned off, it goes on to the next if that is
+## the one that plays, and if none is left the music is off.
+func wants(song: Array) -> bool:
+	return song[0] not in Settings.unheard
+
+
+func want(song: Array, yes: bool) -> void:
+	if yes == wants(song):
+		return
+	if yes:
+		Settings.unheard.erase(song[0])
+	else:
+		Settings.unheard.append(song[0])
+	Settings.save()
+	_coming.erase("editor")
+	if _list != "editor":
+		return
+	if yes and not _song:
+		_start(song, song[2])
+	elif not yes and song == _song:
+		_step(1)
+	else:
+		_fill("editor")
+
+
+## Plays one of them from its start, even if it was paused or is one that is left out.
+func pick(song: Array) -> void:
+	if _follows():
+		return
+	hold(false)
 	_start(song, song[2])
 
 
@@ -351,6 +507,11 @@ func _songs(list: String) -> Array:
 	return songs
 
 
+## Those of them that come up by themselves.
+func _heard(list: String) -> Array:
+	return _songs(list).filter(wants) if list == "editor" else _songs(list)
+
+
 ## Whether the others hear what plays here, so that it has to be a song everybody has.
 func _leads() -> bool:
 	return Net.is_on() and Net.music_from() == Net.me
@@ -370,6 +531,8 @@ static func _is_own(song: Array) -> bool:
 func _next() -> void:
 	_fill(_list)
 	if _coming[_key(_list)].is_empty():
+		if _list == "editor":
+			_stop()
 		return
 	var songs: Array = _coming[_key(_list)]
 	# The menu and the garages have some in common.
@@ -401,13 +564,25 @@ func _key(list: String) -> String:
 ## kind comes next, by its share, and then any song of that kind.
 func _fill(list: String) -> void:
 	if _coming.get(_key(list), []).is_empty():
-		var songs := _songs(list)
+		var songs := _heard(list)
 		songs.shuffle()
-		if list != "race":
+		if list == "editor":
+			var fresh := songs.filter(func(song: Array) -> bool: return song not in _lately)
+			songs = (fresh if fresh else songs).slice(0, DRAWN)
+		elif list != "race":
 			songs = _draw(songs)
+			if _is_favored():
+				var favorite := _find(list, _favorite)
+				songs.erase(favorite)
+				songs = [favorite] + songs.slice(0, DRAWN - 1)
 		elif songs.size() > 1 and songs[0] == _song:
 			songs.append(songs.pop_front())
 		_coming[_key(list)] = songs
+
+
+## Whether the song that suits this place has its turn. On a server everybody hears the host's.
+func _is_favored() -> bool:
+	return _favorite != "" and not Net.is_on() and not _lately.slice(-FAVORED_APART).any(func(song: Array) -> bool: return song[0] == _favorite) and randf() < FAVORED
 
 
 ## Some of these songs, which are in no order.
@@ -496,6 +671,19 @@ func _between(one: float, other: float) -> float:
 	return fposmod(other - one + round_trip / 2.0, round_trip) - round_trip / 2.0
 
 
+## No song at all, until one is asked for.
+func _stop() -> void:
+	_left.erase(_list)
+	_song = []
+	if _player:
+		_player.finished.disconnect(_on_finished)
+		var fade := _player.create_tween()
+		fade.tween_property(_player, "volume_db", -50.0, FADE)
+		fade.tween_callback(_player.queue_free)
+		_player = null
+	held.emit()
+
+
 func _start(song: Array, from: float) -> void:
 	var stream := _read(song)
 	if stream == null:
@@ -507,6 +695,7 @@ func _start(song: Array, from: float) -> void:
 	var is_new := song != _song
 	if is_new:
 		_drop_parts()
+	_drop_round()
 	if _player:
 		var old := _player
 		old.finished.disconnect(_on_finished)
@@ -531,6 +720,7 @@ func _start(song: Array, from: float) -> void:
 		stream.loop = true
 		stream.loop_offset = song[5]
 	_player.play(from)
+	_still()
 	if is_new:
 		started.emit(song[1], song[4])
 	# The one after it is read in good time, so that a race never waits for it.
@@ -588,9 +778,12 @@ static func _open(path: String) -> AudioStream:
 
 func _process(delta: float) -> void:
 	_quieter = move_toward(_quieter, PAUSED if get_tree().paused else 0.0, delta * 30.0)
-	_mix(delta)
+	_still()
+	if not is_held():
+		_mix(delta)
+	_mix_round(delta)
 	if _player:
-		var share := (1.0 - _taken) * (1.0 - _ended)
+		var share := (1.0 - _taken) * (1.0 - _ended) * cos(_rounds * PI * 0.5)
 		if _is_back:
 			share = clampf(inverse_lerp(_song[5] - BACK_IN[0], _song[5] - BACK_IN[1], _player.get_playback_position()), 0.0, 1.0)
 		if _song in OLD:

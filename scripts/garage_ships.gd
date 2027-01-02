@@ -16,6 +16,12 @@ var ship: GarageShip
 ## one here.
 var ids := []
 var index := 0
+## All of them, while only those of a group are gone through.
+var every := []
+## Where the groups stand (px).
+var groups_at := Vector2(GarageNotes.EDGE + 34.0, 84.0)
+## The group that was picked last, so that it is still there after painting a ship.
+static var group := ""
 ## What the first button does with a ship, as a Callable (id), and what that is called. Left out,
 ## there is no such button.
 var pick := Callable()
@@ -75,7 +81,51 @@ func id_now() -> String:
 
 
 func begin() -> void:
+	every = ids
+	if group:
+		var good := _of_group(group)
+		if id_now() in good:
+			index = good.find(id_now())
+			ids = good
+		else:
+			group = ""
 	_show()
+
+
+func end() -> void:
+	look.notes.groups.hide()
+	var id := id_now()
+	ids = every
+	index = maxi(ids.find(id), 0)
+
+
+func groups() -> bool:
+	return every.size() >= GarageGroups.WORTH_IT
+
+
+func _of_group(which: String) -> Array:
+	if which == "":
+		return every
+	return GarageGroups.of(every.filter(func(id: String) -> bool: return id != NEW), which, func(id: String) -> Dictionary: return ShipTune.points_of(choice_of(id)))
+
+
+## The ship that is there stays if it is one of them. Otherwise the best one comes.
+func pick_group(to: String) -> void:
+	var id := id_now()
+	var good := _of_group(to)
+	if good.is_empty():
+		return
+	group = to
+	ids = good
+	index = maxi(ids.find(id), 0)
+	if id_now() != id:
+		_show()
+	look.follow_hand(true)
+
+
+func _show_groups() -> void:
+	if groups():
+		look.notes.groups.show_at(group, groups_at)
 
 
 func move(way: Vector2i) -> void:
@@ -158,6 +208,7 @@ func pose() -> Dictionary:
 
 
 func tell() -> void:
+	_show_groups()
 	var notes := look.notes
 	var note := notes.begin(NOTE)
 	if id_now() == NEW:

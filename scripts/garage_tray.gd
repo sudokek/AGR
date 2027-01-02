@@ -29,6 +29,8 @@ const VIEWS := {
 ## Room under it (px at 900 lines), and what is taken on its left.
 var low := 62.0
 var from_left := GarageNotes.EDGE
+## What is taken over it (px), for what stands there.
+var over := 0.0
 ## Each is {word, kind} and what its kind needs: `make`, a Callable that gives [[Mesh, Transform3D], ...]
 ## on any thread, with `paint` and `view`, or `picture`, or `color`, or `letters`. `less` is a
 ## small line under the word, in `less_color`.
@@ -118,7 +120,7 @@ func show_tabs(names: Array[String], now: int) -> void:
 
 ## How much of the screen it takes from below, or nothing.
 func room() -> float:
-	return get_parent_area_size().y - position.y + 10.0 if visible else 0.0
+	return get_parent_area_size().y - position.y + 10.0 + over if visible else 0.0
 
 
 func _high() -> float:
@@ -259,7 +261,7 @@ func high_of_one() -> float:
 
 func _draw() -> void:
 	var full := get_parent_area_size()
-	draw_texture_rect(_shade, Rect2(-position.x, -46, full.x, full.y - position.y + 46), false)
+	draw_texture_rect(_shade, Rect2(-position.x, -46 - over, full.x, full.y - position.y + 46 + over), false)
 	_draw_tabs()
 	for i in items.size():
 		var area := _area(i)

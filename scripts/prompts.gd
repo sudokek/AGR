@@ -32,6 +32,7 @@ const FIXED := {
 	"advanced": [["north"], []],
 	"third": [["north"], ["e"]],
 	"song": [["lb", "rb"], ["m"]],
+	"group": [["lb", "rb"], ["g"]],
 	"camera": [["l3"], ["f"]],
 	"zoom": [["lt", "rt"], ["minus", "plus"]],
 	"delete": [["north"], ["del"]],

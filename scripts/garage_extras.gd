@@ -5,6 +5,7 @@ extends HBoxContainer
 
 var look: GarageLook
 var _zooms := false
+var _groups := false
 
 
 func _init(for_look: GarageLook) -> void:
@@ -35,17 +36,23 @@ static func at_the_bottom(for_look: GarageLook, under: Node) -> void:
 
 ## Not every page can be zoomed.
 func _process(_delta: float) -> void:
-	if look.can_zoom() != _zooms:
+	if look.can_zoom() != _zooms or _has_groups() != _groups:
 		_show()
+
+
+func _has_groups() -> bool:
+	return look.hand != null and look.hand.groups()
 
 
 func _show() -> void:
 	_zooms = look.can_zoom()
+	_groups = _has_groups()
 	for old in get_children():
 		remove_child(old)
 		old.queue_free()
 	add_child(GarageArcadeStats.small_button(Prompts.icons("camera"), "Reset camera", look.reset_view))
 	if _zooms:
 		add_child(GarageArcadeStats.small_button(Prompts.icons("zoom"), "Zoom"))
-	if Music.can_skip():
+	# A pad's two buttons for it go through the groups where there are some.
+	if Music.can_skip() and not (_groups and Prompts.style != "keys"):
 		add_child(GarageArcadeStats.small_button(Prompts.icons("song"), "Song: " + Music.title(), Music.skip.bind(1)))
