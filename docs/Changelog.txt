@@ -4,24 +4,21 @@ NEW
 - New menus: everything leans and folds like the game's name, with the track flying by beside it. The main menu, the leaderboard, settings, pause, multiplayer, replays and the results after a race all have it, and your place at the finish is huge now.
 - New here? Your first races in the Arcade show the keys along the bottom of the screen. Each one goes away the first time you use it, and all of them after your first finished race.
 - Cross the finish line and the music tells you: the race song cuts off and a finish song by Mettlesmith takes over until you leave. In the top three you get a moment to enjoy it, then the times pop up, or sooner at the press of a button. From 4th place down they're there at once. Whoever is still racing fills in.
-
-BETTER
-- The whole game starts about half as loud as before, and the mix is the same. Want it back? Set "Everything" in the sound settings to 100%. Did you turn SCRAMJET down in Windows? Then turn it up a bit again.
-- The drift is a real choice now: it turns harder and slides wide, but costs a lot of speed while you hold it. Let go and most of that speed comes right back. Great in hairpins, slower in fast bends. The same for every ship, online too, and the racers know how to use it.
-
-SCRAMJET 0.30.3
-
-NEW
 - Ships and parts are sorted into groups in every garage: Speed, Acceleration, Boost, Handling, Strafe and Tank. Pick one and only those that are good at it are left, the best first. Click a group, press G, or use the shoulder buttons on a controller.
 - The track editor has a small music player in the corner, with all 23 songs to pick from. Uncheck the ones you don't want to hear, and they never come up there again.
 
 BETTER
+- Dust Devil has a new road: the sand now swings left and right from one bend into the next, past the dust devils, before the canyon, the drop and the same massive jump. Best laps on it start fresh.
+- Highbough is easier on the eyes: no more white glare when you fly toward the sun, and the far trees fade softly into the blue of the sky.
+- The whole game starts about half as loud as before, and the mix is the same. Want it back? Set "Everything" in the sound settings to 100%. Did you turn SCRAMJET down in Windows? Then turn it up a bit again.
+- The drift is a real choice now: it turns harder and slides wide, but costs a lot of speed while you hold it. Let go and most of that speed comes right back. Great in hairpins, slower in fast bends. The same for every ship, online too, and the racers know how to use it.
 - The energy bar shows where your energy goes: it burns away while you boost and loses a red piece with every hit. The flame beside it lights up once boost is ready and flickers while you boost.
 - More music in the menus: Jellyfish, Control, Temples and Evolution are back, and every menu, the garages and the campaign too, plays all 21 menu songs now. Lavender comes up more in the arcade garage, and Celadon in the campaign.
 - The intro: only Enter, Space, Esc and Backspace skip it now, or any button on a controller. Alt+Tab, the volume keys and the mouse don't any more.
 - Online: once three ships are home, everybody else has 45 seconds to finish instead of 30.
 
 FIXED
+- Where the road splits, the camera no longer swings away with the ship's nose. It shows where you're really flying, so you can see whether you'll make it past the wall between the two roads. That wall is easier to see now too: lighter, with a line of light on top.
 - Going into a race while the game is still loading could freeze it for more than a second. It doesn't any more, and your first race opens faster.
 - The intro: the race starts exactly as the song drops, also on your very first start. It came a few seconds late there.
 

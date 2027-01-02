@@ -29,6 +29,9 @@ extends Node3D
 ## - banks: snow piled up against the railings and frost on the light posts, see SnowBanks.
 ## - snow_on: the one kind of scenery of the lap that has these two, if not all of it.
 ## - mist: it lies in the valleys, [how far below the road it begins, how thick it is].
+## - lit_mist: the mist that the sun lights up with Light in the air on, [how brightly, how thick it is],
+##   by the weather of the first lap. Without it: LIT_MIST, where it can be changed for all tracks.
+## - into_sky: how far what is far away takes on the color of the sky behind it, and not of the haze, 0 to 1.
 ## - sunlit: 1 for an open sea with white crests and a path of glints toward the sun, see
 ##   shaders/sunlit_sea.gdshaderinc.
 ## - like: the older kind it is to those who race, as some are better in the rain than others.
@@ -131,7 +134,7 @@ const KINDS := {
 	"still_night": {"name": "Still night", "like": "spores", "flower": true, "far": "res://scripts/night_flower.gd", "haze": 0.0007, "sun": 0.4, "sun_shows": true, "gleam": 0.25, "disc": 0.0, "over": {"low": Vector2(-25, 187), "fill": Color("5666c0"), "by_sky": 0.3, "sky": []}, "curve": 0.2, "sky": [Color("050722"), Color("2b3aa8"), Color("1a2468"), Color("c0a8ff")], "fall": {"count": 550, "nearest": Vector2(8, 20), "longest": 0.8, "speed": Vector3(0.8, 0.9, 0.5), "width": 0.14, "shutter": 0.004, "color": Color(1, 0.55, 0.78, 0.9), "round": 1, "flutter": 1.4, "shine": 2.0}},
 	# A clear morning, the mother tree in front of the sun, and her daughter at the other end of the lap:
 	# see MotherTree. A few of their red leaves drift over the whole lap.
-	"scarlet_morning": {"name": "Scarlet morning", "like": "clear", "far": "res://scripts/mother_tree.gd", "haze": 0.0003, "sun": 1.7, "sun_shows": true, "gleam": 0.4, "disc": 24.0, "over": {"low": Vector2(-25, -8), "fill": Color("7fa8ac"), "by_sky": 0.3}, "curve": 0.14, "sky": [Color("1584a2"), Color("dff8ee"), Color("86c6c2"), Color("ffe2cc")]},
+	"scarlet_morning": {"name": "Scarlet morning", "like": "clear", "far": "res://scripts/mother_tree.gd", "lit_mist": [0.35, 0.001], "into_sky": 0.45, "haze": 0.00022, "sun": 1.7, "sun_shows": true, "gleam": 0.4, "disc": 24.0, "over": {"low": Vector2(-25, -8), "fill": Color("7fa8ac"), "by_sky": 0.3}, "curve": 0.14, "sky": [Color("1584a2"), Color("dff8ee"), Color("86c0da"), Color("ffe2cc")]},
 	# For viridian_speedway:
 	# For track_01:
 	# For prism:
@@ -176,6 +179,8 @@ const MIST_STEP := 50.0
 const MIST_AHEAD := 2400.0
 const MIST_BEHIND := 500.0
 
+## The mist that the sun lights up, as "lit_mist" in KINDS, for every track without one of its own.
+const LIT_MIST := [1.0, 0.0025]
 ## The air of the Liner, which is made for it: a light haze at its far end, from and to (m).
 const SHIP_AIR := Color(0.55, 0.72, 0.95)
 const SHIP_HAZE := 0.45
@@ -325,6 +330,9 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 	# A copy, as every other scene shares the original.
 	_sky = world.environment.duplicate(true)
 	world.environment = _sky
+	var lit: Array = kind_of(now).get("lit_mist", LIT_MIST)
+	_sun.light_volumetric_fog_energy = lit[0]
+	_sky.volumetric_fog_density = lit[1]
 	_plain_fill = [_sky.ambient_light_color, _sky.ambient_light_sky_contribution]
 	_clear = _read_look()
 	_take_air(air)
@@ -736,6 +744,7 @@ func _show_look() -> void:
 	_sky.volumetric_fog_albedo = seen.haze.lerp(Color.WHITE, 0.4)
 	_sky.fog_density = seen.thick * haze
 	_sky.fog_sky_affect = seen.over_sky
+	_sky.fog_aerial_perspective = kind_of(now).get("into_sky", 0.0)
 	_sky.ssr_enabled = Settings.of("reflections") and not _is_film() and (_ship.layout.lap().mirrors or maxf(goal.wet, _from.wet if _fade < 1.0 else 0.0) > 0.5)
 	_sun.light_color = seen.sun
 	_sun.light_energy = seen.bright

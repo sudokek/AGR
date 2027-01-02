@@ -93,13 +93,16 @@ func _process(delta: float) -> void:
 		_leaves.visible = _open > 0.0
 
 
-func show_sky(there: float, _sky: ProceduralSkyMaterial, mist: Color) -> void:
+func show_sky(there: float, sky: ProceduralSkyMaterial, mist: Color) -> void:
 	_woods.visible = there > 0.02
 	for tree in _trees:
 		tree.visible = there > 0.02
 	for paint: ShaderMaterial in [_paint, _forest]:
 		paint.set_shader_parameter("there", there)
 		paint.set_shader_parameter("mist", mist)
+		paint.set_shader_parameter("sky_top", sky.sky_top_color)
+		paint.set_shader_parameter("sky_low", sky.sky_horizon_color)
+		paint.set_shader_parameter("curve", sky.sky_curve)
 	for paint in _land:
 		paint.set_shader_parameter("lamps", lerpf(1.0, LAMPS, there))
 

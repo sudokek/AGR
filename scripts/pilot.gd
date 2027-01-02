@@ -207,6 +207,8 @@ const DRIFTS_ANYWAY := 1.2
 const DRIFTS_UNTIL := 0.6
 const DRIFTS_LOOKS := 0.25
 const DRIFTS_FOR := 0.2
+## Nor does it on a straight this many seconds before a jump, which asks for all its speed.
+const DRIFTS_NO_JUMP := 3.0
 ## How far it lets the ship slide in a corner before it strafes to catch it.
 var _catch := 0.5
 ## Its own version of the racing line: how many seconds early (below 0) or late it
@@ -533,6 +535,9 @@ func fly(delta: float) -> void:
 ## Whether to drift now. `asks` is how much steering it wants, as a share of what there is without
 ## a drift, and `bends` how much of that the road asks for, to either side.
 func _drifts(road: TrackLayout, v: float, asks: float, bends: float, delta: float) -> bool:
+	if absf(bends) < DRIFTS_IN and _jump_in < v * DRIFTS_NO_JUMP:
+		_drifting = 0.0
+		return false
 	var on := asks > lerpf(DRIFTS_FROM.x, DRIFTS_FROM.y, traits.flair) and absf(bends) > DRIFTS_IN or asks > DRIFTS_ANYWAY
 	if _drifting > 0.0 and not on:
 		# Right through to the end of the bend, and then let go once, for all the push at a time.

@@ -5,6 +5,10 @@ extends Camera3D
 ## watches has a fifth: from where the audience is, see CrowdSeats.
 
 const WALLED := Track.ROAD_HALF_WIDTH - 0.3
+## How far before a split the view turns to the way the ship really flies, and for how long after
+## the roads are apart (m).
+const PART_FROM := 150.0
+const PART_ON := 200.0
 
 enum View { FIRST, THIRD, FAR, CROWD, NEAR }
 ## One after the other, with the button for it.
@@ -62,6 +66,10 @@ const BETWEEN := 1.2
 @export var drift_looks := 0.1
 @export var drift_leans := 0.09
 @export var drift_seat := Vector2(0.06, 0.16)
+## Where two roads part, how much the 3rd person views point the way the ship really flies, and
+## not where its nose points: 0 is not at all, 1 is all the way. Whoever turns hard there sees
+## whether they still get past the wall between the roads, and not the free road beside it.
+@export var split_flies := 1.0
 ## How far the right stick turns the view, in degrees.
 @export var look_side := 150.0
 @export var look_tilt := 35.0
@@ -74,6 +82,9 @@ var feel := SpeedFeel.new(self)
 var view: View = Settings.of("view")
 var _x := 0.0
 var _heading := 0.0
+## The way the ship really flies, as an angle to the road, and how much that counts right now.
+var _course := 0.0
+var _parting := 0.0
 ## How far along the road it is from where it belongs, right after the ship went
 ## over to a road that points another way.
 var _along := 0.0
@@ -93,6 +104,8 @@ var _sunk := 0.0
 var _look := Vector2.ZERO
 ## How far to either side the camera may go: as far as the walls, if there are any.
 var _room := WALLED
+## How far into each split the roads have only just parted (m), by its first path.
+var _parts := {}
 var _fall_from := Vector3.ZERO
 var _fall_way := Vector3.FORWARD
 var _was_falling := false
@@ -126,6 +139,8 @@ func settle() -> void:
 	_x = ship.x
 	_along = 0.0
 	_heading = ship.heading
+	_course = _flies()
+	_parting = split_flies if ship.layout and _roads_part() else 0.0
 	_lift = ship.lift
 	_level = 0.0
 	_late = 0.0
@@ -143,6 +158,7 @@ func change_road(aside: float, turned: float) -> void:
 	_x = ship.x + aside + behind * cos(turned)
 	_along -= behind * sin(turned)
 	_heading += turned
+	_course += turned
 	# Seen from the new road the camera may be further out than its walls allow. It
 	# stays where it is and is eased back in from there.
 	_room = maxf(_room, 40.0)
@@ -179,6 +195,9 @@ func _physics_process(delta: float) -> void:
 	_x = ship.x - ship.layout.across(ship.s, _x, ship.x) * exp(-20.0 * quick)
 	_along = lerpf(_along, 0.0, 1.0 - exp(-20.0 * quick))
 	_heading = lerp_angle(_heading, ship.heading, 1.0 - exp(-14.0 * quick))
+	# Calmer than the nose: going over to the other road, the ship flies another way at once.
+	_course = lerp_angle(_course, _flies(), 1.0 - exp(-7.0 * quick))
+	_parting = move_toward(_parting, split_flies, delta * 2.0) if _roads_part() else move_toward(_parting, 0.0, delta)
 	_lift = lerpf(_lift, ship.lift, 1.0 - exp(-12.0 * quick))
 	_level = move_toward(_level, 1.0 if ship.falls_down_stairs() else 0.0, delta * 6.0)
 	var sinks := clampf((_was_high - ship.global_position.y) / delta, 0.0, 40.0)
@@ -203,6 +222,8 @@ func _physics_process(delta: float) -> void:
 		straight = straight.rotated(ship.global_basis.x, dips)
 	# In a drift it looks more the way the ship goes, and from the cockpit into the turn.
 	straight = straight.rotated(up, ship.swung * (-drift_seat.x if first else drift_looks))
+	if not first:
+		straight = straight.rotated(up, angle_difference(_course, _heading) * _parting)
 	var ahead := straight.rotated(up, -yaw)
 	ahead = ahead.rotated(ahead.cross(up).normalized(), tilt)
 	# A destroyed ship is always watched from outside, and so is somebody else's.
@@ -335,12 +356,45 @@ func _behind(ahead: Vector3, up: Vector3, tilt: float) -> Vector3:
 	return ship.global_position - ahead * back + up * (clampf(rise, 1.2, 9.5) + _late)
 
 
+## The way the ship really flies, as an angle to the road. The road is as many times longer than
+## the ship thinks, so it goes far less to the side than its nose points.
+func _flies() -> float:
+	if ship.layout == null:
+		return ship.heading
+	var course := atan2(ship.velocity.y + ship._aside(), maxf(ship.velocity.x * ship.layout.big, 1.0))
+	# Nearly standing still, or going back, it has no course to speak of.
+	return lerp_angle(ship.heading, course, smoothstep(0.1, 0.3, ship.velocity.x / ship.stats.fast_speed))
+
+
+## Whether two roads are about to part, or have only just done so.
+func _roads_part() -> bool:
+	if ship.airborne or ship.layout.in_pipe(ship.s):
+		return false
+	var lap := ship.layout.lap()
+	for paths: Array in lap.splits.values():
+		var first: TrackLayout = paths[0]
+		var along := ship.s if ship.layout.parent else fposmod(ship.s - first.from_s + PART_FROM, lap.length) - PART_FROM
+		if ship.layout.parent and not paths.has(ship.layout):
+			continue
+		if not _parts.has(first):
+			# As far as the wall between them stands beside both.
+			var far := 0.0
+			while far < first.length and first.seam_at(far, 1.0) >= TrackLayout.NEAR and first.seam_at(far, -1.0) >= TrackLayout.NEAR:
+				far += 10.0
+			while far < first.length and minf(first.seam_at(far, 1.0), first.seam_at(far, -1.0)) < TrackLayout.NEAR:
+				far += 10.0
+			_parts[first] = far + PART_ON
+		if along < _parts[first]:
+			return true
+	return false
+
+
 ## Where the camera sits outside the ship. Being placed on the track itself, it
 ## can't cut through hills or loops.
 func _orbit(yaw: float, tilt: float) -> Vector3:
 	var place := _place()
 	var back := place.x
-	var angle := _heading + yaw - ship.swung * drift_aside
+	var angle := lerp_angle(_heading, _course, _parting) + yaw - ship.swung * drift_aside
 	var wanted := _x - sin(angle) * back
 	var side := clampf(wanted, -_room, _room)
 	var rise := place.y

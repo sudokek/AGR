@@ -46,6 +46,8 @@ const PIPE_SIDES := 40
 const PIPES_PER_CHUNK := 24
 
 enum Wall { NONE, THIN, FULL, BANK}
+## The wall between two roads that have just parted.
+const DIVIDER := Color(0.42, 0.5, 0.58)
 
 var layout: TrackLayout
 ## The materials that the weather wets or snows on: the road and the land.
@@ -178,7 +180,7 @@ func _build_road() -> void:
 	_build_pipes(shell)
 	_build_roof_strips()
 	_build_big_tunnels()
-	_build_dividers(shell)
+	_build_dividers()
 	_build_strips(shell)
 	_build_posts()
 	_build_gantries()
@@ -287,13 +289,20 @@ func _is_slab(s: float) -> bool:
 
 ## Thin walls where two paths have just parted, with a light and arrows at the
 ## point.
-func _build_dividers(shell: Material) -> void:
+func _build_dividers() -> void:
 	var points: Array[Transform3D] = []
+	# As light as the other walls, or nobody sees it on the dark road.
+	var plain := Image.create_empty(4, 4, false, Image.FORMAT_RGB8)
+	plain.fill(DIVIDER)
+	var paint := ShaderMaterial.new()
+	paint.shader = WALL_SHADER
+	paint.set_shader_parameter("picture", ImageTexture.create_from_image(plain))
 	for side: int in [-1, 1]:
 		var x := side * ROAD_HALF_WIDTH
 		var here := func(s: float, _part: int) -> bool: return _wall(s, side) == Wall.THIN
-		_build_ribbon(PackedVector2Array([Vector2(x, -2.0), Vector2(x, 4.3)]), shell, here)
-		_build_ribbon(PackedVector2Array([Vector2(x - 0.35, 4.3), Vector2(x + 0.35, 4.3)]), _light(_look().posts, 2.5), here)
+		_build_ribbon(PackedVector2Array([Vector2(x, -2.0), Vector2(x, 4.3)]), paint, here)
+		# A line of light along its top, over both faces: from behind a ship nobody sees the top.
+		_build_ribbon(PackedVector2Array([Vector2(x - 0.35, 3.5), Vector2(x - 0.35, 4.3), Vector2(x + 0.35, 4.3), Vector2(x + 0.35, 3.5)]), _light(_look().posts, 2.5), here)
 		if not layout.parent and layout.splits.is_empty():
 			continue
 		var piece := layout.length / _piece_count()
