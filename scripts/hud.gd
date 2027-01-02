@@ -328,6 +328,8 @@ func show_race(racers: Racers) -> void:
 	_place.visible = shown
 	_times.visible = shown
 	_around.visible = shown
+	# Where they are, the finish has its own.
+	show_hints(shown and Settings.of("hints"))
 
 
 ## 1st, 2nd, 3rd, 4th...

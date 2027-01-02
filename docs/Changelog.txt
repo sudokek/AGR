@@ -1,3 +1,26 @@
+SCRAMJET 0.30.2
+
+NEW
+- "Check for updates" in the game's folder: a small file you can double-click. It looks for a newer version and puts it in, without starting the game.
+
+BETTER
+- No more freezes while the game loads, not on the very first start and not after an update either. The intro, the bar and the menu keep moving the whole time.
+- No more long freeze when you open the page with the maps or go into a race.
+- Medium: the slower half of the racers is slower now. They turn in late, lift in corners and boost less, like people who are still learning, but they don't bump along the walls. So if you are new, you have somebody to race the whole way. The front of the field is as hard as before. Easy and Hard haven't changed.
+- The turn arrow on your screen now means "turn now". It used to come so early that turning right away put you into the wall. Now it goes by your speed and gives you a moment to react, and it stays until you are in the turn. The arrows beside the road are still your early warning.
+- Music: the menu, the garages and the races are all Mettlesmith now. The ten older songs have a new home in the track editor, next to the thirteen race songs in full.
+- Races with many ships ask less of your processor, so the slowest moments are a little smoother. Everybody drives exactly as before.
+- Campaign: "Way out" is gone from the shed, as there was nothing to do there. In the race hall it is called "Exit" now.
+
+FIXED
+- The long first loading no longer comes back every time you start the game. It happened to everybody whose campaign ship was built, and the intro couldn't be skipped either. Whatever is finished is now kept, even if you leave early.
+- A rare crash while the maps load in the background. It could take the whole game down, most likely on the very first start.
+- The list of keys no longer shows through behind the results after a race.
+- Turn arrows no longer show up in the middle of a loop or a corkscrew. They come once it is over.
+- No more turn arrows for the big round curve on Overgrowth. It was never a hard turn.
+- Starting a career: on the two name pages Enter goes on to the next page once you are done typing, and "Done" and the controller too. With the mouse, a name you type replaces the old one.
+- An error that showed up in the log now and then when the main menu opened is gone.
+
 SCRAMJET 0.30.1
 
 BETTER

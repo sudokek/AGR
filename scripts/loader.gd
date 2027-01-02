@@ -7,7 +7,7 @@ extends Node
 
 const MAPS := "res://tracks/game"
 ## What the menus and the garages need, and what only the maps do, which comes after the pilots.
-const FOLDERS: Array[String] = ["res://assets/ships", "res://assets/parts", "res://assets/prompts/keys", "res://assets/prompts/ps4", "res://assets/prompts/ps5", "res://assets/prompts/xbox", "res://assets/audio"]
+const FOLDERS: Array[String] = ["res://assets/ships", "res://assets/parts", "res://assets/prompts/keys", "res://assets/prompts/ps4", "res://assets/prompts/ps5", "res://assets/prompts/xbox", "res://assets/planets", "res://assets/audio"]
 const MAP_FOLDERS: Array[String] = ["res://assets/track", "res://assets/scenery"]
 const SCENES: Array[String] = ["res://scenes/garage.tscn", "res://scenes/career.tscn", "res://scenes/career_shed.tscn", "res://scenes/settings.tscn", "res://scenes/race.tscn"]
 
@@ -40,6 +40,27 @@ const PART_DRAWN := 0.35
 ## stops for up to 58 ms now and then, with one for no longer than when nothing is built.
 const MAPS_AT_ONCE := 1
 
+## The game's own shaders, which are translated before anything needs them: whoever needs one that
+## isn't done has to wait for it, with the picture standing still.
+## First the kinds of the engine's own paint that models, halls, garages and the signs in them have,
+## by what sets them apart. Anything that isn't in here only costs a longer picture.
+const PAINTS: Array[Dictionary] = [
+	{}, {"vertex_color_use_as_albedo": true}, {"shading_mode": 0}, {"emission_enabled": true}, {"cull_mode": 2},
+	{"cull_mode": 2, "emission_enabled": true}, {"cull_mode": 2, "emission_enabled": true, "emission_operator": 1},
+	{"transparency": 1, "shading_mode": 0}, {"transparency": 1, "cull_mode": 2}, {"transparency": 1, "shading_mode": 0, "disable_fog": true},
+	{"texture_filter": 2, "texture_repeat": false}, {"texture_filter": 5, "texture_repeat": false}, {"shading_mode": 0, "texture_filter": 5, "texture_repeat": false},
+	{"transparency": 4, "texture_filter": 5, "texture_repeat": false, "vertex_color_use_as_albedo": true, "vertex_color_is_srgb": true},
+	{"transparency": 4, "shading_mode": 0, "texture_filter": 5, "texture_repeat": false, "vertex_color_use_as_albedo": true, "vertex_color_is_srgb": true},
+	{"transparency": 1, "shading_mode": 0, "cull_mode": 2, "texture_filter": 0, "texture_repeat": false, "vertex_color_use_as_albedo": true, "vertex_color_is_srgb": true},
+]
+## What the final that the game opens with has in it. These come next, and the rest after go_on(),
+## as it would only be in the way.
+const SOON: Array[String] = ["drift_air", "engine_fire", "flag", "life", "scenery", "ship_paint", "smoke", "speed_air", "speed_blur", "speed_lines", "streets", "track_surface", "track_wall", "turn_board", "vapor_ring", "wake"]
+var _paints_left := PAINTS.size()
+var _to_translate: Array[String] = []
+var _in_line := -1
+var _later := 0
+
 var _warm_up: WarmUp
 var _task := -1
 ## Everything below is shared with the background thread, under the lock.
@@ -55,6 +76,10 @@ var _made_from := {}
 var _pause := false
 ## Those being built right now.
 var _doing := {}
+## The threads that are at it.
+var _threads := {}
+## How many there are for everything.
+var threads := 1
 ## Those that can't be built.
 var _failed := {}
 ## Whether a race is about to start, see to_race().
@@ -84,18 +109,30 @@ var _holds := false
 ## The maps that come before the others on a first start, and what it is the first one for. Empty
 ## on any other.
 var _first: Array[String] = []
-var _first_key := ""
+## The same for the halls and the garages, by what WarmUp calls them.
+var _first_places: Array[String] = []
+var _first_most := 0
+## What was drawn before on this graphics card with these settings, and the shaders of each.
+var _seen := {}
+var _seen_for := ""
+var _shaders_now := {}
 
 
 func _ready() -> void:
+	_count_threads()
 	for file in DirAccess.get_files_at(DataPack.on_disk(MAPS)):
 		if file.ends_with(".json"):
 			_to_build.append(MAPS.path_join(file))
 	# A different one behind the menu each time.
 	_to_build.shuffle()
-	if not _is_seen():
-		_first_key = _seen_key()
-		_pick_first()
+	_pick_first()
+	for file in ResourceLoader.list_directory("res://shaders"):
+		if file.ends_with(".gdshader"):
+			_to_translate.append("res://shaders".path_join(file))
+	# From the back.
+	var soon := _to_translate.filter(func(path: String) -> bool: return path.get_file().get_basename() in SOON)
+	_later = _to_translate.size() - soon.size()
+	_to_translate.assign(_to_translate.filter(func(path: String) -> bool: return path not in soon) + soon)
 	_to_load.assign(SCENES)
 	_to_load.append_array(_files_in(FOLDERS))
 	_to_load_for_maps = _files_in(MAP_FOLDERS)
@@ -108,6 +145,18 @@ func _ready() -> void:
 	_total = _left()
 	_warm_up = WarmUp.new()
 	add_child(_warm_up)
+
+
+## The engine doesn't say, so every one of them says that it is there, while none has anything to do.
+func _count_threads() -> void:
+	var there := {}
+	var all := OS.get_processor_count() * 2
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(_i: int) -> void:
+		_lock.lock()
+		there[OS.get_thread_caller_id()] = true
+		_lock.unlock()
+		OS.delay_usec(500), all, all, true))
+	threads = there.size()
 
 
 func _files_in(folders: Array[String]) -> Array[String]:
@@ -132,55 +181,126 @@ func _process(_delta: float) -> void:
 	var scene := get_tree().current_scene
 	ToCard.be_gentle(not _pause and scene != null and scene.scene_file_path != LOADING and not Opening.dark)
 	ToCard.next_frame()
-	if _first and _first_left() == 0:
-		# Not if the graphics settings were changed meanwhile.
-		if _first_key == _seen_key():
-			_remember()
+	_translate()
+	if is_first() and _first_left() == 0:
 		_lock.lock()
 		_first.clear()
 		_lock.unlock()
+		_first_places.clear()
 
 
-## What the graphics card gets ready depends on the game, on the card with its driver, and on
-## how the picture is put together.
+## One shader in each frame, and only once the threads have begun with all before it, as the picture
+## needs them too.
+func _translate() -> void:
+	if _in_line >= 0:
+		if not WorkerThreadPool.is_task_completed(_in_line):
+			return
+		WorkerThreadPool.wait_for_task_completion(_in_line)
+		_in_line = -1
+	if _paints_left == 0 and _to_translate.size() <= (_later if _holds else 0):
+		return
+	var one: Resource
+	if _paints_left > 0:
+		_paints_left -= 1
+		one = StandardMaterial3D.new()
+		for what: String in PAINTS[_paints_left]:
+			one.set(what, PAINTS[_paints_left][what])
+		# Nothing is ever painted with it. It only keeps its shader for all others of its kind, and
+		# without one of its own the picture doesn't wait for that to be done.
+		RenderingServer.material_set_shader(one.get_rid(), RID())
+	else:
+		one = load(_to_translate.pop_back())
+		one.get_rid()
+	_lock.lock()
+	_files.append(one)
+	_lock.unlock()
+	_in_line = WorkerThreadPool.add_task(func() -> void: pass, true)
+
+
+## Whether those that are needed next aren't done yet.
+func translates() -> bool:
+	return _paints_left > 0 or _to_translate.size() > (_later if _holds else 0) or _in_line >= 0
+
+
+## Whatever was just added to the scene is drawn without the picture stopping after this, as long as
+## nothing is to be seen meanwhile.
+func settle_view(eye: Camera3D) -> void:
+	await _warm_up.settle_view(eye)
+
+
+## What the graphics card gets ready depends on the card with its driver, and on how the picture is
+## put together. And on the shaders, which are written down for each piece, see note().
 func _seen_key() -> String:
 	var window := get_window()
-	return str([_shaders(), RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version(), RenderingServer.get_current_rendering_driver_name(), OS.get_video_adapter_driver_info(), window.msaa_3d, window.scaling_3d_mode, window.use_taa, window.use_hdr_2d])
+	return str([RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version(), RenderingServer.get_current_rendering_driver_name(), OS.get_video_adapter_driver_info(), window.msaa_3d, window.scaling_3d_mode, window.use_taa, window.use_hdr_2d])
 
 
 ## All shaders as one short text. An update that changes none of them needs no long start.
-func _shaders() -> String:
-	var all := PackedStringArray()
-	for file in ResourceLoader.list_directory("res://shaders"):
-		if file.ends_with(".gdshader"):
-			all.append(FileAccess.get_md5("res://shaders".path_join(file)))
-	all.sort()
-	return Updater.version() if all.is_empty() or "" in all else "".join(all).md5_text()
+## Every shader by its name, and what tells whether an update has changed it. Reading them all holds
+## up the picture, so it is done only once, before there is one.
+func _shaders() -> Dictionary:
+	if _shaders_now.is_empty():
+		for file in ResourceLoader.list_directory("res://shaders"):
+			if file.ends_with(".gdshader"):
+				var mark := FileAccess.get_md5("res://shaders".path_join(file)).left(12)
+				_shaders_now[file.get_basename()] = mark if mark else Updater.version()
+	return _shaders_now
 
 
-func _is_seen() -> bool:
-	var file := ConfigFile.new()
-	return file.load(SEEN) == OK and _seen_key() in file.get_value("drawn", "for", [])
-
-
-func _remember() -> void:
+func _read_seen() -> void:
+	_seen_for = _seen_key()
 	var file := ConfigFile.new()
 	file.load(SEEN)
-	var all: Array = file.get_value("drawn", "for", [])
-	all.erase(_seen_key())
-	all.append(_seen_key())
-	file.set_value("drawn", "for", all.slice(-SEEN_MOST))
+	_seen = (file.get_value("drawn", "pieces", {}) as Dictionary).get(_seen_for, {})
+
+
+## Whether this was drawn before, and no update has changed anything in it since.
+func _is_seen(piece: String) -> bool:
+	var was: Variant = _seen.get(piece)
+	return was is Dictionary and was.keys().all(func(shader: String) -> bool: return was[shader] == _shaders().get(shader))
+
+
+## Writes down at once that this is drawn: a hall, a garage or a world. So whoever leaves early, or
+## starts a race, only has the rest before them the next time.
+func note(piece: String, shaders: Array) -> void:
+	var marks := {}
+	for shader: String in shaders:
+		if _shaders().has(shader):
+			marks[shader] = _shaders()[shader]
+	# The graphics settings may have been changed meanwhile.
+	if _seen_for != _seen_key():
+		_read_seen()
+	if _seen.get(piece) == marks:
+		return
+	_seen[piece] = marks
+	var file := ConfigFile.new()
+	file.load(SEEN)
+	var all: Dictionary = file.get_value("drawn", "pieces", {})
+	# The newest is the last one.
+	all.erase(_seen_for)
+	all[_seen_for] = _seen
+	while all.size() > SEEN_MOST:
+		all.erase(all.keys()[0])
+	file.clear()
+	file.set_value("drawn", "pieces", all)
 	file.save(SEEN)
 
 
-## One map of every world comes before the others.
+static func world_of(path: String) -> String:
+	return "world " + str(MapList.one(path.get_file().get_basename()).get("planet", ""))
+
+
+## What was never drawn here comes before the rest: the halls, the garages and one map of every world.
 func _pick_first() -> void:
+	_read_seen()
+	_first_places.assign(WarmUp.all_places().filter(func(place: String) -> bool: return not _is_seen(place)))
 	var worlds := {}
 	for path in _to_build:
-		var planet: String = MapList.one(path.get_file().get_basename()).get("planet", "")
-		if not worlds.has(planet):
-			worlds[planet] = path
+		var world := world_of(path)
+		if not worlds.has(world) and not _is_seen(world):
+			worlds[world] = path
 	_first.assign(worlds.values())
+	_first_most = _first.size() + _first_places.size()
 	for path in _first:
 		_to_build.erase(path)
 	_to_build = _first + _to_build
@@ -188,12 +308,16 @@ func _pick_first() -> void:
 
 ## How many maps and garages of a first start still have to be drawn.
 func _first_left() -> int:
-	return _warm_up.places_left() + _first.filter(func(path: String) -> bool: return not _warm_up.has_drawn(path) and not has_failed(path)).size()
+	return _places_left() + _first.filter(func(path: String) -> bool: return not _warm_up.has_drawn(path) and not has_failed(path)).size()
+
+
+func _places_left() -> int:
+	return _first_places.filter(func(place: String) -> bool: return not _warm_up.has_place(place)).size()
 
 
 ## Whether this is a first start that isn't done with what comes first.
 func is_first() -> bool:
-	return not _first.is_empty()
+	return not _first.is_empty() or not _first_places.is_empty()
 
 
 ## Whether the game is starting, behind its loading screen, and not on the way to a race.
@@ -206,7 +330,8 @@ func at_start() -> bool:
 func lead(path: String, ships: Array) -> void:
 	hurry(path)
 	_lead = path
-	_lead_ships.assign(ships.filter(func(id: String) -> bool: return Fleet.has(id)))
+	# The player's own is the one that WarmUp draws everything with.
+	_lead_ships.assign((ships + [ShipBuild.flying()]).filter(func(id: String) -> bool: return Fleet.has(id)))
 	_holds = true
 	_lock.lock()
 	for id in _lead_ships:
@@ -367,6 +492,11 @@ func _open(scene: String) -> void:
 	while _then:
 		var to := _then
 		_then = ""
+		if to == RACE and Racers.wanted and not Net.racing and not TrackLayout.from_editor:
+			await Racers.make_ahead(self, layout_of(TrackLayout.current_path) if map_ready(TrackLayout.current_path) else null)
+			if _then:
+				Racers.drop_ahead()
+				continue
 		get_tree().change_scene_to_file(to)
 		for i in 4:
 			await get_tree().process_frame
@@ -440,15 +570,15 @@ func building() -> bool:
 ## Whether there is still something to get ready before Opening can be left: the garages, and the
 ## map behind the main menu.
 func busy() -> bool:
-	return not _halls_made or not _warm_up.has_places() or is_first() and _warm_up.places_left() > 0 or _warm_up.drawn() < 1 and _failed.size() < _total.z
+	return not _halls_made or not _warm_up.has_places() or _places_left() > 0 or _warm_up.drawn() < 1 and _failed.size() < _total.z
 
 
 ## How far along it is, 0 to 1, going by how long each part takes.
 func progress() -> float:
 	var left := _left()
 	var done := Vector3.ONE - Vector3(left) / Vector3(_total.max(Vector3i.ONE))
-	if _first:
-		return done.x * FIRST_FILES + done.y * FIRST_SHIPS + (1.0 - FIRST_FILES - FIRST_SHIPS) * (1.0 - _first_left() / float(_first_all()))
+	if is_first():
+		return done.x * FIRST_FILES + done.y * FIRST_SHIPS + (1.0 - FIRST_FILES - FIRST_SHIPS) * (1.0 - _first_left() / float(_first_most))
 	return done.x * PART_FILES + done.y * PART_SHIPS + (PART_MAP if left.z < _total.z and not building() else 0.0) + _warm_up.share() * PART_DRAWN
 
 
@@ -459,10 +589,6 @@ func doing() -> String:
 	if not _halls_made or _warm_up.wants_place():
 		return "Loading the garages"
 	return "Loading the maps" if _pilots_made else "Loading the pilots"
-
-
-func _first_all() -> int:
-	return _first.size() + WarmUp.PLACES_ALL
 
 
 ## The finished map for a track file, or null if it has to be built on the spot.
@@ -486,7 +612,8 @@ func take(path: String) -> Track:
 func give_back(path: String, map: Track) -> void:
 	if not _made_from.has(path) or map_ready(path):
 		return
-	map.get_parent().remove_child(map)
+	if map.get_parent():
+		map.get_parent().remove_child(map)
 	_lock.lock()
 	_maps[path] = map
 	_lock.unlock()
@@ -539,11 +666,38 @@ func _next(list: Array[String]) -> String:
 	return path
 
 
+## The threads that files, ships and maps are being got ready on.
+func busy_threads() -> Array:
+	_lock.lock()
+	var all := _threads.keys()
+	_lock.unlock()
+	return all
+
+
+func _is_on(busy: bool) -> void:
+	_lock.lock()
+	if busy:
+		_threads[OS.get_thread_caller_id()] = true
+	else:
+		_threads.erase(OS.get_thread_caller_id())
+	_lock.unlock()
+
+
 func _work() -> void:
+	_is_on(true)
+	_work_on()
+	_is_on(false)
+
+
+func _work_on() -> void:
 	if _lead != "" and not map_ready(_lead):
 		for id in _lead_ships:
 			ShipBuild.make_ahead(id)
 		_build_one(0)
+		var menu := load(WarmUp.MENU)
+		_lock.lock()
+		_files.append(menu)
+		_lock.unlock()
 		return
 	_load_all(_to_load)
 	while true:
@@ -611,6 +765,15 @@ func _make_garages() -> void:
 
 
 func _build_one(_index: int) -> void:
+	# The first one is often built on the thread that hands them out.
+	var known := OS.get_thread_caller_id() in busy_threads()
+	_is_on(true)
+	_build_next()
+	if not known:
+		_is_on(false)
+
+
+func _build_next() -> void:
 	_lock.lock()
 	var path: String = "" if _pause or _to_build.is_empty() else _to_build.pop_front()
 	_doing[path] = true

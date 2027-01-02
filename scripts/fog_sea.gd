@@ -201,20 +201,16 @@ func _add_lights(lap: TrackLayout, road: PackedVector3Array) -> void:
 				break
 	if rows.is_empty():
 		return
-	var quad := QuadMesh.new()
-	var many := MultiMesh.new()
-	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.use_custom_data = true
-	many.mesh = quad
-	many.instance_count = rows.size() * ROW
-	for i in many.instance_count:
-		many.set_instance_transform(i, rows[i / ROW])
-		many.set_instance_custom_data(i, Color((i % ROW + rng.randf_range(-0.2, 0.2)) / ROW, rng.randf(), rng.randf_range(0.7, 1.2), 0.0))
+	var places: Array[Transform3D] = []
+	var looks: Array[Color] = []
+	for i in rows.size() * ROW:
+		places.append(rows[i / ROW])
+		looks.append(Color((i % ROW + rng.randf_range(-0.2, 0.2)) / ROW, rng.randf(), rng.randf_range(0.7, 1.2), 0.0))
 	var paint := ShaderMaterial.new()
 	paint.shader = LIGHT
 	paint.render_priority = -80
 	var node := MultiMeshInstance3D.new()
-	node.multimesh = many
+	ToCard.place(node, QuadMesh.new(), places, [], looks)
 	node.material_override = paint
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.extra_cull_margin = ROW_LONG

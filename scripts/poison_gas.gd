@@ -28,6 +28,9 @@ const CLOUDS := Vector2i(32, 24)
 const WIND := 70.0
 
 var _shadowless: Array[GeometryInstance3D] = []
+## Where the smoke of each model comes out. Maps are built on two threads.
+static var _mouths := {}
+static var _mouths_lock := Mutex.new()
 
 
 func build(lap: TrackLayout, _kind: Dictionary, sun: Vector3) -> void:
@@ -81,19 +84,16 @@ func _add_steam(lap: TrackLayout, road: PackedVector3Array) -> void:
 				spots.append(at)
 	if spots.is_empty():
 		return
-	var many := MultiMesh.new()
-	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.use_custom_data = true
-	many.mesh = QuadMesh.new()
-	many.instance_count = spots.size()
-	for i in spots.size():
-		many.set_instance_transform(i, Transform3D(Basis(), spots[i]))
-		many.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), 0.0))
+	var places: Array[Transform3D] = []
+	var looks: Array[Color] = []
+	for spot in spots:
+		places.append(Transform3D(Basis(), spot))
+		looks.append(Color(rng.randf(), rng.randf(), 0.0))
 	var paint := ShaderMaterial.new()
 	paint.shader = STEAM
 	paint.render_priority = -15
 	var node := MultiMeshInstance3D.new()
-	node.multimesh = many
+	ToCard.place(node, QuadMesh.new(), places, [], looks)
 	node.material_override = paint
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
@@ -127,31 +127,24 @@ func _add_fumes(lap: TrackLayout, sun: Vector3) -> void:
 			if one.model.get_slice("/", 1) == STACKS and not one.gone:
 				from.append(Transform3D(Basis.from_scale(Vector3.ONE * RISE.y * one.at.basis.get_scale().y), one.at * _mouth(one.node.multimesh.mesh)))
 				many.append(CLOUDS.y)
-	var total := 0
-	for count in many:
-		total += count
-	if total == 0:
+	if from.is_empty():
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
-	var clouds := MultiMesh.new()
-	clouds.transform_format = MultiMesh.TRANSFORM_3D
-	clouds.use_custom_data = true
-	clouds.mesh = _cloud(rng)
-	clouds.instance_count = total
-	var slot := 0
+	var cloud := _cloud(rng)
+	var places: Array[Transform3D] = []
+	var looks: Array[Color] = []
 	for i in from.size():
 		var begun := rng.randf()
 		for k in many[i]:
-			clouds.set_instance_transform(slot, from[i])
-			clouds.set_instance_custom_data(slot, Color(fposmod(begun + (k + rng.randf_range(-0.3, 0.3)) / many[i], 1.0), rng.randf(), rng.randf(), 1.0 if many[i] == CLOUDS.x else 0.0))
-			slot += 1
+			places.append(from[i])
+			looks.append(Color(fposmod(begun + (k + rng.randf_range(-0.3, 0.3)) / many[i], 1.0), rng.randf(), rng.randf(), 1.0 if many[i] == CLOUDS.x else 0.0))
 	var paint := ShaderMaterial.new()
 	paint.shader = FUMES
 	paint.set_shader_parameter("wind", way_to(WIND))
 	paint.set_shader_parameter("sun", sun)
 	var node := MultiMeshInstance3D.new()
-	node.multimesh = clouds
+	ToCard.place(node, cloud, places, [], looks)
 	node.material_override = paint
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
@@ -179,14 +172,24 @@ func show_sky(there: float, _sky: ProceduralSkyMaterial, mist: Color) -> void:
 		node.material_override.set_shader_parameter("mist", mist)
 
 
-## The highest place of a model, where its smoke comes out.
+## The highest place of a model, where its smoke comes out. Its corners are only looked at once, as they
+## have to be fetched back from the graphics card.
 static func _mouth(mesh: Mesh) -> Vector3:
+	_mouths_lock.lock()
+	var known: Vector3 = _mouths.get(mesh, Vector3.INF)
+	_mouths_lock.unlock()
+	if known != Vector3.INF:
+		return known
 	var top := Vector3(0.0, -INF, 0.0)
 	for i in mesh.get_surface_count():
 		for spot: Vector3 in mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
 			if spot.y > top.y:
 				top = spot
-	return top * Vector3(1.0, 0.97, 1.0)
+	top *= Vector3(1.0, 0.97, 1.0)
+	_mouths_lock.lock()
+	_mouths[mesh] = top
+	_mouths_lock.unlock()
+	return top
 
 
 ## One cloud, as large as 1, with flat faces and a few lumps.

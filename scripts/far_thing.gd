@@ -6,12 +6,20 @@ extends Node3D
 
 ## What the track is in, for those that lay something over its road or land.
 var scene: Node
+## The weather that shows it.
+var weather: Weather
 ## Which way the lightning strikes, by compass, if it strikes in this thing alone ("strikes_at").
 var struck := 0.0
 
 
 ## `kind` is the entry that names it. `sun` is the way to where the sun is seen.
 func build(_lap: TrackLayout, _kind: Dictionary, _sun: Vector3) -> void:
+	pass
+
+
+## Called when a race begins with it. It stays with its map and may have been in one before, so what
+## moves goes back to its start here.
+func begin() -> void:
 	pass
 
 
@@ -32,6 +40,18 @@ static func way_to(compass: float, up := 0.0) -> Vector3:
 	var turn := deg_to_rad(compass)
 	var high := deg_to_rad(up)
 	return Vector3(sin(turn) * cos(high), sin(high), -cos(turn) * cos(high))
+
+
+## Where something on the map stands, which may not be in the scene yet, see Weather.build_for().
+static func stands(node: Node3D) -> Transform3D:
+	if node.is_inside_tree():
+		return node.global_transform
+	var at := node.transform
+	var over := node.get_parent()
+	while over is Node3D:
+		at = (over as Node3D).transform * at
+		over = over.get_parent()
+	return at
 
 
 ## Part of a round wall with the camera in its middle: which way its middle lies, how wide it is

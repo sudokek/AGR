@@ -35,7 +35,7 @@ const SPOTS := {
 		"name": "Cups", "eye": Vector3(3.9, 2.95, 6.3), "aim": Vector3(12.4, 2.6, 4.95), "fov": 42.0, "turn": -1.0, "soft": 11.0,
 		"left": "call", "right": "exit", "tag": Vector3(12.0, 3.2, 1.0)},
 	"exit": {
-		"name": "Way out", "eye": Vector3(-1.5, 2.0, 15.6), "aim": Vector3(-1.5, 1.8, 24.0), "fov": 40.0, "turn": -0.8, "soft": 14.0,
+		"name": "Exit", "eye": Vector3(-1.5, 2.0, 15.6), "aim": Vector3(-1.5, 1.8, 24.0), "fov": 40.0, "turn": -0.8, "soft": 14.0,
 		"left": "board", "right": "bench", "tag": Vector3(-1.5, 2.6, 23.0)},
 	"screen": {
 		"name": "Standings", "turn": -0.8, "left": "hangar", "right": "call", "down": "door", "strip": false},

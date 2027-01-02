@@ -77,9 +77,15 @@ func build(lap: TrackLayout, _kind: Dictionary, sun: Vector3) -> void:
 		_land.append_array(land.paints())
 
 
+func begin() -> void:
+	_open = 1.0
+	_leaf.set_shader_parameter("open", _open)
+	_leaves.visible = true
+
+
 func _process(delta: float) -> void:
 	# The ship that Weather follows, as a replay and the track editor have none of their own.
-	var ship := (get_parent() as Weather)._ship
+	var ship := weather._ship
 	var goal := 0.0 if ship.layout.piece_at(ship.s).get("tunnel", false) else 1.0
 	if _open != goal:
 		_open = move_toward(_open, goal, delta * 4.0)
@@ -108,14 +114,11 @@ func _add_leaves(sun: Vector3) -> void:
 		for spot: Vector3 in [Vector3(0, 0, -1), Vector3(0.52 * side, 0.26, 0.12), Vector3(0, 0, 1)]:
 			to.set_normal(Vector3(-0.45 * side, 0.9, 0.0).normalized())
 			to.add_vertex(spot)
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = to.commit()
-	multi.instance_count = LEAVES
-	for i in LEAVES:
-		multi.set_instance_transform(i, Transform3D())
+	var places: Array[Transform3D] = []
+	places.resize(LEAVES)
+	places.fill(Transform3D())
 	_leaves = MultiMeshInstance3D.new()
-	_leaves.multimesh = multi
+	ToCard.place(_leaves, to.commit(), places)
 	_leaves.material_override = _leaf
 	_leaves.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_leaves.custom_aabb = AABB(Vector3.ONE * -20000.0, Vector3.ONE * 40000.0)

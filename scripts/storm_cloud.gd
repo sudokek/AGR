@@ -57,6 +57,10 @@ func build(_lap: TrackLayout, _kind: Dictionary, sun: Vector3) -> void:
 			_over.append([node, _road])
 
 
+func begin() -> void:
+	flash(0.0)
+
+
 func show_sky(there: float, sky: ProceduralSkyMaterial, mist: Color) -> void:
 	for paint: ShaderMaterial in [_cloud, _rain, _dusk, _sea, _road]:
 		paint.set_shader_parameter("there", there)

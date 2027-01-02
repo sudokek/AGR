@@ -161,6 +161,12 @@ const JUMP := 600.0
 ## What the weather does to the road and the land. Their shaders have a number for each.
 const STATES := ["wet", "snow", "heat", "moonlit", "sunlit"]
 
+## What a kind of weather puts up besides what falls, as it is called in KINDS, and the sounds it has.
+const BIG: Array[String] = ["devils", "spindrift", "banks", "far", "mist", "moon"]
+const SOUNDS := {"rain_sound": "res://assets/audio/rain.wav", "wind_sound": "res://assets/audio/high_wind.wav", "lightning": "res://assets/audio/thunder.wav"}
+## The mountains of acid pools stay with the weather turned off.
+const POOLS := {"far": "res://scripts/acid_pools.gd"}
+
 ## Seconds it takes for one kind of weather to fade into another.
 const FADE := 15.0
 
@@ -223,6 +229,8 @@ var _windy := 0.0
 var _drifts := {}
 var _shimmer: ShaderMaterial
 var _things := {}
+## The map it is over, which has most of them already, see build_for().
+var _map: Track
 ## The one big thing of the scenery itself.
 var _far: FarThing
 var _eye := Vector3.ZERO
@@ -239,6 +247,8 @@ var _rain_sound: AudioStreamPlayer
 ## The steady roar of a windy world, in the background and under the gusts of ShipSound.
 var _wind_sound: AudioStreamPlayer
 var _thunder: AudioStreamPlayer
+## The thread that make_ahead() has at it.
+var _task := -1
 
 
 ## The weather a track is raced in, from each lap on. The player can turn it off.
@@ -305,6 +315,13 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 		for state in STATES:
 			for material in outside:
 				material.set_shader_parameter(state, 0.0)
+	_map = null
+	for node in get_parent().get_children():
+		if node is Track and (node as Track).layout == _ship.layout.lap():
+			_map = node
+	if _map:
+		for thing: Node3D in _map.ahead.values():
+			thing.process_mode = Node.PROCESS_MODE_DISABLED
 	# A copy, as every other scene shares the original.
 	_sky = world.environment.duplicate(true)
 	world.environment = _sky
@@ -329,9 +346,9 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 		_ambient = _sky.ambient_light_energy
 	_sky.fog_enabled = true
 	if air.has("far"):
-		_far = _add_far(air)
+		_far = _put_up("far", "", air)
 	elif _ship.layout.lap().pools():
-		_far = _add_far({"far": "res://scripts/acid_pools.gd"})
+		_far = _put_up("far", "pools", POOLS)
 	for id: String in plan.values():
 		if not _share.has(id):
 			_share[id] = 0.0
@@ -340,6 +357,13 @@ func start(laps: Dictionary, world: WorldEnvironment, sun: DirectionalLight3D, c
 	_find_zones()
 	set_process(not all_clear or not _zones.is_empty() or _in_drum or _on_ring)
 	turn_to(plan[1], 0.0)
+	if _map:
+		for thing: Node3D in _map.ahead.values():
+			# What other weather showed before, as when the player has turned it off since.
+			if thing.process_mode == Node.PROCESS_MODE_DISABLED:
+				thing.hide()
+				if thing is FarThing:
+					thing.show_sky(0.0, _sky.sky.sky_material, _look.haze)
 
 
 ## Where the sun stands, and the light from everywhere, so that the ships keep their colors in the
@@ -459,61 +483,153 @@ func _add_kind(id: String) -> void:
 		_add_fall(id, kind.fall)
 	if kind.get("shimmer", kind.get("heat", 0.0)) > 0.0:
 		_add_shimmer(id)
-	if kind.has("devils"):
-		var devils := DustDevils.new()
-		devils.build(_ship.layout.lap(), kind.devils, _ship.layout.lap().ground, _sun.basis.z)
-		add_child(devils)
-		_things[id].append(devils)
-	if kind.has("spindrift"):
-		var blown := Spindrift.new()
-		blown.build(_ship.layout.lap(), kind.spindrift, kind.get("snow_on", ""))
-		add_child(blown)
-		_things[id].append(blown)
-	if kind.has("banks"):
-		for track: Track in get_parent().find_children("*", "Track", true, false):
-			if track.layout == _ship.layout.lap():
-				var banks := SnowBanks.new()
-				banks.build(_ship.layout.lap(), track, kind.get("snow_on", ""))
-				add_child(banks)
-				_things[id].append(banks)
-	if kind.has("far"):
-		_things[id].append(_add_far(kind))
-	if kind.has("mist"):
-		_find_mist()
-		var top := GreatFalls.mist_over(_ship.layout.lap(), _ship.layout.lap().ground, kind.sky[2] if kind.has("sky") else _air.cloudy[2], kind.haze)
-		add_child(top)
-		_things[id].append(top)
-	if kind.has("moon"):
-		var moon := Moonrise.new()
-		moon.build(kind.moon, _sun.basis.z)
-		add_child(moon)
-		_things[id].append(moon)
+	for what in BIG:
+		if kind.has(what):
+			var thing := _put_up(what, id, kind)
+			if thing:
+				_things[id].append(thing)
+			if what == "mist":
+				_mist = thing.get_meta("heights")
 	if kind.has("rain_sound") and not _rain_sound:
-		_rain_sound = _sound("res://assets/audio/rain.wav")
+		_rain_sound = _sound(SOUNDS.rain_sound)
 		var rain: AudioStreamWAV = _rain_sound.stream
 		rain.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		rain.loop_end = int(rain.get_length() * rain.mix_rate)
 	if kind.has("wind_sound") and not _wind_sound:
-		_wind_sound = _sound("res://assets/audio/high_wind.wav")
+		_wind_sound = _sound(SOUNDS.wind_sound)
 		_wind_sound.bus = "Wind"
 	if kind.has("lightning"):
-		_thunder = _sound("res://assets/audio/thunder.wav")
+		_thunder = _sound(SOUNDS.lightning)
 		_thunder.max_polyphony = 2
 		_add_lightning()
 
 
-func _add_far(kind: Dictionary) -> FarThing:
+## Builds all that the weather puts up round a map, together with the map. It is a lot of work, and the
+## loader does that on a thread of its own, so the picture never stops for it. start() only shows it.
+static func build_for(map: Track) -> void:
+	var lap := map.layout.lap()
+	if lap.drum:
+		return
+	var air := lap.look()
+	var sun := (Basis.looking_at(-RingWorld.STAR) if air.has("ring") else Basis.from_euler(Vector3(deg_to_rad(air.low.x), deg_to_rad(air.low.y), 0.0))).z
+	# What it has already may be for other weather, with the sun elsewhere.
+	if not sun.is_equal_approx(map.ahead_sun):
+		for one: String in map.ahead.keys():
+			map.ahead[one].free()
+		map.ahead.clear()
+		map.ahead_sun = sun
+	# The same as in start() and _find_zones().
+	if air.has("far"):
+		_make_one(map, "far", "", air)
+	elif lap.pools():
+		_make_one(map, "far", "pools", POOLS)
+	var ids: Array = plan_of(lap).values()
+	for id in lap.zone_kinds():
+		if Settings.of("weather") or wears(id):
+			ids.append(id)
+	for id: String in ids:
+		var kind := kind_of(id)
+		for what in BIG:
+			if kind.has(what):
+				_make_one(map, what, id, kind)
+		for what: String in SOUNDS:
+			if kind.has(what):
+				map.ahead_sounds.append(load(SOUNDS[what]))
+
+
+static func _make_one(map: Track, what: String, id: String, kind: Dictionary) -> void:
+	if map.ahead.has(what + " " + id):
+		return
+	var thing := _make(what, kind, map.layout.lap(), map, map, map.ahead_sun)
+	thing.process_mode = Node.PROCESS_MODE_DISABLED
+	thing.hide()
+	map.add_child(thing)
+	map.ahead[what + " " + id] = thing
+	# Its models go to the graphics card a little at a time, like the rest of the map.
+	for node in [thing] + thing.find_children("*", "MeshInstance3D", true, false):
+		if node is MeshInstance3D and node.mesh is ArrayMesh and node.mesh.get_surface_count() > 0:
+			ToCard.sent(node.mesh.surface_get_array_len(0) * 36)
+
+
+## Builds on another thread what a map doesn't have yet, for whoever shows it while the picture has to
+## go on. Most of it came with the map, but not if weather was turned on since. Call it before start()
+## and before the map is in the scene. It is done once builds() says no.
+func make_ahead(_laps: Dictionary, map: Track, _for_ship: Ship, _its_air: Dictionary) -> void:
+	_task = WorkerThreadPool.add_task(build_for.bind(map))
+
+
+func builds() -> bool:
+	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+	return _task >= 0
+
+
+## Waits for that, as the map is needed somewhere else or this goes away. Call it before either.
+func leave_off() -> void:
+	# It may itself be waiting for the graphics card's queue, which this thread runs, or for the next
+	# frame, which doesn't come before this is done.
+	ToCard.be_gentle(false)
+	while builds():
+		RenderingServer.force_sync()
+		OS.delay_usec(200)
+
+
+## One of the things in BIG, on any thread. `scene` is what the map is in, or the map itself.
+static func _make(what: String, kind: Dictionary, lap: TrackLayout, map: Track, scene: Node, sun: Vector3) -> Node3D:
+	match what:
+		"devils":
+			var devils := DustDevils.new()
+			devils.build(lap, kind.devils, lap.ground, sun)
+			return devils
+		"spindrift":
+			var blown := Spindrift.new()
+			blown.build(lap, kind.spindrift, kind.get("snow_on", ""))
+			return blown
+		"banks":
+			if map == null:
+				return null
+			var banks := SnowBanks.new()
+			banks.build(lap, map, kind.get("snow_on", ""))
+			return banks
+		"mist":
+			var top := GreatFalls.mist_over(lap, lap.ground, kind.sky[2] if kind.has("sky") else lap.look().cloudy[2], kind.haze)
+			top.set_meta("heights", _mist_of(lap))
+			return top
+		"moon":
+			var moon := Moonrise.new()
+			moon.build(kind.moon, sun)
+			return moon
 	var far: FarThing = load(kind.far).new()
-	far.scene = get_parent()
-	far.build(_ship.layout.lap(), kind, _sun.basis.z)
-	add_child(far)
+	far.scene = scene
+	far.build(lap, kind, sun)
 	return far
+
+
+## The one that was built together with the map, or a new one where there is none, as in the track
+## editor and right after weather was turned on.
+func _put_up(what: String, id: String, kind: Dictionary) -> Node3D:
+	var thing: Node3D
+	# The pools are the same under any sun. The rest is made again if the sun stands elsewhere.
+	if _map and _map.ahead.has(what + " " + id) and (id == "pools" or _map.ahead_sun.is_equal_approx(_sun.basis.z)):
+		thing = _map.ahead[what + " " + id]
+		thing.process_mode = Node.PROCESS_MODE_INHERIT
+		thing.show()
+	else:
+		thing = _make(what, kind, _ship.layout.lap(), _map, get_parent(), _sun.basis.z)
+		if thing == null:
+			return null
+		add_child(thing)
+	if thing is FarThing:
+		thing.weather = self
+	if thing.has_method("begin"):
+		thing.begin()
+	return thing
 
 
 ## Mist fills the valleys up to below the road. Where the road goes down into one, the mist is low
 ## enough well before, so that the way ahead is always seen.
-func _find_mist() -> void:
-	var lap := _ship.layout.lap()
+static func _mist_of(lap: TrackLayout) -> PackedFloat32Array:
 	var count := ceili(lap.length / MIST_STEP)
 	var road := PackedFloat32Array()
 	for i in count:
@@ -524,12 +640,14 @@ func _find_mist() -> void:
 		for k in range(-int(MIST_BEHIND / MIST_STEP), int(MIST_AHEAD / MIST_STEP) + 1):
 			low = minf(low, road[posmod(i + k, count)])
 		lowest.append(low)
-	_mist.resize(count)
+	var mist := PackedFloat32Array()
+	mist.resize(count)
 	for i in count:
 		var sum := 0.0
 		for k in range(-10, 11):
 			sum += lowest[posmod(i + k, count)] / 21.0
-		_mist[i] = sum
+		mist[i] = sum
+	return mist
 
 
 ## Lays it round the ship, as high as it may be there.

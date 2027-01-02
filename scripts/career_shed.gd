@@ -194,7 +194,7 @@ func _add_spots() -> void:
 	look.add_spot("frame", {
 		"name": func() -> String: return "Your ship" if is_ready() else "The frame",
 		"eye": HOME_EYE, "aim": HOME_AIM, "fov": HOME_FOV, "soft": 40000.0, "tag": Vector3(0, 1.9, 0),
-		"left": "gate", "right": "screen", "up": "plate",
+		"left": "plate", "right": "screen", "up": "plate",
 		"tell": _tell_frame, "select": _use_frame, "extra": _use_frame_too})
 	look.add_spot("plate", {
 		"name": "Racing number",
@@ -213,22 +213,17 @@ func _add_spots() -> void:
 		"name": "The grand final",
 		"eye": WATCH_EYE, "aim": WATCH_AIM, "fov": WATCH_FOV, "soft": 40000.0,
 		"left": "frame", "select": func(_i: int) -> void: look.go("frame")})
-	look.add_spot("gate", {
-		"name": "Way out",
-		"eye": Vector3(-1.6, 2.0, -7.0), "aim": Vector3(1.4, 3.2, -30.0), "fov": 48.0, "soft": 40000.0, "tag": Vector3(-2.2, 0.4, -6.6),
-		"down": "frame", "up": "plate", "tell": _tell_gate, "select": _use_gate})
 	# Going there does something at once, see _on_moved().
 	look.add_spot("parts", {"name": "Parts", "eye": HOME_EYE, "aim": HOME_AIM, "fov": HOME_FOV})
 	look.add_thing("screen", -1, _marker(screen), CareerShedPlace.screen_box())
 	look.add_thing("plate", -1, place, CareerShedPlace.plate_box())
-	look.add_thing("gate", -1, place, AABB(Vector3(-CareerShedPlace.GATE.x, 0, CareerShedPlace.FRONT - 0.3), Vector3(CareerShedPlace.GATE.x * 2.0, CareerShedPlace.GATE.y, 0.2)))
 
 
 ## With the mouse every place is one click away, see CareerBar. The shop opens with a click on the
 ## ship too, so left and right don't go there.
 func _add_bar() -> void:
 	notes.buttons = true
-	var bar := CareerBar.make(look, [{"id": "frame", "words": ["Your ship", "The frame"]}, {"id": "parts", "words": ["Parts"], "mouse": true}, {"id": "plate", "words": ["Racing number"]}, {"id": "screen", "words": ["The grand final"]}, {"id": "gate", "words": ["Way out"]}])
+	var bar := CareerBar.make(look, [{"id": "frame", "words": ["Your ship", "The frame"]}, {"id": "parts", "words": ["Parts"], "mouse": true}, {"id": "plate", "words": ["Racing number"]}, {"id": "screen", "words": ["The grand final"]}])
 	bar.visit = func(id: String) -> void: _visit(id, look._first(id, Vector2i.ZERO))
 	bar.here = func() -> String: return "parts" if look.hand is CareerShedShop else look.at
 	bar.open = func() -> bool: return not _leaving and not look.hand is CareerShedSign and look.at not in ["mirror", "watch"]
@@ -383,19 +378,6 @@ func _named(words: String) -> void:
 
 
 # --- Off to the races ---
-
-func _tell_gate(_index: int) -> void:
-	var note := notes.begin()
-	if is_ready():
-		notes.go(note, "Fly to the race hall", "select")
-	else:
-		notes.text(note, "Nothing here flies yet", GarageNotes.MID, GarageNotes.SOFT)
-
-
-func _use_gate(_index: int) -> void:
-	if is_ready():
-		_set_off()
-
 
 ## All their money is in what stands there. They fly away in it.
 func _set_off() -> void:

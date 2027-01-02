@@ -68,8 +68,25 @@ var _corner := {}
 var _bends := {}
 var _lesson := {}
 var _care := {}
+## The same lists for the lap itself, as nearly everything that is asked is about it. All are
+## equally long, so a spot only has to be looked up once.
+var _lap_fastest := PackedFloat32Array()
+var _lap_best := PackedFloat32Array()
+var _lap_line_fastest := PackedFloat32Array()
+var _lap_line_x := PackedFloat32Array()
+var _lap_corner := PackedInt32Array()
+var _lap_care := PackedFloat32Array()
+var _lap_lesson := PackedFloat32Array()
+var _lap_paths_fastest: Array[PackedFloat32Array] = []
+var _lap_paths_x: Array[PackedFloat32Array] = []
+var _lap_last := 0
+var _lap_length := 1.0
 ## By split: where across the road each of its paths starts and ends.
 var _forks := {}
+
+
+func is_on(lap: TrackLayout) -> bool:
+	return _lap == lap
 
 
 func _init(lap: TrackLayout) -> void:
@@ -80,8 +97,26 @@ func _init(lap: TrackLayout) -> void:
 		_survey(road)
 	learn(Practice.tallies_of(lap))
 	_take_paths(lap)
+	_keep_lap()
 	for split: int in lap.splits:
 		_forks[split] = _sort_paths(lap.splits[split])
+
+
+func _keep_lap() -> void:
+	_lap_fastest = _fastest[_lap]
+	_lap_best = _best[_lap]
+	_lap_line_fastest = _line_fastest[_lap]
+	_lap_line_x = _line_x[_lap]
+	_lap_corner = _corner[_lap]
+	_lap_care = _care[_lap]
+	_lap_lesson = _lesson[_lap]
+	_lap_paths_fastest.clear()
+	_lap_paths_x.clear()
+	for path in _paths:
+		_lap_paths_fastest.append(path.fastest[_lap])
+		_lap_paths_x.append(path.x[_lap])
+	_lap_last = _lap_fastest.size() - 1
+	_lap_length = _lap.length
 
 
 func _survey(road: TrackLayout) -> void:
@@ -237,6 +272,7 @@ func learn(tallies: Array) -> void:
 		for corner in mini(lesson.size(), tallies[r].size()):
 			lesson[corner] = Practice.lesson_from(tallies[r][corner]) * _care[roads[r]][corner]
 		_lesson[roads[r]] = lesson
+	_lap_lesson = _lesson[_lap]
 
 
 func corners(road: TrackLayout) -> int:
@@ -344,14 +380,11 @@ func _sort_paths(paths: Array) -> Array[float]:
 func fastest_at(road: TrackLayout, s: float, on_line := 0.0, path := -1, drawn := 0.0) -> float:
 	if not road.parent:
 		# The same as below, with the spot looked up once.
-		var i := int(fposmod(s, road.length) / _step)
-		var most: PackedFloat32Array = _line_fastest[road]
-		var quickest := most[mini(i, most.size() - 1)]
+		var i := mini(int(fposmod(s, _lap_length) / _step), _lap_last)
+		var quickest := _lap_line_fastest[i]
 		if path >= 0:
-			most = _paths[path].fastest[road]
-			quickest = 1.0 / lerpf(1.0 / maxf(quickest, 1.0), 1.0 / maxf(most[mini(i, most.size() - 1)], 1.0), drawn)
-		most = _fastest[road]
-		return lerpf(most[mini(i, most.size() - 1)], quickest, on_line)
+			quickest = 1.0 / lerpf(1.0 / maxf(quickest, 1.0), 1.0 / maxf(_lap_paths_fastest[path][i], 1.0), drawn)
+		return lerpf(_lap_fastest[i], quickest, on_line)
 	var fastest := _value(_line_fastest, road, s)
 	if path >= 0:
 		# Between two lines the bend is in between as well.
@@ -363,18 +396,33 @@ func fastest_at(road: TrackLayout, s: float, on_line := 0.0, path := -1, drawn :
 ## line (1).
 func best_x(road: TrackLayout, s: float, on_line := 0.0, path := -1, drawn := 0.0) -> float:
 	if not road.parent:
-		var i := int(fposmod(s, road.length) / _step)
-		var places: PackedFloat32Array = _line_x[road]
-		var to := places[mini(i, places.size() - 1)]
+		var i := mini(int(fposmod(s, _lap_length) / _step), _lap_last)
+		var to := _lap_line_x[i]
 		if path >= 0:
-			places = _paths[path].x[road]
-			to = lerpf(to, places[mini(i, places.size() - 1)], drawn)
-		places = _best[road]
-		return lerpf(places[mini(i, places.size() - 1)] * 0.5, to, on_line)
+			to = lerpf(to, _lap_paths_x[path][i], drawn)
+		return lerpf(_lap_best[i] * 0.5, to, on_line)
 	var x := _value(_line_x, road, s)
 	if path >= 0:
 		x = lerpf(x, _value(_paths[path].x, road, s), drawn)
 	return lerpf(_value(_best, road, s) * 0.5, x, on_line)
+
+
+## What a racer makes of fastest_at(), open_corner() and lesson_at() at one spot of the lap, looked
+## up once: `turns` and `than` are how quickly it turns next to a plain ship, and the rest is as
+## in Pilot._most().
+func most_on_lap(s: float, on_line: float, path: int, drawn: float, turns: float, than: float, judged: float, crowded: float, margin: float) -> float:
+	var i := mini(int(fposmod(s, _lap_length) / _step), _lap_last)
+	var quickest := _lap_line_fastest[i]
+	if path >= 0:
+		quickest = 1.0 / lerpf(1.0 / maxf(quickest, 1.0), 1.0 / maxf(_lap_paths_fastest[path][i], 1.0), drawn)
+	var most := lerpf(_lap_fastest[i], quickest, on_line) * turns / than
+	most *= judged
+	if _lap_lesson.is_empty():
+		return most * lerpf(1.0, 1.0, on_line) * margin
+	var corner := _lap_corner[i]
+	if crowded != 1.0 and _lap_care[corner] < 1.0:
+		most *= crowded
+	return most * lerpf(1.0, _lap_lesson[corner], on_line) * margin
 
 
 func _value(of: Dictionary, road: TrackLayout, s: float) -> float:

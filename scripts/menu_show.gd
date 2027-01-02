@@ -92,6 +92,7 @@ func stop() -> void:
 	_left = 0.0
 	_cover.modulate.a = 1.0
 	if _map:
+		_weather.leave_off()
 		_weather.queue_free()
 		_weather = null
 		Loader.give_back(_path, _map)
@@ -117,6 +118,9 @@ func _process(delta: float) -> void:
 		if Settings.of("menu_show") != "off" and not Loader.busy():
 			_begin()
 		return
+	# Still being built, see _put_up().
+	if not _weather.is_inside_tree():
+		return
 	_left -= delta
 	if _left <= 0.0:
 		stop()
@@ -140,7 +144,8 @@ func _begin() -> void:
 	var kind: String = Settings.of("menu_show")
 	var lap := _find_lap(ready_now) if kind == "ghosts" or kind == "all" and randf() < GHOST_SHARE else {}
 	_path = lap.path if lap else ready_now[0]
-	_put_up()
+	if not await _put_up():
+		return
 	var layout := _map.layout
 	_time = GHOST_TIME if lap else TIME
 	_left = _time
@@ -158,10 +163,10 @@ func _begin() -> void:
 	_camera.reset_physics_interpolation()
 
 
-## The map, with its light and its weather.
-func _put_up() -> void:
+## The map, with its light and its weather, a little in each frame so that the menu goes on. False if
+## it was stopped meanwhile.
+func _put_up() -> bool:
 	_map = Loader.lend(_path)
-	add_child(_map)
 	var layout := _map.layout
 	_ship.layout = layout
 	_world.environment = Settings.world
@@ -169,9 +174,20 @@ func _put_up() -> void:
 	_sun.directional_shadow_max_distance = Settings.of("shadow_far")
 	_weather = Weather.new()
 	_weather.silent = true
+	var mine := _weather
+	mine.make_ahead(Weather.plan_of(layout), _map, _ship, layout.look())
+	while is_instance_valid(mine) and mine.builds():
+		await get_tree().process_frame
+	if not is_instance_valid(mine) or mine != _weather:
+		return false
+	add_child(_map)
+	await get_tree().process_frame
+	if not is_instance_valid(mine) or mine != _weather:
+		return false
 	add_child(_weather)
 	_weather.start(Weather.plan_of(layout), _world, _sun, _camera, _ship, _map.outside, layout.look())
 	_camera.make_current()
+	return true
 
 
 # --- The final that the game opens with ---
@@ -179,12 +195,12 @@ func _put_up() -> void:
 ## Gets the final on this map ready, and draws it once, so it has to be dark meanwhile.
 func set_lap(path: String) -> void:
 	_path = path
-	_put_up()
+	await _put_up()
 	_lap = LastLap.new(_map.layout)
 	add_child(_lap)
 	_cover.modulate.a = 0.0
 	_camera.near = 0.05
-	await _lap.rehearse(_see_lap)
+	await _lap.rehearse(_see_lap, _camera)
 
 
 ## The final so many seconds before the champion is over the line. `delta` is how long it has been
@@ -230,7 +246,7 @@ func _fly_on(delta: float) -> void:
 	_see(layout.point(_s, _aside, LOW) + _off * (1.0 - smoothstep(0.0, RISES, _since)), layout.point(fposmod(_s + 60.0, layout.length), _aside * 0.5, LOW * 0.6), up, delta, lerpf(2.0, 9.0, smoothstep(0.0, SLOWS, _since)))
 	if _since < STAYS:
 		return
-	_lap.queue_free()
+	_lap.go_away()
 	_lap = null
 	_since = -1.0
 	_camera.near = 0.05

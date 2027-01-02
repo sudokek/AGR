@@ -72,7 +72,13 @@ var _shadowed: Array[Light3D] = []
 var _screens: Array[MeshInstance3D] = []
 var _pads: MultiMesh
 var _light: RoomLight
+## Whether it takes a few frames to build itself instead of doing it all in one, and whether it is
+## there.
+var slowly := false
+var built := false
 var _banners: Array[Node3D] = []
+## Whose banners hang in the big hall until others are put up.
+const FIRST_BANNERS: Array[String] = ["artemis_01", "zeus_01", "nike_01", "athena_01", "apollo_01", "poseidon_01"]
 
 
 ## Makes one of the two: PlaceHall.BAY or PlaceHall.ARRIVAL.
@@ -97,18 +103,35 @@ func _ready() -> void:
 	paint.shader = PlaceKit.SURFACE
 	_haze.shader = HAZE
 	add_child(people)
-	_add_air()
+	var steps: Array[Callable] = [_add_air]
 	for part: String in _shapes(how):
-		var cast := part not in ["outside", "road"]
-		PlaceKit.show(self, _shape(how, part), paint, cast)
-	_add_floor()
+		steps.append(_add_shape.bind(part))
+	steps.append(_add_floor)
 	if how.has("door"):
-		_add_outside()
+		steps.append(_add_outside)
 	if how.has("workshop"):
-		_furnish_workshop()
+		steps.append(_furnish_workshop)
 	if how.has("fan"):
-		_furnish_arrival()
-	people.finish()
+		steps.append_array([_furnish_arrival, _light_arrival, _add_beams, screen.bind(PlaceKit.facing(Vector3(0, 41.6, -66.0), Vector3(0, -0.2, 1)), 36.0)])
+		for n in 4:
+			steps.append(_name_stand.bind(n))
+		for i in FIRST_BANNERS.size():
+			steps.append(_hang_banner.bind(i, FIRST_BANNERS[i]))
+		steps.append(_add_cameras)
+	steps.append_array([people.finish, _add_light])
+	if not slowly:
+		for step in steps:
+			step.call()
+	elif not await ToCard.one_by_one(self, steps, true):
+		return
+	built = true
+
+
+func _add_shape(part: String) -> void:
+	PlaceKit.show(self, _shape(how, part), paint, part not in ["outside", "road"])
+
+
+func _add_light() -> void:
 	Settings.changed.connect(_follow)
 	_follow("")
 	var room := AABB(Vector3(-float(how.wide) * 0.5, 0, how.back), Vector3(how.wide, how.high, float(how.front) - float(how.back)))
@@ -904,25 +927,35 @@ func _furnish_arrival() -> void:
 	# The ships on the pads are drawn as big as their models are, and not as big as on the track.
 	people.tall = 1.0 / GarageShip.SIZE
 	people.crowd(_seats(people.tall), 0.3)
+
+
+func _light_arrival() -> void:
 	# Lamps on the steps from the front, and cold ones from behind for the edges of the ships.
 	for one: Vector2 in [Vector2(-24, 44), Vector2(0, 24), Vector2(24, 16)]:
 		lamp(Vector3(one.x, 34.0, 26.0), Vector3(one.x * 0.85, 3.0, -8.0), Color("ffe8cc"), one.y, 74.0, 27.0, 0.0, one.y > 40.0)
 	for x: float in [-30.0, 30.0]:
 		lamp(Vector3(x, 34.0, -38.0), Vector3(x * 0.4, 4.0, -6.0), Color("a8c4ff"), 7.0, 70.0, 34.0)
 		lamp(Vector3(x, 30.0, 4.0), Vector3(x * 1.9, 6.0, -10.0), Color("ffe6c4"), 2.2, 60.0, 48.0)
-	# Beams that wander over it all.
+
+
+## Beams that wander over it all.
+func _add_beams() -> void:
 	for i in 7:
 		var x := lerpf(-1.0, 1.0, i / 6.0)
 		beam(Vector3(x * 30.6, 36.4, 8.5), Vector3(x * 22.0, 0.0, -14.0), [WARM, Color("bcd2ff")][i % 2], 50.0, 6.5, 0.1, Vector3(0.22, 0.31 + 0.04 * (i % 3), i * 1.7))
 		beam(Vector3(x * 39.6, 39.4, -25.5), Vector3(x * 46.0, 0.0, -2.0), [Color("bcd2ff"), WARM][i % 2], 50.0, 6.0, 0.1, Vector3(0.26, 0.27 + 0.03 * (i % 3), i * 2.3))
-	screen(PlaceKit.facing(Vector3(0, 41.6, -66.0), Vector3(0, -0.2, 1)), 36.0)
-	for n in 4:
-		var place := _stand_places()[n]
-		for k in 3:
-			var firm := (n * 2 + k) % FIRMS.size()
-			PlaceKit.words(self, FIRMS[firm], place * PlaceKit.facing(Vector3((k - 1) * 25.0, 0.12, -1.5), Vector3.FORWARD), 1.0, FIRM_COLORS[firm] * 1.1)
-	set_banners(["artemis_01", "zeus_01", "nike_01", "athena_01", "apollo_01", "poseidon_01"])
-	# Cameras that fly round it all.
+
+
+## Who pays for it all, along the front of a stand.
+func _name_stand(n: int) -> void:
+	var place := _stand_places()[n]
+	for k in 3:
+		var firm := (n * 2 + k) % FIRMS.size()
+		PlaceKit.words(self, FIRMS[firm], place * PlaceKit.facing(Vector3((k - 1) * 25.0, 0.12, -1.5), Vector3.FORWARD), 1.0, FIRM_COLORS[firm] * 1.1)
+
+
+## Cameras that fly round it all.
+func _add_cameras() -> void:
 	var drone: Mesh = _keep("drone", func() -> ArrayMesh: return Spectators._camera_drone())
 	for one: Array in [[Vector3(0, 12.5, 2.0), Color(0.1, 0.02, 17.0, 9.0)], [Vector3(-6.0, 16.0, -14.0), Color(0.55, -0.016, 30.0, 14.0)], [Vector3(8.0, 20.0, -8.0), Color(0.8, 0.013, 38.0, 18.0)]]:
 		_fly(drone, Transform3D(Basis.from_scale(Vector3.ONE * 0.42), one[0]), Color("c8ccd4"), one[1])
@@ -1048,10 +1081,14 @@ func set_banners(who: Array) -> void:
 		old.queue_free()
 	_banners.clear()
 	for i in mini(who.size(), 6):
-		var side := -1.0 if i % 2 else 1.0
-		var row := i / 2
-		var one: Dictionary = who[i] if who[i] is Dictionary else _cloth_of(who[i])
-		_banners.append(banner(PlaceKit.facing(Vector3(side * (32.0 + row * 3.0), 31.5 + row * 1.5, -8.0 - row * 17.0), Vector3(-side * 0.42, 0, 1)), Vector2(8.0, 17.0), one))
+		_hang_banner(i, who[i])
+
+
+func _hang_banner(i: int, who: Variant) -> void:
+	var side := -1.0 if i % 2 else 1.0
+	var row := i / 2
+	var one: Dictionary = who if who is Dictionary else _cloth_of(who)
+	_banners.append(banner(PlaceKit.facing(Vector3(side * (32.0 + row * 3.0), 31.5 + row * 1.5, -8.0 - row * 17.0), Vector3(-side * 0.42, 0, 1)), Vector2(8.0, 17.0), one))
 
 
 static func _cloth_of(id: String) -> Dictionary:

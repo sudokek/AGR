@@ -473,15 +473,17 @@ static func _glow(color: Color) -> StandardMaterial3D:
 
 
 ## Little cubes that fly out and shrink. Used for sparks and fire trails, and for smoke on Low.
-static func _particles(color: Color, amount: int, life: float, size: float, slow: float, fast: float, once: bool) -> CPUParticles3D:
-	var cube := BoxMesh.new()
-	cube.size = Vector3.ONE * size
-	cube.material = _glow(color)
+static func _particles(color: Color, amount: int, life: float, size: float, slow: float, fast: float, once: bool, shape: Mesh = null) -> CPUParticles3D:
+	if shape == null:
+		var cube := BoxMesh.new()
+		cube.size = Vector3.ONE * size
+		cube.material = _glow(color)
+		shape = cube
 	var shrink := Curve.new()
 	shrink.add_point(Vector2(0.0, 1.0))
 	shrink.add_point(Vector2(1.0, 0.0))
 	var particles := CPUParticles3D.new()
-	particles.mesh = cube
+	particles.mesh = shape
 	particles.amount = amount
 	particles.lifetime = life
 	particles.one_shot = once

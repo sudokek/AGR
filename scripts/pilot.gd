@@ -93,6 +93,19 @@ const JUDGES := Vector2(0.03, 0.01)
 const JUDGES_MOST := Vector2(-0.05, 0.025)
 ## Seconds until the worst and the best catch a ship that lets go.
 const REACTS := Vector2(0.14, 0.04)
+## What makes the greenest slow: seconds it turns in too late, give or take, how much it lifts in a
+## corner and how much slower it goes into one, and how much more of its energy it won't boost away.
+const GREEN_LATE := 0.6
+const GREEN_LATE_BY := Vector2(0.2, 1.8)
+const GREEN_LIFTS := 0.3
+## The same in any bend, where no corner asks for more.
+const GREEN_LIFTS_IN_BENDS := 0.6
+const GREEN_CORNERS := 0.12
+const GREEN_KEEPS := 0.6
+## Running wide it sees the wall coming, from and up to these shares of the way out there: it pulls
+## round as hard as anybody would by then, and lifts by this much.
+const GREEN_WAKES := Vector2(0.55, 0.95)
+const GREEN_SCARED := 0.7
 ## How much worse thick air makes their eyes, and the least that is left of them.
 const HAZE := 70.0
 const LEAST_SIGHT := 0.6
@@ -191,6 +204,8 @@ var _own := Vector3(0.0, 1.0, 0.0)
 var _this_lap := Vector3(0.0, 1.0, 0.0)
 ## Seconds behind the corner it is, when it has misjudged one.
 var _behind := 0.0
+## And by how much of that it steers too late.
+var _steers_late := 0.0
 var _lap_of_it := -1
 ## How far to the side there is road to use here.
 var _edge := RaceLine.ROOM
@@ -222,6 +237,11 @@ var _drawn := 0.0
 var _think_in := 0.0
 static var _turns := 0
 var _skill := 0.6
+## How new somebody is to it, 0 to 1. It costs them time as it does any player who starts out: they
+## turn in late, lift, and hardly dare to boost.
+var green := 0.0
+## Seconds it turns in too late just now, being green.
+var _tardy := 0.0
 var _nervous := 0.0
 ## Seconds left in which it is still gathering itself after a hit.
 var _dazed := 0.0
@@ -351,13 +371,16 @@ static func taste_for(driver: Dictionary, racer: String, road: TrackLayout) -> f
 
 ## Where across the road its own line goes.
 func _my_line(road: TrackLayout, s: float) -> float:
-	var x := _line.best_x(road, s - (_this_lap.x + _behind) * ship.velocity.x * road.big, _commit, _path, _drawn)
+	var x := _line.best_x(road, s - (_this_lap.x + _steers_late) * ship.velocity.x * road.big, _commit, _path, _drawn)
 	return clampf(x * _this_lap.y + _this_lap.z + (_slip_x if _slip == "wide" else 0.0), -_edge, _edge)
 
 
 ## The most speed it takes a spot at: what practice has shown the corner to allow, and
 ## how much of that it dares.
 func _most(road: TrackLayout, s: float) -> float:
+	if not road.parent and not tries.is_valid():
+		# All of it at once, and the same as below.
+		return _line.most_on_lap(s, _on_line * _commit, _path, _drawn, ship.stats.drift_steer_rate, ShipTune.BASE.drift_steer_rate, 1.0 + _judged, 1.0 - minf(_crowd * CROWDED, MOST_CROWDED) if _crowd > 0.0 else 1.0, _margin)
 	# A ship that turns quicker takes a corner faster.
 	var most := _line.fastest_at(road, s, _on_line * _commit, _path, _drawn) * ship.stats.drift_steer_rate / ShipTune.BASE.drift_steer_rate
 	if tries.is_valid():
@@ -375,6 +398,8 @@ func get_ready() -> void:
 	if ship.racer:
 		_skill += taste_for(file().ships.get(ship.racer, {}), ship.racer, _race.lap) + _race.day_of(ship)
 	_sight = clampf(1.0 - Weather.kind_of(_race.weather).get("haze", 0.0) * HAZE, LEAST_SIGHT, 1.0) if Settings.of("weather") else 1.0
+	green = _race.greens.get(ship, 0.0)
+	_tardy = 0.0
 	_judged = 0.0
 	_judged_at = -1
 	_slides = 0.0
@@ -431,8 +456,18 @@ func fly(delta: float) -> void:
 	var hold := ship.controls
 	var road := ship.layout
 	var v := maxf(ship.velocity.x, 1.0)
-	_behind = move_toward(_behind, TOO_LATE if _slip == "late" and _slip_left > SCRAMBLE else 0.0, delta * 3.0)
-	var ahead := ship.s + v * ship.layout.big * (0.15 - _behind)
+	var scared := 0.0
+	if green > 0.0 and not ship.airborne:
+		scared = smoothstep(GREEN_WAKES.x, GREEN_WAKES.y, -ship.x * signf(road.turn_curve(ship.s)) / _edge)
+	_behind = move_toward(_behind, TOO_LATE if _slip == "late" and _slip_left > SCRAMBLE else _tardy * (1.0 - scared), delta * 3.0)
+	_steers_late = _behind
+	if green > 0.0 and _behind > 0.0 and _slip != "late":
+		# Late into a bend, but it sees where it ends: out of it, it is on time.
+		var there := road.turn_curve(ship.s + v * ship.layout.big * 0.15)
+		var late := road.turn_curve(ship.s + v * ship.layout.big * (0.15 - _behind))
+		if there * late < 0.0 or absf(there) < absf(late):
+			_steers_late = 0.0
+	var ahead := ship.s + v * ship.layout.big * (0.15 - _steers_late)
 	var bend := road.turn_curve(ahead) * road.big
 	_dazed = maxf(_dazed - delta, 0.0)
 	var off := 0.0 if _dazed > 0.0 else _want_x - ship.x
@@ -463,7 +498,14 @@ func fly(delta: float) -> void:
 			fastest = minf(fastest, _slip_from * SLIP_SPEED.early)
 	hold.brake = 1.0 if v > fastest else (1.0 if _brakes_hard else 0.5) if v > _match + (3.0 if _lets_through else 12.0) else 0.0
 	hold.throttle = 0.0 if hold.brake > 0.0 or v > _match or _dazed > 0.0 and not _hurries else _throttle
-	hold.boost = _boost and hold.brake == 0.0 and _dazed <= 0.0
+	if green > 0.0:
+		var lifts := GREEN_LIFTS if _line.in_corner(road, ahead) else 0.0
+		if _only_bends and absf(bend) > SLIGHT:
+			lifts = GREEN_LIFTS_IN_BENDS
+		if scared > 0.0:
+			lifts = lerpf(lifts, maxf(lifts, GREEN_SCARED), scared)
+		hold.throttle = minf(hold.throttle, 1.0 - green * lifts)
+	hold.boost = _boost and hold.brake == 0.0 and _dazed <= 0.0 and scared * green < 0.5
 	if ship.airborne:
 		hold.tilt = _tilt(road)
 		# Whoever lets go of the throttle in the air may not get across.
@@ -515,7 +557,7 @@ func _decide(v: float) -> void:
 	_judge(road, v)
 	_find_jump(road, v)
 	_throttle = 1.0
-	_margin = lerpf(0.88, 1.04, clampf(traits.nerve * 0.4 + _will() * 0.6, 0.0, 1.0)) * _race.level.corners
+	_margin = lerpf(0.88, 1.04, clampf(traits.nerve * 0.4 + _will() * 0.6, 0.0, 1.0)) * _race.level.corners * (1.0 - GREEN_CORNERS * green)
 	var want := _line_x(road, v)
 	if _fork < 0:
 		# In a crowd everybody keeps to their own lane.
@@ -668,6 +710,8 @@ func _feel(road: TrackLayout) -> void:
 			_slip = "dreaming"
 			_slip_left = randf_range(0.8, 2.0)
 	_wander_left -= THINK
+	if green > 0.0 and _wander_left <= 0.0:
+		_tardy = GREEN_LATE * green * randf_range(GREEN_LATE_BY.x, GREEN_LATE_BY.y)
 	if road.piece_at(ship.s).get("type", "") in ODD:
 		_wander_left = minf(_wander_left, FIDGET_EVERY.y)
 		if _wander_left <= 0.0:
@@ -977,11 +1021,12 @@ func _lane(want: float, v: float) -> float:
 	var taken: Array[Vector2] = []
 	var slowest := INF
 	for other in _near:
-		if other.gap < -_long(other.ship) * 1.2 or not other.ship.alive:
+		var long := _long(other.ship)
+		if other.gap < -long * 1.2 or not other.ship.alive:
 			continue
 		var reels := _race.reels(other.ship)
 		var room := _wide(other.ship) + more + (REELING_ROOM if reels else 0.0)
-		if other.gap < _long(other.ship) * 1.3:
+		if other.gap < long * 1.3:
 			# Right beside it, so there is no crossing over.
 			if other.x > ship.x:
 				to = minf(to, other.x - room)
@@ -989,7 +1034,7 @@ func _lane(want: float, v: float) -> float:
 				from = maxf(from, other.x + room)
 			continue
 		var closing: float = v - other.ship.velocity.x
-		if other.gap < _long(other.ship) * 2.5 or closing > 0.0 and (other.gap - _long(other.ship)) / closing < (ROUND + closing / ROUND_BY + (REELING_SOON if reels else 0.0)) * _sight:
+		if other.gap < long * 2.5 or closing > 0.0 and (other.gap - long) / closing < (ROUND + closing / ROUND_BY + (REELING_SOON if reels else 0.0)) * _sight:
 			taken.append(Vector2(other.x - room, other.x + room))
 			if absf(other.x - ship.x) < _wide(other.ship) + 0.5:
 				slowest = minf(slowest, other.ship.velocity.x)
@@ -1133,4 +1178,5 @@ func _wants_boost(road: TrackLayout, v: float) -> bool:
 	# Energy is also what a hit costs, so only somebody with clear road spends deep.
 	var saves: float = _race.level.saves if _crowd == 0 else 1.0
 	var keep: float = traits.keep * saves * (0.5 if ship.lap >= Racers.LAPS else 1.0)
+	keep += GREEN_KEEPS * green
 	return left > (keep if _boost else keep + 0.2 * saves)

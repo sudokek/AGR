@@ -51,6 +51,7 @@ Pinkpomello
 DARK_PALETTE
 Mettlesmith
 Fallenone
+iPossumX
 
 TRADEMARKS
 

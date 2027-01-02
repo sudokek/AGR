@@ -26,6 +26,8 @@ var leave := Callable()
 var here: Array[String] = []
 var stop := 0
 var _typing: LineEdit
+## Whether typing ended with Enter or "Done", which goes on to the next page.
+var _goes_on := false
 ## Why the last name that was typed can't be had.
 var _trouble := ""
 
@@ -171,8 +173,11 @@ func back() -> void:
 
 
 func asked(what: String) -> void:
-	if what == "typed" and is_instance_valid(_typing) and _typing.has_focus():
-		_typing.release_focus.call_deferred()
+	if what == "typed":
+		# A click has ended the typing already, see GarageNotes, and _after_typing comes after this.
+		_goes_on = true
+		if is_instance_valid(_typing) and _typing.has_focus():
+			_typing.release_focus.call_deferred()
 	elif what == "next":
 		_go_to(stop + 1)
 
@@ -187,20 +192,25 @@ func _type() -> void:
 	_typing = notes.field(note, _name_at(at), LONGEST[at], _named.bind(at))
 	_typing.custom_minimum_size.x = 430.0
 	_typing.gui_input.connect(_end_typing.bind(_typing))
+	_typing.text_submitted.connect(func(_words: String) -> void: _goes_on = true)
+	_goes_on = false
 	notes.act(note, "select", "Done", "typed")
 	notes.arrive(true)
 	_typing.grab_focus()
 	_typing.edit()
+	# After a click it would not do that by itself, and what is typed has to replace the old name.
+	_typing.select_all()
 
 
 func _name_at(at: String) -> String:
 	return who.own_name if at == "name" else who.racer
 
 
-## Typing ends with Enter, Esc, or either button of the controller.
+## Typing ends with Enter, Esc, or either button of the controller. Esc and back stay on the page.
 func _end_typing(event: InputEvent, line: LineEdit) -> void:
 	if event is InputEventJoypadButton and event.is_pressed() and event.is_action("ui_accept") or event.is_action_pressed("ui_cancel"):
 		line.accept_event()
+		_goes_on = not event.is_action("ui_cancel")
 		line.release_focus.call_deferred()
 
 
@@ -209,8 +219,16 @@ func _named(words: String, at: String) -> void:
 	_trouble = trouble_with(words) if at == "racer" else ""
 	if words and _trouble == "":
 		who["own_name" if at == "name" else "racer"] = words
-	if look and look.hand == self:
-		look.retell.call_deferred()
+	_after_typing.call_deferred(at, words != "" and _trouble == "")
+
+
+func _after_typing(at: String, good: bool) -> void:
+	if look == null or look.hand != self:
+		return
+	if _goes_on and good and at == now_at():
+		_go_to(stop + 1)
+	else:
+		look.retell()
 
 
 ## Only what a name can be made of, without two spaces in a row.

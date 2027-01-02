@@ -84,6 +84,8 @@ rem For a PC where the game stops with a graphics error: the same game on Direct
     echo rem Starts SCRAMJET on Direct3D 12 instead of Vulkan. Try this if SCRAMJET.exe stops with a graphics error.
     echo start "" "%%~dp0SCRAMJET.exe" --rendering-driver d3d12
 )
+rem Looks for a newer version without starting the game, so also when that doesn't start.
+copy /y "tools\Check for updates.bat" "Builds\%NAME%\" >nul
 rem Opens the folder with the ships, settings, best times and ghosts of whoever is logged in.
 copy /y "tools\Saves and replays.lnk" "Builds\%NAME%\" >nul
 copy /y "docs\Credits.txt" "Builds\%NAME%\" >nul

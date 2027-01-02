@@ -83,6 +83,10 @@ func build(_lap: TrackLayout, _kind: Dictionary, _sun: Vector3) -> void:
 	add_far(box, _sky, 0)
 
 
+func begin() -> void:
+	flash(0.0)
+
+
 func show_sky(there: float, sky: ProceduralSkyMaterial, mist: Color) -> void:
 	var air := get_viewport().find_world_3d().environment if is_inside_tree() else null
 	for paint: ShaderMaterial in [_waves, _sky]:

@@ -243,7 +243,7 @@ var _same := SpinBox.new()
 
 
 func _ready() -> void:
-	Music.play("menu")
+	Music.play("editor")
 	theme = _looks()
 	_build_floor()
 	add_child(view)

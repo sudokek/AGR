@@ -21,6 +21,9 @@ static var _now: RoomLight
 static var _ahead: RoomLight
 ## The pictures from above, by the room and where in it they are of.
 static var _kept := {}
+## Those that are being worked out for later, see _look_ahead().
+static var _lock := Mutex.new()
+static var _tasks: Array[int] = []
 
 ## What it looks at, and the part of it that gets light, in this node's space.
 var _place: Node3D
@@ -58,7 +61,10 @@ static func open(place: Node3D, id: String, box: AABB, whole: AABB, eye: Vector3
 			_ahead._mirror = null
 		_ahead = made
 	place.add_child(made)
-	made._look_from_above(id)
+	if place.get_viewport() is WarmUp:
+		made._look_ahead(id)
+	else:
+		made._look_from_above(id)
 	Settings.changed.connect(made._follow)
 	made._follow("")
 	return made
@@ -147,6 +153,9 @@ func _show_free(much: float) -> void:
 
 func _glow_all() -> void:
 	_is_old = false
+	# Only drawn ahead, where nobody sees any of it.
+	if _dots == null:
+		return
 	var picture := _dots.duplicate() as Image
 	var dot := _wide() / SIZE
 	for one: Array in _glowing.values():
@@ -181,28 +190,63 @@ static func _is_ours(one: MeshInstance3D) -> bool:
 ## The first layer is what has a color of its own, the second what is in the room's color, and the
 ## third the first without what was told to glow().
 func _look_from_above(id: String) -> void:
-	if _kept.has(id):
-		_dots = _kept[id][0]
-		_show(_kept[id][1])
-		return
-	var plain := PackedVector3Array()
-	plain.resize(SIZE * SIZE)
-	var own := plain.duplicate()
-	var dot := _wide() / SIZE
+	_lock.lock()
+	var known: bool = _kept.has(id)
+	_lock.unlock()
+	if not known:
+		_work_out(id, _faces(), _lamps(), _box)
+	_dots = _kept[id][0]
+	_show(_kept[id][1])
+
+
+## The same for a room that is only drawn ahead: on another thread, for when somebody comes in.
+func _look_ahead(id: String) -> void:
+	for task: int in _tasks.duplicate():
+		if WorkerThreadPool.is_task_completed(task):
+			WorkerThreadPool.wait_for_task_completion(task)
+			_tasks.erase(task)
+	if not _kept.has(id):
+		_tasks.append(WorkerThreadPool.add_task(_work_out.bind(id, _faces(), _lamps(), _box)))
+
+
+## What is in the light there: [mesh, where].
+func _faces() -> Array:
+	var all := []
 	var here := global_transform.affine_inverse()
 	for one: MeshInstance3D in _place.find_children("*", "MeshInstance3D", true, false):
 		if one.visible and _is_ours(one):
 			var to := here * one.global_transform
 			if _box.intersects(to * one.mesh.get_aabb()):
-				_add_faces(one.mesh, to, plain, own, dot)
+				all.append([one.mesh, to])
+	return all
+
+
+## The lamps that are on: [where, how far it reaches, half its angle or 0 all round, light].
+func _lamps() -> Array:
+	var all := []
+	var here := global_transform.affine_inverse()
 	for lamp: Light3D in _place.find_children("*", "SpotLight3D", true, false) + _place.find_children("*", "OmniLight3D", true, false):
 		if lamp.visible:
-			_add_lamp(lamp, here * lamp.global_transform, plain, dot)
-	_dots = _image(plain)
+			var color := lamp.light_color.srgb_to_linear()
+			all.append([here * lamp.global_transform, lamp.spot_range if lamp is SpotLight3D else lamp.omni_range, lamp.spot_angle if lamp is SpotLight3D else 0.0, Vector3(color.r, color.g, color.b) * lamp.light_energy])
+	return all
+
+
+static func _work_out(id: String, faces: Array, lamps: Array, box: AABB) -> void:
+	var plain := PackedVector3Array()
+	plain.resize(SIZE * SIZE)
+	var own := plain.duplicate()
+	var dot := maxf(box.size.x, box.size.z) / SIZE
+	for one: Array in faces:
+		_add_faces(one[0], one[1], plain, own, dot, box)
+	for lamp: Array in lamps:
+		_add_lamp(lamp, plain, dot, box)
 	var second := _image(own)
 	BouncedLight.soften(second)
-	_kept[id] = [_dots, second]
-	_show(second)
+	var both := [_image(plain), second]
+	_lock.lock()
+	_kept[id] = both
+	_lock.unlock()
 
 
 func _show(second: Image) -> void:
@@ -221,7 +265,7 @@ static func _image(light: PackedVector3Array) -> Image:
 	return made
 
 
-func _add_faces(mesh: Mesh, to: Transform3D, plain: PackedVector3Array, own: PackedVector3Array, dot: float) -> void:
+static func _add_faces(mesh: Mesh, to: Transform3D, plain: PackedVector3Array, own: PackedVector3Array, dot: float, box: AABB) -> void:
 	var arrays := mesh.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
@@ -229,7 +273,7 @@ func _add_faces(mesh: Mesh, to: Transform3D, plain: PackedVector3Array, own: Pac
 	for i in range(0, points.size(), 3):
 		var kind := looks[i].x
 		var a := points[i]
-		var at := to * a - _box.position
+		var at := to * a - box.position
 		if at.y > HIGHEST or at.x < 0.0 or at.z < 0.0:
 			continue
 		var x := int(at.x / dot)
@@ -246,18 +290,19 @@ func _add_faces(mesh: Mesh, to: Transform3D, plain: PackedVector3Array, own: Pac
 
 
 ## What a lamp leaves on the floor under it.
-func _add_lamp(lamp: Light3D, to: Transform3D, plain: PackedVector3Array, dot: float) -> void:
-	var reach: float = lamp.spot_range if lamp is SpotLight3D else lamp.omni_range
-	var way := -to.basis.z.normalized() if lamp is SpotLight3D else Vector3.DOWN
+static func _add_lamp(lamp: Array, plain: PackedVector3Array, dot: float, box: AABB) -> void:
+	var to: Transform3D = lamp[0]
+	var reach: float = lamp[1]
+	var angle: float = lamp[2]
+	var way := -to.basis.z.normalized() if angle > 0.0 else Vector3.DOWN
 	if way.y > -0.1 or to.origin.y <= 0.0:
 		return
 	var far := to.origin.y / -way.y
 	if far >= reach:
 		return
-	var middle := to.origin + way * far - _box.position
-	var wide := far * tan(deg_to_rad(minf(lamp.spot_angle, 70.0))) if lamp is SpotLight3D else reach * 0.6
-	var color := lamp.light_color.srgb_to_linear()
-	var sent := Vector3(color.r, color.g, color.b) * lamp.light_energy * pow(1.0 - far / reach, 0.8) * FROM_LAMP
+	var middle := to.origin + way * far - box.position
+	var wide := far * tan(deg_to_rad(minf(angle, 70.0))) if angle > 0.0 else reach * 0.6
+	var sent: Vector3 = lamp[3] * pow(1.0 - far / reach, 0.8) * FROM_LAMP
 	var from := Vector2i(((Vector2(middle.x, middle.z) - Vector2.ONE * wide) / dot).floor())
 	var till := Vector2i(((Vector2(middle.x, middle.z) + Vector2.ONE * wide) / dot).ceil())
 	for y in range(maxi(from.y, 0), mini(till.y, SIZE)):

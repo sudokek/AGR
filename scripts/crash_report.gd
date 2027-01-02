@@ -13,6 +13,7 @@ const WAITING := "user://crashes"
 const LOGS := "user://logs"
 ## Seconds between two looks at what is on the screen.
 const EVERY := 5.0
+const UPDATE_NOW := preload("res://scripts/update_now.gd")
 ## Seconds between two looks at whether the graphics card still answers, and how many in a
 ## row have to fail.
 const CARD_EVERY := 1.0
@@ -37,6 +38,10 @@ func _ready() -> void:
 	# Stopping it from the editor isn't a crash.
 	if OS.has_feature("editor") and not OS.has_environment("AGR_SERVER"):
 		set_process(false)
+		return
+	if UPDATE_NOW.is_asked():
+		set_process(false)
+		get_tree().root.add_child.call_deferred(UPDATE_NOW.new())
 		return
 	DirAccess.make_dir_recursive_absolute(NOTES)
 	var left: Array[String] = []

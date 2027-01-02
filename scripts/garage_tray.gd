@@ -64,7 +64,7 @@ func _init() -> void:
 	_box.corner_detail = 8
 	_view.own_world_3d = true
 	_view.transparent_bg = true
-	_view.msaa_3d = Viewport.MSAA_4X
+	ShipPictures.smooth(_view)
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_view)
 	_eye.projection = Camera3D.PROJECTION_ORTHOGONAL

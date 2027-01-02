@@ -141,7 +141,7 @@ func _add_bar() -> void:
 	place.notes.buttons = true
 	var bar := CareerBar.make(look, [
 		{"id": "door", "words": ["Next race"]}, {"id": "board", "words": ["Cups"]}, {"id": "ship", "words": ["Your ship", "Repairs"]}, {"id": "parts", "words": ["Parts", "Colors"]}, {"id": "bench", "words": ["Upgrades"]},
-		{"id": "hangar", "words": ["Other ships"]}, {"id": "call", "words": ["Calls", "Duel offer"]}, {"id": "screen", "words": ["Standings"]}, {"id": "exit", "words": ["Way out"]}])
+		{"id": "hangar", "words": ["Other ships"]}, {"id": "call", "words": ["Calls", "Duel offer"]}, {"id": "screen", "words": ["Standings"]}, {"id": "exit", "words": ["Exit"]}])
 	bar.visit = func(id: String) -> void: _visit(id, look._first(id, Vector2i.ZERO))
 	bar.here = func() -> String: return "parts" if look.hand is GarageShop else "hangar" if look.hand is CareerShips else look.at
 	bar.open = func() -> bool: return not place.is_leaving()

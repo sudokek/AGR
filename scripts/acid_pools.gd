@@ -132,6 +132,10 @@ func build(lap: TrackLayout, _kind: Dictionary, sun: Vector3) -> void:
 		add_child(node)
 
 
+func begin() -> void:
+	_paint.set_shader_parameter("sun", weather._sun.basis.z)
+
+
 func show_sky(there: float, _sky: ProceduralSkyMaterial, mist: Color) -> void:
 	_paint.set_shader_parameter("there", there)
 	_paint.set_shader_parameter("mist", mist)

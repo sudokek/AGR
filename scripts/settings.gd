@@ -306,6 +306,8 @@ func _apply(id: String) -> void:
 			# bright edge before something dark keeps its steps. SMAA goes over those at the very end.
 			window.screen_space_aa = {"fxaa": Viewport.SCREEN_SPACE_AA_FXAA, "smaa": Viewport.SCREEN_SPACE_AA_SMAA, "msaa4": Viewport.SCREEN_SPACE_AA_SMAA, "msaa8": Viewport.SCREEN_SPACE_AA_SMAA}.get(value, Viewport.SCREEN_SPACE_AA_DISABLED)
 			window.msaa_3d = {"msaa2": Viewport.MSAA_2X, "msaa4": Viewport.MSAA_4X, "msaa8": Viewport.MSAA_8X}.get(value, Viewport.MSAA_DISABLED)
+			# What is got ready ahead is made for what this says, and not for what the window has.
+			ProjectSettings.set_setting("rendering/anti_aliasing/quality/msaa_3d", window.msaa_3d)
 		"shadows":
 			if value > 0:
 				RenderingServer.directional_shadow_atlas_set_size(value, true)

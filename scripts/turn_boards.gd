@@ -1,6 +1,6 @@
 class_name TurnBoards
 extends Node3D
-## Glowing arrows along the outside of the super tight turns (see TrackLayout.tight_turns),
+## Glowing arrows along the outside of the super tight turns (see TrackLayout.marked_turns),
 ## which point the way the turn goes. Each hangs on a mast on the outer wall, or at the edge of
 ## a road without one, high enough to look over the lit posts, and faces those who are coming.
 ## They are only there to be seen: nothing can hit them.
@@ -73,7 +73,7 @@ func build(lap: TrackLayout, scenery: Scenery) -> void:
 	var spots := {}
 	for road in lap.roads():
 		_layout = road
-		for turn in road.tight_turns():
+		for turn in road.marked_turns():
 			if _road.is_empty():
 				_note_road(lap)
 			_line_up(turn, spots)

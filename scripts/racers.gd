@@ -27,13 +27,16 @@ const GRID_LUCK := 0.12
 ## How well the racers drive on each difficulty. The throttle is always down. What is added
 ## to their skill, the share of the speed a corner allows that they take it at, how much
 ## of the energy they like to keep they do keep when nobody is close, how often they
-## make mistakes, and how much less somebody tries who has nobody close behind.
+## make mistakes, how much less somebody tries who has nobody close behind, and how green
+## the last of the field are, 0 to 1 (see Pilot.green).
 ## Nobody is ever given more speed than their ship has.
 const LEVELS := {
-	"easy": {skill = -0.45, corners = 0.84, saves = 1.2, slips = 1.5, ease = 0.1},
-	"medium": {skill = -0.2, corners = 0.9, saves = 1.0, slips = 1.0, ease = 0.06},
-	"hard": {skill = 0.3, corners = 1.0, saves = 0.4, slips = 0.5, ease = 0.0},
+	"easy": {skill = -0.45, corners = 0.84, saves = 1.2, slips = 1.5, ease = 0.1, green = 0.0},
+	"medium": {skill = -0.2, corners = 0.9, saves = 1.0, slips = 1.0, ease = 0.06, green = 1.0},
+	"hard": {skill = 0.3, corners = 1.0, saves = 0.4, slips = 0.5, ease = 0.0, green = 0.0},
 }
+## The share of the field, from the best one down, in which nobody is green.
+const SEASONED := 0.3
 ## Metres of clear road behind it from where a racer starts to look after the ship, and where it
 ## does so the most. Who that is behind makes no difference.
 const EASE_FROM := 150.0
@@ -107,11 +110,19 @@ const HEIGHT := 2.2
 
 ## Whether the next race is against the others.
 static var wanted := false
+## Who is in the next race, and their ships by id where those are made already, see make_ahead().
+static var _field: Array[String] = []
+static var _ahead := {}
+## Their way around it, if the map was there already.
+static var _line_ahead: RaceLine
+const AT_ONCE := 4
 ## Without them, whether the time trial is three laps driven like a race, and not laps
 ## without end for the best one.
 static var three_laps := false
 
 var level: Dictionary = LEVELS[Settings.of("difficulty")]
+## By ship: how green whoever flies it is in this race, 0 to 1. Who isn't in here isn't.
+var greens := {}
 var player: Ship
 ## What can go wrong on the road, or null: only in races.
 var hazards: Hazards
@@ -169,7 +180,22 @@ static var _asks := {}
 func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 	player = player_ship
 	lap = road
-	_line = RaceLine.new(road)
+	_line = _line_ahead if _line_ahead and _line_ahead.is_on(road) else RaceLine.new(road)
+	_line_ahead = null
+	for id in _draw_field():
+		var ship := _take_ahead(id)
+		ship.layout = road
+		ship.ground = ground
+		ship.pilot = Pilot.new(ship, _line, self, Pilot.file().ships.get(id, {}))
+		add_child(ship)
+	drop_ahead()
+	_watch()
+
+
+## Who is in the next race.
+static func _draw_field() -> Array[String]:
+	if _ahead:
+		return _field
 	var ids: Array = Fleet.racers()
 	var out: Array = Career.race.out if Career.racing() else [ShipBuild.flying()]
 	ids = ids.filter(func(id: String) -> bool: return not id in out)
@@ -177,15 +203,56 @@ func set_up(player_ship: Ship, road: TrackLayout, ground: Callable) -> void:
 	ids = ids.slice(0, PLACES - 1)
 	if Career.racing() and Career.race.kind == "duel":
 		ids = [Career.race.racer]
-	for id: String in ids:
-		var ship := Ship.new()
-		ship.racer = id
-		ship.look = {"ship": id, "name": Fleet.all()[id].name}
-		ship.layout = road
-		ship.ground = ground
-		ship.pilot = Pilot.new(ship, _line, self, Pilot.file().ships.get(id, {}))
-		add_child(ship)
-	_watch()
+	_field.assign(ids)
+	return _field
+
+
+## Makes the ships of the next race while the screen is black, a few in each picture. All of them at
+## once would stop the picture for 150 ms. They wait in `holder`, unseen. `road` is null if the map
+## isn't ready.
+static func make_ahead(holder: Node, road: TrackLayout) -> void:
+	drop_ahead()
+	if road:
+		_line_ahead = RaceLine.new(road)
+		await holder.get_tree().process_frame
+	var made := {}
+	for id in _draw_field():
+		var ship := _make(id)
+		ship.visible = false
+		ship.process_mode = Node.PROCESS_MODE_DISABLED
+		holder.add_child(ship)
+		Portraits.of(id)
+		made[id] = ship
+		if made.size() % AT_ONCE == 0:
+			await holder.get_tree().process_frame
+	_ahead = made
+
+
+static func _make(id: String) -> Ship:
+	var ship := Ship.new()
+	ship.racer = id
+	ship.look = {"ship": id, "name": Fleet.all()[id].name}
+	ship.is_rival = true
+	return ship
+
+
+static func _take_ahead(id: String) -> Ship:
+	if not _ahead.has(id):
+		return _make(id)
+	var ship: Ship = _ahead[id]
+	_ahead.erase(id)
+	ship.get_parent().remove_child(ship)
+	ship.visible = true
+	ship.process_mode = Node.PROCESS_MODE_INHERIT
+	return ship
+
+
+## For when the race isn't coming after all.
+static func drop_ahead() -> void:
+	for ship: Ship in _ahead.values():
+		ship.queue_free()
+	_ahead = {}
+	_line_ahead = null
 
 
 ## The racing numbers of the racers, by id: from 1 on in the order of the garage. Whoever would
@@ -294,6 +361,7 @@ func _to_grid(ships: Array[Ship]) -> void:
 	_reels.clear()
 	_cares = lerpf(CARES.x, CARES.y, clampf(Announcers.fame_of(Career.YOU) / Announcers.FAMOUS, 0.0, 1.0)) if Career.racing() and Career.race.kind != "duel" else 1.0
 	_overdoes_at = randf_range(OVERDOES_ON.x, OVERDOES_ON.y) if randf() < OVERDOES else INF
+	greens.clear()
 	order = ships
 	_ring = ships.duplicate()
 	player.pilot = null
@@ -310,6 +378,28 @@ func _to_grid(ships: Array[Ship]) -> void:
 		ship.reset_physics_interpolation()
 		if ship.pilot:
 			ship.pilot.get_ready()
+	_find_green()
+
+
+## From the seasoned ones on down to the last of the field, each racer is a little greener than
+## the one before. Who that is goes by how good each is on this track today, and never is it the
+## champion.
+func _find_green() -> void:
+	if level.green <= 0.0:
+		return
+	var skill := {}
+	for ship in order:
+		var habits: Dictionary = Pilot.file().ships.get(ship.racer, {}).get("habits", {})
+		if ship.racer and not habits.has("cold"):
+			# Online somebody else may fly it. Should they leave, it goes on about as green as it was.
+			skill[ship] = ship.pilot._skill if ship.pilot else habits.get("skill", Pilot.PLAIN.skill)
+	var best_first := skill.keys()
+	best_first.sort_custom(func(a: Ship, b: Ship) -> bool: return skill[a] > skill[b])
+	for i in best_first.size():
+		var ship: Ship = best_first[i]
+		greens[ship] = level.green * clampf(inverse_lerp(SEASONED, 1.0, i / maxf(best_first.size() - 1.0, 1.0)), 0.0, 1.0)
+		if ship.pilot:
+			ship.pilot.green = greens[ship]
 
 
 func go() -> void:
@@ -555,7 +645,7 @@ static func asks_of(road: TrackLayout) -> Dictionary:
 ## Ships hardly ever swap places, so putting them back in order is quick.
 func _circle() -> void:
 	for ship in _ring:
-		ship.around = ship.lap_s()
+		ship.around = ship.lap_s() if ship.layout.parent else ship.s
 	for i in range(1, _ring.size()):
 		var ship := _ring[i]
 		var k := i - 1
@@ -575,17 +665,25 @@ func near(ship: Ship, sight: float) -> Array[Dictionary]:
 		return found
 	var count := _ring.size()
 	var flat := ship.layout.is_flat()
+	var mine := ship.layout
+	# In a closed pipe the shorter way to somebody may be over its roof, as in TrackLayout.across().
+	var goes_round := not flat and mine.goes_round(ship.s)
+	var around := ship.around
+	var half := lap.length * 0.5
+	var big := lap.big
 	for way: int in [1, -1]:
 		var seen := 0
 		for step in range(1, count):
-			var other := _ring[posmod(here + step * way, count)]
-			var gap := wrapf(other.around - ship.around, -lap.length * 0.5, lap.length * 0.5) / lap.big
+			# Counted from the end of the list, this goes round by itself behind the ship.
+			var at := here + step * way
+			var other := _ring[at - count if at >= count else at]
+			var gap := wrapf(other.around - around, -half, half) / big
 			if gap * way < 0.0 or absf(gap) > sight or seen >= 7:
 				break
 			if not other.alive:
 				continue
-			var x := ship.x + (other.x - ship.x if flat else ship.layout.across(ship.s, ship.x, other.x))
-			if other.layout != ship.layout:
+			var x := ship.x + (wrapf(other.x - ship.x, -PI * TrackLayout.PIPE, PI * TrackLayout.PIPE) if goes_round else other.x - ship.x)
+			if other.layout != mine:
 				# On another path. Only near where the two run together does it matter.
 				var offset := other.position - ship.position
 				if offset.length() > 60.0:
@@ -730,15 +828,16 @@ func _draft(delta: float) -> void:
 		var most := 0.0
 		var by: Ship = null
 		var flat := ship.layout.is_flat()
+		var goes_round := not flat and ship.layout.goes_round(ship.s)
 		for step in range(1, count):
 			var other := _ring[(i + step) % count]
 			var gap := (fposmod(other.around - ship.around, lap.length) - (ship.long + other.long) * 0.5) / lap.big
 			if gap > ship.stats.tow_far or not ship.alive:
 				break
 			# Most are not in front of it at all.
-			if gap < 0.0 or flat and other.layout == ship.layout and absf(other.x - ship.x) >= ship.stats.tow_side:
+			if gap < 0.0 or not goes_round and other.layout == ship.layout and absf(other.x - ship.x) >= ship.stats.tow_side:
 				continue
-			var gives := tow_from(other, ship, gap)
+			var gives := tow_from(other, ship, gap, most)
 			if gives > most:
 				most = gives
 				by = other
@@ -750,8 +849,12 @@ func _draft(delta: float) -> void:
 
 ## How much of a tow a ship gets from the one ahead, 0 to 1, with `gap` metres of road
 ## between them.
-func tow_from(other: Ship, ship: Ship, gap: float) -> float:
+func tow_from(other: Ship, ship: Ship, gap: float, than := -1.0) -> float:
 	if gap < 0.0 or not other.alive or absf(ship.heading) > PI * 0.25:
+		return 0.0
+	# Its wake alone is the most it can give.
+	var wake := wake_of(other)
+	if wake <= than:
 		return 0.0
 	var side := ship.layout.across(ship.s, ship.x, other.x)
 	if other.layout == ship.layout and absf(side) >= ship.stats.tow_side:
@@ -765,7 +868,7 @@ func tow_from(other: Ship, ship: Ship, gap: float) -> float:
 		var road := ship.layout.on_road(ship.s, ship.x).basis
 		side = offset.dot(road.x)
 		above = offset.dot(road.y)
-	return wake_of(other) * (1.0 - smoothstep(ship.stats.tow_near, ship.stats.tow_far, gap)) * (1.0 - smoothstep(other.half_wide, ship.stats.tow_side, absf(side))) * (1.0 - smoothstep(2.0, 5.0, absf(above)))
+	return wake * (1.0 - smoothstep(ship.stats.tow_near, ship.stats.tow_far, gap)) * (1.0 - smoothstep(other.half_wide, ship.stats.tow_side, absf(side))) * (1.0 - smoothstep(2.0, 5.0, absf(above)))
 
 
 ## How much air a ship drags along, 0 to 1.

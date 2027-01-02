@@ -1669,7 +1669,7 @@ func dress_home(rng: RandomNumberGenerator, home: Dictionary) -> void:
 			at.y = ground_at(at.x, at.z) - 0.1
 			spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * plant[4] * rng.randf_range(0.85, 1.15)), at))
 		var model: Mesh = models[plant[0]]
-		var faces := model.get_faces()
+		var faces := ToCard.faces_of(model)
 		for spot in spots:
 			var size := spot.basis.get_scale().x
 			var thick := 0.0
@@ -1711,7 +1711,7 @@ func add_beside(mesh: Mesh, spots: Array[Transform3D]) -> void:
 		return
 	mesh = _with_longer_legs(mesh, spots)
 	scatter(self, mesh, spots, material)
-	_solids.append({faces = mesh.get_faces(), spots = spots, reach = 18.0})
+	_solids.append({faces = ToCard.faces_of(mesh), spots = spots, reach = 18.0})
 
 
 ## Lets ships hit something that Life put here.
@@ -1873,7 +1873,7 @@ func _add_roadside() -> void:
 		for corner in 8:
 			var at: Vector3 = sizes[key].get_endpoint(corner)
 			reach = maxf(reach, Vector2(at.x, at.z).length())
-		_solids.append({faces = mesh.get_faces(), spots = here, reach = reach})
+		_solids.append({faces = ToCard.faces_of(mesh), spots = here, reach = reach})
 
 
 ## What passes close over the road, a few in a row, see Overheads. Their stretches are added to
@@ -1901,7 +1901,7 @@ func _add_overheads(spanned: Array[Vector2], kept: Array[Vector2] = []) -> void:
 		_stand(mesh, here)
 		mesh = _with_longer_legs(mesh, here, OverheadLooks.OUT)
 		scatter(self, mesh, here, material)
-		_solids.append({faces = mesh.get_faces(), spots = here, reach = Overheads.REACH})
+		_solids.append({faces = ToCard.faces_of(mesh), spots = here, reach = Overheads.REACH})
 
 
 ## Models side by side along both sides of the road, such as the walls of a gorge.
@@ -1977,7 +1977,7 @@ func _add_rows(id: String) -> void:
 		_stand(models[key], here)
 		_note_props(_file_with(key, files_of(id)) + "/" + key, here)
 		placed[key] = {"spots": here.duplicate(), "top": (models[key] as Mesh).get_aabb().end.y}
-		_solids.append({faces = (models[key] as Mesh).get_faces(), spots = here, reach = (models[key] as Mesh).get_aabb().size.x * 0.6})
+		_solids.append({faces = ToCard.faces_of(models[key]), spots = here, reach = (models[key] as Mesh).get_aabb().size.x * 0.6})
 
 
 ## The kind a spot of the lap belongs to.
@@ -2159,7 +2159,7 @@ func _with_deeper_edge(mesh: Mesh, spots: Array[Transform3D]) -> Mesh:
 	if edge > 1.0:
 		return mesh
 	var feet := {}
-	for point in mesh.get_faces():
+	for point in ToCard.faces_of(mesh):
 		if point.y < edge:
 			feet[point] = true
 	var deepest := 0.0
@@ -2253,7 +2253,7 @@ func _add_groups(id: String) -> void:
 				break
 	for key: String in spots:
 		var mesh: Mesh = models[key]
-		var faces := mesh.get_faces()
+		var faces := ToCard.faces_of(mesh)
 		var reach := 0.0
 		for point in faces:
 			reach = maxf(reach, Vector2(point.x, point.z).length())
@@ -2312,7 +2312,7 @@ func _add_things(id: String) -> void:
 		var mesh: Mesh = models[thing[0]]
 		var reach := 0.0
 		var top := 0.0
-		var faces := mesh.get_faces()
+		var faces := ToCard.faces_of(mesh)
 		for point in faces:
 			reach = maxf(reach, Vector2(point.x, point.z).length())
 			top = maxf(top, point.y)
@@ -2477,9 +2477,15 @@ static func size_of(model: String) -> AABB:
 
 static func faces_of(model: String) -> PackedVector3Array:
 	_files_lock.lock()
-	if not _faces.has(model):
-		_faces[model] = (_models_of(model.get_slice("/", 0))[model.get_slice("/", 1)] as Mesh).get_faces()
-	var found: PackedVector3Array = _faces[model]
+	var known := _faces.has(model)
+	var found: PackedVector3Array = _faces.get(model, PackedVector3Array())
+	_files_lock.unlock()
+	if known:
+		return found
+	# Not under the lock: reading them waits for the main thread, which may want the lock too.
+	found = ToCard.faces_of(_models_of(model.get_slice("/", 0))[model.get_slice("/", 1)])
+	_files_lock.lock()
+	_faces[model] = found
 	_files_lock.unlock()
 	return found
 
@@ -2582,7 +2588,7 @@ func _draw_props(model: String, spots: Array[Transform3D]) -> void:
 		if not placed.has(key):
 			placed[key] = {"spots": [], "top": size_of(model).end.y}
 		placed[key].spots.append_array(spots)
-	var faces := mesh.get_faces()
+	var faces := ToCard.faces_of(mesh)
 	var reach := 0.0
 	for point in faces:
 		reach = maxf(reach, Vector2(point.x, point.z).length())
@@ -2698,11 +2704,15 @@ static var _fills := {}
 ## counts as filled too, so an arch is open and a hut isn't.
 static func _fill_of(mesh: Mesh) -> Dictionary:
 	_files_lock.lock()
+	var known := _fills.has(mesh)
+	_files_lock.unlock()
+	# Not under the lock, as in faces_of().
+	var faces := PackedVector3Array() if known else ToCard.faces_of(mesh)
+	_files_lock.lock()
 	if not _fills.has(mesh):
 		var size := mesh.get_aabb()
 		var cell := maxf(size.get_longest_axis_size() / FILL_BOXES, 0.5)
 		var boxes := {}
-		var faces := mesh.get_faces()
 		var reach := 0.0
 		for i in range(0, faces.size(), 3):
 			var a := faces[i]

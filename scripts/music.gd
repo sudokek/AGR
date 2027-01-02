@@ -22,14 +22,14 @@ const SMITH := "Mettlesmith"
 const LIGHT := "light"
 const DARK := "dark"
 const DARK_FROM := 5.8
-## Those the races used to have, which only the main menu plays. They were made to go round, so
+## Those the races used to have, which only the track editor plays. They were made to go round, so
 ## they have no end of their own.
 const OLD := [
 	["another_step_back.ogg", "Another Step Back", 0.0, -0.3, NATURE], ["klock_theory.ogg", "Klock Theory", 0.0, -1.4, REPHIX],
 	["overklocked.ogg", "OverKlocked", 0.0, 0.4, REPHIX], ["red_antennae/cloud_ride.ogg", "Cloud Ride", 0.0, 2.4, ANTENNAE],
 	["red_antennae/tree.ogg", "Tree", 0.0, 2.7, ANTENNAE], ["red_antennae/adrenaline_hillbilly.ogg", "Adrenaline Hillbilly", 0.0, 4.4, ANTENNAE],
 ]
-## The calm ones that came with the first versions.
+## The calm ones that came with the first versions, for the track editor too.
 const OLD_CALM := [
 	["jellyfish.mp3", "Jellyfish", 0.0, 1.5, NATURE], ["control.mp3", "Control", 0.0, 0.3, NATURE],
 	["temples.mp3", "Temples", 0.0, -0.3, NATURE], ["evolution.mp3", "Evolution", 0.0, 0.6, NATURE],
@@ -51,11 +51,12 @@ const FULL := [
 ]
 ## How often each kind comes up outside of races, set against the others, and how often the
 ## player's own songs do. Then how many songs are drawn at a time, and how many others play
-## before one may come round again.
-const SHARES := [[CALM, 45.0], [OLD_CALM, 28.0], [FULL, 20.0], [OLD, 7.0]]
+## before one may come round again. The garages have four songs, so it can't be more than two.
+## In the track editor each of its songs has the same chance.
+const SHARES := [[CALM, 60.0], [FULL, 30.0], [OLD_CALM, 30.0 / 13.0 * 4.0], [OLD, 30.0 / 13.0 * 6.0]]
 const OWN_SHARE := 28.0
 const DRAWN := 2
-const APART := 3
+const APART := 2
 ## By list, each song: its file, its name, the second it starts from, the dB that make it
 ## as loud as the others, and who made it (their licenses ask for the credit in docs/Credits.txt). The ones for races have one more: the second
 ## they go back to at their end, exactly on a beat, so that they go on without a gap. They
@@ -78,8 +79,9 @@ const LISTS := {
 		["race_tracks/vermillion.ogg", "Vermillion", 9.74, 8.7, SMITH, 13.241, 1.65517, "race_tracks/vermillion_b.ogg", 1.65517, "race_tracks/vermillion_end.ogg", DARK],
 		["race_tracks/viridian.ogg", "Viridian", 7.53, 8.7, SMITH, 11.034, 1.37931, "race_tracks/viridian_b.ogg", 1.37931, "race_tracks/viridian_end.ogg", DARK],
 	],
-	"garage": CALM + OLD_CALM,
-	"menu": CALM + FULL + OLD_CALM + OLD,
+	"garage": CALM,
+	"menu": CALM + FULL,
+	"editor": FULL + OLD_CALM + OLD,
 }
 ## dB. How loud it plays with the slider at 100%, and how much less while paused.
 const LEVEL := -10.0
@@ -339,8 +341,8 @@ func next_in(list: String) -> String:
 ## the whole path for a file, and in a race they go round from the start.
 func _songs(list: String) -> Array:
 	var songs: Array = LISTS[list].filter(func(song: Array) -> bool: return ResourceLoader.exists(FOLDER.path_join(song[0])) and not _bad.has(song[0]) and (song.size() < 11 or _half in ["", song[10]]))
-	# The player's songs for the menus play in the garages too.
-	var folder := DataPack.on_disk(OWN.path_join("menu" if list == "garage" else list))
+	# The player's songs for the menus play in the garages and the track editor too.
+	var folder := DataPack.on_disk(OWN.path_join("menu" if list in ["garage", "editor"] else list))
 	if not _leads() and DirAccess.dir_exists_absolute(folder):
 		for file in DirAccess.get_files_at(folder):
 			if file.get_extension().to_lower() in KINDS and not _bad.has(folder.path_join(file)):

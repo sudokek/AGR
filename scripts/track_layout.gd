@@ -155,6 +155,9 @@ const TURNS_FROM := 0.0025
 const TURN_STEP := 6.0
 ## Going round by so many degrees makes it a bend that a driver sees as one.
 const BEND_DEGREES := 15.0
+## One that goes round this far is a long curve that swings back over itself and no corner, so an
+## arrow would promise a hard turn that never comes.
+const ROUND := 200.0
 const DEFAULT_PATH := "res://tracks/game/track_01.json"
 ## What a track does where its road crosses itself: one road goes over the other,
 ## the earlier one jumps over the later one, or they cross on the same ground.
@@ -285,6 +288,8 @@ var _coaster_known := false
 ## The super tight turns, once somebody asks.
 var _tight: Array[Dictionary] = []
 var _bends: Array[Dictionary] = []
+var _marked: Array[Dictionary] = []
+var _rolls: Array[Vector2] = []
 var _tight_known := false
 ## By piece: how far its lean reaches into the one before it and the one after it, and how far into
 ## itself it takes until it is all there, and from its end on until it isn't any more.
@@ -1406,6 +1411,8 @@ func point(s: float, x: float, h: float) -> Vector3:
 ## the same as in the middle where the road curls up into a pipe.
 func on_road(s: float, x: float) -> Transform3D:
 	var frame := frame_at(s)
+	if _pipes.is_empty() and not parent:
+		return frame.translated_local(Vector3(x, 0.0, 0.0))
 	var curl := curl_at(s)
 	if curl <= 0.0:
 		return frame.translated_local(Vector3(x, 0.0, 0.0))
@@ -1524,9 +1531,10 @@ func pools() -> Array[Dictionary]:
 	return _pools
 
 
-## The super tight turns of this road, as {from, to, way, degrees}, in the order they come.
+## The super tight turns of this road, as {from, to, way, degrees, entry}, in the order they come.
 ## `way` is 1 for right and -1 for left, as the pilot sees it, so also on a wall or upside down.
 ## On a lap one may go on past the start line, and `to` is more than the length then.
+## `entry` is the most speed (m/s) to go into it with, for whoever brakes on through it.
 func tight_turns() -> Array[Dictionary]:
 	if _tight_known:
 		return _tight
@@ -1542,6 +1550,7 @@ func tight_turns() -> Array[Dictionary]:
 	var way := 0.0
 	var turned := 0.0
 	var most := 0.0
+	var entry := INF
 	for i in range(first, first + count + 1):
 		var bend := turn_curve(i * TURN_STEP) * big if i < first + count else 0.0
 		var turns := absf(bend) > TURNS_FROM
@@ -1549,7 +1558,7 @@ func tight_turns() -> Array[Dictionary]:
 			var degrees := rad_to_deg(turned)
 			var start := from * TURN_STEP
 			var over := length if start >= length and not parent else 0.0
-			var turn := {"from": start - over, "to": i * TURN_STEP - over, "way": int(way), "degrees": degrees}
+			var turn := {"from": start - over, "to": i * TURN_STEP - over, "way": int(way), "degrees": degrees, "entry": sqrt(entry)}
 			if degrees >= BEND_DEGREES:
 				_bends.append(turn)
 			for kind: Dictionary in [SQUARE, HAIRPIN]:
@@ -1563,10 +1572,29 @@ func tight_turns() -> Array[Dictionary]:
 				way = signf(bend)
 				turned = 0.0
 				most = 0.0
+				entry = INF
+			entry = minf(entry, pow(RaceLine.TURNING / absf(bend), 2.0) + 2.0 * RaceLine.BRAKING * (i - from) * TURN_STEP / big)
 			turned += absf(bend) * TURN_STEP / big
 			most = maxf(most, absf(bend))
 	_tight.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.from < b.from)
+	_marked = _tight.filter(func(turn: Dictionary) -> bool: return turn.degrees < ROUND)
+	_rolls = []
+	for i in pieces.size():
+		if pieces[i].get("type", "") in ["loop", "corkscrew", "flip"]:
+			_rolls.append(Vector2(piece_start[i], piece_start[i] + piece_length[i]))
 	return _tight
+
+
+## The super tight turns that get arrows.
+func marked_turns() -> Array[Dictionary]:
+	tight_turns()
+	return _marked
+
+
+## Where the road goes over the top or rolls over, as (from, to): loops, corkscrews and flips.
+func rolls() -> Array[Vector2]:
+	tight_turns()
+	return _rolls
 
 
 ## All the bends that a driver sees as one, the super tight turns too, each like those.
@@ -1659,6 +1687,8 @@ func is_flat() -> bool:
 ## longer its way is than along the middle, as (turn, share).
 func bend_at(s: float, x: float) -> Vector2:
 	var turn := turn_curve(s)
+	if _pipes.is_empty() and not parent:
+		return Vector2(turn, 1.0 - turn * x)
 	var curl := curl_at(s)
 	if curl <= 0.0:
 		return Vector2(turn, 1.0 - turn * x)
@@ -1722,7 +1752,7 @@ func segment_index(s: float) -> int:
 
 
 func piece_index(s: float) -> int:
-	return _index_in(piece_start, s)
+	return clampi(piece_start.bsearch(s if parent else fposmod(s, length), false) - 1, 0, piece_start.size() - 1)
 
 
 func _index_in(starts: PackedFloat64Array, s: float) -> int:
@@ -1733,7 +1763,7 @@ func _index_in(starts: PackedFloat64Array, s: float) -> int:
 func piece_at(s: float) -> Dictionary:
 	if parent and (s < 0.0 or s > length):
 		return parent.piece_at(_on_parent(s))
-	return pieces[piece_index(s)]
+	return pieces[clampi(piece_start.bsearch(s if parent else fposmod(s, length), false) - 1, 0, piece_start.size() - 1)]
 
 
 ## Where a piece has no road, as (from, to), or zero if it isn't a jump.

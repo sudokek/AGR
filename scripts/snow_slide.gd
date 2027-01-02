@@ -54,6 +54,12 @@ func build(lap: TrackLayout, _kind: Dictionary, sun: Vector3) -> void:
 	_paints[1].set_shader_parameter("front", _front)
 
 
+func begin() -> void:
+	_front = BEGINS
+	_paints[1].set_shader_parameter("front", _front)
+	set_process(true)
+
+
 func _process(delta: float) -> void:
 	_front = move_toward(_front, 1.0, delta * (1.0 - BEGINS) / COMES)
 	_paints[1].set_shader_parameter("front", _front)

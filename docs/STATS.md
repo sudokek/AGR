@@ -763,7 +763,7 @@ The course is drawn once per race and the dots from one ready shape (`scripts/tr
 
 **Faces.** Every racer has a face, next to their name in the list on the race screen and in the results. The pictures are in `assets/portraits`, one for each ship and named after it (`apollo_01.png`), 128 pixels square. You have the face that goes with the ship you took. For a ship you built yourself you pick the pilot in the [Garage](#garage). To change a face, put another picture in its place and let Godot import it.
 
-**The others play by your rules.** Each racer holds the same buttons you do, and its ship has the same speed, energy, boost lock and damage. They have the same three lives. They hold full throttle all race, on every difficulty and right from GO. They only come off it to brake for a corner, for a ship right in front of them, and for a moment after a hit. The difficulty is how well they drive:
+**The others play by your rules.** Each racer holds the same buttons you do, and its ship has the same speed, energy, boost lock and damage. They have the same three lives. They hold full throttle all race and right from GO. They only come off it to brake for a corner, for a ship right in front of them, and for a moment after a hit. The green ones on Medium also lift in corners (see below). The difficulty is how well they drive:
 
 | | Skill | Speed in corners | Energy kept back | Mistakes | Slower in corners with a lot of clear road behind |
 |---|---|---|---|---|---|
@@ -772,6 +772,17 @@ The course is drawn once per race and the dots from one ready shape (`scripts/tr
 | Hard | +0.3 | 100% | x0.4 | x0.5 | never |
 
 Skill is how close they hold to the best line, how late they brake, and how soon they catch a slide by strafing. Speed in corners is the share of what the corner allows that they take it at.
+
+**Green racers, on Medium only** (`green` in `LEVELS`): the best 30% of the field (`SEASONED`) drive as on the table above. From there down to the last one, each is a little greener than the one before, so somebody new to the game has others near them all race and the front stays as hard as it is. They lose time the way any new player does, and nobody waits for you or has a slower ship. Who is green goes by skill, track and day, so it changes from race to race. Nemesis never is. In a career and online it is the same.
+
+| What the last one of the field does | How much | In `scripts/pilot.gd` |
+|---|---|---|
+| Turns into bends too late, but out of them in time | 0.1 to 1.1 s | `GREEN_LATE`, `GREEN_LATE_BY` |
+| Lifts in corners | by 30% | `GREEN_LIFTS` |
+| Lifts in bends on a map without corners, such as The Liner | by 60% | `GREEN_LIFTS_IN_BENDS` |
+| Goes slower into corners | by 12% | `GREEN_CORNERS` |
+| Boosts less | keeps another 60% of its energy | `GREEN_KEEPS` |
+| Sees the wall coming when it runs wide | stops being late and lifts by up to 70% | `GREEN_WAKES`, `GREEN_SCARED` |
 
 Energy kept back is how much of the energy they like to save they do save when nobody is within 45 m. In a crowd everybody saves as usual, because a hit costs energy too.
 
@@ -1634,10 +1645,10 @@ Super tight turns are announced, so that nobody has to look at the map for them.
 - **Square corners** (`SQUARE`): at least 75 degrees, and so sharp that a ship has to slow down to less than half its top speed.
 - **Hairpins and 180s** (`HAIRPIN`): at least 110 degrees. They count from about 60% of the top speed on, as there is no corner to cut.
 
-Left and right are as the pilot sees them, also upside down.
+Left and right are as the pilot sees them, also upside down. A curve that goes round 200 degrees or more (`ROUND`) gets no arrows of either kind: it is long and wide, and no hard turn.
 
 - **Beside the road** (`scripts/turn_boards.gd`): glowing arrows on masts along the outside of the turn, and two more on the straight before it. They can't be hit. In a tunnel they are small and hang from the roof near the outer wall. A pipe has none, as all of it is road. One that would stand in something else is left out.
-- **On the screen** (`scripts/turn_sign.gd`): one arrow on the side the turn goes to, from 2 seconds before it (`AHEAD`) at the speed the ship has, until the ship is in it.
+- **On the screen** (`scripts/turn_sign.gd`): one arrow on the side the turn goes to. It means "turn now": the game works out the next moment from the ship's own speed, turning and place on the road, and it only comes once somebody who takes 0.25 s to react (`REFLEX`) and then steers all the way gets into the turn and not into the wall before it. Somebody quicker (`QUICK` 0.15 s) doesn't hit that wall either. It also waits until it is time to brake, and where no braking is needed until 0.5 s before the turn (`STAYS`). That makes about 0.55 s before the turn while boosting, 0.35 s at normal speed and 0.25 s when slow. It stays until the ship has been in the turn for 0.35 s (`INTO`), or until just before the end of a shorter one, and for 0.5 s at least. While there is still another bend, a loop or a corkscrew before the turn, it waits until that is over.
 
 Each has a switch in **Settings**, **Game**: **Turn arrows beside the road** and **Turn arrow on the screen**.
 
@@ -1668,25 +1679,24 @@ If a key or button is already used, the two actions swap, so nothing is left wit
 
 ## Music
 
-Thirteen songs for races, which the main menu plays in full too, eight calm ones for everything else, and the six old race songs, which only the main menu and the track editor play, in `assets/music`.
+Thirteen songs for races, which the main menu and the track editor play in full too, and four calm ones for everything else, all by Mettlesmith. The ten songs of the first versions play in the track editor, and only there. All of them are in `assets/music`.
 
-| By | Races | Old race songs | Menus |
+| By | Races | Menus | Track editor |
 |---|---|---|---|
-| Mettlesmith | Brighter: Azure, Carmine, Cerulean, Indigo, Ochre, Periwinkle, Ultramarine. Darker: Cinnabar, Obsidian, Sable, Umber, Vermillion, Viridian | | Celadon, Lavender, Onyx, Turquoise |
-| Of Far Different Nature | | Another Step Back | Jellyfish, Control, Temples, Evolution |
-| Red Antennae | | Cloud Ride, Tree, Adrenaline Hillbilly | |
-| Rephix | | Klock Theory, OverKlocked | |
+| Mettlesmith | Brighter: Azure, Carmine, Cerulean, Indigo, Ochre, Periwinkle, Ultramarine. Darker: Cinnabar, Obsidian, Sable, Umber, Vermillion, Viridian | Celadon, Lavender, Onyx, Turquoise | |
+| Of Far Different Nature | | | Jellyfish, Control, Temples, Evolution, Another Step Back |
+| Red Antennae | | | Cloud Ride, Tree, Adrenaline Hillbilly |
+| Rephix | | | Klock Theory, OverKlocked |
 
 The garage, the career between races and the multiplayer lobby play the calm songs, and a song goes on from the menu into the garage. In the lobby everybody hears the host's. How often each kind comes up (`SHARES` in `scripts/music.gd`):
 
-| Songs | Main menu | Garages, career, lobby |
-|---|---|---|
-| The four new calm ones: Celadon, Lavender, Onyx, Turquoise | 45% | 59% |
-| The four old calm ones: Jellyfish, Control, Temples, Evolution | 28% | 41% |
-| The thirteen race songs in full | 20% | |
-| The six old race songs | 7% | |
+| Songs | Main menu | Garages, career, lobby | Track editor |
+|---|---|---|---|
+| The four calm ones: Celadon, Lavender, Onyx, Turquoise | 67% | 100% | |
+| The thirteen race songs in full | 33% | | 57% |
+| The ten songs of the first versions | | | 43% |
 
-Changing it by hand goes through all of them. In any garage **L1 / R1** or **M** changes the song. The six old ones on the main menu were made to loop, so each fades out over its last 6 seconds.
+Changing it by hand goes through all of them. In any garage **L1 / R1** or **M** changes the song. The six old race songs in the track editor were made to loop, so each fades out over its last 6 seconds.
 
 Each race gets one song, mixed live. Its intro builds up during the countdown, part A comes in at GO and loops, part B takes over in the final lap, on the very next beat (online for everybody as soon as the first player is in it, there on the next pair of bars), and after the finish line the song's own ending plays on the next bar. Then the calm songs come on for the results, and go on in the career or the lobby. Best lap has no final lap, so there part A goes on. Whoever leaves a race or starts it over hears that ending too, on the next beat: then the menu music or a calm song comes on, or the song starts again from its intro.
 

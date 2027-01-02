@@ -12,6 +12,8 @@ const EACH := 40000
 static var _lock := Mutex.new()
 static var _room := ROOM
 static var _gentle := false
+## The models whose faces are being read right now, by their number.
+static var _read := {}
 
 
 ## Whether to spread it over many frames.
@@ -47,6 +49,30 @@ static func sent(bytes: int) -> void:
 ## The same for a model that was just made from these arrays.
 static func sent_arrays(arrays: Array) -> void:
 	sent((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() * 36)
+
+
+## The corners of all triangles of a model, like Mesh.get_faces(), which must never run on two threads
+## at once for the same model: the second one then gets half of them or takes the whole game down.
+## Maps and the things on them are built side by side from the same models, so they all ask here.
+static func faces_of(mesh: Mesh) -> PackedVector3Array:
+	var id := mesh.get_instance_id()
+	while true:
+		_lock.lock()
+		var mine := not _read.has(id)
+		if mine:
+			_read[id] = true
+		_lock.unlock()
+		if mine:
+			break
+		# The thread that reads it may be waiting for the main one to fetch it from the graphics card.
+		if OS.get_thread_caller_id() == OS.get_main_thread_id():
+			RenderingServer.force_sync()
+		OS.delay_usec(200)
+	var faces := mesh.get_faces()
+	_lock.lock()
+	_read.erase(id)
+	_lock.unlock()
+	return faces
 
 
 ## Does these one after another: all at once, or one in each frame so that the picture never

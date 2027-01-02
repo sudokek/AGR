@@ -26,6 +26,9 @@ const WIDE := 190.0
 var _homes := PackedVector3Array()
 var _devils: Array[MeshInstance3D] = []
 var _clock := 0.0
+## The corners of an even ball, once they are known. Maps are built on two threads.
+static var _sphere := []
+static var _sphere_lock := Mutex.new()
 
 
 ## `many` of them along a lap. `ground` tells how high the land is at a place.
@@ -122,12 +125,20 @@ static func _devil() -> ArrayMesh:
 
 ## The corners of a small, rough ball's faces, three for each.
 static func _ball(rng: RandomNumberGenerator) -> PackedVector3Array:
-	var sphere := SphereMesh.new()
-	sphere.radial_segments = 7
-	sphere.rings = 3
-	sphere.radius = 1.0
-	sphere.height = 2.0
-	var arrays := sphere.get_mesh_arrays()
+	_sphere_lock.lock()
+	var arrays := _sphere
+	_sphere_lock.unlock()
+	if arrays.is_empty():
+		var sphere := SphereMesh.new()
+		sphere.radial_segments = 7
+		sphere.rings = 3
+		sphere.radius = 1.0
+		sphere.height = 2.0
+		# A thread has to wait for a whole frame for them, so they are kept.
+		arrays = sphere.get_mesh_arrays()
+		_sphere_lock.lock()
+		_sphere = arrays
+		_sphere_lock.unlock()
 	var rough := {}
 	var corners := PackedVector3Array()
 	for i: int in arrays[Mesh.ARRAY_INDEX]:
@@ -170,6 +181,11 @@ func _add_wall(sun: Vector3) -> void:
 	# The shader keeps it round the camera.
 	node.custom_aabb = AABB(Vector3.ONE * -20000.0, Vector3.ONE * 40000.0)
 	add_child(node)
+
+
+## Called when a race begins with them, as they stay with their map.
+func begin() -> void:
+	_clock = 0.0
 
 
 func _process(delta: float) -> void:

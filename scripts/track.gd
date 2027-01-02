@@ -63,6 +63,12 @@ var surfaces: Array[Array] = []
 var _split_ends := PackedFloat32Array()
 var _scenery: Scenery
 var _venue: Venue
+## What the weather puts up round this map, by what it is and for which kind of weather, and the way
+## to the sun it was made for. It is built together with the map and stays with it, hidden, until
+## Weather shows it, see Weather.build_for(). Its sounds are only held here, so that they stay read.
+var ahead := {}
+var ahead_sun := Vector3.ZERO
+var ahead_sounds: Array[AudioStream] = []
 ## The roller coaster along the lap, if it has one.
 var coaster: Coaster
 var _frames: Array[Vector3] = []
@@ -77,6 +83,7 @@ func build(new_layout: TrackLayout, with_scenery := true) -> void:
 		child.free()
 	outside.clear()
 	surfaces.clear()
+	ahead.clear()
 	layout.lap().mirrors = false
 	# Each path of a split is built the same way as the lap.
 	for road in new_layout.roads():
@@ -101,6 +108,7 @@ func build(new_layout: TrackLayout, with_scenery := true) -> void:
 			add_child(coaster)
 			coaster.build(layout, layout.coaster(), _scenery.ground_at)
 		BouncedLight.make(self)
+		Weather.build_for(self)
 	else:
 		_add_venue()
 

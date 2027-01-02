@@ -82,16 +82,23 @@ func _ready() -> void:
 
 
 ## Everything that the lap shows is drawn once, in the dark, so that nothing holds it up later.
-func rehearse(see: Callable) -> void:
+func rehearse(see: Callable, eye: Camera3D) -> void:
+	var out := -1
 	for at: float in REHEARSED:
 		show_at(at)
 		see.call()
+		# Only somebody's wreck brings anything that wasn't there before.
+		if _wrecks.size() != out:
+			out = _wrecks.size()
+			await Loader.settle_view(eye)
 		await get_tree().process_frame
 		await get_tree().process_frame
 	# The way out of the cockpit too, where some of it can be seen through.
 	for share: float in [0.5, 0.0]:
 		_open_up(share)
+		_ask_again()
 		see.call()
+		await Loader.settle_view(eye)
 		for i in 3:
 			await get_tree().process_frame
 	_glass.hide()
@@ -199,6 +206,15 @@ func _add_smoke() -> void:
 				_smokes[id] = [smoke, float(hit.when)]
 
 
+## It is over. One thing in each frame, as all at once would hold up the picture.
+func go_away() -> void:
+	hide()
+	for thing in get_children():
+		thing.queue_free()
+		await get_tree().process_frame
+	queue_free()
+
+
 ## The view leaves his seat: his canopy is closed again, and he flies off. `delta` is in seconds.
 func leave(delta: float) -> void:
 	_gone += delta
@@ -213,6 +229,12 @@ func _open_up(share: float) -> void:
 	_glass.visible = true
 	_glass.transparency = 1.0 - share
 	_lamp.light_energy = 1.7 * (1.0 - share)
+
+
+## What is see-through then is prepared for that, see WarmUp.
+func _ask_again() -> void:
+	for one: GeometryInstance3D in _lines + [_glass]:
+		WarmUp.ask_again(one)
 
 
 ## How far along the road the champion is (m), and how far from its middle.

@@ -198,6 +198,17 @@ var finished := false:
 		if value:
 			critical = false
 var layout: TrackLayout
+## What the road is like where the ship is, looked up once for each place it gets to, as nearly
+## everything it does in a step asks for it. Ask _look_here() first.
+var _here_s := NAN
+var _here_on: TrackLayout
+var _here := Transform3D.IDENTITY
+var _here_piece := {}
+var _here_closed := 0.0
+var _here_wide := 0.0
+var _here_gap := Vector2.ZERO
+var _here_ground := 0.0
+var _here_venue := false
 var s := 0.0
 var x := 0.0
 var h := 1.1
@@ -374,6 +385,8 @@ var _unheard := 0.0
 var _model: Node3D
 var _body: MeshInstance3D
 var _low_points: PackedVector3Array
+## How far those go out from the middle, to each side, up or down and lengthways.
+var _low_reach := Vector3.ZERO
 var _flames: Array[MeshInstance3D] = []
 ## What each of them keeps: the side it is on, and how wide and high it is.
 var _flame_kinds := PackedVector3Array()
@@ -396,6 +409,10 @@ var _brighter := 1.0
 var _air: DriftAir
 
 
+## Whether it will be flown by a racer, for one that is made before there is a race.
+var is_rival := false
+
+
 func _ready() -> void:
 	var choice := look if look else ShipBuild.load_choice()
 	if tuned:
@@ -412,6 +429,9 @@ func _ready() -> void:
 	middle = -box.get_center().z * SIZE
 	_hull_box.size = Vector3(half_wide * 2.0 - 0.6, 1.0, long - 1.0)
 	_low_points = ShipBuild.low_points(choice)
+	_low_reach = Vector3.ZERO
+	for at in _low_points:
+		_low_reach = _low_reach.max(at.abs())
 	for flame in ShipBuild.flames(choice):
 		_model.add_child(flame)
 		_flames.append(flame)
@@ -421,7 +441,7 @@ func _ready() -> void:
 	_fire = ShipWreck._particles(Color(1.0, 0.5, 0.12, 0.9), 90, 0.4, 0.6, 3.0, 10.0, false)
 	_fire.emitting = false
 	add_child(_fire)
-	var others := pilot != null or remote
+	var others := pilot != null or remote or is_rival
 	_shine = OmniLight3D.new()
 	_shine.light_color = ShipBuild.fire_color(choice)
 	_shine.omni_range = 11.0
@@ -497,6 +517,8 @@ func reset(start_s: float, start_x := 0.0) -> void:
 	_lasted = 0.0
 	_yaw_rate = 0.0
 	_climb = 0.0
+	# The road may have been built anew since.
+	_here_s = NAN
 	airborne = false
 	lift = 0.0
 	_rise = 0.0
@@ -610,6 +632,33 @@ func _physics_process(delta: float) -> void:
 	_smoke.emitting = critical
 
 
+## Looks up the road where the ship is now.
+func _look_here() -> void:
+	_here_s = s
+	_here_on = layout
+	_here = layout.frame_at(s)
+	_here_closed = layout._closed_at(s)
+	_here_wide = layout.half_width(s) if _here_closed > 0.0 else Track.ROAD_HALF_WIDTH
+	if layout.parent:
+		_here_piece = layout.piece_at(s)
+		_here_gap = layout.gap_at(s)
+	else:
+		_here_piece = layout.pieces[layout.piece_index(s)]
+		_here_gap = layout.gap_at(s) if _here_piece.get("type", "") == "jump" else Vector2.ZERO
+	_here_ground = layout.ground_at(s)
+	_here_venue = not layout.venue().is_empty()
+
+
+## How far out the road goes on the side the ship is on, as TrackLayout.edge_at().
+func _edge_here() -> float:
+	return maxf(_here_wide, layout.strip_at(s, x).x) if _here_venue else _here_wide
+
+
+## Whether the road has no walls where the ship is, as TrackLayout.open_at().
+func _open_here() -> bool:
+	return _here_piece.get("open", false) and not _here_piece.get("tunnel", false) and _here_ground < 0.5
+
+
 ## The ship has some weight to throw into a turn, so turning builds up like a
 ## strafe does. A turn has to run out before the opposite one builds up.
 func _swing(wanted: float, delta: float) -> float:
@@ -629,7 +678,9 @@ func _swing(wanted: float, delta: float) -> float:
 
 ## Ground slows a ship down bit by bit, and road gives that speed back the same way.
 func _touch_ground(delta: float) -> void:
-	var share := 0.0 if airborne else layout.ground_at(s)
+	if s != _here_s or layout != _here_on:
+		_look_here()
+	var share := 0.0 if airborne else _here_ground
 	if share > 0.0:
 		var kind := Scenery.kind_on(layout.lap(), s)
 		if kind != _feel_of:
@@ -640,7 +691,7 @@ func _touch_ground(delta: float) -> void:
 	_traction = lerpf(1.0, stats.get(feel + "_traction"), share) if feel and share > 0.0 else 1.0
 	_bogged = move_toward(_bogged, share if feel else 0.0, delta / stats.ground_time)
 	var was := _on_strip
-	_on_strip = smoothstep(Track.ROAD_HALF_WIDTH - 2.0, Track.ROAD_HALF_WIDTH + 4.0, absf(x)) if not airborne and absf(x) > Track.ROAD_HALF_WIDTH - 2.0 and layout.strip_at(s, x).x > 0.0 else 0.0
+	_on_strip = smoothstep(Track.ROAD_HALF_WIDTH - 2.0, Track.ROAD_HALF_WIDTH + 4.0, absf(x)) if not airborne and absf(x) > Track.ROAD_HALF_WIDTH - 2.0 and _here_venue and layout.strip_at(s, x).x > 0.0 else 0.0
 	if _on_strip >= 0.5 and was < 0.5:
 		went_onto_strip.emit()
 
@@ -666,7 +717,7 @@ func _strain(delta: float) -> void:
 		return
 	var way := signf(_yaw_rate)
 	# It takes both a hard turn and a high speed, however hard the pull.
-	var over := clampf((absf(turn_input) - stats.safe_steer) * 10.0, 0.0, 1.0) * clampf((speed() / stats.balance_speed - stats.slide_above) * 20.0, 0.0, 1.0)
+	var over := clampf((absf(turn_input) - stats.safe_steer) * 10.0, 0.0, 1.0) * clampf((velocity.length() / stats.balance_speed - stats.slide_above) * 20.0, 0.0, 1.0)
 	if over > 0.0:
 		var banked := pow(maxf(-layout.lean_at(s, x) * way * cos(heading), 0.0), stats.bank_late)
 		var held_on := stats.hold * (1.0 + _drift * stats.drift_hold + float(boosting) * stats.boost_hold + banked * stats.bank_hold)
@@ -699,13 +750,13 @@ func sliding() -> float:
 
 ## How quickly it turns at full steering, without the nose: more the slower it is.
 func turning() -> float:
-	return lerpf(stats.steer_rate, stats.drift_steer_rate, _drift) * (1.0 + stats.slow_turn * (1.0 - smoothstep(stats.pivot_below, stats.fast_speed, speed())))
+	return lerpf(stats.steer_rate, stats.drift_steer_rate, _drift) * (1.0 + stats.slow_turn * (1.0 - smoothstep(stats.pivot_below, stats.fast_speed, velocity.length())))
 
 
 func _steer(steer: float, delta: float) -> void:
 	var rate := turning() * (1.0 + _trim * stats.trim_turn)
 	# Nearly stopped, it swings round on the spot.
-	rate = lerpf(maxf(stats.pivot_rate, rate), rate, clampf(speed() / stats.pivot_below, 0.0, 1.0))
+	rate = lerpf(maxf(stats.pivot_rate, rate), rate, clampf(velocity.length() / stats.pivot_below, 0.0, 1.0))
 	_yaw_rate = lerpf(_yaw_rate, steer * rate, 1.0 - exp(-stats.steer_response * delta))
 	heading = wrapf(heading + _yaw_rate * delta, -PI, PI)
 	if _loose > 0.0:
@@ -730,7 +781,7 @@ func _climb_ahead() -> float:
 
 ## Where the walls stop the ship. Turned right across the road it is longer.
 func _wall_limit() -> float:
-	return layout.edge_at(s, x) - half_wide + WING_GRACE - maxf(long * 0.5 - half_wide, 0.0) * smoothstep(0.6, 1.0, absf(sin(heading)))
+	return _edge_here() - half_wide + WING_GRACE - maxf(long * 0.5 - half_wide, 0.0) * smoothstep(0.6, 1.0, absf(sin(heading)))
 
 
 ## One airbrake moves the ship straight sideways without turning it.
@@ -787,7 +838,9 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 	# What it would do on road. The engines and the air go by that, so it settles there.
 	var free := own.x / kept
 	var pace := free / stats.fast_speed
-	var road := layout.frame_at(s).basis
+	if s != _here_s or layout != _here_on:
+		_look_here()
+	var road := _here.basis
 	var engine := _engine_push(pace) * throttle
 	var push := -(stats.air_coast if airborne else stats.coast_drag) * own.x * (1.0 - throttle)
 	var kick := stats.boost_thrust * minf(pow(maxf(pace / stats.boost_reach, 0.1), -8.0), 1.0) if boosting else 0.0
@@ -817,7 +870,8 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 		own.x -= faded
 		_boosted -= faded
 	own.x -= own.x * (absf(turn_input) * (stats.turn_drag + _drift * stats.drift_drag) + one * stats.airbrake_drag) * delta
-	own.x -= own.x * sliding() * stats.slide_drag * delta
+	var slid := sliding() if strain > 0.0 else 0.0
+	own.x -= own.x * slid * stats.slide_drag * delta
 	own.x -= maxf(own.x - stats.balance_speed * stats.strip_speed, 0.0) * stats.strip_drag * _on_strip * delta
 	own.x = maxf(own.x - brake * stats.brake_force * delta, 0.0)
 	own.x += _after_braking(own.x, brake > 0.1, throttle, delta)
@@ -825,7 +879,7 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 	# Grip swings the slide round to where the nose points, keeping most of the speed.
 	var before := own.length()
 	var grip := lerpf(stats.grip, stats.drift_grip, _drift)
-	var straightened := own.y * (1.0 - exp(-lerpf(grip, minf(stats.slide_grip, grip), sliding()) * delta))
+	var straightened := own.y * (1.0 - exp(-lerpf(grip, minf(stats.slide_grip, grip), slid) * delta))
 	if _traction < 1.0:
 		# Ground only gives it a share of the pull a hard turn needs, and the ship keeps
 		# going the old way with the rest. A gentle turn needs less than there is.
@@ -838,9 +892,20 @@ func _push(throttle: float, brake: float, left: float, right: float, delta: floa
 
 
 func _move(delta: float) -> void:
-	var bend := layout.bend_at(s, x)
-	var curve := bend.x
-	var step := velocity.x * layout.big / maxf(bend.y, 0.3) * delta
+	if s != _here_s or layout != _here_on:
+		_look_here()
+	var curve := layout.turn_curve(s)
+	var inside := 1.0 - curve * x
+	if _here_closed > 0.0:
+		var bend := layout.bend_at(s, x)
+		curve = bend.x
+		inside = bend.y
+	else:
+		# Rounded as layout.bend_at() does by giving a Vector2.
+		var bend := Vector2(curve, inside)
+		curve = bend.x
+		inside = bend.y
+	var step := velocity.x * layout.big / maxf(inside, 0.3) * delta
 	# The road turns under the ship, so holding straight means drifting wide.
 	heading -= curve * step
 	velocity = velocity.rotated(-curve * step)
@@ -851,13 +916,16 @@ func _move(delta: float) -> void:
 		# Boost is for whoever has a lap behind them.
 		boost_ready = lap > 1 or boost_at_once
 		lap_line_crossed.emit()
-	if layout.in_pipe(s):
+	if s != _here_s or layout != _here_on:
+		_look_here()
+	if _here_closed > 0.0:
 		_ride_round(delta)
 		return
 	var seam := layout.seam_at(s, x)
-	var over_gap := layout.gap_at(s) != Vector2.ZERO
+	var over_gap := _here_gap != Vector2.ZERO
 	if absf(x) > seam + 0.2 and not over_gap:
 		_change_road()
+		_look_here()
 		seam = layout.seam_at(s, x)
 	var over_walls := airborne and (lift > WALL_TOP or over_gap)
 	var limit := _wall_limit()
@@ -871,10 +939,10 @@ func _move(delta: float) -> void:
 				_stray()
 			_wall = clampf(absf(x), limit, Track.ROAD_HALF_WIDTH + LANDING_SLACK)
 			return
-	var strip := layout.strip_at(s, x)
+	var strip := layout.strip_at(s, x) if _here_venue else Vector4.ZERO
 	var drops := strip.x > 0.0 and strip.z == 0.0
-	if over_walls or layout.open_at(s) or seam < Track.ROAD_HALF_WIDTH or drops:
-		_wall = clampf(absf(x), limit, layout.edge_at(s, x) + LANDING_SLACK)
+	if over_walls or _open_here() or seam < Track.ROAD_HALF_WIDTH or drops:
+		_wall = clampf(absf(x), limit, _edge_here() + LANDING_SLACK)
 		return
 	if strip.x > 0.0:
 		# The wall is out past the strip.
@@ -1162,7 +1230,9 @@ func _go_over(next: Dictionary) -> void:
 ## Too fast or too high, and it overshoots the landing. How well it touches down
 ## decides how much speed that costs.
 func _fly(tilt: float, throttle: float, delta: float) -> void:
-	var gap := layout.gap_at(s)
+	if s != _here_s or layout != _here_on:
+		_look_here()
+	var gap := _here_gap
 	var over_gap := gap != Vector2.ZERO
 	if over_gap and (not airborne or gap != _gap):
 		_gap = gap
@@ -1351,7 +1421,9 @@ func _landing_cost(miss: float) -> Vector2:
 ## Whether there is no saving the ship: too far out over a gap, past the end of a
 ## wall, or off the edge for longer than the moment it gets to steer back.
 func _lost(delta: float) -> bool:
-	if layout.in_pipe(s) and not airborne:
+	if s != _here_s or layout != _here_on:
+		_look_here()
+	if _here_closed > 0.0 and not airborne:
 		return false
 	if finished:
 		# Its race is over, and nothing takes it off the road any more.
@@ -1363,7 +1435,7 @@ func _lost(delta: float) -> bool:
 		return false
 	if airborne:
 		return absf(x) > TOO_FAR_OUT
-	if absf(x) <= layout.edge_at(s, x):
+	if absf(x) <= _edge_here():
 		_off_edge = 0.0
 		return false
 	if _off_edge == 0.0:
@@ -1573,7 +1645,9 @@ func _follow_wreck(delta: float) -> void:
 ## ship's speed, or none of it would be seen from behind.
 func _kick_up() -> void:
 	var beside := _on_strip > 0.5
-	var on := (layout.ground_at(s) > 0.35 or beside) and not airborne and velocity.x > 50.0
+	if s != _here_s or layout != _here_on:
+		_look_here()
+	var on := (_here_ground > 0.35 or beside) and not airborne and velocity.x > 50.0
 	if on:
 		var kind := Venue.at(layout, s, -1 if x < 0.0 else 1).ground as String if beside else Scenery.kind_on(layout.lap(), s)
 		if kind != _sprays:
@@ -1657,7 +1731,9 @@ func refill() -> void:
 func _update_energy(delta: float) -> void:
 	if not alive:
 		return
-	var piece := layout.piece_at(s)
+	if s != _here_s or layout != _here_on:
+		_look_here()
+	var piece := _here_piece
 	var side := layout.recharge_of(piece)
 	# A wing over the strip is enough.
 	recharging = side != 0 and x * side > Track.ENERGY.x - half_wide and x * side < Track.ENERGY.y + half_wide and lift < WALL_TOP
@@ -1688,7 +1764,9 @@ func _hover(delta: float) -> void:
 
 
 func _place(delta: float) -> void:
-	transform = layout.under(s, x) * Transform3D(Basis(Vector3.UP, -heading), Vector3(0.0, h + lift, 0.0))
+	if s != _here_s or layout != _here_on:
+		_look_here()
+	transform = (layout.under(s, x) if _here_closed > 0.0 or _here_venue and absf(x) > Track.ROAD_HALF_WIDTH else _here.translated_local(Vector3(x, 0.0, 0.0))) * Transform3D(Basis(Vector3.UP, -heading), Vector3(0.0, h + lift, 0.0))
 	_lean = lerpf(_lean, turn_input, 1.0 - exp(-16.0 * delta))
 	_swing_out(delta)
 	var out := swung * DRIFT_OUT * _tail_room()
@@ -1731,9 +1809,9 @@ func _swing_out(delta: float) -> void:
 
 ## How much of its swing the tail has room for before it would be in the wall, 0 to 1.
 func _tail_room() -> float:
-	if absf(swung) < 0.01 or layout.in_pipe(s) or layout.open_at(s):
+	if absf(swung) < 0.01 or _here_closed > 0.0 or _open_here():
 		return 1.0
-	var room := layout.edge_at(s, x) + x * signf(swung) + TAIL_PAST - half_wide
+	var room := _edge_here() + x * signf(swung) + TAIL_PAST - half_wide
 	return clampf(room / ((DRIFT_NOSE + long * 0.5) * sin(DRIFT_OUT)), 0.0, 1.0)
 
 
@@ -1744,10 +1822,13 @@ func _clear_road() -> void:
 
 
 func _off_road(leans: Basis) -> float:
-	if airborne and lift < 0.0 and layout.gap_at(s) != Vector2.ZERO:
+	if airborne and lift < 0.0 and _here_gap != Vector2.ZERO:
 		# Nor under its line over a gap.
 		return 0.0
 	var up := leans.transposed().y
+	# Most of the time it is well clear, and not even the corner of a box around it all gets there.
+	if CLEAR - h - lift + _low_reach.dot(up.abs()) + 0.001 <= 0.0:
+		return 0.0
 	var lowest := 0.0
 	for at in _low_points:
 		lowest = minf(lowest, at.dot(up))

@@ -252,12 +252,7 @@ func _add_roof() -> void:
 	lid.set_color(Color(0.0, 1.0, 0.0))
 	for c: Vector3 in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1)]:
 		lid.add_vertex(c)
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = _plate()
-	multi.instance_count = PLATES * PLATES
-	for i in multi.instance_count:
-		multi.set_instance_transform(i, Transform3D())
+	var plate := _plate()
 	var paint := ShaderMaterial.new()
 	paint.shader = LEAVES
 	paint.set_shader_parameter("across", PLATES)
@@ -266,7 +261,10 @@ func _add_roof() -> void:
 	_paints.append(paint)
 	_nodes.append(add_far(lid.commit(), paint, 0))
 	var node := MultiMeshInstance3D.new()
-	node.multimesh = multi
+	var places: Array[Transform3D] = []
+	places.resize(PLATES * PLATES)
+	places.fill(Transform3D())
+	ToCard.place(node, plate, places)
 	node.material_override = paint
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
@@ -296,7 +294,7 @@ func _plate() -> ArrayMesh:
 
 ## Whether a shaft falls on a piece of road. All others need nothing laid over them.
 func _is_lit(node: MeshInstance3D) -> bool:
-	var box := node.global_transform * node.get_aabb()
+	var box := stands(node) * node.get_aabb()
 	var middle := box.get_center()
 	for shaft in _shafts:
 		var at := Vector2(shaft.x, shaft.y) + _slant * (middle.y - _floor)

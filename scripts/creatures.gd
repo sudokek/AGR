@@ -332,7 +332,7 @@ func _add_giant(id: String, kind: Dictionary) -> void:
 			if kind.has("stance"):
 				giant.way = _way_round(at, wide, kind.stance)
 			giant.node = _one(model, _paint(model, {"pace": kind.pace, "sway": 0.08}), length)
-	giant.faces = (_models[model] as Mesh).get_faces()
+	giant.faces = ToCard.faces_of(_models[model])
 	_giants.append(giant)
 
 

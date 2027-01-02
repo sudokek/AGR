@@ -36,11 +36,19 @@ static func _look_of(id: String) -> String:
 	return str(choice)
 
 
+## Smooth edges for a small picture of its own. Everything is got ready for the smoothing the player
+## picked (see Settings), and for any other the whole game would stand still when this is drawn.
+## With less than 4x it is drawn twice as large instead.
+static func smooth(view: SubViewport) -> void:
+	view.msaa_3d = (Engine.get_main_loop() as SceneTree).root.msaa_3d
+	view.scaling_3d_scale = 1.0 if view.msaa_3d >= Viewport.MSAA_4X else 2.0
+
+
 ## Light for a ship by itself, with nothing around it.
 static func light(view: SubViewport) -> void:
 	view.own_world_3d = true
 	view.transparent_bg = true
-	view.msaa_3d = Viewport.MSAA_4X
+	smooth(view)
 	var air := WorldEnvironment.new()
 	air.environment = Environment.new()
 	air.environment.background_mode = Environment.BG_COLOR

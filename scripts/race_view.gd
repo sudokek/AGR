@@ -21,6 +21,8 @@ var _weather: Weather
 func _init() -> void:
 	size = SMALL
 	own_world_3d = true
+	# As everything is got ready for.
+	msaa_3d = (Engine.get_main_loop() as SceneTree).root.msaa_3d
 	audio_listener_enable_3d = false
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF

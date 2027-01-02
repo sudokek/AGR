@@ -217,6 +217,7 @@ func _ready() -> void:
 	if three:
 		results = Results.new()
 		add_child(results)
+		results.visibility_changed.connect(_on_results_shown)
 		results.restart_pressed.connect(restart)
 		results.leave_pressed.connect(func() -> void:
 			results.close()
@@ -307,6 +308,7 @@ func _add_racers(layout: TrackLayout) -> void:
 	results = Results.new()
 	results.racers = racers
 	add_child(results)
+	results.visibility_changed.connect(_on_results_shown)
 	_after = AfterFinish.new()
 	_after.racers = racers
 	add_child(_after)
@@ -677,6 +679,13 @@ func _go_on() -> void:
 			restart()
 	else:
 		_open_menu()
+
+
+## Nothing of the race is to show through behind the results.
+func _on_results_shown() -> void:
+	hud.visible = not results.visible
+	if _radio:
+		_radio.visible = hud.visible
 
 
 ## The menu, at any time in a race. Without others in it the race stops, but a ship that is

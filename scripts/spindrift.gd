@@ -52,15 +52,9 @@ func build(lap: TrackLayout, much: float, only_on := "") -> void:
 			if _over_road(at):
 				continue
 			spots.append(Transform3D(Basis(), Vector3(at.x, low, at.z)))
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
 	var quad := QuadMesh.new()
 	quad.subdivide_width = 6
-	multi.mesh = quad
-	multi.instance_count = spots.size()
-	for i in spots.size():
-		multi.set_instance_transform(i, spots[i])
-	multimesh = multi
+	ToCard.place(self, quad, spots)
 	var paint := ShaderMaterial.new()
 	paint.shader = PAINT
 	paint.render_priority = -20

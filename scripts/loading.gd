@@ -4,6 +4,7 @@ extends Control
 ## how far along it is. It is also the first scene of the game, where it only starts Opening, which
 ## goes on to the main menu by itself. tools/loading_pictures.gd takes the pictures.
 
+const UPDATE_NOW := preload("res://scripts/update_now.gd")
 const PICTURES := "res://assets/loading"
 const DARK := Color(0.02, 0.02, 0.05)
 const BLUE := Color(0.25, 0.75, 1.0)
@@ -51,6 +52,10 @@ var _here := 0.0
 
 
 func _ready() -> void:
+	# Then it is only about a newer version, and nothing is loaded.
+	if UPDATE_NOW.is_asked():
+		set_process(false)
+		return
 	RenderingServer.set_default_clear_color(DARK)
 	if wants == "":
 		set_process(false)

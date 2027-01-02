@@ -40,9 +40,9 @@ const OWN_FILES := "res://data/files.txt"
 ## models that is only the road and the arch over the start. The others say how big a ship
 ## is and where the scenery can be hit.
 const FREE: Array[String] = ["ctex", "png", "jpg", "jpeg", "webp", "gdshader", "gdshaderinc", "sample", "oggvorbisstr", "mp3str", "wav", "ogg", "mp3"]
-## Of the files that come with the game, the notes and the shortcut to the saves may be
-## changed or thrown away. Windows changes a shortcut by itself.
-const NOTES: Array[String] = ["txt", "lnk"]
+## Of the files that come with the game, the notes, the shortcut to the saves and the .bat
+## files may be changed or thrown away. Windows changes a shortcut by itself.
+const NOTES: Array[String] = ["txt", "lnk", "bat"]
 const FREE_MODELS: Array[String] = ["track", "tunnel_trackpiece", "starting_line"]
 ## Everything is made ready in here, next to the game, and only then swapped in.
 const WORKSHOP := ".update"
